@@ -186,6 +186,9 @@ ask first.
   review. Never certify your own pull request.
   [pr-review-model](.claude/skills/pr-review-model/SKILL.md) has the labels and
   the steps.
+- To fix a batch of issues, use [fix-round](.claude/skills/fix-round/SKILL.md):
+  commits on a working branch with no pull request, and one pull request with
+  one CI run at the end.
 
 When the owner asks to close out the work, merge each pull request when it has
 both review labels, `standards-reviewed` and `code-reviewed`, and its checks
