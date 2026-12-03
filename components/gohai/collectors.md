@@ -36,15 +36,15 @@ filesystem with `/System/Library/CoreServices/SystemVersion.plist` and no
 family one time and gives it to each collector.
 
 Each collector has `NewWith(src)`. `NewWith` selects the variant from the family
-of `src`. `collector.Wire` gives the variant the `FS`, `Exec`, `Now`, `Resolver`
-and `HTTP` of `src`. `Wire` does not set a variant field with one of those names
-and a different type. `CheckSources` finds that field, and `Registry.Register`
-refuses the collector, so `gohai.New` returns an error. Without this check, the
-collector reads the real host under a fake host, and nothing tells the caller. A
-test in `pkg/gohai` checks that each field of each built-in collector that has a
-source type gets the source that the caller gave. `New()` is
-`NewWith(source.Sources{})`, the real host. `gohai.New(gohai.WithSources(src))`
-gives the same sources to each collector.
+of `src`. `collector.Wire` gives the variant the `FS`, `Exec`, `Now`,
+`Resolver`, `HTTP` and `Family` of `src`. `Wire` does not set a variant field
+with one of those names and a different type. `CheckSources` finds that field,
+and `Registry.Register` refuses the collector, so `gohai.New` returns an error.
+Without this check, the collector reads the real host under a fake host, and
+nothing tells the caller. A test in `pkg/gohai` checks that each field of each
+built-in collector that has a source type gets the source that the caller gave.
+`New()` is `NewWith(source.Sources{})`, the real host.
+`gohai.New(gohai.WithSources(src))` gives the same sources to each collector.
 
 The cloud collectors read the metadata service of their provider, such as
 `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives a
