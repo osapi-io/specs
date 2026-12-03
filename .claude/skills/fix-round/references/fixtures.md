@@ -24,6 +24,15 @@ and label, IPv4 and IPv6 in each form, MAC addresses, and the names of users and
 hosts, in the contents and in the paths. Software from a personal machine that is
 not from the vendor of the system becomes a placeholder.
 
+## Never loosen a pattern
+
+The leak check uses the same patterns as the scrub. Thus a pattern that you make
+narrower lets values through, and the check cannot see them. In the gohai round,
+a change that stopped a kernel version from matching the macOS app pattern also
+let `com.1password.*` through. When a pattern matches a value that is not
+private, add a narrow exception for that exact shape. Add a test that shows that
+the private values of the same kind are still scrubbed.
+
 ## Choose the source
 
 Use the VMs of the lab. Do not capture from the personal machine of the owner
