@@ -305,32 +305,84 @@ Extensions describe themselves as the collectors do, with the four commands of a
 part that describes itself, each with `--json`. A binary that has the extension
 runs them:
 
-| Command                                | What it does                                                             |
-| -------------------------------------- | ------------------------------------------------------------------------ |
-| `gohai extension list`                 | Lists the extensions of the binary                                       |
-| `gohai extension get --name <name>`    | Shows the fact type, the fields, and what it reads on each platform      |
-| `gohai extension spec get`             | Prints each part of an extension                                         |
-| `gohai extension validate [--schema]`  | Checks each extension and each schema file, prints each fix, and exits 1 |
-| `gohai extension init <vendor>.<name>` | Writes the skeleton of a module, which builds and passes its test        |
+| Command                                | What it does                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------- |
+| `gohai extension list`                 | Lists the extensions of the binary                                        |
+| `gohai extension get --name <name>`    | Shows the fact type, the fields, and what it reads on each platform       |
+| `gohai extension spec get`             | Prints each part of an extension                                          |
+| `gohai extension validate [--schema]`  | Checks each extension and each schema file, prints each fix, and exits 1  |
+| `gohai extension init <vendor>.<name>` | Writes a module, and runs `go mod tidy` and `go tool gohai skill install` |
 
 The rules of an extension are `extensiontest.Rules`, and
 `extensiontest.Problems` applies them. They are the checks of `gohai.New`, and
 one more: the fact is a struct that has a JSON Schema, and each exported field,
 also in an embedded or a nested struct, has a json tag that is not `json:"-"`,
-because `From` gives the fact after a JSON round trip. The rules are in the
-public `extensiontest` package so that the test of an extension checks them too:
-`extensiontest.Check(t, ext)` fails the test with the fix of each rule that the
-extension breaks. Package `gohai` keeps only `Register`, `Extensions` and
-`BuiltinNames` for extensions, so the SDK that runs facts stays small.
-`internal/spec` gives the CLI the same rules. `cmd.NewExtensionCommand(path)` is
-exported, as `cmd.NewCollectorCommand` is.
+because `From` gives the fact after a JSON round trip. Two rules are about the
+code of the extension, and `extensiontest.SourceProblems` checks them: no
+`panic` and no helper that panics, and no read of the host around `src`, such as
+a file read of `os`, `os/exec`, a client of `net/http`, a lookup of `net` or
+`time.Now`. It loads the code with `go/packages` and resolves each name with
+`go/types`. Thus a parameter called `time` is not a problem, and a dot import of
+`os` is. The rules are in the public `extensiontest` package so that the test of
+an extension checks them too: `extensiontest.Check(t, ext)` fails the test with
+the fix of each rule that the extension breaks. `go test` runs a test in the
+directory of its package. `Check` reads the code of that package, and of each
+package of the same module that it or its tests import, and gives the file and
+line of each problem. `go list` picks the files, so a file that a build
+constraint leaves out, a package `main`, a test file and generated code are not
+read. Thus `go test` fails on a `panic` also when the module changes its lint
+config. Package `gohai` keeps only `Register`, `Extensions` and `BuiltinNames`
+for extensions, so the SDK that runs facts stays small. `internal/spec` gives
+the CLI the same rules. `cmd.NewExtensionCommand(path)` is exported, as
+`cmd.NewCollectorCommand` is.
 
 The binary has its skills. `gohai skill list|get|install` serves them, as
 `osapi skill` serves the skills of osapi. `install` writes them into a
-repository for Claude Code or Codex, with a section between markers in
-`CLAUDE.md` or `AGENTS.md`. The `gohai` skill teaches the reads, and the
-`write-an-extension` skill teaches an extension. Each skill sends the agent to
-the commands, and copies no rule.
+repository for Claude Code or Codex, and the gohai section of `AGENTS.md`
+between markers. For Claude Code, it also writes a section in `CLAUDE.md` that
+imports `AGENTS.md`, unless `CLAUDE.md` already imports it. The section names
+the commands, the skills and the gate, and copies no rule. It has no version,
+because `go.mod` has it. `install --check` changes no file, lists each managed
+file that is not current, and exits 1 when there is one. The `gohai` skill
+teaches the reads, and the `write-an-extension` skill teaches an extension. Each
+skill sends the agent to the commands, and copies no rule.
+
+### Start a module
+
+`gohai extension init <vendor>.<name>` writes a module that an agent can work
+on. Then `go test ./...` passes with no change. The `go.mod` of the module has
+gohai as a tool, so `go tool gohai` runs the gohai that the module requires. The
+rules, the skills and `xbuild` then agree with `go.mod`, and no gohai on `PATH`
+is necessary. To upgrade gohai, a person changes its version in `go.mod`.
+
+The files come from `internal/skeleton/template/`. It is a directory of files
+that [gosod](https://github.com/leaanthony/gosod) renders with Go
+`text/template`: the name, the module, the package and the Go name of the
+extension, and the gohai version, or a `replace` for a checkout. The Go files of
+the template end in `.tmpl`, so the gohai module does not build them.
+
+Each file has one of three owners:
+
+| Owner   | Files                                                                                       | What init does                                               |
+| ------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| author  | `go.mod`, the extension and its test                                                        | Writes them. Refuses, and writes nothing, when one is there. |
+| seeded  | `README.md`, `AGENTS.md`, `.golangci.yml`, `.gitignore`, a CI workflow, a Dependabot config | Writes each one that is not there. Keeps the others.         |
+| managed | The skills, and the gohai sections of `AGENTS.md` and `CLAUDE.md`                           | `go tool gohai skill install` writes them.                   |
+
+Thus init also works in a repository that has its own `README.md` or
+`AGENTS.md`. After it writes the files, init runs `go mod tidy` and
+`go tool gohai skill install --tool claude --tool codex` in the module, so the
+gohai of `go.mod` writes the managed files. The CI workflow of the module runs
+`go test ./...`, golangci-lint and `go tool gohai skill install --check`.
+`TestInitBuildsAndTests` in gohai runs init with the `go` command, then the
+commands that a person runs next and each step of the CI workflow, with no
+change to the module.
+
+init refuses a name whose Go package does not build or cannot be imported: a
+keyword, a name that Go declares, `main` and `init`, and a name that the code of
+the template already has. The CI workflow of the template pins its actions and
+golangci-lint. `TestTemplatePinsAgree` wants them to be the pins of gohai, and
+Dependabot bumps the actions of the template with those of gohai.
 
 ### Its schema
 
