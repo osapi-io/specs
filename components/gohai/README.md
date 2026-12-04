@@ -1,11 +1,11 @@
 # gohai
 
 gohai collects system facts. It is an SDK first, which you import at
-`pkg/gohai`. It also ships a CLI over the same collectors. The entry point of
-the CLI is `main.go`, and its commands are under `cmd/`. The first sentence of
-its README calls it SDK first. Thus its consumers are programs, not people. A
-program that depends on a shape with no documentation breaks without a signal
-when the shape changes.
+`pkg/gohai`. It also ships a CLI over the same collectors. The commands are in
+the public package `pkg/gohai/cli`, and `main.go` calls `cli.Run`. The first
+sentence of its README calls it SDK first. Thus its consumers are programs, not
+people. A program that depends on a shape with no documentation breaks without a
+signal when the shape changes.
 
 Each fact is one collector package under `pkg/gohai/collectors/`, and each
 collector has one category. `ls pkg/gohai/collectors` lists them.
@@ -28,7 +28,7 @@ change there gets to the next CI run of gohai.
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [How a collector gathers facts](collectors.md) | The sources a collector reads through, what it reads, what a field is called, and `gohai collector` |
 
-## The collector contract (`internal/collector/collector.go`)
+## The collector contract (`pkg/gohai/collector/collector.go`)
 
 The interface has five methods, and nothing more.
 
@@ -104,7 +104,7 @@ its status is `failed`. Thus the dependents of that dependent do not run either.
 is in `prior` only when it finished first, and that can change from one run to
 the next. Declare what you read.
 
-## The registry (`internal/collector/registry.go`)
+## The registry (`pkg/gohai/collector/registry.go`)
 
 A caller uses seven exported functions, and nothing more.
 
@@ -183,8 +183,50 @@ The rules of a collector are not in the SDK. `internal/spec` has them, and only
 `gohai collector validate` uses them.
 
 Each collector package exports a `Collector` interface that embeds the contract
-of `internal/collector`. Thus a public type names internal types. Nobody outside
-gohai builds a collector, and gohai#624 records the decision about this.
+of `pkg/gohai/collector`. The contract is public, so a program outside gohai can
+write an extension. [Extensions](#extensions) tells how gohai runs one.
+
+## Extensions
+
+A program that uses gohai registers a collector of its own with
+`gohai.WithExtension`. gohai#391 asked for this, and gohai#566 recorded what
+blocked it.
+
+- The extension embeds `gohai.Extension[T]`. `T` is the type of its fact.
+  `gohai.NewExtension[T](name)` gives the name. The extension writes only
+  `Category` and `Collect`. `Extension` gives the other methods of
+  `collector.Collector`, the same contract as a built-in collector.
+- `gohai.WithExtension` takes only a type that embeds `Extension`. A `Collect`
+  that gives a value that is not a `*T` gets the status `failed`.
+- gohai sets the source fields of the extension with `collector.Wire`, the same
+  as for a built-in: `FS`, `Exec`, `Now`, `Resolver`, `HTTP` and `Family`. Thus
+  the extension gets the same timeout, the same `LC_ALL=C` and the same limit on
+  output, and a test can give it a fake host.
+- The registry runs the extension with the built-ins. A selection names it in
+  the same way, and it can depend on a built-in through `PriorResults`.
+- A caller reads the fact with the `From` of the extension, as a `*T`. No caller
+  reads a fact by a string. `From` also reads facts that come back from JSON. It
+  decodes the value into `T`. Its status is in `Facts.Status`, and its error is
+  in `Facts.Errors`. The fields of the built-in collectors do not change.
+- The JSON of `Facts` has the fact under the name of the extension, next to the
+  built-ins. `Facts` keeps the facts of the extensions in a field that is not
+  public.
+- `gohai.Schema` makes the JSON Schema of `Facts`. With `WithExtension`, it has
+  the schema of `T` under the name of the extension. gohai makes it from the
+  fields of `T`, as for a built-in.
+- `pkg/gohai/cli` gives the extensions to each command of a gohai binary of the
+  program: `cli.Run(os.Args, cli.WithExtension(raid.New()))`. `collect` runs
+  them and has their flags. `collector list`, `get` and `validate` show them and
+  check them with the rules of the built-ins. `schema` prints the schema, and
+  `validate` checks each fact against the schema of its type.
+- The skill `write-an-extension` in gohai teaches an agent to write an
+  extension, its tests on a fake host, and the binary.
+
+The extension embeds `Extension` because the fact must have a type. A map of
+facts by name, which the first design had, made each caller write the name as a
+string and convert the value. The cost is that `WithExtension` refuses a
+collector that does not embed `Extension`. A `mockgen` mock cannot embed it, so
+a test of an extension uses a small extension type.
 
 ## Output
 
@@ -193,7 +235,9 @@ them to an OCSF form. It converts what gohai already collected. It is not a
 second collection path.
 
 `schemas/gohai.schema.json` describes the fact output, with `_errors`, `_status`
-and `_timings`. The code under `schemas/gen` generates it. Thus the next run
+and `_timings`. The code under `schemas/gen` generates it with `gohai.Schema`,
+with no extensions. It accepts each value under a key of the form
+`<vendor>.<name>`, so the facts of an extension pass it. Thus the next run
 removes a change that you make by hand.
 
 ## Counting collectors
@@ -251,10 +295,10 @@ and no error. Those collectors did not run, so they have no status.
 **`schemas/gohai.schema.json` is generated.** The next run of `schemas/gen`
 removes a change that you make by hand.
 
-**A program cannot add its own collectors.** The contract is in `internal/`, and
-`Facts` has a field only for each built-in collector. Extensions are planned,
-not built: gohai#391 asks for them, and gohai#566 records the design, a small
-public `Extension` interface that a program implements and registers.
+**An extension name has one dot.** An extension name is `<vendor>.<name>`, in
+lower case, and a built-in name has no dot. Thus the two sets cannot meet.
+`gohai.New` refuses an extension with a different name form, and a name that is
+already registered.
 
 ## Not covered here
 
