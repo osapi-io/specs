@@ -477,8 +477,8 @@ style with Documentation, Code standards with its five subsections, and Tests
 with Test file conventions.
 
 A change to a shared section starts in its template. The same work then changes
-each repository and the `swamp-golang-starter` template, which copies this one.
-Nobody can trust a convention that is different in each repository.
+each repository. Nobody can trust a convention that is different in each
+repository.
 
 [templates/AGENTS.md](templates/AGENTS.md) does the same for `AGENTS.md`. Its
 shared parts are the summary line, the introduction, Run tools, Where the rules
