@@ -237,6 +237,15 @@ Thus a program checks its extensions as the CLI checks the built-ins:
 schema of `gohai.Schema`. The embedded schema of `pkg/gohai/validate` has no
 extensions. It accepts each value under a key of the form `<vendor>.<name>`.
 
+The gohai CLI does not import the code of a program. Thus the schema of an
+extension is also data. `validate.WriteExtensionSchema` writes the schema of `T`
+to `<vendor>.<name>.schema.json`. `gohai validate --extension-schemas <path>`
+reads those files, from a file or a directory, and you can give the flag more
+than one time. `validate.WithExtensionSchemas` gives a program the same check.
+With the flag or the option, each extension fact must agree with the schema that
+has its name, and an extension fact with no schema is an error. Without them, an
+extension fact passes with each value.
+
 The `write-an-extension` skill of gohai teaches an agent to write an extension,
 to test it on a fake host with `pkg/gohai/sourcetest`, and to check it.
 
@@ -289,7 +298,7 @@ each family and its public test suite.
 
 ## Known limitations
 
-There are four.
+There are three.
 
 **An undeclared dependency works only some of the time.** `prior` **can** have
 collectors that a collector did not declare. A read of one of those works only
@@ -304,11 +313,6 @@ and no error. Those collectors did not run, so they have no status.
 
 **`pkg/gohai/validate/gohai.schema.json` is generated.** The next run of
 `pkg/gohai/internal/schemagen` removes a change that you make by hand.
-
-**The gohai CLI does not know the extensions of a program.** The CLI is not
-public, so a program cannot give it its extensions. `gohai validate` accepts the
-fact of an extension but does not check its type. The program checks its
-extensions with `spec.Problems` and `gohai.Schema`.
 
 ## Not covered here
 
