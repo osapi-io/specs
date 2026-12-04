@@ -49,10 +49,10 @@ built-in collector that has a source type gets the source that the caller gave.
 The cloud collectors read the metadata service of their provider, such as
 `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives a
 transport that answers the metadata URLs, so a test reads no network. The tests
-of gohai use `internal/sourcetest.HTTP`. A zero `HTTP` is one transport that all
-the cloud collectors share. It uses no proxy, because the metadata addresses are
-link-local. Some cloud collectors also read the host: azure reads the waagent
-binary and the dhclient leases, linode reads the apt sources and runs
+of gohai use `pkg/gohai/sourcetest.HTTP`. A zero `HTTP` is one transport that
+all the cloud collectors share. It uses no proxy, because the metadata addresses
+are link-local. Some cloud collectors also read the host: azure reads the
+waagent binary and the dhclient leases, linode reads the apt sources and runs
 `ip -o -4 addr show`, openstack reads `/etc/passwd`, and scaleway reads
 `/proc/cmdline`. They read through `FS` and `Exec`.
 
@@ -147,13 +147,14 @@ and `<package>.New()` for a cloud collector. The fields come from the field of
 `gohai.Facts` whose JSON name is the name of the collector.
 
 The reads are not written by hand. `gohai.Collectors()` runs each collector on
-an empty host of debian, rhel and darwin, through `internal/readlog`, which logs
-each file that the collector opens or looks at and each command that it runs.
-Thus the list agrees with the code, and it cannot be stale. The empty host is
-the limit: a collector reads under these paths when they have content, such as
-each device under `/sys/class/net`, and the list does not show those reads. A
-cloud collector reads the metadata service of its provider over HTTP, which
-`readlog` does not log. Thus it is not run, and its entry names the service.
+an empty host of debian, rhel and darwin, through `pkg/gohai/internal/readlog`,
+which logs each file that the collector opens or looks at and each command that
+it runs. Thus the list agrees with the code, and it cannot be stale. The empty
+host is the limit: a collector reads under these paths when they have content,
+such as each device under `/sys/class/net`, and the list does not show those
+reads. A cloud collector reads the metadata service of its provider over HTTP,
+which `readlog` does not log. Thus it is not run, and its entry names the
+service.
 
 `validate` checks four rules: a name of lowercase letters, digits and
 underscores, with no two the same; a category of the roster; a field of
@@ -195,7 +196,7 @@ the output of `hostname`, with no lookup (osapi-io/gohai#316).
 
 **A `Collect` method never uses `os.ReadFile`, `exec.Command` or `time.Now`.**
 It uses `FS`, `Exec` and `Now`. A test gives the files and the command output
-through `internal/sourcetest`, and does not touch the host. The command runner
+through `pkg/gohai/sourcetest`, and does not touch the host. The command runner
 of a test is `MockRunner` in `pkg/gohai/source/mocks`, which mockgen generates.
 It is exported, so a caller such as osapi tests its own use of gohai with the
 same double, and nobody writes a runner by hand (osapi-io/gohai#314). A new

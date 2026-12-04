@@ -28,7 +28,27 @@ change there gets to the next CI run of gohai.
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [How a collector gathers facts](collectors.md) | The sources a collector reads through, what it reads, what a field is called, and `gohai collector` |
 
-## The collector contract (`internal/collector/collector.go`)
+## The package layout
+
+The library is `pkg/gohai`. Its private support is in `pkg/gohai/internal/`,
+which a program outside gohai cannot import. The CLI is a consumer of the
+library. The top-level `internal/` holds only code of the CLI, and no program
+calls the CLI.
+
+| Package                    | Public | What it has                                                                |
+| -------------------------- | ------ | -------------------------------------------------------------------------- |
+| `pkg/gohai`                | yes    | `New`, `Facts`, the options, `Collectors`, `NewRegistry` and `Schema`      |
+| `pkg/gohai/collector`      | yes    | The collector contract, `Wire`, `Family` and the extension handle `Of[T]`  |
+| `pkg/gohai/collectors/...` | yes    | One package for each built-in collector, with its typed `Info`             |
+| `pkg/gohai/source`         | yes    | The sources that a collector reads through                                 |
+| `pkg/gohai/sourcetest`     | yes    | The fake host of a collector test, with no testify in its API              |
+| `pkg/gohai/spec`           | yes    | The rules of a collector                                                   |
+| `pkg/gohai/validate`       | yes    | The embedded JSON Schema of the facts, and the validation of a document    |
+| `pkg/gohai/ocsf`           | yes    | The conversion of the facts to OCSF                                        |
+| `pkg/gohai/internal/...`   | no     | The engine (`registry`), the generators, and the shared code of collectors |
+| `cmd`, `internal/cli`      | no     | The CLI                                                                    |
+
+## The collector contract (`pkg/gohai/collector/collector.go`)
 
 The interface has five methods, and nothing more.
 
@@ -104,17 +124,18 @@ its status is `failed`. Thus the dependents of that dependent do not run either.
 is in `prior` only when it finished first, and that can change from one run to
 the next. Declare what you read.
 
-## The registry (`internal/collector/registry.go`)
+## The registry (`pkg/gohai/internal/registry/registry.go`)
 
-A caller uses seven exported functions, and nothing more.
+The registry is the engine of `pkg/gohai`, and only `pkg/gohai` uses it. It has
+seven exported functions, and nothing more.
 
 ```
 NewRegistry  Register  Get  Names  NamesInCategory  SelectedWith  Run
 ```
 
 `Names` and `NamesInCategory` return sorted names. `Register` refuses a
-duplicate name, and a collector that `CheckSources` refuses: a field with a
-source name such as `FS` or `Exec`, and another type.
+duplicate name, and a collector that `collector.CheckSources` refuses: a field
+with a source name such as `FS` or `Exec`, and another type.
 
 `Run` takes `Hooks`, with three optional callbacks. `OnError` gets the error of
 each collector that failed or was partial. `OnComplete` gets the time of each
@@ -137,9 +158,9 @@ order of a list. After a context is cancelled, no collector starts, and `Run`
 returns the facts that finished with the error of the context.
 
 The `Facts` struct in `pkg/gohai/facts.go` is the one list of the collectors.
-`pkg/gohai/gen` reads it and writes `pkg/gohai/builtins.gen.go`, which holds the
-registration of each collector package and the cases of `Facts.set`. Thus a
-registration, a `Facts` field and a `set` case cannot disagree. To add a
+`pkg/gohai/internal/gen` reads it and writes `pkg/gohai/builtins.gen.go`, which
+holds the registration of each collector package and the cases of `Facts.set`.
+Thus a registration, a `Facts` field and a `set` case cannot disagree. To add a
 collector, add its field to `Facts` and run `just generate`. Do not edit
 `builtins.gen.go`, because the next `go generate` writes over it.
 
@@ -179,12 +200,45 @@ them, so they stay public. `NewRegistry` returns a `Registry` interface: the
 sorted names of the collectors and their categories. The CLI uses it for its
 flags.
 
-The rules of a collector are not in the SDK. `internal/spec` has them, and only
-`gohai collector validate` uses them.
+`pkg/gohai/spec` has the rules of a collector. `gohai collector validate` uses
+them, and a program uses them to check its extensions.
 
-Each collector package exports a `Collector` interface that embeds the contract
-of `internal/collector`. Thus a public type names internal types. Nobody outside
-gohai builds a collector, and gohai#624 records the decision about this.
+Each collector package exports a `Collector` interface that embeds the public
+contract of `pkg/gohai/collector`.
+
+## Extensions
+
+An extension is a collector that a program outside gohai writes. The program
+registers it with `gohai.WithExtension`, and gohai runs it next to the built-in
+collectors, with the same sources. Use an extension for a fact that only that
+program needs. A fact that each host has is a built-in collector in gohai.
+
+The extension embeds `collector.Of[T]`. `T` is the type of its fact, and
+`collector.NewOf[T]("<vendor>.<name>")` gives its name. The name is in lower
+case and has one dot, such as `acme.raid`. A built-in name has no dot, so the
+two cannot meet. `gohai.New` refuses a name of another form, a name that is
+already registered, and a `Name` method that does not give the name of the `Of`.
+
+A caller reads the fact typed, through the `Of` of the extension:
+`info, ok := raid.From(facts)`. `From` reads by a `collector.Key`, and only
+`NewOf` makes a key. Thus no caller reads the fact of an extension by a string.
+`From` also reads facts that come back from JSON.
+
+The built-ins keep their typed fields of `Facts`. The JSON of `Facts` has the
+fact of an extension at the top level, under its name, next to the built-ins.
+
+gohai gives the sources to a copy of the extension. Thus the value of the caller
+does not change. When `Collect` gives a value that is not a `*T`, the status of
+the extension is `failed`.
+
+`gohai.Collectors`, `gohai.NewRegistry` and `gohai.Schema` take the same option.
+Thus a program checks its extensions as the CLI checks the built-ins:
+`spec.Problems` on the specs, and `validate.JSONWith` on the facts with the
+schema of `gohai.Schema`. The embedded schema of `pkg/gohai/validate` has no
+extensions. It accepts each value under a key of the form `<vendor>.<name>`.
+
+The `write-an-extension` skill of gohai teaches an agent to write an extension,
+to test it on a fake host with `pkg/gohai/sourcetest`, and to check it.
 
 ## Output
 
@@ -192,9 +246,9 @@ The collectors give facts as Go values. `FromFacts` in `pkg/gohai/ocsf` changes
 them to an OCSF form. It converts what gohai already collected. It is not a
 second collection path.
 
-`schemas/gohai.schema.json` describes the fact output, with `_errors`, `_status`
-and `_timings`. The code under `schemas/gen` generates it. Thus the next run
-removes a change that you make by hand.
+`pkg/gohai/validate/gohai.schema.json` describes the fact output, with
+`_errors`, `_status` and `_timings`. `pkg/gohai/internal/schemagen` writes it
+from `gohai.Schema`. Thus the next run removes a change that you make by hand.
 
 ## Counting collectors
 
@@ -248,13 +302,13 @@ keys, the full package inventory, the full service list and each cloud
 collector. A consumer who expects one of those in a default run gets no value
 and no error. Those collectors did not run, so they have no status.
 
-**`schemas/gohai.schema.json` is generated.** The next run of `schemas/gen`
-removes a change that you make by hand.
+**`pkg/gohai/validate/gohai.schema.json` is generated.** The next run of
+`pkg/gohai/internal/schemagen` removes a change that you make by hand.
 
-**A program cannot add its own collectors.** The contract is in `internal/`, and
-`Facts` has a field only for each built-in collector. Extensions are planned,
-not built: gohai#391 asks for them, and gohai#566 records the design, a small
-public `Extension` interface that a program implements and registers.
+**The gohai CLI does not know the extensions of a program.** The CLI is not
+public, so a program cannot give it its extensions. `gohai validate` accepts the
+fact of an extension but does not check its type. The program checks its
+extensions with `spec.Problems` and `gohai.Schema`.
 
 ## Not covered here
 
