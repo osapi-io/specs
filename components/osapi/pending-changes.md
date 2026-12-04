@@ -37,14 +37,14 @@ sends a new change to try again.
 | Step | Who        | What                                                                                                                                          |
 | ---- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                  |
-| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent", and the links that the host has.                    |
+| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                     |
 | 3    | Agent      | Starts the rescue timer, `osapi-rescue-<job>.timer`, which runs `osapi agent rescue --job <job>` after the rescue delay.                      |
 | 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                 |
 | 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                           |
 | 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                  |
 | 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                               |
 | 7b   | Agent      | Runs the confirm job: stops the timer, makes the record managed, removes the snapshot, and writes the final result, `ok`.                     |
-| 8    | systemd    | No confirm before the timer: runs the rescue. It puts each file back, deletes each interface that the change added, and runs `netplan apply`. |
+| 8    | systemd    | No confirm before the timer: runs the rescue. It puts each file back and runs `netplan apply`.                                                |
 | 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`: `rolled back: the controller did not hear from <host> within <delay>`. |
 
 The controller decides. The host only carries out the decision. The `pending`
@@ -60,8 +60,8 @@ nobody can reach the agent. A person waits for the timer.
 The snapshot is in `/var/lib/osapi/pending/<job>/`:
 
 - `change.json`: the job, the host, the behavior, a summary of the change, the
-  time it started, the time of the rescue, each file with its mode and whether
-  it existed, and each interface that the change added.
+  time it started, the time of the rescue, and each file with its mode and
+  whether it existed.
 - `old/<n>`: the old content of each file that existed.
 - `result.json`: the result of the job, which the confirm writes as the final
   result.
@@ -71,16 +71,13 @@ The snapshot is in `/var/lib/osapi/pending/<job>/`:
 The rescue reads only this directory and the host. It does not need NATS or a
 running agent.
 
-## The interfaces that a change adds
+## An interface that a change adds
 
-`netplan apply` does not delete a virtual interface that the config no longer
-defines. A lab test showed it: after a rescue removed a file with a dummy
-interface, the route through the interface went away, but the interface stayed.
-Thus the snapshot records the names that `ip -br link` gives before the change.
-The change records the virtual interfaces that its file defines: dummy devices,
-bridges, bonds, VLANs, tunnels, VRFs and virtual ethernets. The rescue deletes
-an interface only when the change defined it and the host did not have it
-before. It never deletes an interface that was there before the change.
+The rescue does not delete an interface. `netplan apply` does not delete a
+virtual interface that the config no longer defines. A lab test showed it: after
+a rescue removed a file with a dummy interface, the route through the interface
+went away and NATS came back, but the interface stayed on the host. Whether
+osapi deletes such an interface is open for a decision of the owner.
 
 ## A reboot during the trial
 
@@ -95,10 +92,10 @@ each one is rolled back.
 `osapi client node pending list` gives each pending change of the targeted
 hosts: the job, the behavior, the summary, the time of the rescue and the time
 that is left. `osapi client node pending get --job <job>` also gives what the
-rescue will do: each file it puts back, each interface it deletes, and the
-command it runs. The data comes from the snapshot on the host, not from the
-controller. The API, the SDK and the dashboard give the same data. A confirmed
-or a rolled-back change leaves the list. Its job keeps the final result.
+rescue will do: each file it puts back and the command it runs. The data comes
+from the snapshot on the host, not from the controller. The API, the SDK and the
+dashboard give the same data. A confirmed or a rolled-back change leaves the
+list. Its job keeps the final result.
 
 ## Timing
 
