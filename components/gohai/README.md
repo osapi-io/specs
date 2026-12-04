@@ -235,9 +235,11 @@ a binary that runs. Thus there are two ways to get an extension into a binary:
   it, as `xcaddy` builds Caddy. It writes a `main.go` that imports `cmd` of
   gohai and blank-imports each package, and a `go.mod`. Then it runs the `go`
   command on `PATH`: `go mod tidy` and `go build`. A `--with` of the gohai
-  module sets the gohai that the binary builds from. A development build of
-  gohai does not know its version, so it needs one. `--dir` keeps the source of
-  a build that failed.
+  module sets the gohai that the binary builds from. `go get` cannot fetch the
+  version of a development or snapshot build of gohai, so that build needs a
+  `--with` of a checkout of gohai. A `replace` in the `go.mod` of an extension
+  does nothing, because Go reads `replace` only in the main module. `--dir`
+  keeps the source of a build that failed.
 
 Nothing loads at run time, so gohai needs no plugin protocol, no signature and
 no allowlist. An extension is trusted as each Go dependency is: by the person
@@ -256,10 +258,12 @@ The `init` of the package of the extension calls `gohai.Register(ext)`. Then
 each `gohai.New` of the binary has the extension, and the CLI lists, collects
 and validates it. `Register` is the one global state of gohai, as `sql.Register`
 is the one of `database/sql`: an import that registers is how a binary gets a
-module that no code names. `Register` runs in `init`, so it returns no error.
-`gohai.New` checks each registered extension, and returns the error.
-`gohai.WithExtension(ext)` adds an extension to one `Gohai` only. An extension
-that both register adds one time.
+module that no code names. `Register` runs in `init`, so it returns no error,
+and gohai code does not panic. `gohai.New` checks each registered extension, and
+returns the error. For a nil extension, and for two registered extensions with
+one name, such as two modules that use one name, the error names
+`gohai.Register` as its cause. `gohai.WithExtension(ext)` adds an extension to
+one `Gohai` only. An extension that both register adds one time.
 
 The name is in lower case and has one dot. A built-in name has no dot, so the
 two cannot meet. `gohai.New` refuses a nil extension, a name of another form, a
@@ -309,12 +313,15 @@ runs them:
 | `gohai extension validate [--schema]`  | Checks each extension and each schema file, prints each fix, and exits 1 |
 | `gohai extension init <vendor>.<name>` | Writes the skeleton of a module, which builds and passes its test        |
 
-The rules of an extension are `gohai.ExtensionRules` in the SDK, and
-`gohai.CheckExtensions` applies them. They are the checks of `gohai.New`, and
-one more: the fact is a struct whose exported fields each have a JSON name,
-because `From` gives the fact after a JSON round trip. The rules are in the SDK
-so that the test of an extension checks them too: `extensiontest.Check(t, ext)`
-fails the test with the fix of each rule that the extension breaks.
+The rules of an extension are `extensiontest.Rules`, and
+`extensiontest.Problems` applies them. They are the checks of `gohai.New`, and
+one more: the fact is a struct that has a JSON Schema, and each exported field,
+also in an embedded or a nested struct, has a json tag that is not `json:"-"`,
+because `From` gives the fact after a JSON round trip. The rules are in the
+public `extensiontest` package so that the test of an extension checks them too:
+`extensiontest.Check(t, ext)` fails the test with the fix of each rule that the
+extension breaks. Package `gohai` keeps only `Register`, `Extensions` and
+`BuiltinNames` for extensions, so the SDK that runs facts stays small.
 `internal/spec` gives the CLI the same rules. `cmd.NewExtensionCommand(path)` is
 exported, as `cmd.NewCollectorCommand` is.
 
