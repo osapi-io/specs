@@ -126,6 +126,11 @@ mode, `create` also makes a bootstrap JWT that expires with its token, signed
 with `controller.join.signing_key_file`. The admission record keeps the token's
 labels, and the join reply gives them to the agent.
 
+A token that expired or has no use left admits no one, so the controller deletes
+it. `list` deletes such tokens and does not show them, and each `create` does a
+`list` first. Thus the bucket keeps only the tokens that can still admit an
+agent. If a delete fails, `list` and `create` fail.
+
 ## The join over NATS
 
 The agent does these steps one time, at its first start:
