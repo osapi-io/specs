@@ -106,9 +106,18 @@ list. Its job keeps the final result.
 ## Timing
 
 The rescue delay is 90 s by default. `agent.pending.rescue_after` changes it for
-an agent. The controller confirms within a few seconds of the `pending` result,
-so 90 s leaves room for a slow reconnect. A lab test showed the route and NATS
-back within 2 s of `netplan apply` on the restored files.
+an agent. `--rescue-after` on an interface, route or DNS write changes it for
+one change, from 15 s to 10 min: less leaves the controller no time to confirm,
+and more outlives the 15 minutes of a job. The controller confirms within a few
+seconds of the `pending` result, so 90 s leaves room for a slow reconnect. A lab
+test showed the route and NATS back within 2 s of `netplan apply` on the
+restored files.
+
+## A file that waits is not drifted
+
+During the wait, the file on the host holds the pending version, and the managed
+version in the record is the old one. Thus `osapi client node file get` gives
+the state `pending` for the file, not `drifted`.
 
 ## What this page does not cover
 
