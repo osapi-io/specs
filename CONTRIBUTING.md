@@ -33,9 +33,10 @@ names, but neither owns them. Thus the subject names go in `ARCHITECTURE.md`.
 Each part of osapi-io that a person or an agent builds on describes itself as
 data, and a binary prints that data. The parts are each DSL of osapi
 (`osapi dsl behavior`, `endpoint`, `command` and `chain`), the Go SDK
-(`osapi sdk`), and gohai's collectors (`gohai collector` and
-`osapi agent collector`). Each has the same four commands, each with `--json`:
-`list`, `get --name`, `spec get` and `validate`.
+(`osapi sdk`), gohai's collectors (`gohai collector` and
+`osapi agent collector`), and gohai's extensions (`gohai extension`). Each has
+the same four commands, each with `--json`: `list`, `get --name`, `spec get` and
+`validate`.
 
 A change to one of these parts is a change to its data. Thus the commands, the
 generated pages and the skills agree with the build. Each change obeys these

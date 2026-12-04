@@ -42,11 +42,12 @@ holds only code of the CLI, and no program calls the CLI.
 | `pkg/gohai/collectors/...` | yes    | One package for each built-in collector: its typed `Info`, `New` and `NewWith` |
 | `pkg/gohai/source`         | yes    | The sources that a collector reads through                                     |
 | `pkg/gohai/sourcetest`     | yes    | The fake host of a collector test, with no testify and no gomock in its API    |
+| `pkg/gohai/extensiontest`  | yes    | `Check`, which checks an extension against its rules in its own test           |
 | `pkg/gohai/validate`       | yes    | The embedded JSON Schema of the facts, the schemas of extensions, and `JSON`   |
 | `pkg/gohai/ocsf`           | yes    | The conversion of the facts to OCSF                                            |
 | `pkg/gohai/internal/...`   | no     | The engine, the source wiring, the mocks, the generators, and the shared code  |
 | `cmd`                      | no     | The CLI commands                                                               |
-| `internal/...`             | no     | The CLI: its output, the catalog of the collectors, the rules and the read log |
+| `internal/...`             | no     | The CLI: its output, the catalogs, the specs and rules, the skills, and xbuild |
 
 No public signature has a type of a library outside the standard library, avfs
 and gohai. Thus a change of `santhosh-tekuri/jsonschema` or of gomock is not a
@@ -206,37 +207,70 @@ collectors that finished.
 The description of each collector is not in the SDK. `internal/catalog` has it:
 `Specs`, `Spec`, `Field` and `Reads` give its fields, how a caller builds it and
 what it reads on each platform, and `Registry` gives the sorted names and the
-categories, for the flags of the CLI. `internal/spec` has the rules of a
-collector, which `gohai collector validate` checks. A program gets the same
-output from the command, which it mounts with `cmd.NewCollectorCommand(path)`.
+categories, for the flags of the CLI. A program gets the same output from the
+command, which it mounts with `cmd.NewCollectorCommand(path)`.
+
+`internal/spec` holds what each command group tells an author or an agent, as
+`internal/guide` of osapi does. The collector group and the extension group each
+declare a `Spec`, the terms of what the group describes, and `Checks`, each rule
+with its fix, one time. `spec get` prints the `Spec`, and the help and the
+problems of `validate` read the `Checks`. Thus the rules come from the binary,
+not from a page or a skill.
 
 Each collector package exports its `Info`, `New` and `NewWith`, which return a
 `collector.Collector`. Its variants, such as `linux` and `darwin`, are not
-exported. An `export_test.go` gives the tests of the package an alias of each.
+exported. A test builds each variant with `NewWith` and the family of its OS.
 
 ## Extensions
 
-An extension is a collector that a program outside gohai writes. The program
-registers it with `gohai.WithExtension`, and gohai runs it next to the built-in
-collectors, with the same sources. Use an extension for a fact that only that
-program needs. A fact that each host has is a built-in collector in gohai.
+An extension is a collector in a Go module outside gohai, such as `acme.raid`.
+Use an extension for a fact that only one program needs. A fact that each host
+has is a built-in collector in gohai.
+
+An extension is Go code that a binary compiles in. Go cannot load a module into
+a binary that runs. Thus there are two ways to get an extension into a binary:
+
+- A program imports the module of the extension.
+- `gohai xbuild --with <package>[@<version>|=<dir>]` builds a gohai binary with
+  it, as `xcaddy` builds Caddy. It writes a `main.go` that imports `cmd` of
+  gohai and blank-imports each package, and a `go.mod`. Then it runs the `go`
+  command on `PATH`: `go mod tidy` and `go build`. A `--with` of the gohai
+  module sets the gohai that the binary builds from. A development build of
+  gohai does not know its version, so it needs one. `--dir` keeps the source of
+  a build that failed.
+
+Nothing loads at run time, so gohai needs no plugin protocol, no signature and
+no allowlist. An extension is trusted as each Go dependency is: by the person
+who adds it to the build, and by `go.sum` and the checksum database.
+
+### Write and register it
 
 `collector.New(name, category, collect, opts...)` makes an extension, an
 `*Of[T]`. `collect` is a `func(ctx, src source.Sources, prior) (*T, error)`, so
 `T`, the type of the fact, comes from the function, and the compiler refuses a
 function that returns another type. The function reads the host only through
-`src`, the sources of `gohai.WithSources`. gohai sets no field of the extension
-by reflection. `collector.OptIn()` and `collector.DependsOn(...)` change its
-default and its dependencies.
+`src`. gohai sets no field of the extension by reflection. `collector.OptIn()`
+and `collector.DependsOn(...)` change its default and its dependencies.
 
-The name is in lower case and has one dot, such as `acme.raid`. A built-in name
-has no dot, so the two cannot meet. `gohai.New` refuses a nil extension, a name
-of another form, a category that is not a `collector.Category` constant, a nil
-collect function, and a name that is already registered. It also refuses a
-dependency that is not registered, a dependency on the extension itself, and a
-dependency cycle. Thus `Collect` does not find these errors after it started,
-and it does not lose the facts of the other collectors. The `Extension`
-interface has an unexported method, so only an `Of` that `New` made is one.
+The `init` of the package of the extension calls `gohai.Register(ext)`. Then
+each `gohai.New` of the binary has the extension, and the CLI lists, collects
+and validates it. `Register` is the one global state of gohai, as `sql.Register`
+is the one of `database/sql`: an import that registers is how a binary gets a
+module that no code names. `Register` runs in `init`, so it returns no error.
+`gohai.New` checks each registered extension, and returns the error.
+`gohai.WithExtension(ext)` adds an extension to one `Gohai` only. An extension
+that both register adds one time.
+
+The name is in lower case and has one dot. A built-in name has no dot, so the
+two cannot meet. `gohai.New` refuses a nil extension, a name of another form, a
+category that is not a `collector.Category` constant, a nil collect function,
+and a name that is already registered. It also refuses a dependency that is not
+registered, a dependency on the extension itself, and a dependency cycle. Thus
+`Collect` does not find these errors after it started, and it does not lose the
+facts of the other collectors. The `Extension` interface has an unexported
+method, so only an `Of` that `New` made is one.
+
+### Read its fact
 
 A caller reads the fact typed, through the extension:
 `info, err := raid.From(facts)`. `From` gives nil and no error when the facts
@@ -255,26 +289,56 @@ over the same name reads that fact with no error, and gets zero values. The
 guard is the name: `gohai.New` refuses two extensions with one name, so a run
 has one `T` for each name.
 
-The built-ins keep their typed fields of `Facts`. `Facts` keeps the fact of an
-extension as JSON, and its JSON has the fact at the top level, under its name,
-next to the built-ins. A fact that does not encode is the error of its
-extension, with the status `failed`. When a caller decodes a second document
-into the same `Facts`, it has only the extension facts of that document.
+The built-ins keep their typed fields of `Facts`. The JSON of `Facts` has the
+fact of an extension at the top level, under its name, next to the built-ins. A
+fact that does not encode is the error of its extension, with the status
+`failed`. When a caller decodes a second document into the same `Facts`, it has
+only the extension facts of that document.
+
+### Learn it and check it
+
+Extensions describe themselves as the collectors do, with the four commands of a
+part that describes itself, each with `--json`. A binary that has the extension
+runs them:
+
+| Command                                | What it does                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| `gohai extension list`                 | Lists the extensions of the binary                                       |
+| `gohai extension get --name <name>`    | Shows the fact type, the fields, and what it reads on each platform      |
+| `gohai extension spec get`             | Prints each part of an extension                                         |
+| `gohai extension validate [--schema]`  | Checks each extension and each schema file, prints each fix, and exits 1 |
+| `gohai extension init <vendor>.<name>` | Writes the skeleton of a module, which builds and passes its test        |
+
+The rules of an extension are `gohai.ExtensionRules` in the SDK, and
+`gohai.CheckExtensions` applies them. They are the checks of `gohai.New`, and
+one more: the fact is a struct whose exported fields each have a JSON name,
+because `From` gives the fact after a JSON round trip. The rules are in the SDK
+so that the test of an extension checks them too: `extensiontest.Check(t, ext)`
+fails the test with the fix of each rule that the extension breaks.
+`internal/spec` gives the CLI the same rules. `cmd.NewExtensionCommand(path)` is
+exported, as `cmd.NewCollectorCommand` is.
+
+The binary has its skills. `gohai skill list|get|install` serves them, as
+`osapi skill` serves the skills of osapi. `install` writes them into a
+repository for Claude Code or Codex, with a section between markers in
+`CLAUDE.md` or `AGENTS.md`. The `gohai` skill teaches the reads, and the
+`write-an-extension` skill teaches an extension. Each skill sends the agent to
+the commands, and copies no rule.
+
+### Its schema
 
 The embedded schema of `pkg/gohai/validate` has no extensions. It accepts each
-value under a key of the form `<vendor>.<name>`.
+value under a key of the form `<vendor>.<name>`. A binary that has an extension
+checks its fact with `gohai validate`, against the schema of the extension.
 
-The gohai CLI does not import the code of a program. Thus the schema of an
-extension is also data. `validate.WriteExtensionSchema` writes the schema of `T`
-to `<vendor>.<name>.schema.json`. `gohai validate --extension-schemas <path>`
-reads those files, from a file or a directory, and you can give the flag more
-than one time. `validate.WithExtensionSchemas` gives `validate.JSON` the same
-check. With the flag or the option, each extension fact must agree with the
-schema that has its name, and an extension fact with no schema is an error.
-Without them, an extension fact passes with each value.
-
-The `write-an-extension` skill of gohai teaches an agent to write an extension,
-to test it on a fake host with `pkg/gohai/sourcetest`, and to check it.
+A binary that does not have the extension compiled in can check its fact only
+from a schema file. `validate.WriteExtensionSchema` writes the schema of `T` to
+`<vendor>.<name>.schema.json`. `gohai validate --extension-schemas <path>` reads
+those files, from a file or a directory, and you can give the flag more than one
+time. `validate.WithExtensionSchemas` gives `validate.JSON` the same check. With
+an extension in the binary, the flag or the option, each extension fact must
+agree with the schema that has its name, and an extension fact with no schema is
+an error. Without them, an extension fact passes with each value.
 
 ## Output
 
