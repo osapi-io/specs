@@ -34,18 +34,18 @@ sends a new change to try again.
 
 ## Who does what
 
-| Step | Who        | What                                                                                                                                          |
-| ---- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                  |
-| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                     |
-| 3    | Agent      | Starts the rescue timer, `osapi-rescue-<job>.timer`, which runs `osapi agent rescue --job <job>` after the rescue delay.                      |
-| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                 |
-| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                           |
-| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                  |
-| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                               |
-| 7b   | Agent      | Runs the confirm job: stops the timer, makes the record managed, removes the snapshot, and writes the final result, `ok`.                     |
-| 8    | systemd    | No confirm before the timer: runs the rescue. It puts each file back and runs `netplan apply`.                                                |
-| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`: `rolled back: the controller did not hear from <host> within <delay>`. |
+| Step | Who        | What                                                                                                                                           |
+| ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                   |
+| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                      |
+| 3    | Agent      | Starts the rescue timer, `osapi-rescue-<job>.timer`, which runs `osapi agent rescue --job <job>` after the rescue delay.                       |
+| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                  |
+| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                            |
+| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                   |
+| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                |
+| 7b   | Agent      | Runs the confirm job: stops the timer, makes the record managed, removes the snapshot, and writes the final result, `ok`.                      |
+| 8    | systemd    | No confirm before the timer: runs the rescue. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy. |
+| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`: `rolled back: the controller did not hear from <host> within <delay>`.  |
 
 The controller decides. The host only carries out the decision. The `pending`
 result in step 6 shows that the agent can write to NATS after the change. The
@@ -73,11 +73,17 @@ running agent.
 
 ## An interface that a change adds
 
-The rescue does not delete an interface. `netplan apply` does not delete a
-virtual interface that the config no longer defines. A lab test showed it: after
-a rescue removed a file with a dummy interface, the route through the interface
-went away and NATS came back, but the interface stayed on the host. Whether
-osapi deletes such an interface is open for a decision of the owner.
+osapi never runs `ip link`. A plain `netplan apply` does not delete a virtual
+interface that the config no longer defines. A lab test showed it: after a
+rescue removed a file with a dummy interface, the route through the interface
+went away and NATS came back, but the interface stayed. Thus the rescue first
+copies the config that the change tried, `/etc/netplan`, to `state/etc/netplan`
+in the snapshot. Then it puts the files back and runs
+`netplan apply --state <snapshot>/state`. netplan reads the tried config from
+that directory and deletes each virtual interface that it defines and the
+restored config does not. The revert of `netplan try` does the same. On
+ubuntu-1, with netplan 1.1.2, the dummy interface went away and NATS answered
+within 2 s.
 
 ## A reboot during the trial
 
