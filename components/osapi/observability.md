@@ -428,9 +428,10 @@ its own under each row (osapi-io/osapi#904).
 
 The dashboard has the same layout. `ComponentRow` in
 `ui/src/components/domain/component-row.tsx` puts the URL on a line under the
-row. An `http` or `https` URL is a link in the text color that opens in a new
+row. An `http` or `https` URL is a link in the logo's cyan that opens in a new
 tab, as the [UI colors](ui.md) say. A URL with a different scheme, such as
-`nats://`, is text, because a browser cannot open it.
+`tls://`, is text, because a browser cannot open it. The text has the same cyan,
+so each URL of a card has one color.
 
 ## Behaviors measure their own work
 
