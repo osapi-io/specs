@@ -483,7 +483,8 @@ terminal. A change to a color changes both.
 borders, the navigation, the stat numbers and URLs. A count of zero is gray,
 because `failed: 0` is not a failure. The `admin` role chip is gray, because a
 role is not a problem. A URL is a link in the logo's cyan that underlines on
-hover, as a link of the docs site is. A component row shows its status word only
+hover, as a link of the docs site is. A URL that a browser cannot open, such as
+`tls://`, is text in the same cyan. A component row shows its status word only
 when the status is not ok. The green dot says ok, so a card of healthy rows has
 one mark on each row, not two.
 
