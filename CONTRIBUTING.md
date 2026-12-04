@@ -195,9 +195,9 @@ Make a branch from `main` as `type/short-description`. Use the
 [Conventional Commits] type: `docs/add-firewall-page`,
 `fix/correct-retry-count`.
 
-A commit subject has 50 characters or fewer. Use the imperative, start with a
-capital letter, and do not end with a period. Wrap the body at 72 characters.
-Say what changed and why, not how.
+A commit subject has 50 characters or fewer. Use the imperative, write the text
+after the type in lower case, and do not end with a period. Wrap the body at 72
+characters. Say what changed and why, not how.
 
 If possible, keep a PR to one commit. Tell what changed and why in the
 description. A reviewer must not need the diff to find the reason.
