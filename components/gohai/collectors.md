@@ -48,6 +48,16 @@ type gets the source that the caller gave. `New()` is
 `NewWith(source.Sources{})`, the real host. `gohai.New(gohai.WithSources(src))`
 gives the same sources to each collector.
 
+`New` and `NewWith` return `collector.Collector`, not a type of the package, as
+`sha256.New` returns `hash.Hash`. The variant is unexported, and the family of
+`src` selects it when the collector is made. A concrete type for each package
+would only forward the methods of the variant. A read that the collector does
+not give is a function of the package that takes the sources, such as
+`process.Read(ctx, src, pid)`, which reads one process.
+
+A variant always has each source, because `NewWith` sets a zero source to the
+one of the real host. Thus a variant does not check a source for nil.
+
 The cloud collectors read the metadata service of their provider, such as
 `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives a
 transport that answers the metadata URLs, so a test reads no network. The tests
@@ -227,16 +237,18 @@ The shape that follows:
 
 ```
 pkg/gohai/collectors/<name>/
-  <name>.go                 Info, the Collector interface, New(), NewWith(src)
+  <name>.go                 Info, New(), NewWith(src)
   linux.go / darwin.go      per-OS structs, with FS, Exec and Now fields
   debian.go / rhel.go       only where a distro diverges
   <name>_public_test.go     one table-driven TestCollect keyed by variant
 ```
 
-Each collector has one `TestCollect`. It uses a table with a variant column that
-makes the correct struct for each OS. There is not one test file for each
-platform. That makes the file count larger by the number of platforms, and tests
-the dispatch one time in each file, not one time in total.
+Each collector has one `TestCollect`. It uses a table with a variant column. A
+row builds the collector with `NewWith`, with the family of its OS and a fake
+for each source, as a caller does. A test does not reach a variant through an
+alias. There is not one test file for each platform. That makes the file count
+larger by the number of platforms, and tests the dispatch one time in each file,
+not one time in total.
 
 ## What a field is called
 

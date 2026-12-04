@@ -231,16 +231,29 @@ default and its dependencies.
 
 The name is in lower case and has one dot, such as `acme.raid`. A built-in name
 has no dot, so the two cannot meet. `gohai.New` refuses a nil extension, a name
-of another form, a category that is not a `collector.Category` constant, and a
-name that is already registered. The `Extension` interface has an unexported
-method, so only an `Of` that `New` made is one.
+of another form, a category that is not a `collector.Category` constant, a nil
+collect function, and a name that is already registered. It also refuses a
+dependency that is not registered, a dependency on the extension itself, and a
+dependency cycle. Thus `Collect` does not find these errors after it started,
+and it does not lose the facts of the other collectors. The `Extension`
+interface has an unexported method, so only an `Of` that `New` made is one.
 
 A caller reads the fact typed, through the extension:
 `info, err := raid.From(facts)`. `From` gives nil and no error when the facts
 have no fact of the extension, and an error when the fact does not decode as a
 `T`. `From` reads by a `collector.Key`, and only `New` makes a key. Thus no
 caller reads the fact of an extension by a string. `From` also reads facts that
-come back from JSON. A field of the JSON that `T` does not have is ignored.
+come back from JSON.
+
+`Facts` keeps the fact of an extension as JSON. Thus `From` gives a copy of the
+value that the collect function returned, after a JSON round trip, also in the
+process that ran it. A field with the tag `json:"-"` comes back empty, and a
+`time.Time` loses its monotonic clock reading. `From` decodes as `encoding/json`
+does: a field of the JSON that `T` does not have is ignored, and a field of `T`
+that the JSON does not have stays zero. Thus an extension with a different `T`
+over the same name reads that fact with no error, and gets zero values. The
+guard is the name: `gohai.New` refuses two extensions with one name, so a run
+has one `T` for each name.
 
 The built-ins keep their typed fields of `Facts`. `Facts` keeps the fact of an
 extension as JSON, and its JSON has the fact at the top level, under its name,
