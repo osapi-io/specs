@@ -32,9 +32,11 @@ pinned by checksum. `~/.osapi-lab/bin/jaeger.version` records the version that
 the hub unpacked, so a new `lab_tracing_version` replaces the binary. Thus the
 hub needs no Docker. Each VM is also a launchd agent that runs `tart run`. Thus
 the fleet starts again when the hub reboots. Each VM runs `osapi-agent` under
-systemd. Agents connect out to NATS. Thus nothing needs a route into a VM. A VM
-gets to the hub at the `.1` address of its vmnet subnet. A remote machine gets
-to the hub by its tailnet name.
+systemd, and `osapi-rescue-boot.service`, which `lab_agent` installs as
+`osapi agent service install` does: at boot it rolls back each pending change of
+osapi (osapi-io/osapi#1707). Agents connect out to NATS. Thus nothing needs a
+route into a VM. A VM gets to the hub at the `.1` address of its vmnet subnet. A
+remote machine gets to the hub by its tailnet name.
 
 Each process sends its traces to Jaeger on the hub, over OTLP gRPC on 4317:
 
