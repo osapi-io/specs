@@ -224,8 +224,9 @@ make a file that one check accepts and the other check refuses.
 
 A consumer of `go` does these things:
 
-- It enables `gofumpt`, `goimports` and `golines` under `formatters:` in
-  `.golangci.yml`. `gofumpt` includes the rules of `gofmt`.
+- It enables `gofumpt`, `gci` and `golines` under `formatters:` in
+  `.golangci.yml`. `gofumpt` includes the rules of `gofmt`. `gci` checks the
+  three import groups and their order.
 - It records golangci-lint in the `tool (...)` block of `go.mod`. It does not
   record golines or gofumpt there. A separate tool gives a second version.
 - It adds a path that the formatters skip to `formatters.exclusions.paths`.
