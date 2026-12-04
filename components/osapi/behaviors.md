@@ -1274,13 +1274,26 @@ record that it had, and `file stale list` does not change.
 netplan applies a change with `netplan try --timeout 60`, not `netplan apply`,
 when the agent gives `h.Reach`, a request to its NATS server. After netplan
 applies the change, the agent calls `h.Reach` for 45 s at most. It confirms the
-change only when NATS answers. Otherwise `netplan try` reverts the files and the
-network at its timeout, and the job returns `netplan reverted the change: ...`.
-The record of the file goes back with the file, so a retry tries the change
-again. `netplan try` runs with a context that the job does not end: a change
-that cuts NATS makes the agent restart its consumers, and that ended the job. On
-the lab, the exec layer then killed `netplan try` before it reverted, and the
-change stayed (osapi-io/osapi#1670). A stop of the agent's service still stops
+change only when NATS answers. Otherwise `netplan try` reverts the network at
+its timeout, and the job returns `netplan reverted the change: ...`. netplan
+1.1.2 does not revert the files: a new file stays, and a changed file keeps its
+new content. Thus the agent puts the file back as it was, or removes a new file,
+and puts the record of the file back as it was before the change. A later
+`netplan apply` then does not make the change again, and a retry with the same
+input tries it again.
+
+`netplan generate` validates the change in a scratch root,
+`/run/osapi-netplan-generate`, with a copy of the netplan files. In the real
+root, it writes the network config of the change at once, and `netplan try` then
+keeps that config as the one to go back to. On the lab, a route that cut NATS
+stayed in the kernel after the revert (osapi-io/osapi#1707). When NATS sends the
+job again while the agent still runs it, the agent does not run it a second time
+([the job system](job-system.md#delivery-is-at-least-once-and-the-agent-owes-idempotency)).
+
+`netplan try` runs with a context that the job does not end: a change that cuts
+NATS makes the agent restart its consumers, and that ended the job. On the lab,
+the exec layer then killed `netplan try` before it reverted, and the change
+stayed (osapi-io/osapi#1670). A stop of the agent's service still stops
 `netplan try`, because systemd stops each process of the service. A change that
 `netplan try` cannot revert, such as a bond with parameters of its own, goes
 through `netplan apply`. The tests give no `h.Reach`, so the examples use

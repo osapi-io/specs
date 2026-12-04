@@ -126,6 +126,13 @@ agent checks before it runs the job**. `HasJobResponse` asks if osapi already
 recorded a response for that job. If it did, the agent acknowledges the message
 and runs nothing again.
 
+A new delivery can also come while the first run still runs: a job that outlives
+its AckWait while the agent cannot reach NATS to extend it comes again when the
+agent reconnects. Then `HasJobResponse` finds nothing yet. Thus the agent keeps
+the keys of the jobs that it runs now, and acknowledges such a delivery without
+a second run. On the lab, a netplan change that cut a VM off from NATS ran two
+times before this, and cut the VM off again (osapi-io/osapi#1707).
+
 Four operations make this important in practice, because nobody can make them
 safe to do again:
 
