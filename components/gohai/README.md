@@ -28,7 +28,31 @@ change there gets to the next CI run of gohai.
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [How a collector gathers facts](collectors.md) | The sources a collector reads through, what it reads, what a field is called, and `gohai collector` |
 
-## The collector contract (`internal/collector/collector.go`)
+## The package layout
+
+The library is `pkg/gohai`, an SDK with only the parts that a caller uses. Its
+private support is in `pkg/gohai/internal/`, which a program outside gohai
+cannot import. The CLI is a consumer of the library. The top-level `internal/`
+holds only code of the CLI, and no program calls the CLI.
+
+| Package                    | Public | What it has                                                                    |
+| -------------------------- | ------ | ------------------------------------------------------------------------------ |
+| `pkg/gohai`                | yes    | `New`, `Facts` and the options                                                 |
+| `pkg/gohai/collector`      | yes    | The collector contract, its errors, `Family`, and the extensions of `New[T]`   |
+| `pkg/gohai/collectors/...` | yes    | One package for each built-in collector: its typed `Info`, `New` and `NewWith` |
+| `pkg/gohai/source`         | yes    | The sources that a collector reads through                                     |
+| `pkg/gohai/sourcetest`     | yes    | The fake host of a collector test, with no testify and no gomock in its API    |
+| `pkg/gohai/validate`       | yes    | The embedded JSON Schema of the facts, the schemas of extensions, and `JSON`   |
+| `pkg/gohai/ocsf`           | yes    | The conversion of the facts to OCSF                                            |
+| `pkg/gohai/internal/...`   | no     | The engine, the source wiring, the mocks, the generators, and the shared code  |
+| `cmd`                      | no     | The CLI commands                                                               |
+| `internal/...`             | no     | The CLI: its output, the catalog of the collectors, the rules and the read log |
+
+No public signature has a type of a library outside the standard library, avfs
+and gohai. Thus a change of `santhosh-tekuri/jsonschema` or of gomock is not a
+change of the SDK.
+
+## The collector contract (`pkg/gohai/collector/collector.go`)
 
 The interface has five methods, and nothing more.
 
@@ -104,24 +128,25 @@ its status is `failed`. Thus the dependents of that dependent do not run either.
 is in `prior` only when it finished first, and that can change from one run to
 the next. Declare what you read.
 
-## The registry (`internal/collector/registry.go`)
+## The registry (`pkg/gohai/internal/registry/registry.go`)
 
-A caller uses seven exported functions, and nothing more.
+The registry is the engine of `pkg/gohai`, and only `pkg/gohai` uses it. It has
+seven exported functions, and nothing more.
 
 ```
 NewRegistry  Register  Get  Names  NamesInCategory  SelectedWith  Run
 ```
 
 `Names` and `NamesInCategory` return sorted names. `Register` refuses a
-duplicate name, and a collector that `CheckSources` refuses: a field with a
+duplicate name, and a collector that `wire.CheckSources` refuses: a field with a
 source name such as `FS` or `Exec`, and another type.
 
 `Run` takes `Hooks`, with three optional callbacks. `OnError` gets the error of
 each collector that failed or was partial. `OnComplete` gets the time of each
 collector. `OnStatus` gets the status and the error of each collector that ran,
 or that a failed dependency stopped. A collector that panics gives a
-`*PanicError`, which has the stack. Thus one collector does not stop the process
-that runs gohai.
+`*collector.PanicError`, which has the stack. Thus one collector does not stop
+the process that runs gohai.
 
 The registry adds the declared dependencies of each requested collector
 (`expandWithDeps`). It starts a collector when each of its dependencies has
@@ -137,19 +162,21 @@ order of a list. After a context is cancelled, no collector starts, and `Run`
 returns the facts that finished with the error of the context.
 
 The `Facts` struct in `pkg/gohai/facts.go` is the one list of the collectors.
-`pkg/gohai/gen` reads it and writes `pkg/gohai/builtins.gen.go`, which holds the
-registration of each collector package and the cases of `Facts.set`. Thus a
-registration, a `Facts` field and a `set` case cannot disagree. To add a
-collector, add its field to `Facts` and run `just generate`. Do not edit
-`builtins.gen.go`, because the next `go generate` writes over it.
+`pkg/gohai/internal/gen` reads it and writes `pkg/gohai/builtins.gen.go`, which
+holds the registration of each collector package and the cases of `Facts.set`.
+It also writes `internal/catalog/builtins.gen.go`, the same list for the CLI,
+which cannot import `pkg/gohai/internal`. Thus a registration, a `Facts` field
+and a `set` case cannot disagree. To add a collector, add its field to `Facts`
+and run `just generate`. Do not edit `builtins.gen.go`, because the next
+`go generate` writes over it.
 
 `registerBuiltins` returns the error of a collector that does not register, and
-`gohai.New` and `gohai.NewRegistry` return it. `TestBuiltinCollectors` in
-`pkg/gohai` checks the lists that the generator does not write. It fails when a
-collector has no `Facts` field that `Facts.set` fills, when a field of `Facts`
-has no collector, or when a collector has no description in `Collectors()`, no
-schema property or no page under `docs/collectors`. It also fails when a source
-field of a collector does not get the source that the caller gave.
+`gohai.New` returns it. `TestBuiltinCollectors` in `pkg/gohai` checks the lists
+that the generator does not write. It fails when a collector has no `Facts`
+field that `Facts.set` fills, when a field of `Facts` has no collector, or when
+a collector has no schema property or no page under `docs/collectors`. It also
+fails when a source field of a collector does not get the source that the caller
+gave.
 
 ## The SDK API (`pkg/gohai`)
 
@@ -168,23 +195,86 @@ fails, because the default `shard` depends on `dmi`.
 `Facts.Err(name)` returns the error value of a collector, and `Errors` has its
 text. `Err` is not nil for each collector with the status `failed` or `partial`.
 For a collector that panicked, or whose dependency panicked, the error is a
-`*gohai.PanicError`, with the stack. Use `errors.As` to get it. `Facts` that a
-caller reads back from JSON have only `Errors`, so `Err` is nil for them. When
+`*collector.PanicError`, with the stack. Use `errors.As` to get it. `Facts` that
+a caller reads back from JSON have only `Errors`, so `Err` is nil for them. When
 the context is cancelled, `Collect` returns the error and the `Facts` of the
 collectors that finished.
 
-`Collectors`, `CollectorSpec`, `Field` and `Reads` describe each collector: its
-fields, how a caller builds it and what it reads on each platform. osapi reads
-them, so they stay public. `NewRegistry` returns a `Registry` interface: the
-sorted names of the collectors and their categories. The CLI uses it for its
-flags.
+`New` takes one option type, and each option has a meaning for it.
+`WithCategory` takes `collector.Category` values.
 
-The rules of a collector are not in the SDK. `internal/spec` has them, and only
-`gohai collector validate` uses them.
+The description of each collector is not in the SDK. `internal/catalog` has it:
+`Specs`, `Spec`, `Field` and `Reads` give its fields, how a caller builds it and
+what it reads on each platform, and `Registry` gives the sorted names and the
+categories, for the flags of the CLI. `internal/spec` has the rules of a
+collector, which `gohai collector validate` checks. A program gets the same
+output from the command, which it mounts with `cmd.NewCollectorCommand(path)`.
 
-Each collector package exports a `Collector` interface that embeds the contract
-of `internal/collector`. Thus a public type names internal types. Nobody outside
-gohai builds a collector, and gohai#624 records the decision about this.
+Each collector package exports its `Info`, `New` and `NewWith`, which return a
+`collector.Collector`. Its variants, such as `linux` and `darwin`, are not
+exported. An `export_test.go` gives the tests of the package an alias of each.
+
+## Extensions
+
+An extension is a collector that a program outside gohai writes. The program
+registers it with `gohai.WithExtension`, and gohai runs it next to the built-in
+collectors, with the same sources. Use an extension for a fact that only that
+program needs. A fact that each host has is a built-in collector in gohai.
+
+`collector.New(name, category, collect, opts...)` makes an extension, an
+`*Of[T]`. `collect` is a `func(ctx, src source.Sources, prior) (*T, error)`, so
+`T`, the type of the fact, comes from the function, and the compiler refuses a
+function that returns another type. The function reads the host only through
+`src`, the sources of `gohai.WithSources`. gohai sets no field of the extension
+by reflection. `collector.OptIn()` and `collector.DependsOn(...)` change its
+default and its dependencies.
+
+The name is in lower case and has one dot, such as `acme.raid`. A built-in name
+has no dot, so the two cannot meet. `gohai.New` refuses a nil extension, a name
+of another form, a category that is not a `collector.Category` constant, a nil
+collect function, and a name that is already registered. It also refuses a
+dependency that is not registered, a dependency on the extension itself, and a
+dependency cycle. Thus `Collect` does not find these errors after it started,
+and it does not lose the facts of the other collectors. The `Extension`
+interface has an unexported method, so only an `Of` that `New` made is one.
+
+A caller reads the fact typed, through the extension:
+`info, err := raid.From(facts)`. `From` gives nil and no error when the facts
+have no fact of the extension, and an error when the fact does not decode as a
+`T`. `From` reads by a `collector.Key`, and only `New` makes a key. Thus no
+caller reads the fact of an extension by a string. `From` also reads facts that
+come back from JSON.
+
+`Facts` keeps the fact of an extension as JSON. Thus `From` gives a copy of the
+value that the collect function returned, after a JSON round trip, also in the
+process that ran it. A field with the tag `json:"-"` comes back empty, and a
+`time.Time` loses its monotonic clock reading. `From` decodes as `encoding/json`
+does: a field of the JSON that `T` does not have is ignored, and a field of `T`
+that the JSON does not have stays zero. Thus an extension with a different `T`
+over the same name reads that fact with no error, and gets zero values. The
+guard is the name: `gohai.New` refuses two extensions with one name, so a run
+has one `T` for each name.
+
+The built-ins keep their typed fields of `Facts`. `Facts` keeps the fact of an
+extension as JSON, and its JSON has the fact at the top level, under its name,
+next to the built-ins. A fact that does not encode is the error of its
+extension, with the status `failed`. When a caller decodes a second document
+into the same `Facts`, it has only the extension facts of that document.
+
+The embedded schema of `pkg/gohai/validate` has no extensions. It accepts each
+value under a key of the form `<vendor>.<name>`.
+
+The gohai CLI does not import the code of a program. Thus the schema of an
+extension is also data. `validate.WriteExtensionSchema` writes the schema of `T`
+to `<vendor>.<name>.schema.json`. `gohai validate --extension-schemas <path>`
+reads those files, from a file or a directory, and you can give the flag more
+than one time. `validate.WithExtensionSchemas` gives `validate.JSON` the same
+check. With the flag or the option, each extension fact must agree with the
+schema that has its name, and an extension fact with no schema is an error.
+Without them, an extension fact passes with each value.
+
+The `write-an-extension` skill of gohai teaches an agent to write an extension,
+to test it on a fake host with `pkg/gohai/sourcetest`, and to check it.
 
 ## Output
 
@@ -192,9 +282,9 @@ The collectors give facts as Go values. `FromFacts` in `pkg/gohai/ocsf` changes
 them to an OCSF form. It converts what gohai already collected. It is not a
 second collection path.
 
-`schemas/gohai.schema.json` describes the fact output, with `_errors`, `_status`
-and `_timings`. The code under `schemas/gen` generates it. Thus the next run
-removes a change that you make by hand.
+`pkg/gohai/validate/gohai.schema.json` describes the fact output, with
+`_errors`, `_status` and `_timings`. `pkg/gohai/internal/schemagen` writes it
+from `gohai.Facts`. Thus the next run removes a change that you make by hand.
 
 ## Counting collectors
 
@@ -235,7 +325,7 @@ each family and its public test suite.
 
 ## Known limitations
 
-There are four.
+There are three.
 
 **An undeclared dependency works only some of the time.** `prior` **can** have
 collectors that a collector did not declare. A read of one of those works only
@@ -248,13 +338,8 @@ keys, the full package inventory, the full service list and each cloud
 collector. A consumer who expects one of those in a default run gets no value
 and no error. Those collectors did not run, so they have no status.
 
-**`schemas/gohai.schema.json` is generated.** The next run of `schemas/gen`
-removes a change that you make by hand.
-
-**A program cannot add its own collectors.** The contract is in `internal/`, and
-`Facts` has a field only for each built-in collector. Extensions are planned,
-not built: gohai#391 asks for them, and gohai#566 records the design, a small
-public `Extension` interface that a program implements and registers.
+**`pkg/gohai/validate/gohai.schema.json` is generated.** The next run of
+`pkg/gohai/internal/schemagen` removes a change that you make by hand.
 
 ## Not covered here
 

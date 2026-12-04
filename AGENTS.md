@@ -164,7 +164,7 @@ Do not run checks while you edit. Run them one time, before the commit:
   `test/integration` and `ui/` for the old path, the old API page and the old
   command words. Run `go test ./cmd/` too.
 - When you add or change a gohai collector field, run `go generate ./...`, which
-  writes `schemas/gohai.schema.json`, and `just md-fmt`.
+  writes `pkg/gohai/validate/gohai.schema.json`, and `just md-fmt`.
 
 ## Open a pull request
 
