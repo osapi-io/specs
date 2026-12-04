@@ -58,15 +58,16 @@ not give is a function of the package that takes the sources, such as
 A variant always has each source, because `NewWith` sets a zero source to the
 one of the real host. Thus a variant does not check a source for nil.
 
-The cloud collectors read the metadata service of their provider, such as
-`http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives a
-transport that answers the metadata URLs, so a test reads no network. The tests
-of gohai use `pkg/gohai/sourcetest.HTTP`. A zero `HTTP` is one transport that
-all the cloud collectors share. It uses no proxy, because the metadata addresses
-are link-local. Some cloud collectors also read the host: azure reads the
-waagent binary and the dhclient leases, linode reads the apt sources and runs
-`ip -o -4 addr show`, openstack reads `/etc/passwd`, and scaleway reads
-`/proc/cmdline`. They read through `FS` and `Exec`.
+Each cloud collector except linode reads the metadata service of its provider,
+such as `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives
+a transport that answers the metadata URLs, so a test reads no network. The
+tests of gohai use `pkg/gohai/sourcetest.HTTP`. A zero `HTTP` is one transport
+that all the cloud collectors share. It uses no proxy, because the metadata
+addresses are link-local. Some cloud collectors also read the host: azure reads
+the waagent binary and the dhclient leases, linode reads the apt sources and
+runs `ip -o -4 addr show`, openstack reads `/etc/passwd`, and scaleway reads
+`/proc/cmdline`. They read through `FS` and `Exec`. linode has no metadata
+service, so it reads only the host.
 
 osapi gives the sources of `host.Host`. Thus a behavior of osapi calls a
 collector, and the example of the behavior runs on the fake host.
@@ -155,9 +156,8 @@ osapi mounts the same command as `osapi agent collector`, through
 the examples and the hints name. Thus the two binaries print the same collectors
 from the same code. A change to the output goes in gohai first.
 
-The constructor is `<package>.NewWith(src)` for a collector that reads the host,
-and `<package>.New()` for a cloud collector. The fields come from the field of
-`gohai.Facts` whose JSON name is the name of the collector.
+The constructor is `<package>.NewWith(src)` for each collector. The fields come
+from the field of `gohai.Facts` whose JSON name is the name of the collector.
 
 The reads are not written by hand. `catalog.Specs()` runs each collector on an
 empty host of debian, rhel and darwin, through `internal/readlog`, which logs
@@ -165,8 +165,9 @@ each file that the collector opens or looks at and each command that it runs.
 Thus the list agrees with the code, and it cannot be stale. The empty host is
 the limit: a collector reads under these paths when they have content, such as
 each device under `/sys/class/net`, and the list does not show those reads. A
-cloud collector reads the metadata service of its provider over HTTP, which
-`readlog` does not log. Thus it is not run, and its entry names the service.
+cloud collector also runs, with an `HTTP` that does not connect, and `readlog`
+does not log HTTP. Thus the list has its reads of the host, and its `network`
+entry names the metadata service.
 
 `validate` checks four rules: a name of lowercase letters, digits and
 underscores, with no two the same; a category of the roster; a field of
