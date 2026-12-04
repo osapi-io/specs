@@ -36,15 +36,17 @@ filesystem with `/System/Library/CoreServices/SystemVersion.plist` and no
 family one time and gives it to each collector.
 
 Each collector has `NewWith(src)`. `NewWith` selects the variant from the family
-of `src`. `collector.Wire` gives the variant the `FS`, `Exec`, `Now`,
-`Resolver`, `HTTP` and `Family` of `src`. `Wire` does not set a variant field
-with one of those names and a different type. `CheckSources` finds that field,
-and `Registry.Register` refuses the collector, so `gohai.New` returns an error.
-Without this check, the collector reads the real host under a fake host, and
-nothing tells the caller. A test in `pkg/gohai` checks that each field of each
-built-in collector that has a source type gets the source that the caller gave.
-`New()` is `NewWith(source.Sources{})`, the real host.
-`gohai.New(gohai.WithSources(src))` gives the same sources to each collector.
+of `src`. `Wire` in `pkg/gohai/internal/wire` gives the variant the `FS`,
+`Exec`, `Now`, `Resolver`, `HTTP` and `Family` of `src`. `Wire` does not set a
+variant field with one of those names and a different type. `CheckSources` finds
+that field, and the registry refuses the collector, so `gohai.New` returns an
+error. The contract of these fields is internal to gohai. An extension gets its
+sources as an argument of its function. Without this check, the collector reads
+the real host under a fake host, and nothing tells the caller. A test in
+`pkg/gohai` checks that each field of each built-in collector that has a source
+type gets the source that the caller gave. `New()` is
+`NewWith(source.Sources{})`, the real host. `gohai.New(gohai.WithSources(src))`
+gives the same sources to each collector.
 
 The cloud collectors read the metadata service of their provider, such as
 `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives a
@@ -127,8 +129,9 @@ the status `partial`.
 
 ## What each collector is, from the binary
 
-`gohai.Collectors()` describes each built-in collector, and `gohai collector`
-prints the same data. The commands have the shape of the DSL commands of osapi:
+`catalog.Specs()` in the `internal/catalog` package of the CLI describes each
+built-in collector, and `gohai collector` prints the same data. It is not in the
+SDK. The commands have the shape of the DSL commands of osapi:
 
 | Command                          | Shows                                                                |
 | -------------------------------- | -------------------------------------------------------------------- |
@@ -146,21 +149,19 @@ The constructor is `<package>.NewWith(src)` for a collector that reads the host,
 and `<package>.New()` for a cloud collector. The fields come from the field of
 `gohai.Facts` whose JSON name is the name of the collector.
 
-The reads are not written by hand. `gohai.Collectors()` runs each collector on
-an empty host of debian, rhel and darwin, through `pkg/gohai/internal/readlog`,
-which logs each file that the collector opens or looks at and each command that
-it runs. Thus the list agrees with the code, and it cannot be stale. The empty
-host is the limit: a collector reads under these paths when they have content,
-such as each device under `/sys/class/net`, and the list does not show those
-reads. A cloud collector reads the metadata service of its provider over HTTP,
-which `readlog` does not log. Thus it is not run, and its entry names the
-service.
+The reads are not written by hand. `catalog.Specs()` runs each collector on an
+empty host of debian, rhel and darwin, through `internal/readlog`, which logs
+each file that the collector opens or looks at and each command that it runs.
+Thus the list agrees with the code, and it cannot be stale. The empty host is
+the limit: a collector reads under these paths when they have content, such as
+each device under `/sys/class/net`, and the list does not show those reads. A
+cloud collector reads the metadata service of its provider over HTTP, which
+`readlog` does not log. Thus it is not run, and its entry names the service.
 
 `validate` checks four rules: a name of lowercase letters, digits and
 underscores, with no two the same; a category of the roster; a field of
 `gohai.Facts` for the facts; and dependencies that are other registered
-collectors. osapi reads `gohai.Collectors()` to tell an author of a behavior
-which facts exist (osapi-io/osapi#1016).
+collectors. A program that needs the list mounts the command, as osapi does.
 
 ## Choosing what to read
 
@@ -196,10 +197,11 @@ the output of `hostname`, with no lookup (osapi-io/gohai#316).
 
 **A `Collect` method never uses `os.ReadFile`, `exec.Command` or `time.Now`.**
 It uses `FS`, `Exec` and `Now`. A test gives the files and the command output
-through `pkg/gohai/sourcetest`, and does not touch the host. The command runner
-of a test is `MockRunner` in `pkg/gohai/source/mocks`, which mockgen generates.
-It is exported, so a caller such as osapi tests its own use of gohai with the
-same double, and nobody writes a runner by hand (osapi-io/gohai#314). A new
+through `pkg/gohai/sourcetest`, and does not touch the host.
+`sourcetest.Commands` holds the output of each command line, and its `Runner` is
+the `source.Runner` that answers them. A caller tests its own use of gohai with
+the same fake host, and nobody writes a runner by hand (osapi-io/gohai#314). The
+gomock doubles of gohai's own tests are in `pkg/gohai/internal/mocks`. A new
 collector breaks this rule most often. A reviewer must look for it first.
 
 Two facts changed on purpose, to follow Ohai. On Linux, `machine_id` reads
