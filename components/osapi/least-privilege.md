@@ -154,6 +154,9 @@ each part of it.
   marked `RootEquivalent()`, and the docs page of the behavior says so.
 - Each path that the root program reads as input is in `Reads`, and the `osapi`
   user cannot write it.
+- A read never runs a program through sudo. Only a write, an action or a
+  privileged step does. The `Sudo` field of `osapi dsl behavior spec get` says
+  so.
 - Each rule is safe when the agent's own checks are skipped.
 
 The program list is a denylist in osapi. `behavior validate` fails on a listed
@@ -475,15 +478,22 @@ same probes through a matcher in Go that has the glob rules of sudo:
 The matcher is a copy of sudo, and a copy can differ on an edge. Thus it only
 gives a fast answer. The containers and the lab give the answer that counts.
 
+**The write examples run as `osapi` in CI.** The integration job of CI creates
+the `osapi` user, installs the rendered sudoers files and drop-ins of each
+behavior, and runs the agent as that user, with privilege escalation on. Then it
+runs each write example of the integration tests. CI no longer runs them as
+root. Thus a call that the rules do not permit fails in CI, not first on a host.
+
 The same run fails a rule that breaks [the rule](#the-rule), a program on the
 denylist that is not in a privileged step or marked `RootEquivalent()`, and a
 declared read path that the agent writes.
 
 **The fake host checks each call.** A behavior test fails when a method runs a
-program with sudo, and the command line does not match a declared call. It also
-fails when a method writes a path that only root can write, outside a privileged
-step, or runs a program that only root can run there. Thus the declaration and
-the code cannot become different.
+program with sudo, and the command line does not match a declared call. It fails
+when a read makes a privileged call, declared or not. It also fails when a
+method writes a path that only root can write, outside a privileged step, or
+runs a program that only root can run there. Thus the declaration and the code
+cannot become different.
 
 **Preflight** fails the agent only when sudo cannot run without a password at
 all. Each other finding is a warning, because it fails only the operations that
@@ -513,6 +523,21 @@ The warning names the line of `sudo -n -l`. The agent still starts. The admin
 removes the wide rule and installs the rendered file. A text check misses a wide
 class such as `[!-~]`, which has no `*` and no `?`. The probe with the extra
 argument finds it.
+
+## Who may call a privileged write
+
+**Build now.** A write that can reach root, or that makes a trust decision for
+the host, is `.AdminOnly()`. Such a write is each write and action of a behavior
+with a declared call or a privileged step, each write of the trust store of the
+certificate behavior, and each write of docker and image. A role other than
+`admin` can then not call it. The permissions of the roles are in
+[Permissions](permissions.md).
+
+A declaration that opens such a write to other roles gives its reason, with
+`.NotAdminOnly("<reason>")`. `behavior get` and the docs page of the behavior
+print the reason. `behavior validate` fails such a write that has neither
+`.AdminOnly()` nor a reason. Thus a person decides each exception, and the
+decision is in the declaration, not in a review.
 
 ## Command exec and docker exec
 
@@ -603,12 +628,16 @@ are labels, not paths, and harder to render.
    the preflight probes and warnings, `--section` in `behavior get`, the unit
    with no capability, and the rule in the output of
    `osapi dsl behavior spec get`, which CONTRIBUTING.md and the build-a-behavior
-   skill link to.
+   skill link to. Also: no privileged call in a read, `.AdminOnly()` for each
+   write that can reach root, and the integration write examples as `osapi` in
+   CI.
 4. Build now: `Privileged`, `Escalate` and `osapi agent privileged`, with sysctl
    first, and a privileged step or `RootEquivalent()` for each behavior that
    declares a program on the denylist. The silent apply failure is fixed (osapi
    #692).
-5. Build now: a user for each component, and its pages in the osapi docs.
+5. Build now: a user for each component, and its pages in the osapi docs. gohai
+   first adds to the spec of each collector what it needs privilege for
+   (osapi-io/gohai#817). The agent reads it to tell which facts it cannot have.
 6. Build now: one docs page for the privileges of the agent, which replaces
    `architecture/security.md`'s privilege part and
    `operate/secure/agent-hardening.md` (osapi-io/osapi#1908).

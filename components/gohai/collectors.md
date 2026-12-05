@@ -169,10 +169,21 @@ cloud collector also runs, with an `HTTP` that does not connect, and `readlog`
 does not log HTTP. Thus the list has its reads of the host, and its `network`
 entry names the metadata service.
 
+**Build now** (osapi-io/gohai#817). The spec of each collector also says what
+the collector needs privilege for, and what it does when it runs without
+privilege: it leaves a field empty with the status `partial`, or it gives no
+facts with the status `failed`. A collector that needs no privilege says so.
+`gohai collector get` and `spec get` print it. osapi runs its agent as a user
+that is not root ([Least privilege](../osapi/least-privilege.md)). It reads this
+field to tell an operator which facts that agent cannot have, and does not
+guess.
+
 `validate` checks four rules: a name of lowercase letters, digits and
 underscores, with no two the same; a category of the roster; a field of
 `gohai.Facts` for the facts; and dependencies that are other registered
-collectors. A program that needs the list mounts the command, as osapi does.
+collectors. With osapi-io/gohai#817, it also fails a collector whose spec does
+not say what it needs privilege for. A program that needs the list mounts the
+command, as osapi does.
 
 ## Choosing what to read
 
