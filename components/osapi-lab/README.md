@@ -379,9 +379,14 @@ the units.
 ### On each VM
 
 The image creates the `osapi` user, the group `osapi-admin` with the lab's login
-user in it, and the base unit of the agent: `User=osapi`, no
-`AmbientCapabilities=`, an empty `CapabilityBoundingSet=`,
-`ReadWritePaths=-/run/sudo` and `StateDirectory=osapi`. The config has
+user in it, and the base unit of the agent that osapi renders for the platform
+of the VM: `User=osapi`, no `AmbientCapabilities=`, the base
+`CapabilityBoundingSet=` that sudo needs, `ReadWritePaths=-/run/sudo` and
+`StateDirectory=osapi`
+([Capabilities](../osapi/least-privilege.md#capabilities)). The image adds the
+login user to `osapi-admin` before the image is saved. Thus each session on a
+clone has the group. A recipe that adds the group on a running VM opens a new
+SSH session after it, so the first `just int` has the group. The config has
 `agent.privilege_escalation.enabled: true` and the binary path
 `/usr/local/bin/osapi`. The image has no sudoers rule, because the rules change
 with each build.
@@ -409,7 +414,9 @@ the lab, the `osapi` user can thus reach root through docker. A host outside the
 lab installs only the behaviors that it enables.
 
 `just int` runs as before, under the final unit. Thus each write test proves
-that the rendered rules let the real calls through, on each VM. Then it checks
+that the rendered rules let the real calls through, on each VM, and that the
+bounding set of the unit lets sudo change to root. The run includes one declared
+call, one privileged step, and one step that changes an owner. Then it checks
 the refusals on each VM:
 
 - each probe of `behavior validate`, through `sudo -l -U osapi` and the command
@@ -441,9 +448,12 @@ cannot read, and outside each folder that TCC protects. The binaries go to a
 directory that root owns. The operator key stays in `~/.osapi-lab/nats`, which
 only the user of the hub reads.
 
-The recipes run as the user of the hub, which is in `_osapi-admin`. Thus
-`just int` and the `client` role read the signing key, and mint the token of
-`cli.yaml` with `osapi controller token`, as today, with no `sudo -u`.
+The recipes run as the user of the hub, which is in `_osapi-admin`. `hub_host`
+adds the user to the group before it starts a component. A shell that started
+before that does not have the group. macOS has no `sg`, so the recipes run the
+first admin command in a new login shell. Thus `just int` and the `client` role
+read the signing key, and mint the token of `cli.yaml` with
+`osapi controller token`, as today, with no `sudo -u`.
 
 NATS and the controller bind the `.1` address of the vmnet subnet and the
 tailnet address. The `.1` address exists only after the first `tart run`, and
