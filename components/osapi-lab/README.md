@@ -599,7 +599,8 @@ cloned one time. After that, each deploy copies the new build into it and
 restarts its agent, as an operator upgrades a host. It keeps its machine ID, the
 KV records of its agent, its file state, its consumers and its job history. This
 breaks the rule that a VM is its image, for one VM only. It keeps the config and
-the packages of its first image. A change to `packer/` does not get to it.
+the packages of its first image. A change to `packer/` does not get to it,
+except the three rescue units, which `lab_agent` installs on each VM.
 `just rebuild debian-lts` bakes its image again and replaces it, so a person can
 reset it. `fleet_ready` and `nats_consumers` check it as they check the other
 VMs (osapi-io/osapi-lab#49).
