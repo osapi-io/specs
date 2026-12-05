@@ -279,6 +279,14 @@ is important.
 | `timeout` | the controller stopped waiting; unknown whether it ran |
 | `pending` | it ran, and the controller has not confirmed it yet    |
 
+The controller computes the status of a host from the events, not from the last
+event. Each status has a rank in `job.StatusPriority` (`internal/job/types.go`),
+and the host takes the event of the highest rank: submitted 0, acknowledged 1,
+started 2, `pending` 3, failed and skipped 4, completed and retried 5, refused
+6\. A final result thus outranks `pending`, and a late `started` event never
+replaces a result. The timeline of the job shows each event in the order that it
+happened: a change that was rolled back shows `pending` and then `failed`.
+
 `pkg/sdk/client/status.go` has them. `internal/job/client/client.go` makes the
 timeout row. No agent reports it. That is why it cannot tell more.
 

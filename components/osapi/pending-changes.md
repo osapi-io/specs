@@ -34,26 +34,32 @@ sends a new change to try again.
 
 ## Who does what
 
-| Step | Who        | What                                                                                                                                                                                                                                            |
-| ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` as the agent, on a copy of `/etc/netplan` that the agent owns, with the files at mode 0600. This step needs no sudo rule.                                                    |
-| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                                                                                                                       |
-| 3    | Agent      | Starts the rescue unit `osapi-rescue@<job>`, an instance of the template `osapi-rescue@.service`, and checks with `systemctl is-active` that it runs. The unit runs `osapi agent rescue --wait --job <job>`, which waits until the rescue time. |
-| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                                                                                   |
-| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                                                                                                                             |
-| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                                                                                                                    |
-| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                                                                                                                 |
-| 7b   | Agent      | Runs the confirm job: stops the unit, keeps the snapshot as a confirm that is not finished, makes the record managed, writes the final result, `ok`, and then removes the snapshot.                                                             |
-| 8    | systemd    | No confirm before the rescue time: the unit rolls the change back. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy.                                                                             |
-| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`, with the error code `rolled_back`: `rolled back: the controller did not hear from <host> within <delay>`.                                                                |
+| Step | Who        | What                                                                                                                                                                                                                                                                                                  |
+| ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Agent      | Starts the unit `osapi-netplan-check@<job>`. The unit runs as root: it builds a tree under `/run/osapi-rescue-check`, copies `/etc/netplan` into it, puts the new content on it, and runs `netplan generate --root-dir` on the tree. If netplan refuses the content, the start fails with the reason. |
+| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                                                                                                                                                                             |
+| 3    | Agent      | Starts the rescue unit `osapi-rescue@<job>`, an instance of the template `osapi-rescue@.service`. The unit runs `osapi agent rescue --wait --job <job>`. It tells systemd that it is ready after it loaded the job, so the start returns only for a rescue that waits.                                |
+| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                                                                                                                                         |
+| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                                                                                                                                                                                   |
+| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                                                                                                                                                                          |
+| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                                                                                                                                                                       |
+| 7b   | Agent      | Runs the confirm job: stops the unit, keeps the snapshot as a confirm that is not finished, makes the record managed, writes the final result, `ok`, and then removes the snapshot.                                                                                                                   |
+| 8    | systemd    | No confirm before the rescue time: the unit rolls the change back. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy.                                                                                                                                   |
+| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`, with the error code `rolled_back`: `rolled back: the controller did not hear from <host> within <delay>`.                                                                                                                      |
+
+The status of a job is the event of the highest rank, so the final result
+outranks `pending`. The timeline shows both events, in order.
+[Job system](job-system.md#what-a-caller-gets-back) has the ranks.
 
 The controller decides. The host only carries out the decision. The `pending`
 result in step 6 shows that the agent can write to NATS after the change. The
 confirm job in step 7 shows that the controller can reach the agent. A change
 that breaks either direction is rolled back.
 
-There is no command to confirm or to roll back by hand. When NATS is down,
-nobody can reach the agent. A person waits for the rescue unit.
+There is no remote command to confirm or to roll back by hand. When NATS is
+down, nobody can reach the agent. A person who has root on the host can run
+`osapi agent rescue --job <job>` or `osapi agent rescue --all`, which rolls the
+change back at once. Otherwise the person waits for the rescue unit.
 
 ## The snapshot
 
@@ -77,12 +83,15 @@ The snapshot is in `/var/lib/osapi/pending/<job>/`:
 - `rolled-back.json`: written by the rescue. The agent reads it, writes the
   final result, and removes the directory.
 
-The directory of a job has three names, and the name shows the stage. `<job>` is
+The directory of a job has four names, and the name shows the stage. `<job>` is
 a pending change. `<job>.confirm` is a confirm that is not finished.
-`<job>.rolled-back` is a rescue that the agent did not report yet. A file,
-`<job>.reported`, is the marker that the agent wrote for a rescue that it
-reported. Only a lowercase UUID is a job ID: the ID is a directory name and the
-instance of a unit that root starts, so it has no `.`, `/` or `@`.
+`<job>.rescue` is a rescue that started and did not finish: the rescue renames
+`<job>` to it before it changes a file. `<job>.rolled-back` is a rescue that the
+agent did not report yet. A file, `<job>.reported`, is the marker that the agent
+wrote for a rescue that it reported. A directory `<job>.check` holds the request
+of a check of a new config. Only a lowercase UUID is a job ID: the ID is a
+directory name and the instance of a unit that root starts, so it has no `.`,
+`/` or `@`.
 
 ## A confirm that does not finish
 
@@ -99,14 +108,16 @@ finished answers with success and writes nothing.
 
 ## A rescue that the agent cannot remove
 
-The rescue runs as root, and the agent can run as the `osapi` user. The rescue
-gives what it wrote under `<job>.rolled-back` to the owner of
-`/var/lib/osapi/pending`, which is the agent, so the agent reads
-`rolled-back.json` and removes the directory. The agent also writes the final
-result of a rescue one time: it makes the file `<job>.reported` in
-`/var/lib/osapi/pending`, which it owns, after it wrote the result. A pass of
-the reporter that finds the marker only tries again to remove the directory. A
-removal that fails is a warning, not a second result.
+The rescue runs as root, and the agent can run as the `osapi` user. Root writes
+nothing in a path that the agent owns, because the agent could plant a link
+there. The rescue writes its outcome, `rolled-back.json`, and its copy of the
+tried config in `/var/lib/osapi-rescue/<job>`, a directory of root (mode 0755,
+files 0644, created with `O_EXCL` and `O_NOFOLLOW`). The agent can read it and
+cannot write it. The agent reads the outcome and writes the final result one
+time: it makes the file `<job>.reported` in `/var/lib/osapi/pending`, which it
+owns, after it wrote the result. A pass of the reporter that finds the marker
+does not write a second result. Root removes the directories of a job that the
+agent reported, at the next run of the rescue, and the boot unit does it too.
 
 The rescue reads only this directory and the host. It does not need NATS or a
 running agent.
@@ -118,9 +129,9 @@ interface that the config no longer defines. A lab test showed it: after a
 rescue removed a file with a dummy interface, the route through the interface
 went away and NATS came back, but the interface stayed. Thus the rescue first
 copies the config that the change tried, `/etc/netplan`, to `state/etc/netplan`
-in the snapshot. Then it puts the files back and runs
-`netplan apply --state <snapshot>/state`. netplan reads the tried config from
-that directory and deletes each virtual interface that it defines and the
+in its own directory. Then it puts the files back and runs
+`netplan apply --state <rescue directory>/state`. netplan reads the tried config
+from that directory and deletes each virtual interface that it defines and the
 restored config does not. The revert of `netplan try` does the same. On
 ubuntu-1, with netplan 1.1.2, the dummy interface went away and NATS answered
 within 2 s.
@@ -130,9 +141,10 @@ within 2 s.
 The unit of a job does not survive a reboot: the template has no `[Install]`
 section, so nothing starts an instance at boot. `osapi agent service install`
 installs one more unit, `osapi-rescue-boot.service`. At boot it runs
-`osapi agent rescue --all`, which rolls back each change that has a snapshot.
-After a reboot the controller can no longer confirm a change from before it, so
-each one is rolled back.
+`osapi agent rescue --all`, which rolls back each change that has a snapshot,
+and finishes each rescue that a reboot or a kill stopped half way. After a
+reboot the controller can no longer confirm a change from before it, so each one
+is rolled back.
 
 ## A path that has a pending change
 
@@ -159,18 +171,19 @@ the second would put that file back after the rescue of the first removed it.
 ## The rescue unit and its sudo rule
 
 `osapi agent service install` writes the template
-`/etc/systemd/system/osapi-rescue@.service`: a service of type `simple` whose
+`/etc/systemd/system/osapi-rescue@.service`: a service of type `notify` whose
 command is `osapi -f <config> agent rescue --wait --job %i`. A pending change
 starts the instance `osapi-rescue@<job>.service` with
 `systemctl start osapi-rescue@<job>.service`, and a confirm stops it with
 `systemctl stop`. The template is owned by root, and the unit names the command
 that root runs. The capability set of the agent, such as `CAP_DAC_OVERRIDE`, is
-handled in https://github.com/osapi-io/osapi/issues/1907. For the rescue, an
-agent that is not root needs two sudo rules:
+handled in https://github.com/osapi-io/osapi/issues/1907. For the rescue and the
+check, an agent that is not root needs three sudo rules:
 
 ```sudoers
 osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
 osapi ALL=(root) NOPASSWD: /usr/bin/systemctl stop osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
+osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-netplan-check@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
 ```
 
 The rules have no `*` or `?`. sudoers matches the arguments as one string, and
@@ -185,11 +198,18 @@ matcher that has the semantics of sudo, where `*` and `?` match a space: the
 rules refuse each attack string and accept a real job ID.
 
 The template has `Restart=on-failure`, so a rescue that ends with an error runs
-again. A unit that starts and then ends at once, for a wrong config path or a
-start error, is no rescue. Thus the agent runs `systemctl is-active` on the unit
-after the start, and a unit that is not active fails the change before it writes
-anything: the agent stops the unit and removes the snapshot. `is-active` needs
-no root and no sudo rule.
+again, and the run finds the job and finishes it. A rescue is a series of steps
+that each run again without harm: the rescue renames `<job>` to `<job>.rescue`,
+copies the tried config, puts each file back, runs `netplan apply --state`, and
+writes its outcome. `osapi agent rescue --wait`, `--all` and the boot unit find
+a `<job>.rescue` directory and go on from the last step that finished, so a kill
+at any step ends with the same result. A pending change in `<job>.confirm` or
+`<job>.rescue` is held: another change of its path is refused, and the same
+change follows it. The unit is `Type=notify` and sends `READY=1` only after it
+loaded and checked the job. A unit that fails to start, for a wrong config path
+or a job that is gone, fails `systemctl start`, so the change does not run and
+the agent removes the snapshot. A confirm stops the unit with SIGTERM, and the
+unit ends with exit code 0, so it does not end as `failed`.
 
 The rescue runs as root and reads a snapshot that the agent owns, so it does not
 trust the snapshot. It takes the command and the config directory from the
@@ -200,8 +220,22 @@ follow a link: it looks at the config directory, at the path and at the old
 content with `Lstat`, and refuses a link. A path in another directory, such as
 `/etc/sudoers.d/x`, a behavior that has no rescue, and an old content that is a
 link are errors of the rescue, which it records in the outcome and does not
-write. The copy of the tried config also skips each entry that is not a regular
-file.
+write. It opens `change.json` and each `old/<n>` with `O_NOFOLLOW`, checks with
+`Fstat` on the open file that it is a regular file of at most 1 MiB, and clamps
+the mode to 0600. It writes into `/etc/netplan` through a temporary file that it
+makes in the same directory, and renames the file over the target. The copy of
+the tried config also skips each entry that is not a regular file. A test plants
+a link at each of these paths.
+
+The check of a new config runs as root, too, because an agent that is not root
+cannot read all of `/etc/netplan` and cannot make a directory under `/run`. The
+unit `osapi-netplan-check@.service` (`Type=oneshot`, command
+`osapi agent rescue --check --job %i`) reads the request that the agent wrote in
+`<job>.check` through a no-follow open. It confines the path as the rescue does,
+builds the tree under `/run/osapi-rescue-check`, copies `/etc/netplan`, puts the
+new content on the copy, and runs `netplan generate --root-dir` on it. It writes
+the result in the rescue directory, and `systemctl start` returns its exit
+status. `osapi agent service install` writes both templates.
 
 The netplan behavior also runs `netplan generate` and `netplan apply` as root,
 with no other argument. Its sudo lines name exactly those arguments and have no
@@ -210,10 +244,13 @@ wildcard: `/usr/sbin/netplan generate` and `/usr/sbin/netplan apply`.
 A rule for `systemd-run` would let the agent run any program as root, because
 sudoers cannot limit the command that follows its options. The netplan behavior
 declares `systemctl` with `behavior.Sudo`, so the preflight check lists it, and
-the hardening page of osapi names the two lines. A confirm stops a unit that
+the hardening page of osapi names the three lines. A confirm stops a unit that
 still waits. A rescue that runs from the unit does not stop it, because the unit
-is the process that runs the rescue. A host that has no template fails a netplan
-change at the start of the unit, before the change.
+is the process that runs the rescue. An abort, which the agent does when the
+apply fails, writes the file `abort` in the snapshot. The unit sees it and rolls
+back at once, and the agent waits for the result of that rollback. A host that
+has no template fails a netplan change at the start of the unit, before the
+change.
 
 ## Audit and spans
 
@@ -273,5 +310,5 @@ the state `pending` for the file, not `drifted`.
 - A behavior other than netplan. Each one that uses the rescue path declares
   what it snapshots and the command that applies the restored state.
 - The other sudo rules of an agent that is not root.
-  [Least privilege](least-privilege.md) has them. This page has the two rules of
-  the rescue units.
+  [Least privilege](least-privilege.md) has them. This page has the three rules
+  of the rescue and check units.
