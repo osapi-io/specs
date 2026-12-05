@@ -195,6 +195,19 @@ var Group = command.Register(command.Define(
   shows them, and then as JSON for `--json`. Validate fails a process with no
   `.Logs`, and `.Logs` on a method (osapi-io/osapi#1206).
 - **`.Handle(fn)`** sets the function, `func(ctx, Deps, In) (Out, error)`.
+- **`.Audits(actions...)`** names the actions that a method writes to the
+  [audit trail](audit.md) with `audit.RecordLocal`, such as `token.generate`.
+  **`.NoAudit(reason)`** tells why a method that changes something writes no
+  entry, such as a file in a checkout that is not a state of osapi. A method
+  that changes something declares one of the two. A read and a process declare
+  neither. The DSL has no flag for a read, so the last word of the method
+  decides: `list`, `get`, `status`, `validate`, `fingerprint`, `liveness`,
+  `ready`, `ping` and `version` are reads. Before osapi-io/osapi#1913, a group
+  got its `Audit` dep in `cmd/commands.go` by hand. Thus a new command that
+  changed state could write no entry, and no check failed. `command.Run` fails a
+  handler that records an action that its method does not declare. A test in
+  `internal/cli/commands/all` fails when the package of a group has no test that
+  asserts each action that the group declares.
 - **`Uses[Deps]()`** names what the methods use, as interfaces. The CLI gives
   them with `command.Provide(token.Group, func() token.Deps {...})` in
   `cmd/commands.go`, which then calls `command.AttachLocal`. A group whose Deps
@@ -267,6 +280,8 @@ the endpoints and the behaviors, and which layer made each one.
 - the handler does not have the signature of the method
 - a `.Sub` segment that makes a command of its own has no `SubDoc`, so its help
   would say `Roles commands`
+- a method that changes something declares neither `.Audits` nor `.NoAudit`, or
+  a read declares one of them (rule `audit`)
 
 Each check has its rule and its fix, as for endpoints.
 
