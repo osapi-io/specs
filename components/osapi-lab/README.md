@@ -362,13 +362,13 @@ controller as the user of the hub, and each agent as root. The lab follows the
 pages of osapi. When it needs a rule that they do not have, the rule goes into
 osapi's docs first.
 
-| Component   | Where   | User                | Runs as                                     |
-| ----------- | ------- | ------------------- | ------------------------------------------- |
-| NATS server | hub     | `_osapi-nats`       | a launch daemon                             |
-| Controller  | hub     | `_osapi-controller` | a launch daemon                             |
-| Agent       | each VM | `osapi`             | `osapi-agent.service`, with sudo for writes |
-| Jaeger      | hub     | the user of the hub | a launchd agent, as today                   |
-| Each VM     | hub     | the user of the hub | a launchd agent that runs `tart run`        |
+| Component   | Where   | User                | Runs as                                                       |
+| ----------- | ------- | ------------------- | ------------------------------------------------------------- |
+| NATS server | hub     | `_osapi-nats`       | a launch daemon                                               |
+| Controller  | hub     | `_osapi-controller` | a launch daemon                                               |
+| Agent       | each VM | `osapi`             | `osapi-agent.service`, with sudo for writes and no capability |
+| Jaeger      | hub     | the user of the hub | a launchd agent, as today                                     |
+| Each VM     | hub     | the user of the hub | a launchd agent that runs `tart run`                          |
 
 The user owns each file of its component: its config, its state, its
 credentials, its keys, its certificates and its logs. A file has mode 0600 and a
@@ -376,7 +376,7 @@ directory has mode 0700. Nothing is readable by other users. root owns the
 binaries and the units.
 
 **On each VM.** The image creates the `osapi` user and the base unit of the
-agent, with `User=osapi`, no ambient capability, and
+agent, with `User=osapi`, no capability, and
 `agent.privilege_escalation.enabled: true` in the config. The image has no
 sudoers rule, because the rules change with each build. `lab_agent` installs
 them on each run that reaches a VM, `deploy`, `rebuild` and `bump` included:
