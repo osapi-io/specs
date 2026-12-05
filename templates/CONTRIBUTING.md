@@ -192,7 +192,9 @@ that has no production file of the same name in its directory.
   like a missing item: a 404, a short list, or a delete that reports success.
 - Give the ctx of the caller to each call that can block, such as a request, a
   read of a store or a command. Do not call `context.Background()` in a function
-  that has a ctx. Then a stop or a timeout cancels the call.
+  that has a ctx. Then a stop or a timeout cancels the call. For work that must
+  continue after the caller stops, use `context.WithoutCancel(ctx)`, and write a
+  comment that tells why.
 - A change of more than one file can stop after each write, for example when the
   process stops or the disk is full. Put the writes in an order where each state
   between two writes is valid. If no order is valid, write a record first, and
