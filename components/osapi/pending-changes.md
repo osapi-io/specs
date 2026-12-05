@@ -34,18 +34,18 @@ sends a new change to try again.
 
 ## Who does what
 
-| Step | Who        | What                                                                                                                                                                                        |
-| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                                                                |
-| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                                                                   |
-| 3    | Agent      | Starts the rescue unit `osapi-rescue@<job>`, an instance of the template `osapi-rescue@.service`. The unit runs `osapi agent rescue --wait --job <job>`, which waits until the rescue time. |
-| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                               |
-| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                                                                         |
-| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                                                                |
-| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                                                             |
-| 7b   | Agent      | Runs the confirm job: stops the unit, keeps the snapshot as a confirm that is not finished, makes the record managed, writes the final result, `ok`, and then removes the snapshot.         |
-| 8    | systemd    | No confirm before the rescue time: the unit rolls the change back. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy.                         |
-| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`, with the error code `rolled_back`: `rolled back: the controller did not hear from <host> within <delay>`.            |
+| Step | Who        | What                                                                                                                                                                                                                                            |
+| ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                                                                                                                    |
+| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                                                                                                                       |
+| 3    | Agent      | Starts the rescue unit `osapi-rescue@<job>`, an instance of the template `osapi-rescue@.service`, and checks with `systemctl is-active` that it runs. The unit runs `osapi agent rescue --wait --job <job>`, which waits until the rescue time. |
+| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                                                                                   |
+| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                                                                                                                             |
+| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                                                                                                                    |
+| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                                                                                                                 |
+| 7b   | Agent      | Runs the confirm job: stops the unit, keeps the snapshot as a confirm that is not finished, makes the record managed, writes the final result, `ok`, and then removes the snapshot.                                                             |
+| 8    | systemd    | No confirm before the rescue time: the unit rolls the change back. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy.                                                                             |
+| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`, with the error code `rolled_back`: `rolled back: the controller did not hear from <host> within <delay>`.                                                                |
 
 The controller decides. The host only carries out the decision. The `pending`
 result in step 6 shows that the agent can write to NATS after the change. The
@@ -138,12 +138,20 @@ each one is rolled back.
 
 While a job's change is pending on a path, the netplan behavior does not change
 the path for another job. The same change again, with the same content or the
-same removal, is done: the job gets `changed: false`, and nothing runs and no
-record changes. A different change fails with the path, the job that holds it
-and the time of its rescue, and writes nothing. The caller sends it again after
-the confirm or the rescue. Without this rule, the snapshot of the second change
-would hold the file that the first one wrote, and the rescue of the second would
-put that file back after the rescue of the first removed it.
+same removal, follows the first change: nothing runs and no record changes. The
+job writes the status `pending` with `changed: false` and the rescue time of the
+first job, and its job ID is kept in the `followers` directory of the snapshot
+of the first job, with its result. When the controller confirms the first
+change, the agent writes the final result of the repeat as `completed` with
+`changed: false`. When the rescue rolls the first change back, the agent fails
+the repeat with the error code `rolled_back`, in the same pass that fails the
+first job. If the first change ended before the repeat was recorded, the repeat
+fails and the caller sends it again. A different change fails with the path, the
+job that holds it and the time of its rescue, and writes nothing. The caller
+sends it again after the confirm or the rescue. Without this rule, the snapshot
+of the second change would hold the file that the first one wrote, and the
+rescue of the second would put that file back after the rescue of the first
+removed it.
 
 ## The rescue unit and its sudo rule
 
@@ -162,11 +170,34 @@ osapi ALL=(root) NOPASSWD: /usr/bin/systemctl stop osapi-rescue@[0-9a-f][0-9a-f]
 
 The rules have no `*` or `?`. sudoers matches the arguments as one string, and
 those characters match a space, so a rule with one would also allow
-`systemctl stop` of another unit after a short ID. A bracket class does not
-match a space. The agent passes exactly this form: the lowercase UUID of the job
-and `.service`, and a job ID of any other form is refused. A test builds the
-pattern in Go and holds it to the unit that the store starts and to the page of
-agent hardening.
+`systemctl stop` of another unit after a short ID: the string
+`start osapi-rescue@aaaaaaaa-bbbb-cccc-dddd-xxxx rsyslog.service` matches such a
+rule. A bracket class does not match a space. The agent passes exactly this
+form: the lowercase UUID of the job and `.service`, and a job ID of any other
+form is refused. Two tests hold the rules. One builds the pattern in Go and
+holds it to the unit that the store starts. The other reads the rule lines from
+the page of agent hardening and runs them, with the attack strings, through a
+matcher that has the semantics of sudo, where `*` and `?` match a space: the
+rules refuse each attack string and accept a real job ID.
+
+The template has `Restart=on-failure`, so a rescue that ends with an error runs
+again. A unit that starts and then ends at once, for a wrong config path or a
+start error, is no rescue. Thus the agent runs `systemctl is-active` on the unit
+after the start, and a unit that is not active fails the change before it writes
+anything: the agent stops the unit and removes the snapshot. `is-active` needs
+no root and no sudo rule.
+
+The rescue runs as root and reads a snapshot that the agent owns, so it does not
+trust the snapshot. It takes the command and the config directory from the
+behavior, not from the snapshot. For each file it writes or removes a path only
+when the path is clean, with no `..`, directly in the config directory of the
+behavior (`/etc/netplan` for netplan), and a regular file or absent. It does not
+follow a link: it looks at the config directory, at the path and at the old
+content with `Lstat`, and refuses a link. A path in another directory, such as
+`/etc/sudoers.d/x`, a behavior that has no rescue, and an old content that is a
+link are errors of the rescue, which it records in the outcome and does not
+write. The copy of the tried config also skips each entry that is not a regular
+file.
 
 A rule for `systemd-run` would let the agent run any program as root, because
 sudoers cannot limit the command that follows its options. The netplan behavior
