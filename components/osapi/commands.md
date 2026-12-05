@@ -205,9 +205,11 @@ var Group = command.Register(command.Define(
   `ready`, `ping` and `version` are reads. Before osapi-io/osapi#1913, a group
   got its `Audit` dep in `cmd/commands.go` by hand. Thus a new command that
   changed state could write no entry, and no check failed. `command.Run` fails a
-  handler that records an action that its method does not declare. A test in
-  `internal/cli/commands/all` fails when the package of a group has no test that
-  asserts each action that the group declares.
+  handler that records an action that its method does not declare.
+  `TestAuditsTested` in `internal/cli/commands/all` fails when no test in the
+  package of the group runs the handler with a mockgen audit `Writer` and
+  expects the action:
+  `w.EXPECT().Write(gomock.Any(), audittest.Action("token.generate"))`.
 - **`Uses[Deps]()`** names what the methods use, as interfaces. The CLI gives
   them with `command.Provide(token.Group, func() token.Deps {...})` in
   `cmd/commands.go`, which then calls `command.AttachLocal`. A group whose Deps
