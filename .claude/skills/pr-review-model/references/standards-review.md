@@ -37,7 +37,7 @@ the same sections as `templates/CONTRIBUTING.md`.
 | No `panic` in code that is not a test. | Code standards, Go patterns |
 | Errors are wrapped with `%w`. | Code standards, Go patterns |
 | A store error is not "not found": only an absent item is. Each other error of a read returns. | Code standards, Go patterns |
-| A call that can block gets the ctx of the caller. No `context.Background()` in a function that has a ctx. | Code standards, Go patterns |
+| A call that can block gets the ctx of the caller. No `context.Background()` in a function that has a ctx. `context.WithoutCancel(ctx)` has a comment that tells why. | Code standards, Go patterns |
 | A change of more than one file is valid when it stops after each write. | Code standards, Go patterns |
 | No value of a real host in a test, a sample, a comment or a page. | Tests, Test file conventions |
 | A function with parameters has a multi-line signature. | Code standards, Function signatures |
