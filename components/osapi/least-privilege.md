@@ -265,6 +265,15 @@ and the signal fails. The step finds a kernel thread by the `PF_KTHREAD` flag in
 the flags field of `/proc/<pid>/stat`, not by its name, because a process can
 choose its own name.
 
+`pidfd` and `/proc` are Linux only. The process behavior also signals on macOS,
+and the step runs there too, with a weaker check. It reads the start time of the
+process from the `KERN_PROC_PID` sysctl before the checks, reads it again just
+before `kill(2)`, and refuses when the two differ. A short window between the
+second read and the signal stays, because macOS has no descriptor for a process.
+The page of the behavior says so. On macOS the step refuses PID 0 and PID 1, and
+has no kernel threads to refuse, because a kernel thread of macOS is not a
+process with a PID of its own.
+
 managedfile becomes a library that `Apply` calls, because the agent no longer
 writes `/etc/sysctl.d` itself. Thus its `chown` runs as root inside the step,
 and no rule grants `chown`.
@@ -289,7 +298,16 @@ A behavior that reads through a group, and not through sudo, declares the group
 with `Groups(...)`, such as `Groups("systemd-journal")` for the logs or
 `Groups("docker")`. The drop-in renders it as `SupplementaryGroups=`. A group is
 a grant that sudo does not see. Thus `behavior get --section privileges` prints
-it, and [preflight](#checks) warns on a group that gives root.
+it.
+
+A group that gives root is `docker`, `disk`, `shadow` or `root`.
+`behavior validate` refuses such a group on a behavior that is not marked
+`RootEquivalent()`. The docker behavior is marked, so `Groups("docker")` is
+valid there. [Preflight](#checks) still warns on each such group, also a
+declared one. The warning is intended: the group gives root to each process of
+the unit, not only to the method that needs it, and the admin must see that. The
+warning names the behavior that declared the group, so the admin can tell a
+declared group from a membership that nobody declared.
 
 sudo does not read a file in `sudoers.d` whose name has a `.` or ends with `~`,
 and `visudo -cf` still accepts the file. Thus the file name is
@@ -619,7 +637,8 @@ gives no warning. The warnings are:
 - the `osapi` user in the group `sudo`, `wheel` or `admin`
 - the `osapi` user, or the unit through `SupplementaryGroups=`, in the group
   `docker`, `disk`, `shadow` or `root`. Each of them gives root, or each secret
-  of the host, without sudo.
+  of the host, without sudo. For a group that a behavior declared, the warning
+  names the behavior.
 
 The warning names the line of `sudo -n -l`. The agent still starts. The admin
 removes the wide rule and installs the rendered file. A text check misses a wide
