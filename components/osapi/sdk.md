@@ -40,7 +40,7 @@ not call the API.
 ## The SDK describes itself
 
 The SDK gives a description of itself as data, as gohai does with
-`gohai.Collectors()`:
+`gohai collector list --json`:
 
 - `types.All()` is each closed set of `pkg/sdk/types`, with its doc and its
   values. `internal/sdk/gen` writes it in `types.gen.go`, with a `Doc()` method
