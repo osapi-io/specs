@@ -3,9 +3,9 @@
 A design, partly built. The agent runs as root today. This page records how it
 runs as an `osapi` user that can do only what its enabled behaviors allow. The
 parts that osapi-io/osapi#1907 builds are marked **Build now**: the declared
-sudo calls, the rule for them, the checks, the preflight warnings, the no
-capabilities for the agent, a user for each component, and a lab that runs each
-component that way.
+sudo calls, the rule for them, the checks, the preflight, no capabilities for
+the agent, a user for each component, one docs page for the privileges of the
+agent, and a lab that runs each component that way.
 
 **The agent never runs as root.** Root comes only from a sudoers file that an
 admin installs for one behavior. The agent never writes its own grants. Each
@@ -24,7 +24,8 @@ command exec and docker exec run what the job says, as root.
 **A taken-over agent** is code that runs as the `osapi` user, for example
 through a bug in the agent. It skips the agent's validation and uses the agent's
 grants directly. A grant is safe only when it is still safe without the agent's
-checks.
+checks. A process that command exec starts runs as the `osapi` user too. Thus it
+can use the same grants, and the same promise applies to it.
 
 The second attacker is why a narrow sudoers line is not enough on its own. A
 rule can name one program and one directory, and still let the `osapi` user
@@ -38,13 +39,16 @@ management, says so.
 For each operation that needs privilege, use the first that works:
 
 1. **The agent's own files.** No sudo and no capability.
-2. **A request to a systemd daemon over D-Bus.** hostnamed, timedated, logind
-   and systemd itself run as root outside the agent's sandbox. Hostname,
-   timezone, reboot and service actions go this way.
-3. **sudo, for one declared call of one behavior.** Only the calls below.
+2. **A declared call.** One exact sudo rule for one program and its arguments.
+3. **A privileged step.** One exact sudo rule for a step of osapi, which checks
+   its input as root.
+4. **`RootEquivalent()`.** The step is root whatever the checks, and the docs
+   page of the behavior says so.
 
-polkit can authorize step 2 without sudo. But polkitd is not on each
-distribution, and it has two rule formats. Thus it is not the baseline.
+osapi uses no D-Bus request and no polkit rule. A caller that is not root gets
+an answer from hostnamed, timedated or systemd only through a polkit rule, and
+polkit is not on each distribution, with two rule formats. An exact sudo rule
+works the same way on each host, and the checks below test it.
 
 ## Declared calls
 
@@ -60,37 +64,58 @@ else, and the hardening page has sudoers lines that a person wrote.
 to a declared call or to a privileged step.
 
 ```go
-behavior.Sudo("/usr/bin/systemctl", "start",
-	behavior.OneOf("chrony.service", "ssh.service")),
-behavior.Sudo("/usr/sbin/netplan", "apply"),
-behavior.SudoOnPlatform(behavior.PlatformDebian,
-		"/usr/sbin/update-ca-certificates", behavior.NoArgs),
+behavior.Sudo("netplan", "apply"),
+behavior.SudoOnPlatform(behavior.PlatformDebian, "update-ca-certificates",
+	behavior.NoArgs).
+	Reads("/usr/local/share/ca-certificates", "/etc/ca-certificates/update.d"),
+behavior.Sudo("systemctl", "start", behavior.Arg(
+	behavior.Lit("osapi-rescue@"), behavior.Class("[0-9a-f]", 8),
+	behavior.Lit("-"), behavior.Class("[0-9a-f]", 4),
+	behavior.Lit(".service"))),
 ```
 
-A string is a literal argument. The variable parts are bounded:
+A declaration names the program, not its path. A table in osapi gives the
+absolute path of each program on each platform, such as `/usr/bin/systemctl` on
+Debian and `/bin/kill` or `/usr/bin/kill`. Each platform renders its own rule
+with its own path. The agent runs the same path string that the rule has, never
+a name from its `PATH`. sudo matches a command by its path, thus a rule with the
+path of a different platform matches nothing.
 
-| Part                        | Renders as                                                                  |
-| --------------------------- | --------------------------------------------------------------------------- |
-| `"apply"`                   | the literal word, with sudoers escapes for `,`, `:`, `=` and `\`            |
-| `behavior.OneOf(a, b, ...)` | one rule for each value                                                     |
-| `behavior.Class(set, n, m)` | one rule for each length from `n` to `m`, the class repeated to that length |
-| `behavior.NoArgs`           | `""`, which lets the program run with no argument and with nothing else     |
-| `behavior.Regex(re)`        | an anchored `^...$` rule. Only with `NeedsSudo("1.9.10")` on the same call  |
+A string is a literal argument. An argument can also be a sequence of segments:
 
-The agent runs the absolute path of the declaration, not a name from its `PATH`.
+| Part                         | Renders as                                                                  |
+| ---------------------------- | --------------------------------------------------------------------------- |
+| `"apply"`, `behavior.Lit(s)` | the literal text                                                            |
+| `behavior.OneOf(a, b, ...)`  | one rule for each value                                                     |
+| `behavior.Class(set, n)`     | the class, repeated `n` times                                               |
+| `behavior.Class(set, n, m)`  | one rule for each length from `n` to `m`, the class repeated to that length |
+| `behavior.Arg(seg, ...)`     | one argument, made of literal and class segments in sequence                |
+| `behavior.NoArgs`            | `""`, which lets the program run with no argument and with nothing else     |
+| `behavior.Regex(re)`         | an anchored `^...$` rule. Only with `NeedsSudo("1.9.10")` on the same call  |
+
+The segment form expresses a unit instance, a file name with a fixed prefix and
+suffix, and each argument with fixed separators. `Regex` is the last choice,
+because it needs sudo 1.9.10, and Ubuntu 22.04 has sudo 1.9.9.
+
+A literal holds only letters, digits and `@ % + . / _ -`. The sudoers parser
+reads each other character as syntax: `#` starts a comment, a space ends the
+argument, and `"`, `!`, `,`, `:`, `=`, `\`, `(` and `)` have meanings of their
+own. Thus a literal needs no escape, and `behavior validate` refuses a literal
+with a different character.
+
 A method with a call of its own declares it with `.Sudo(...)` in the same shape.
-`osapi dsl behavior validate` refuses a call that renders more than 32 rules. A
-person reads each rule in `sudo -l` and on the hardening page, and preflight
-names a rule by its line. 32 lines of one call fit on one screen. A call that
-needs more is a privileged step. That costs one more process, and its check runs
-in Go as root, not in sudo.
+The rules of one call are the product of its `OneOf` values and of the lengths
+of each `Class`. `osapi dsl behavior validate` refuses a call that renders more
+than 32 rules. A person reads each rule in `sudo -l` and on the hardening page,
+and 32 lines of one call fit on one screen. A call that needs more is a
+privileged step. That costs one more process, and its check runs in Go as root,
+not in sudo.
 
-A class that holds each digit is not a safe bound. A rule that lets root signal
-each PID up to seven digits signals PID 1 and the processes of each other
-component. Thus no rule signals a PID as root. The process behavior sends a
-signal through a privileged step, which refuses PID 1, the PIDs of osapi itself
-and the system services that its `Refuses` list names. The step makes that check
-as root.
+`Reads(...)` names each path that the root program reads as input, such as the
+hooks and the certificates of `update-ca-certificates`. A path that the `osapi`
+user can write lets that user choose what root does. Thus `behavior validate`
+refuses a declared read path that the agent writes, and the lab fails a run when
+the `osapi` user can write a declared read path on a VM.
 
 ### The rule
 
@@ -102,14 +127,23 @@ Until the build, the list below is the design of that text. The build moves it
 into the command, and the list goes from this page. `behavior validate` checks
 each part of it.
 
-- Name one absolute program and its exact arguments.
+- Name one program and its exact arguments. The table of osapi gives its
+  absolute path on each platform.
 - Never put `*` or `?` in an argument. In a sudoers argument, each of them
   matches a space too. Thus each matches an extra argument.
 - Write a call with no argument as `""`. A program with no arguments in a
   sudoers rule permits each argument.
-- Write a variable argument as a bracket class, repeated to a fixed length. The
-  class never holds a space, `,`, `:`, `=` or `\`, and its first character is
-  never `-`. This form works on sudo 1.9.9, the sudo of Ubuntu 22.04.
+- Write a variable part as a bracket class, repeated to a fixed length. osapi
+  expands the class in the C locale and checks the expanded set. The set never
+  holds a space, `*` or `?`, and never holds a character that a literal cannot
+  hold. A class is never negated: its first character is never `!` or `^`. It
+  never holds `]` or `\`. A range such as `[+--]` holds each character between
+  its ends, thus the check uses the expanded set, not the text.
+- A variable argument never starts with `-`. Thus its first segment is a literal
+  that does not start with `-`, or a class that does not hold `-`.
+- A rule has the tag `NOPASSWD` and no other tag. `SETENV` lets the caller set
+  the environment of the root program, `LD_PRELOAD` included, and that makes
+  each narrow rule root.
 - Use a `^...$` regular expression only where the page of the behavior says that
   it needs sudo 1.9.10 or later.
 - Never permit a shell, an interpreter, an editor or a pager, a container
@@ -118,12 +152,17 @@ each part of it.
   starts a different program, such as `env`, `xargs` or `find`.
 - A step that needs one of those programs runs through a privileged step, or is
   marked `RootEquivalent()`, and the docs page of the behavior says so.
+- Each path that the root program reads as input is in `Reads`, and the `osapi`
+  user cannot write it.
 - Each rule is safe when the agent's own checks are skipped.
 
 The program list is a denylist in osapi. `behavior validate` fails on a listed
 program unless the call is in a privileged step or marked `RootEquivalent()`,
-and names each behavior that declares one. The build decides for each one, and
-the page of the behavior records the decision.
+and names each behavior that declares one.
+
+sudo matches a range such as `[a-z]` in the locale of `sudoers_locale`, which is
+`C` by default. An admin who changes it changes what each class matches. The
+preflight below tests the real sudo of the host, thus it finds that change.
 
 ## Privileged steps
 
@@ -134,22 +173,42 @@ its own input there.
 ```go
 behavior.Privileged("apply", Apply).
 	Describe("Write osapi-<key>.conf and set the value in the kernel").
-	Arg("key", `[a-z0-9_.-]{1,128}`).
-	Arg("value", `[A-Za-z0-9_. -]{1,64}`).
-	Refuses("kernel.core_pattern", "kernel.modprobe", "kernel.usermodehelper.*").
+	Arg("key", `[a-z0-9_][a-z0-9_.]{0,127}`).
+	Arg("value", `[A-Za-z0-9_][A-Za-z0-9_. ]{0,63}`).
+	Refuses("kernel.core_pattern", "kernel.modprobe", "kernel.usermodehelper.*",
+		"kernel.yama.ptrace_scope", "kernel.randomize_va_space", "vm.mmap_min_addr").
 	Writes("/etc/sysctl.d/osapi-*.conf").
-	Runs("/usr/sbin/sysctl"),
+	Runs("sysctl").
+	RootEquivalent(),
 ```
+
+An `Arg` pattern follows the rule of a class: it never starts with `-`, and the
+step refuses a value with `..`. Thus a key never becomes an option of `sysctl`.
 
 A write method calls `Escalate(ctx, "apply", input)`. When the agent is root,
 `Escalate` calls `Apply`. When it is not, `Escalate` runs
-`sudo /usr/bin/osapi agent privileged sysctl apply`, and writes the input as
-JSON on standard input. The sudoers rule has no variable part. It is the program
-and the three words, which renders as one exact rule on each sudo version. The
-command is hidden from `--help`, and only sudo runs it. It decodes the input,
-checks the patterns and the `Refuses` list again, and calls `Apply`. The same Go
-code runs on the two sides of sudo. Thus root still makes the checks that a
-taken-over agent skips, and the agent cannot skip them there.
+`sudo <binary> agent privileged sysctl apply`, and writes the input as JSON on
+standard input. `<binary>` is the install path in the config of the agent, which
+`get --binary` renders into the rule too. It is not `os.Executable()`: after a
+new build replaces the file, `/proc/self/exe` names the old file as deleted, and
+that path matches no rule until the restart. The sudoers rule has no variable
+part. It is the program and the four words, which renders as one exact rule on
+each sudo version.
+
+`osapi agent privileged` is hidden from `--help`, and only sudo runs it. It
+starts as root, thus it trusts nothing that the `osapi` user can change:
+
+- It is in `skipConfigCmds`. It reads no config file and no `OSAPI_*` variable,
+  because the agent owns `/etc/osapi/osapi.yaml`.
+- It reads at most 64 KiB from standard input, decodes one JSON value with
+  `DisallowUnknownFields`, and refuses a second value.
+- It checks the patterns and the `Refuses` list again, and calls `Apply`.
+- It writes only the paths of `Writes`.
+
+The same Go code runs on the two sides of sudo. Thus root still makes the checks
+that a taken-over agent skips, and the agent cannot skip them there. A test runs
+the command with a config file and an environment that the agent changed, and
+fails when the step reads either.
 
 The cost of the input on standard input: the log of sudo shows only the fixed
 command, not what root did. Thus the step writes the record itself. As root, it
@@ -160,7 +219,22 @@ because the agent does not write it.
 
 `RootEquivalent()` marks a call or a step that no shape and no check can make
 safe. The docs page of the behavior says so, and the operator turns it on
-knowingly.
+knowingly. These are root equivalent, and their pages say so:
+
+- **sysctl.** To set a kernel parameter is the feature, and many parameters
+  weaken the host. The `Refuses` list stops the known ways to run a program as
+  root, as a second defense. It does not make the step safe.
+- **user, group and password.** A user tool can make a user with UID 0, or add a
+  user to the group of the admins.
+- **packages and updatepackages.** A package runs its scripts as root.
+- **docker and image.** A container runtime gives root on the host.
+- **service, for a unit that a job names.** To start a unit runs its `ExecStart`
+  as root, and the deploy writes unit files.
+
+The process behavior sends a signal through a privileged step. The step refuses
+PID 1, the processes of osapi itself and kernel threads, as root. To signal each
+other process of the host is the power of the operation. The page of the
+behavior says so, and does not call it safe.
 
 managedfile becomes a library that `Apply` calls, because the agent no longer
 writes `/etc/sysctl.d` itself. Thus its `chown` runs as root inside the step,
@@ -171,21 +245,40 @@ and no rule grants `chown`.
 Two files per behavior that has a declared call or a privileged step, both
 rendered from the declaration:
 
-| File                                                              | Contents                                                                                                                                                          |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/etc/sudoers.d/osapi-<behavior>`                                 | The rules of each call and step, such as `osapi ALL=(root) NOPASSWD: /usr/bin/osapi agent privileged sysctl apply`                                                |
-| `/etc/systemd/system/osapi-agent.service.d/osapi-<behavior>.conf` | The step's `Writes` as `ReadWritePaths=`, and any sandbox setting the step must relax. sysctl turns off `ProtectKernelTunables`, because `/proc/sys` is under it. |
+| File                                                              | Contents                                                                                                                                                                                 |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/etc/sudoers.d/osapi-<behavior>`                                 | The rules of each call and step, such as `osapi ALL=(root) NOPASSWD: /usr/local/bin/osapi agent privileged sysctl apply`                                                                 |
+| `/etc/systemd/system/osapi-agent.service.d/osapi-<behavior>.conf` | The directories of the step's `Writes` as `ReadWritePaths=-<dir>`, the capabilities that the step needs as root in `CapabilityBoundingSet=`, and any sandbox setting the step must relax |
+
+sudo does not read a file in `sudoers.d` whose name has a `.` or ends with `~`,
+and `visudo -cf` still accepts the file. Thus the file name is
+`osapi-<behavior>` with each `/` of the name as `-`, and `behavior validate`
+refuses a behavior name that would give a `.` or a `~`. The lab asks
+`sudo -l -U osapi` for a rule of each file, which shows that sudo reads it.
 
 A program that sudo runs stays in the agent's sandbox. Root does not escape
-`ProtectSystem=strict`, so the unit must open each path a step writes. Opening
-it in the sandbox does not let the `osapi` user write there: the directory is
-still root-owned, and the agent does not hold `CAP_DAC_OVERRIDE`. Only the step,
-as root, writes.
+`ProtectSystem=strict`, so the unit must open each directory that a step writes.
+`ReadWritePaths=` takes a directory, not a glob. The step enforces the glob of
+`Writes` itself. The `-` before the path makes systemd skip a directory that the
+host does not have, such as `/etc/chrony/sources.d` on a host without chrony.
+Without it, the unit fails with status `226/NAMESPACE` and the agent does not
+start. Opening a directory in the sandbox does not let the `osapi` user write
+there: the directory is still root-owned, and the agent has no capability. Only
+the step, as root, writes.
 
-systemd adds up `ReadWritePaths` across drop-ins, so each behavior's file stands
-alone. The base unit, `osapi-agent.service`, is static: `User=osapi`,
-`ProtectSystem=strict`, the hardening settings, and the agent's own state in
-`/var/lib/osapi` and `/etc/osapi/pki`.
+A setting that a drop-in relaxes applies to the whole unit, not to one step.
+sysctl turns off `ProtectKernelTunables`, because `/proc/sys` is under it. Thus
+each process of the unit can then see `/proc/sys` as writable, and only root can
+write it. The page of the behavior says so.
+
+systemd adds up `ReadWritePaths=` and `CapabilityBoundingSet=` across drop-ins,
+so each behavior's file stands alone. The base unit, `osapi-agent.service`, is
+static: `User=osapi`, `ProtectSystem=strict`, `NoNewPrivileges=no`, an empty
+`CapabilityBoundingSet=`, no `AmbientCapabilities=`, `ReadWritePaths=-/run/sudo`
+for the timestamps of sudo, and the agent's own state in `StateDirectory=osapi`
+and `/etc/osapi/pki`. `ProtectSystem=strict` makes `/run` read-only too. Thus a
+PAM module that writes under `/run` warns or fails, and the lab runs each write
+test under this unit, not only a run by hand.
 
 The glob form of the rules works on sudo 1.9.9 and later. A `Regex` part needs
 sudo 1.9.10. Ubuntu 22.04 has sudo 1.9.9, thus a rule that a behavior of osapi
@@ -200,7 +293,7 @@ short summary and never prints the files:
 
 ```sh
 osapi dsl behavior get --name sysctl                       # the summary, with a short Privileges part
-osapi dsl behavior get --name sysctl --section privileges  # the calls and steps, what they write, run and refuse
+osapi dsl behavior get --name sysctl --section privileges  # the calls and steps, what they read, write, run and refuse
 osapi dsl behavior get --name sysctl --section sudoers     # the sudoers file, styled to read
 osapi dsl behavior get --name sysctl --section systemd     # the drop-in, styled to read
 osapi dsl behavior get --name sysctl --section sudoers --json
@@ -215,14 +308,16 @@ The section names are the headings `get` prints today, `behavior`, `uses`,
 `sudoers` and `systemd`. Without `--section`, `--json` gives every part, `sudo`,
 `privileged`, `root_equivalent`, `sudoers` and `systemd` included.
 
-The agent-hardening page of the docs is generated from the same JSON for each
-behavior. Thus the page, the preflight and `get` cannot show different rules.
+**Build now** (osapi-io/osapi#1908). One page of the osapi docs tells the
+privileges of the agent. It is generated from the same JSON for each behavior.
+Thus the page, the preflight and `get` cannot show different rules.
 
-The rule names the agent user and the binary path. They default to `osapi` and
-`/usr/bin/osapi`, and `--agent-user` and `--binary` change them. `get` reads no
-config, so its output depends only on the binary and the flags. A call that a
-behavior declares for one platform renders for the platform of the host that
-runs `get`. `--platform` names a different one.
+The rule names the agent user and the binary path. The user defaults to `osapi`
+on Linux and to `_osapi` on macOS. The path defaults to `/usr/local/bin/osapi`,
+where `operate/join.md` installs the binary. `--agent-user` and `--binary`
+change them, and the config of the agent must name the same binary. `get` reads
+no config, so its output depends only on the binary and the flags. It renders
+for the platform of the host that runs it. `--platform` names a different one.
 
 ### Installing them
 
@@ -240,22 +335,36 @@ sudo systemctl daemon-reload && sudo systemctl restart osapi-agent
 ```
 
 `visudo -cf` comes first because a file in `sudoers.d` with a syntax error
-breaks sudo for every user on the host. Ansible does the same with `copy` and
-`validate: visudo -cf %s`. To turn a behavior off, remove its two files.
+breaks sudo for every user on the host. It checks one file. `visudo -c` checks
+the whole config, and fails for a broken file that osapi did not install.
+Ansible does the same with `copy` and `validate: visudo -cf %s`. To turn a
+behavior off, remove its two files.
 
 ### macOS
 
 launchd has no sandbox, so a behavior brings only its sudoers file, in
-`/private/etc/sudoers.d`. The plist runs the agent with `UserName=osapi`, and it
-is static. sysctl returns `ErrUnsupported` on macOS today, so its first
-privileged step is Linux only.
+`/private/etc/sudoers.d`. The plist runs the agent with `UserName=_osapi`, and
+it is static. sudo reads that directory only when `/etc/sudoers` has its
+`#includedir` line, and an update of macOS can replace `/etc/sudoers`. Thus the
+preflight on macOS checks that `sudo -l` shows the rules, not that the file is
+there. sysctl returns `ErrUnsupported` on macOS today, so its first privileged
+step is Linux only.
 
 ## Capabilities
 
-**Build now.** The agent has no capability. The unit has an empty
-`CapabilityBoundingSet=` and no `AmbientCapabilities=`. Thus a process that
-command exec starts has none too. Each capability is a grant that sudo does not
-see and that no rule limits:
+**Build now.** The agent has no capability. The base unit has no
+`AmbientCapabilities=`. Thus the agent, as the `osapi` user, has no capability,
+and a process that it starts has none either. Nothing needs to clear an ambient
+set, and no shim calls `prctl`.
+
+The bounding set is a different limit. It limits what a root process in the unit
+can have, and a program that sudo runs is such a process. The base unit has an
+empty `CapabilityBoundingSet=`. The drop-in of a behavior adds the capabilities
+that its steps need as root, such as `CAP_CHOWN` for a step that calls
+managedfile. A test runs one step that changes an owner under the final unit.
+
+Each capability that the agent held is a grant that sudo does not see and that
+no rule limits:
 
 - `CAP_DAC_OVERRIDE`, `CAP_CHOWN` and `CAP_FOWNER` let the `osapi` user write or
   take each file of the host.
@@ -267,8 +376,7 @@ see and that no rule limits:
 
 An operation that needed one goes through a declared call or a privileged step.
 The agent-hardening page of the osapi docs grants all six in its unit file
-today. That page changes with this build, and it prints the unit that osapi
-renders.
+today. osapi-io/osapi#1908 replaces that page.
 
 ## A user for each component
 
@@ -278,33 +386,49 @@ NATS server and the controller need no root: each listens on a port above 1024,
 and writes only its own files. When one of them runs as root, or as the user of
 a person, a bug in it can read the keys of the others.
 
-| Component   | Linux user         | macOS user          | Its files                                                                                                               |
+| Component   | Linux user         | macOS user          | Its secret files                                                                                                        |
 | ----------- | ------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| NATS server | `osapi-nats`       | `_osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key and `setup.creds`                                      |
+| NATS server | `osapi-nats`       | `_osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key, `setup.creds`                                         |
 | Controller  | `osapi-controller` | `_osapi-controller` | its config, its database, the vault key, `controller.creds`, `system.creds`, the signing keys that it uses, its TLS key |
 | Agent       | `osapi`            | `_osapi`            | `/etc/osapi/osapi.yaml`, `/etc/osapi/pki` and `/var/lib/osapi`                                                          |
 
 The names have the prefix `osapi-` because a distribution's package of the NATS
 server can make a user named `nats`. Two programs with one user can read the
 files of each other. macOS names an account for a daemon with a leading `_`,
-such as `_www`. Thus osapi does the same there.
+such as `_www`. Thus osapi does the same there, for each of the three.
 
 The rules for each component:
 
 - Each component has its own config file. One config with the secrets of two
   components gives each of them the secrets of the other.
-- The user of the component owns its files. A file has mode 0600 and a directory
-  has mode 0700. Other users can read none of them.
+- The user of the component owns its files. A secret file has mode 0600, and a
+  directory has mode 0700.
+- A certificate that other components must read has mode 0644: the CA
+  certificate, and the certificate of a server. Each client checks the server
+  with it, and it holds no secret. It is the one exception.
+- A key that an admin command reads has mode 0640, with the group `osapi-admin`
+  (`_osapi-admin` on macOS). The admin user of the host is a member, and no
+  component user is. Thus `osapi controller token`, `osapi pki`, `osapi nats`
+  and the vault commands run as the admin, without `sudo -u`.
 - root owns the binary and the unit, with mode 0755 and 0644. Thus a component
   cannot change its own program or how it starts.
 - The identity key of the NATS operator stays with the admin who made it. The
   controller gets only the signing keys of the join and of the revocation.
-- On Linux, the unit has `User=`, `ProtectSystem=strict`, `NoNewPrivileges=yes`,
-  and an empty `CapabilityBoundingSet=` for the NATS server and the controller.
-  The agent keeps `NoNewPrivileges=no`, because sudo must raise its privileges.
+- On Linux, systemd makes the directories: `StateDirectory=`,
+  `ConfigurationDirectory=` and `LogsDirectory=` with `UMask=0077`. Thus
+  `ProtectSystem=strict` needs no `ReadWritePaths=` that a person writes, and no
+  `chown` in a recipe. The unit has `User=`, `NoNewPrivileges=yes` and an empty
+  `CapabilityBoundingSet=` for the NATS server and the controller. The agent
+  keeps `NoNewPrivileges=no`, because sudo must raise its privileges.
 - On macOS, the component is a launch daemon in `/Library/LaunchDaemons` with
-  `UserName` and `GroupName`. The account is a hidden role account with no home
-  and no login shell, which `dscl` creates.
+  `UserName` and `GroupName`. Its files are in
+  `/Library/Application Support/osapi/<component>` and its log in
+  `/var/log/osapi/<component>.log`, which its user owns, and `StandardOutPath`
+  names that log. The files are not in the home of a person, which a role
+  account cannot read, and not in a folder that TCC protects. `dscl` makes the
+  account with a fixed UID from 200 to 400 that no other account has, a primary
+  group that `GroupName` names, `IsHidden` 1, `UserShell` `/usr/bin/false` and
+  `NFSHomeDirectory` `/var/empty`. `dscl` does not choose a UID.
 
 The docs of osapi do not say this today. `operate/controller.md` and
 `operate/nats.md` have no user and no file modes, and the unit of
@@ -316,20 +440,23 @@ and does not make rules of its own.
 
 **Build now.**
 
-**`behavior validate` and `just test` match each rule.** They render the rules
-of each call and step, and run probes through a matcher that has the glob rules
-of sudo:
+**The real sudo decides.** CI runs the probes of each rendered rule through the
+real sudo of an Ubuntu 22.04 container (sudo 1.9.9) and a Debian 12 container.
+As root, it runs `sudo -l -U osapi <program> <args>` and reads the exit status
+and the printed path. The lab runs the same probes on each VM. The real command
+line of each call must match. These probes must not match:
 
-- `*` and `?` match `/` and a space
-- `[...]` matches one character of the class
-- `""` matches no argument
-- a program with no arguments matches each argument
+- an extra argument
+- an option in a variable part
+- `;`, `|` and a newline
+- `../`
+- a value that is longer than the bound
+- a path that the call does not declare
+- each literal, rendered, parsed by `visudo -cf` and matched, with one character
+  changed
 
-The real command line of each call must match. These probes must not match: an
-extra argument, an option in a variable part, `;`, `|`, a newline, `../`, a
-value that is longer than the bound, and a path that the call does not declare.
-A probe that matches is a finding, and `just test` fails on it. `--json` names
-the behavior, the call and the probe:
+A probe that matches is a finding, and the run fails on it. `--json` names the
+behavior, the call and the probe:
 
 ```json
 {"behavior": "service", "call": "systemctl start", "rule": "probe-passed",
@@ -337,8 +464,20 @@ the behavior, the call and the probe:
  "message": "an extra argument matches the sudoers rule"}
 ```
 
-The same run fails a rule that breaks [the rule](#the-rule), and a program on
-the denylist that is not in a privileged step or marked `RootEquivalent()`.
+**A matcher for the fast tests.** `behavior validate` and `just test` run the
+same probes through a matcher in Go that has the glob rules of sudo:
+
+- `*` and `?` match `/` and a space
+- `[...]` matches one character of the class
+- `""` matches no argument
+- a program with no arguments matches each argument
+
+The matcher is a copy of sudo, and a copy can differ on an edge. Thus it only
+gives a fast answer. The containers and the lab give the answer that counts.
+
+The same run fails a rule that breaks [the rule](#the-rule), a program on the
+denylist that is not in a privileged step or marked `RootEquivalent()`, and a
+declared read path that the agent writes.
 
 **The fake host checks each call.** A behavior test fails when a method runs a
 program with sudo, and the command line does not match a declared call. It also
@@ -347,18 +486,33 @@ step, or runs a program that only root can run there. Thus the declaration and
 the code cannot become different.
 
 **Preflight** fails the agent only when sudo cannot run without a password at
-all. A program with no rule is a warning, because it fails only the operations
-that need it. The agent has no capability, so preflight checks none. It lists
-the rules once with `sudo -n -l`. It does not check each program with
-`sudo -l <program>`, because that fails for a rule that limits the arguments.
+all. Each other finding is a warning, because it fails only the operations that
+need it, or it gives more than the declarations ask for. The agent has no
+capability, so preflight checks none.
 
-Preflight also warns when the list gives more than the declarations ask for.
-Only a `NOPASSWD` rule counts, because the agent cannot type a password. Thus
-the default rule of openSUSE, which asks for a password, gives no warning. The
-warnings are: a rule of `ALL`, a rule with `*` or `?` in its arguments, or a
-rule with no arguments for a declared program. The warning names the line of
-`sudo -n -l`. The agent still starts. The admin removes the wide rule and
-installs the rendered file.
+For each declared call, preflight runs `sudo -n -l <argv>` with the real command
+line, which must succeed. Then it runs the same line with one extra argument,
+which must fail. A success of the second is the warning "wider than declared".
+This tests the real sudo of the host, at each version, and each file that grants
+a rule. A `sudo -l <program>` with only the program fails for a rule that limits
+the arguments, thus preflight always gives the whole line.
+
+Preflight also reads `sudo -n -l` once and warns on what gives more than the
+declarations ask for. Only a `NOPASSWD` rule counts, because the agent cannot
+type a password. Thus the default rule of openSUSE, which asks for a password,
+gives no warning. The warnings are:
+
+- a rule of `ALL`, a rule with `*` or `?` in its arguments, and a rule with no
+  arguments for a declared program
+- a `SETENV` tag
+- `!env_reset`, or an `env_keep` that names `LD_*`, `PATH` or `SYSTEMD_*`
+- a rule that runs as `(ALL)` and not as root only
+- the `osapi` user in the group `sudo`, `wheel` or `admin`
+
+The warning names the line of `sudo -n -l`. The agent still starts. The admin
+removes the wide rule and installs the rendered file. A text check misses a wide
+class such as `[!-~]`, which has no `*` and no `?`. The probe with the extra
+argument finds it.
 
 ## Command exec and docker exec
 
@@ -366,7 +520,8 @@ installs the rendered file.
 docker exec job unless `agent.command.enabled` is true. The agent makes the
 check, so a forged NATS message is refused too, not only an API call. When it is
 on, a command runs as the user of the agent. Under this design, that user is
-`osapi`, which can do very little, and the command gets no capability.
+`osapi`, which can do very little, and the command gets no capability. It can
+use the rendered rules, as a taken-over agent can.
 
 Either operation is a root shell for a job sender when the agent is root. It is
 a shell as `osapi` when the agent is not.
@@ -379,9 +534,9 @@ Docker exec is a behavior now: the `exec` action of the `docker` behavior
 of the behavior does. docker is a container runtime, thus its calls are marked
 `RootEquivalent()`.
 
-**Later: a behavior, like the others.** Command exec becomes a behavior. It
-declares one privileged step, marked `RootEquivalent()`. To let commands run as
-root, an admin installs the sudoers file that
+**Later: a behavior, like the others** (osapi-io/osapi#1910). Command exec
+becomes a behavior. It declares one privileged step, marked `RootEquivalent()`.
+To let commands run as root, an admin installs the sudoers file that
 `behavior get --name command --section sudoers` renders. That file is the
 opt-in. Without it, no command runs as root, whatever a job asks.
 
@@ -411,12 +566,12 @@ They stay as they are and need root. An audit of them under `User=osapi` and
 | Works unprivileged                                                                                                        | Fails                                                                                  |
 | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Reads: services, NTP, timezone, packages, DNS, routes, logs; ping where `net.ipv4.ping_group_range` has the agent's group | cron (`/etc/cron.d`), service unit files (`/etc/systemd/system`)                       |
-| hostname, timezone, power and service actions, through sudo over D-Bus                                                    | NTP sources (`/etc/chrony/sources.d`)                                                  |
+| hostname, timezone, power and service actions, through sudo                                                               | NTP sources (`/etc/chrony/sources.d`)                                                  |
 |                                                                                                                           | netplan (`/etc/netplan`, `/run`), packages, users and groups, SSH keys (`ProtectHome`) |
 
 Process signal is not a hand-written provider. The process behavior runs `kill`
 through sudo today (osapi-io/osapi#1112). It moves to a privileged step, as
-[Declared calls](#declared-calls) says.
+[Privileged steps](#privileged-steps) says.
 
 A ping needs no sudo rule and no capability, but the group of the agent must be
 in `net.ipv4.ping_group_range`. The agent sends it on an ICMP datagram socket,
@@ -433,35 +588,36 @@ which is one more reason to move it.
 ## Not planned yet
 
 AppArmor (osapi-io/osapi#1911), as an optional profile rendered from the same
-`Writes` and `Runs`. It can only remove permissions. Thus it limits a root
-agent, but it does not replace sudo. SELinux, when somebody asks: its rules are
-labels, not paths, and harder to render. polkit, as above.
+`Writes`, `Reads` and `Runs`. It can only remove permissions. Thus it limits a
+root agent, but it does not replace sudo. SELinux, when somebody asks: its rules
+are labels, not paths, and harder to render.
 
 ## Order of work
 
 1. Done: preflight runs one `sudo -n -l` and gives warnings, not a refusal
    (osapi #693, #694).
 2. Done: command exec and docker exec off by default (`agent.command.enabled`).
-3. Build now, in osapi-io/osapi#1907: the declared calls, the denylist, the
-   matcher and its probes in `behavior validate` and `just test`, the check of
-   the fake host, the preflight warnings, `--section` in `behavior get`, the
-   generated hardening page, the unit with no capability, and the rule in the
-   output of `osapi dsl behavior spec get`, which CONTRIBUTING.md and the
-   build-a-behavior skill link to.
+3. Build now, in osapi-io/osapi#1907: the declared calls with segments and the
+   table of paths, the denylist, the probes through the real sudo in CI and the
+   matcher in `behavior validate` and `just test`, the check of the fake host,
+   the preflight probes and warnings, `--section` in `behavior get`, the unit
+   with no capability, and the rule in the output of
+   `osapi dsl behavior spec get`, which CONTRIBUTING.md and the build-a-behavior
+   skill link to.
 4. Build now: `Privileged`, `Escalate` and `osapi agent privileged`, with sysctl
    first, and a privileged step or `RootEquivalent()` for each behavior that
    declares a program on the denylist. The silent apply failure is fixed (osapi
    #692).
 5. Build now: a user for each component, and its pages in the osapi docs.
-6. Build now, in osapi-lab: `lab_least_privilege`, which runs each component of
+6. Build now: one docs page for the privileges of the agent, which replaces
+   `architecture/security.md`'s privilege part and
+   `operate/secure/agent-hardening.md` (osapi-io/osapi#1908).
+7. Build now, in osapi-lab: `lab_least_privilege`, which runs each component of
    the lab as its own user, and each agent as `osapi` with the rendered files,
    as [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
-   describes. `just int` runs on each VM, and each probe runs through the real
-   sudo of the VM (osapi-io/osapi-lab#115).
-7. One customer page that replaces `architecture/security.md`'s privilege part
-   and `operate/secure/agent-hardening.md` (osapi-io/osapi#1908).
-8. The `break-a-behavior` skill (osapi-io/osapi#1909).
-9. Command exec as a behavior (osapi-io/osapi#1910). Docker exec is one
+   describes (osapi-io/osapi-lab#115).
+8. Later: the `break-a-behavior` skill (osapi-io/osapi#1909).
+9. Later: command exec as a behavior (osapi-io/osapi#1910). Docker exec is one
    (osapi-io/osapi#994).
 
 Two problems found during this work are fixed. The agent no longer replaces a
@@ -483,5 +639,6 @@ ______________________________________________________________________
 
 Written from `internal/agent/preflight.go`, `internal/exec/`,
 `internal/behaviors/sysctl/`, the `Sudo` declarations under
-`internal/behaviors/`, `docs/docs/sidebar/operate/secure/agent-hardening.md` and
-a by-hand run on the lab's debian-1.
+`internal/behaviors/`, `cmd/root.go` (`skipConfigCmds`),
+`docs/docs/sidebar/operate/secure/agent-hardening.md`,
+`docs/docs/sidebar/operate/join.md` and a by-hand run on the lab's debian-1.
