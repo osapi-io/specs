@@ -304,8 +304,8 @@ Until osapi-io/osapi#1258 they were under the `container` group, at
 `/container/docker` and `/container/image`. Their reads go through the docker
 collector of gohai, which is an exception to the rule of gohai for the state of
 a daemon ([collectors](../gohai/collectors.md#what-gohai-reads)). Their writes
-run the docker CLI with sudo, not the Docker Engine API, because a provider runs
-each command through `h.Exec`.
+run the docker CLI as root through the broker, not the Docker Engine API,
+because a provider runs each command through `h.Exec`.
 
 - `create` sends the environment on the standard input of docker, with
   `--env-file /dev/stdin`. Thus no value is in the arguments, which each user of
@@ -362,13 +362,14 @@ clock of its host, each method reports `skipped`.
 osapi-io/osapi#999). `list` and `get` read through the process collector of
 gohai: `/proc` on Linux and `ps` on macOS. `get` reads one process, not the
 list. `signal` is an action, so it needs `process:execute`. The `operator` role
-has it, and the `automation` role does not. It runs `kill -<SIG> <pid>` through
-sudo. It keeps the six signals of the hand-written domain, and refuses a PID
-below 1 or above 4194304, the largest `pid_max` of Linux. The rule of the input
-and the provider both refuse it, because the provider converts the PID to an
-`int32`, and a larger value wraps to a different process (osapi-io/osapi#1806).
-A PID that the host does not have is not found, because `signal` reads the
-process first. Each row of a list is one process of one host.
+has it, and the `automation` role does not. It sends the signal in a privileged
+step that the broker runs as root. It keeps the six signals of the hand-written
+domain, and refuses a PID below 1 or above 4194304, the largest `pid_max` of
+Linux. The rule of the input and the provider both refuse it, because the
+provider converts the PID to an `int32`, and a larger value wraps to a different
+process (osapi-io/osapi#1806). A PID that the host does not have is not found,
+because `signal` reads the process first. Each row of a list is one process of
+one host.
 
 No method of `process` starts a process for the signal to stop. Thus the example
 of `signal` has `NotLive`, and the lab tests it by hand
@@ -378,10 +379,10 @@ of `signal` has `NotLive`, and the lab tests it by hand
 
 `reboot` and `shutdown` are actions (osapi-io/osapi#1111), so their permission
 is `power:execute`, and the `operator` role has it. On the Debian family each
-one runs `shutdown -r -- +N` or `shutdown -h -- +N` through sudo. The `--` stops
-a message that starts with `-` from becoming an option. A container, macOS and
-the other Linux families report `skipped`. Each method has `.Disrupts`, so the
-integration test does not run it on a live host.
+one runs `shutdown -r -- +N` or `shutdown -h -- +N` as root, in the privileged
+step `shutdown`. The `--` stops a message that starts with `-` from becoming an
+option. A container, macOS and the other Linux families report `skipped`. Each
+method has `.Disrupts`, so the integration test does not run it on a live host.
 
 ## Command
 
