@@ -22,8 +22,8 @@ It has no Go and ships nothing. Its content is:
    │ jaeger     :4317, :16686 │           └──────────────────────────────┘
    └────────────▲─────────────┘
                 │ vmnet, the subnet's .1
-     ┌──────────┼───────────┬────────────┐
- ubuntu-1    debian-1    fedora-1    debian-lts    Tart VMs, one agent each
+    ┌───────────┼───────────┬───────────┬────────────┐
+ ubuntu-1    debian-1    fedora-1    opensuse-1   debian-lts    Tart VMs, one agent each
 ```
 
 The hub runs the embedded NATS server of osapi, the controller and Jaeger as
