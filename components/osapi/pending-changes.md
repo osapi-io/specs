@@ -220,12 +220,15 @@ follow a link: it looks at the config directory, at the path and at the old
 content with `Lstat`, and refuses a link. A path in another directory, such as
 `/etc/sudoers.d/x`, a behavior that has no rescue, and an old content that is a
 link are errors of the rescue, which it records in the outcome and does not
-write. It opens `change.json` and each `old/<n>` with `O_NOFOLLOW`, checks with
-`Fstat` on the open file that it is a regular file of at most 1 MiB, and clamps
-the mode to 0600. It writes into `/etc/netplan` through a temporary file that it
-makes in the same directory, and renames the file over the target. The copy of
-the tried config also skips each entry that is not a regular file. A test plants
-a link at each of these paths.
+write. It opens the pending root and the directory of the job with `O_DIRECTORY`
+and `O_NOFOLLOW`, then opens each component below it with `openat` relative to
+the descriptor before it and `O_NOFOLLOW`. Thus a link that the agent swaps in
+between two steps does not send root elsewhere. Each directory has root or the
+agent as its owner. It checks with `Fstat` on the open file that it is a regular
+file of at most 1 MiB, and clamps the mode to 0600. It writes into
+`/etc/netplan` through a temporary file that it makes in the same directory, and
+renames the file over the target. The copy of the tried config also skips each
+entry that is not a regular file. A test plants a link at each of these paths.
 
 The check of a new config runs as root, too, because an agent that is not root
 cannot read all of `/etc/netplan` and cannot make a directory under `/run`. The
