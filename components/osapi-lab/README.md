@@ -32,9 +32,17 @@ pinned by checksum. `~/.osapi-lab/bin/jaeger.version` records the version that
 the hub unpacked, so a new `lab_tracing_version` replaces the binary. Thus the
 hub needs no Docker. Each VM is also a launchd agent that runs `tart run`. Thus
 the fleet starts again when the hub reboots. Each VM runs `osapi-agent` under
-systemd. Agents connect out to NATS. Thus nothing needs a route into a VM. A VM
-gets to the hub at the `.1` address of its vmnet subnet. A remote machine gets
-to the hub by its tailnet name.
+systemd, and three more units that the image bakes from `packer/`, as it bakes
+the unit of the agent: `osapi-rescue-boot.service`, which at boot rolls back
+each pending change of osapi (osapi-io/osapi#1707), the template
+`osapi-rescue@.service`, whose instance `osapi-rescue@<job>` rolls back one
+change at its rescue time, and the template `osapi-netplan-check@.service`,
+whose instance checks the new config of a netplan change as root. They are the
+units that `osapi agent service install` writes. `lab_agent` does not install
+them: a change to them needs `just deploy`, which bakes new images. Agents
+connect out to NATS. Thus nothing needs a route into a VM. A VM gets to the hub
+at the `.1` address of its vmnet subnet. A remote machine gets to the hub by its
+tailnet name.
 
 Today the NATS server and the controller run as the user of the hub, and each
 agent runs as root.
