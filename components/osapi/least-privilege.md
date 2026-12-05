@@ -55,8 +55,8 @@ works the same way on each host, and the checks below test it.
 **Build now.** A behavior declares each call that it runs with sudo: one
 program, and the exact shape of its arguments. The declaration is the one
 source. osapi renders the sudoers file from it. The agent-hardening page of the
-docs, the agent preflight and `osapi dsl behavior get` print the same data.
-Nobody writes a sudoers rule by hand.
+docs, the agent preflight and `osapi dsl behavior privileges get` print the same
+data. Nobody writes a sudoers rule by hand.
 
 Today `behavior.Sudo` and `behavior.SudoOnPlatform` name a program and nothing
 else, and the hardening page has sudoers lines that a person wrote.
@@ -288,10 +288,19 @@ and no rule grants `chown`.
 Two files per behavior that has a declared call or a privileged step, both
 rendered from the declaration:
 
-| File                                                              | Contents                                                                                                                                                                                                                                        |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/etc/sudoers.d/osapi-<behavior>`                                 | `Defaults:osapi env_reset, !setenv`, then the rules of each call and step, such as `osapi ALL=(root) NOPASSWD: /usr/local/bin/osapi agent privileged sysctl apply`                                                                              |
-| `/etc/systemd/system/osapi-agent.service.d/osapi-<behavior>.conf` | The directories of the step's `Writes` as `ReadWritePaths=-<dir>`, the capabilities that the step needs as root in `CapabilityBoundingSet=`, the groups of `Groups(...)` in `SupplementaryGroups=`, and any sandbox setting the step must relax |
+| File                                                              | Contents                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/etc/sudoers.d/osapi-<behavior>`                                 | `Defaults:osapi env_reset, !setenv`, then the rules of each call and step, such as `osapi ALL=(root) NOPASSWD: /usr/local/bin/osapi agent privileged sysctl apply`                                                                                       |
+| `/etc/systemd/system/osapi-agent.service.d/osapi-<behavior>.conf` | The directories of the `Writes` of each step and call as `ReadWritePaths=-<dir>`, the capabilities that they need as root in `CapabilityBoundingSet=`, the groups of `Groups(...)` in `SupplementaryGroups=`, and each sandbox setting of `Relaxes(...)` |
+
+The two files of a behavior also hold the rules, the directories, the
+capabilities, the groups and the settings of each behavior that it uses. Thus
+the files of `dns` hold the rules of `netplan`, and the admin installs the files
+of the behaviors that the hosts need, and no others. A behavior that declares a
+step of the same name as a step of a behavior that it uses replaces that step.
+Thus a behavior that writes through managedfile, with its own `write` and
+`remove` steps held to its own paths, does not grant the `write` of managedfile,
+which takes each path.
 
 Each sudoers file has the `Defaults` line, so the rules do not depend on the
 defaults of the distribution or on a different file. `env_reset` gives the
@@ -307,10 +316,10 @@ a grant that sudo does not see. Thus `behavior privileges get` prints it.
 A group that gives root is `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
 `sudo` or `wheel`. `behavior validate` refuses such a group on a behavior that
 is not marked `RootEquivalent()`. The docker behavior is marked, so
-`Groups("docker")` is valid there. `behavior get` and the privileges page of the
-docs mark such a group as root equivalent. [Preflight](#checks) does not warn on
-a group that an installed `RootEquivalent()` behavior declares: the admin chose
-that behavior, and its page says what it gives.
+`Groups("docker")` is valid there. `behavior privileges get` and the page of the
+behavior in the docs mark such a group as root equivalent. [Preflight](#checks)
+does not warn on a group that an installed `RootEquivalent()` behavior declares:
+the admin chose that behavior, and its page says what it gives.
 
 sudo does not read a file in `sudoers.d` whose name has a `.` or ends with `~`,
 and `visudo -cf` still accepts the file. Thus the file name is
@@ -319,7 +328,11 @@ refuses a behavior name that would give a `.` or a `~`. The lab asks
 `sudo -l -U osapi` for a rule of each file, which shows that sudo reads it.
 
 A program that sudo runs stays in the agent's sandbox. Root does not escape
-`ProtectSystem=strict`, so the unit must open each directory that a step writes.
+`ProtectSystem=strict`, so the unit must open each directory that a step or a
+call writes. A declared call names the files that its program writes itself, and
+the capabilities that it needs, with `.Writes(...)` and `.Needs(...)`, such as
+`/etc/passwd` and `CAP_CHOWN` for `useradd`. A program that asks a daemon to
+write, as `systemctl` and `hostnamectl` do, writes nothing itself.
 `ReadWritePaths=` takes a directory, not a glob. The step enforces the glob of
 `Writes` itself. The `-` before the path makes systemd skip a directory that the
 host does not have, such as `/etc/chrony/sources.d` on a host without chrony.
@@ -341,7 +354,8 @@ drop-in relaxes. The costs:
 
 | What a drop-in adds or relaxes       | A behavior that needs it         | What each root process of the unit can then do                                                                |
 | ------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `ReadWritePaths=-<dir>`              | each step with `Writes`          | write `<dir>`, which `ProtectSystem=strict` kept read-only                                                    |
+| `ReadWritePaths=-<dir>`              | each step or call with `Writes`  | write `<dir>`, which `ProtectSystem=strict` kept read-only                                                    |
+| `ProtectSystem=no`                   | package                          | write each file of the host. `behavior validate` refuses it on a behavior that is not root equivalent         |
 | `ProtectKernelTunables=no`           | sysctl                           | write each file under `/proc/sys` and `/sys`                                                                  |
 | `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user. The `osapi` user too can read each file there that other users can read |
 | `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel                                                  |
@@ -450,8 +464,9 @@ summary. The group already shows one method and the OpenAPI part of a behavior
 with a command each.
 
 **Build now** (osapi-io/osapi#1908). One page of the osapi docs tells the
-privileges of the agent. It is generated from the same JSON for each behavior.
-Thus the page, the preflight and `get` cannot show different rules.
+privileges of the agent and how to install the files. The generated page of each
+behavior lists its calls and steps, from the same declaration. Thus the pages,
+the preflight and `privileges get` cannot show different rules.
 
 The rule names the agent user and the binary path. The user defaults to `osapi`
 on Linux and to `_osapi` on macOS. The path defaults to `/usr/local/bin/osapi`,
