@@ -111,7 +111,7 @@ connects as the bootstrap user, so a string that it prints has a user that
 connects.
 
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
-sends them. The default, `/etc/osapi/pki`, needs no setting.
+sends them. The default, `/etc/osapi/pki/agent`, needs no setting.
 
 ## Join tokens
 
