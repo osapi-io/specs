@@ -371,12 +371,12 @@ writes when it joins and when it rotates the key. `osapi pki key list` and
 (`internal/cli/commands/pkikey/sources.go`), thus the modes let the admin read
 the public files and not the private ones:
 
-| Path                          | Owner and group     | Mode | Why                                                                       |
-| ----------------------------- | ------------------- | ---- | ------------------------------------------------------------------------- |
-| `/var/lib/osapi`              | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
-| `/var/lib/osapi/pki`          | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
-| `agent.key`, `agent.ekey`     | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
-| `agent.pub`, each certificate | `osapi:osapi-admin` | 0640 | public files: the admin reads them through `osapi-admin`                  |
+| Path                                        | Owner and group     | Mode | Why                                                                       |
+| ------------------------------------------- | ------------------- | ---- | ------------------------------------------------------------------------- |
+| `/var/lib/osapi`                            | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
+| `/var/lib/osapi/pki`                        | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
+| `agent.key`, `agent.ekey`                   | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
+| `agent.pub`, `agent.epub`, each certificate | `osapi:osapi-admin` | 0640 | public files: the admin reads them through `osapi-admin`                  |
 
 The install makes `/var/lib/osapi/pki` with
 `install -d -m 2750 -o osapi -g osapi-admin`. The agent is not in `osapi-admin`,
@@ -385,11 +385,17 @@ directory gives the group to each file that the agent makes there, and the agent
 sets the mode of each file.
 
 The build changes `pki key list` and `pki key get`: for a file that they cannot
-read, they show the row with the state `no access`. Today they fail on such a
-file. They do not leave the row out. Thus the admin sees that the private key is
-there, and reads its fingerprint from `agent.pub`. On a host with the controller
-and the agent, such as a VM of the lab, the admin in `osapi-admin` reads each
-public file of the two.
+read, they show the row with the state `no access`, not an error, and they do
+not leave the row out. Thus the admin sees that the private key is there.
+
+The fingerprint of the agent covers its signing key and the public part of its
+encryption key, as its admission does. Today the command reads that public part
+from `agent.ekey`, which holds the private key too
+(`internal/cli/commands/pkikey/methods.go`, `readSigning`). Thus the agent also
+writes `agent.epub`, the public part alone, with mode 0640, and the command
+reads it. The admin then sees the same fingerprint as the admission, without the
+private files. On a host with the controller and the agent, such as a VM of the
+lab, the admin in `osapi-admin` reads each public file of the two.
 
 The default key directory of the agent moves to `/var/lib/osapi/pki` from
 `/etc/osapi/pki/agent`, which [Agent identity](agent-identity.md) has today. The
