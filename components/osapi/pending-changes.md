@@ -77,12 +77,12 @@ The snapshot is in `/var/lib/osapi/pending/<job>/`:
 - `rolled-back.json`: written by the rescue. The agent reads it, writes the
   final result, and removes the directory.
 
-The snapshot has three names, and the name shows the stage. `<job>` is a pending
-change. `<job>.confirm` is a confirm that is not finished. `<job>.rolled-back`
-is a rescue that the agent did not report yet, and `<job>.reported` is the
-marker that the agent wrote for it. Only a UUID is a job ID: the ID is a
-directory name and the instance of a unit that root starts, so it has no `.`,
-`/` or `@`.
+The directory of a job has three names, and the name shows the stage. `<job>` is
+a pending change. `<job>.confirm` is a confirm that is not finished.
+`<job>.rolled-back` is a rescue that the agent did not report yet. A file,
+`<job>.reported`, is the marker that the agent wrote for a rescue that it
+reported. Only a lowercase UUID is a job ID: the ID is a directory name and the
+instance of a unit that root starts, so it has no `.`, `/` or `@`.
 
 ## A confirm that does not finish
 
@@ -156,9 +156,17 @@ starts the instance `osapi-rescue@<job>.service` with
 change, so an agent that is not root needs only two sudo rules:
 
 ```sudoers
-osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-rescue@????????-????-????-????-????????????.service
-osapi ALL=(root) NOPASSWD: /usr/bin/systemctl stop osapi-rescue@????????-????-????-????-????????????.service
+osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
+osapi ALL=(root) NOPASSWD: /usr/bin/systemctl stop osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
 ```
+
+The rules have no `*` or `?`. sudoers matches the arguments as one string, and
+those characters match a space, so a rule with one would also allow
+`systemctl stop` of another unit after a short ID. A bracket class does not
+match a space. The agent passes exactly this form: the lowercase UUID of the job
+and `.service`, and a job ID of any other form is refused. A test builds the
+pattern in Go and holds it to the unit that the store starts and to the page of
+agent hardening.
 
 A rule for `systemd-run` would let the agent run any program as root, because
 sudoers cannot limit the command that follows its options. The netplan behavior
@@ -184,10 +192,16 @@ does not go through the API:
 
 An agent host keeps no audit log, so `osapi agent rescue` writes its entry only
 where the controller keeps a log. The controller records the rollback that the
-agent reports, which gives the log an entry for each rollback. The controller
-writes an entry for a rollback that it sees after it starts: a rollback that was
-reported before is not written again. A span carries the attribute
-`osapi.job.id`, and never a secret.
+agent reports, and the design writes exactly one entry for each rollback. Each
+controller watches the responses of the jobs bucket, which replays each stored
+response when the controller starts. For each response with the code
+`rolled_back`, the controller creates the key `audited.<job>.<host>` in the same
+bucket. A create fails when the key exists, and only the controller whose create
+succeeds writes the entry. Thus a replay at a restart, and a second controller,
+write none. A rollback that came while no controller ran gets its entry at the
+next start. An entry that cannot be written gives the key back, so the next
+replay writes it. A span carries the attribute `osapi.job.id`, and never a
+secret.
 
 ## See what is pending
 
