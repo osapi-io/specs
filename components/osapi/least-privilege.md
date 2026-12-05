@@ -4,7 +4,8 @@ A design, partly built. The agent runs as root today. This page records how it
 runs as an `osapi` user that can do only what its enabled behaviors allow. The
 parts that osapi-io/osapi#1907 builds are marked **Build now**: the declared
 sudo calls, the rule for them, the checks, the preflight warnings, the
-capabilities of the unit and the lab VM.
+capabilities of the unit, a user for each component, and a lab that runs each
+component that way.
 
 **The agent never runs as root.** Root comes only from a sudoers file that an
 admin installs for one behavior. The agent never writes its own grants. Each
@@ -169,9 +170,11 @@ alone. The base unit, `osapi-agent.service`, is static: `User=osapi`,
 `/var/lib/osapi` and `/etc/osapi/pki`.
 
 The glob form of the rules works on sudo 1.9.9 and later. A `Regex` part needs
-sudo 1.9.10. With the VM that this design adds, the lab has Ubuntu 22.04
-(1.9.9), Ubuntu 24.04 (1.9.15), Debian 13 (1.9.16), Fedora 42 (1.9.15) and macOS
-(1.9.17).
+sudo 1.9.10. Ubuntu 22.04 has sudo 1.9.9, thus a rule that a behavior of osapi
+ships uses only the glob form, unless its page names the newer sudo. The lab has
+no VM with a sudo older than 1.9.10: Ubuntu 24.04 (1.9.15), Debian 13 (1.9.16),
+Fedora 42 (1.9.15) and macOS (1.9.17). Thus the probes of `just test` check the
+glob form for 1.9.9, and the lab does not.
 
 ### Rendering them
 
@@ -201,7 +204,9 @@ behavior. Thus the page, the preflight and `get` cannot show different rules.
 
 The rule names the agent user and the binary path. They default to `osapi` and
 `/usr/bin/osapi`, and `--agent-user` and `--binary` change them. `get` reads no
-config, so its output depends only on the binary and the flags.
+config, so its output depends only on the binary and the flags. A call that a
+behavior declares for one platform renders for the platform of the host that
+runs `get`. `--platform` names a different one.
 
 ### Installing them
 
@@ -244,6 +249,46 @@ user.
 The agent-hardening page of the osapi docs grants the three capabilities in its
 unit file today. That page changes with this build, and it prints the unit that
 osapi renders.
+
+## A user for each component
+
+**Build now.** Each component of osapi runs as its own system user. The agent
+needs root for some writes, and gets it only through the rendered rules. The
+NATS server and the controller need no root: each listens on a port above 1024,
+and writes only its own files. When one of them runs as root, or as the user of
+a person, a bug in it can read the keys of the others.
+
+| Component   | Linux user         | macOS user          | Its files                                                                                                               |
+| ----------- | ------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| NATS server | `osapi-nats`       | `_osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key and `setup.creds`                                      |
+| Controller  | `osapi-controller` | `_osapi-controller` | its config, its database, the vault key, `controller.creds`, `system.creds`, the signing keys that it uses, its TLS key |
+| Agent       | `osapi`            | `_osapi`            | `/etc/osapi/osapi.yaml`, `/etc/osapi/pki` and `/var/lib/osapi`                                                          |
+
+macOS names an account for a daemon with a leading `_`, such as `_www`. Thus
+osapi does the same there.
+
+The rules for each component:
+
+- Each component has its own config file. One config with the secrets of two
+  components gives each of them the secrets of the other.
+- The user of the component owns its files. A file has mode 0600 and a directory
+  has mode 0700. Other users can read none of them.
+- root owns the binary and the unit, with mode 0755 and 0644. Thus a component
+  cannot change its own program or how it starts.
+- The identity key of the NATS operator stays with the admin who made it. The
+  controller gets only the signing keys of the join and of the revocation.
+- On Linux, the unit has `User=`, `ProtectSystem=strict`, `NoNewPrivileges=yes`,
+  and an empty `CapabilityBoundingSet=` for the NATS server and the controller.
+  The agent keeps `NoNewPrivileges=no`, because sudo must raise its privileges.
+- On macOS, the component is a launch daemon in `/Library/LaunchDaemons` with
+  `UserName` and `GroupName`. The account is a hidden role account with no home
+  and no login shell, which `dscl` creates.
+
+The docs of osapi do not say this today. `operate/controller.md` and
+`operate/nats.md` have no user and no file modes, and the unit of
+`operate/join.md` runs the agent as root. The build adds the user, the files and
+the unit or plist of each component to its page. The lab follows those pages,
+and does not make rules of its own.
 
 ## Checks
 
@@ -382,13 +427,16 @@ harder to render. polkit, as above.
    first, and a privileged step or `RootEquivalent()` for each behavior that
    declares a program on the denylist. The silent apply failure is fixed (osapi
    #692).
-5. Build now: the VM of the lab whose agent runs as `osapi` with the rendered
-   files, as [osapi-lab](../osapi-lab/README.md#the-shape) describes. `just int`
-   runs there, and each probe runs through the real sudo of the VM.
-6. One customer page that replaces `architecture/security.md`'s privilege part
+5. Build now: a user for each component, and its pages in the osapi docs.
+6. Build now, in osapi-lab: `lab_least_privilege`, which runs each component of
+   the lab as its own user, and each agent as `osapi` with the rendered files,
+   as [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
+   describes. `just int` runs on each VM, and each probe runs through the real
+   sudo of the VM.
+7. One customer page that replaces `architecture/security.md`'s privilege part
    and `operate/secure/agent-hardening.md`.
-7. The `break-a-behavior` skill.
-8. Command exec as a behavior. Docker exec is one (osapi-io/osapi#994).
+8. The `break-a-behavior` skill.
+9. Command exec as a behavior. Docker exec is one (osapi-io/osapi#994).
 
 Two problems found during this work are fixed. The agent no longer replaces a
 key that it cannot read (osapi #695). `osapi client agent delete` removes the
@@ -402,7 +450,8 @@ key of an enrolled agent (osapi #696). It is now
 [Built-in behaviors](built-in-behaviors.md) has the decisions of each behavior
 that osapi ships. [Agent identity](agent-identity.md) tells which messages the
 controller believes. That is a different question from what the agent can do.
-[osapi-lab](../osapi-lab/README.md) has the VM that runs the agent as `osapi`.
+[osapi-lab](../osapi-lab/README.md) runs each component as its own user, as this
+page says.
 
 ______________________________________________________________________
 
