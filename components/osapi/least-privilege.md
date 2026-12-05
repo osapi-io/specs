@@ -298,13 +298,13 @@ with `Groups(...)`, such as `Groups("systemd-journal")` for the logs or
 a grant that sudo does not see. Thus `behavior get --section privileges` prints
 it.
 
-A group that gives root is `docker`, `disk`, `shadow`, `root`, `lxd` or
-`libvirt`. `behavior validate` refuses such a group on a behavior that is not
-marked `RootEquivalent()`. The docker behavior is marked, so `Groups("docker")`
-is valid there. `behavior get` and the privileges page of the docs mark such a
-group as root equivalent. [Preflight](#checks) does not warn on a group that an
-installed `RootEquivalent()` behavior declares: the admin chose that behavior,
-and its page says what it gives.
+A group that gives root is `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
+`sudo` or `wheel`. `behavior validate` refuses such a group on a behavior that
+is not marked `RootEquivalent()`. The docker behavior is marked, so
+`Groups("docker")` is valid there. `behavior get` and the privileges page of the
+docs mark such a group as root equivalent. [Preflight](#checks) does not warn on
+a group that an installed `RootEquivalent()` behavior declares: the admin chose
+that behavior, and its page says what it gives.
 
 sudo does not read a file in `sudoers.d` whose name has a `.` or ends with `~`,
 and `visudo -cf` still accepts the file. Thus the file name is
@@ -322,12 +322,25 @@ start. Opening a directory in the sandbox does not let the `osapi` user write
 there: the directory is still root-owned, and the agent has no capability. Only
 the step, as root, writes.
 
-A setting that a drop-in relaxes applies to the whole unit, not to one step.
-sysctl turns off `ProtectKernelTunables`, because `/proc/sys` is under it. Thus
-each process of the unit can then see `/proc/sys` as writable, and only root can
-write it. The page of the behavior says so. The cost: each relaxed setting
-weakens the sandbox of the whole agent for as long as the behavior is installed,
-also while no step of it runs.
+A setting that a drop-in relaxes applies to the whole unit, not to one step. It
+weakens the sandbox of each process of the agent for as long as the behavior is
+installed, also while no step of it runs. Only root can use what it opens, so
+the cost falls on a program that sudo runs, not on the `osapi` user. The page of
+each behavior names what its drop-in relaxes. The costs:
+
+| What a drop-in adds or relaxes       | A behavior that needs it         | What each root process of the unit can then do                |
+| ------------------------------------ | -------------------------------- | ------------------------------------------------------------- |
+| `ReadWritePaths=-<dir>`              | each step with `Writes`          | write `<dir>`, which `ProtectSystem=strict` kept read-only    |
+| `ProtectKernelTunables=no`           | sysctl                           | write each file under `/proc/sys` and `/sys`                  |
+| `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user                          |
+| `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel  |
+| `ProtectClock=no`                    | ntp, when it steps the clock     | set the clock of the host, which breaks certificates and logs |
+| `PrivateDevices=no`                  | a step that reads a block device | read and write each device node, each disk included           |
+| `RestrictAddressFamilies=` with more | interface, route                 | open a socket of that family, such as `AF_PACKET`             |
+| `CAP_CHOWN`, `CAP_FOWNER` in the set | each step that calls managedfile | change the owner and the mode of each file that it can write  |
+| `CAP_KILL` in the set                | process                          | signal each process of the host                               |
+| `CAP_NET_ADMIN` in the set           | interface, route, dns            | change each interface, route and firewall rule                |
+| `CAP_SYS_ADMIN` in the set           | a step that mounts               | most of root: mount, namespaces and many ioctls               |
 
 systemd adds up `ReadWritePaths=`, `CapabilityBoundingSet=` and
 `SupplementaryGroups=` across drop-ins, so each behavior's file stands alone.
@@ -525,6 +538,9 @@ The rules for each component:
   and the vault commands run as the admin, without `sudo -u`. A session that
   started before the admin joined the group does not have the group. The admin
   logs in again. On Linux, `sg osapi-admin -c "<command>"` also works.
+- The 0640 rule applies only to the keys of the controller and of the NATS
+  server that an admin command reads, such as the signing keys. The key of the
+  agent is 0600 and owned by `osapi`, because no admin command reads it.
 - root owns the binary and the unit, with mode 0755 and 0644. Thus a component
   cannot change its own program or how it starts.
 - The identity key of the NATS operator stays with the admin who made it. The
@@ -636,12 +652,12 @@ gives no warning. The warnings are:
 - a `SETENV` tag
 - `!env_reset`, or an `env_keep` that names `LD_*`, `PATH` or `SYSTEMD_*`
 - a rule that runs as `(ALL)` and not as root only
-- the `osapi` user in the group `sudo`, `wheel` or `admin`
 - the `osapi` user, or the unit through `SupplementaryGroups=`, in a group that
   no installed behavior declares
-- the `osapi` user in `docker`, `disk`, `shadow`, `root`, `lxd` or `libvirt`
-  when no installed `RootEquivalent()` behavior declares that group. Each of
-  them gives root, or each secret of the host, without sudo.
+- the `osapi` user in `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
+  `sudo`, `wheel` or `admin` when no installed `RootEquivalent()` behavior
+  declares that group. Each of them gives root, or each secret of the host,
+  without sudo.
 
 The warning names the line of `sudo -n -l`. The agent still starts. The admin
 removes the wide rule and installs the rendered file. A text check misses a wide
@@ -700,12 +716,14 @@ permission back in one of two ways:
 - **A custom role** in `controller.api.security.roles` that names each
   permission. A custom role with the name of a built-in role replaces it, so a
   custom `automation` can name `package:write`. The audit log shows the grant.
-- **`.NotAdminOnly("<reason>")`** on each method of the permission, in the code
-  of osapi. This gives the permission back to the built-in roles on each
-  deployment. `behavior get` and the docs page of the behavior print the reason.
-  `behavior validate` fails a write that reaches root and has neither
-  `.AdminOnly()` nor a reason. Thus a person decides each exception, and the
-  decision is in the declaration, not in a review.
+- **`.NotAdminOnly("<reason>")`** on the permission, in the code of osapi. Each
+  method that uses the permission carries the same mark and reason, and
+  `authtoken.Check` keeps refusing a mix of marks. This gives the permission
+  back to the built-in roles on each deployment. `behavior get` and the docs
+  page of the behavior print the reason. `behavior validate` fails a write that
+  reaches root and has neither `.AdminOnly()` nor a reason. Thus a person
+  decides each exception, and the decision is in the declaration, not in a
+  review.
 
 The role table and the admin-only permissions are in
 [Permissions](permissions.md).

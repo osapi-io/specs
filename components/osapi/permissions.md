@@ -145,8 +145,11 @@ becomes admin only: each one of a behavior with a declared sudo call or a
 privileged step, also through a behavior that it uses. The permissions that this
 adds, and what `automation` and `operator` lose, are in
 [Who may call a privileged write](least-privilege.md#who-may-call-a-privileged-write).
-A method that stays open to the other roles says why, with
-`.NotAdminOnly("<reason>")`.
+Admin only is a property of the permission, not of the method: when one method
+of `sysctl:write` reaches root, `sysctl:write` is admin only, and
+`authtoken.Check` refuses methods of one permission with different marks. A
+permission that stays open to the other roles says why, with
+`.NotAdminOnly("<reason>")` on each method that uses it.
 
 `schedule:write` is admin only from `AdminOnly()` on the create, update and
 delete methods of the schedule behavior (osapi-io/osapi#1106). `command:execute`
