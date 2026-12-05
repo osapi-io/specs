@@ -145,13 +145,16 @@ of the first job, with its result. When the controller confirms the first
 change, the agent writes the final result of the repeat as `completed` with
 `changed: false`. When the rescue rolls the first change back, the agent fails
 the repeat with the error code `rolled_back`, in the same pass that fails the
-first job. If the first change ended before the repeat was recorded, the repeat
-fails and the caller sends it again. A different change fails with the path, the
-job that holds it and the time of its rescue, and writes nothing. The caller
-sends it again after the confirm or the rescue. Without this rule, the snapshot
-of the second change would hold the file that the first one wrote, and the
-rescue of the second would put that file back after the rescue of the first
-removed it.
+first job. The agent writes the pending result of the repeat and records it in
+the snapshot under one lock, the same lock that the confirm and the report of a
+rollback hold. Thus a confirm or a rollback sees a repeat only after its pending
+result is written, and a pending result never replaces a final one. If the first
+change ended and was reported before the repeat was recorded, the repeat fails
+and the caller sends it again. A different change fails with the path, the job
+that holds it and the time of its rescue, and writes nothing. The caller sends
+it again after the confirm or the rescue. Without this rule, the snapshot of the
+second change would hold the file that the first one wrote, and the rescue of
+the second would put that file back after the rescue of the first removed it.
 
 ## The rescue unit and its sudo rule
 
