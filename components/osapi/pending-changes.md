@@ -36,7 +36,7 @@ sends a new change to try again.
 
 | Step | Who        | What                                                                                                                                                                                                                                            |
 | ---- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                                                                                                                    |
+| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` as the agent, on a copy of `/etc/netplan` that the agent owns, with the files at mode 0600. This step needs no sudo rule.                                                    |
 | 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                                                                                                                       |
 | 3    | Agent      | Starts the rescue unit `osapi-rescue@<job>`, an instance of the template `osapi-rescue@.service`, and checks with `systemctl is-active` that it runs. The unit runs `osapi agent rescue --wait --job <job>`, which waits until the rescue time. |
 | 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                                                                                   |
@@ -160,8 +160,10 @@ removed it.
 command is `osapi -f <config> agent rescue --wait --job %i`. A pending change
 starts the instance `osapi-rescue@<job>.service` with
 `systemctl start osapi-rescue@<job>.service`, and a confirm stops it with
-`systemctl stop`. The command that root runs is in a file that the agent cannot
-change, so an agent that is not root needs only two sudo rules:
+`systemctl stop`. The template is owned by root, and the unit names the command
+that root runs. The capability set of the agent, such as `CAP_DAC_OVERRIDE`, is
+handled in https://github.com/osapi-io/osapi/issues/1907. For the rescue, an
+agent that is not root needs two sudo rules:
 
 ```sudoers
 osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
@@ -198,6 +200,10 @@ content with `Lstat`, and refuses a link. A path in another directory, such as
 link are errors of the rescue, which it records in the outcome and does not
 write. The copy of the tried config also skips each entry that is not a regular
 file.
+
+The netplan behavior also runs `netplan generate` and `netplan apply` as root,
+with no other argument. Its sudo lines name exactly those arguments and have no
+wildcard: `/usr/sbin/netplan generate` and `/usr/sbin/netplan apply`.
 
 A rule for `systemd-run` would let the agent run any program as root, because
 sudoers cannot limit the command that follows its options. The netplan behavior
