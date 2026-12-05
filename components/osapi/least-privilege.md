@@ -5,8 +5,9 @@ its enabled behaviors allow. osapi-io/osapi#1943 builds the declared calls and
 privileged steps, the rule for them, the root broker that runs them, and the
 checks. The sections without a mark describe that build. The parts that are not
 built yet are marked **Build now**: a user for the NATS server and the
-controller, one docs page for the privileges of the agent, and a lab that runs
-each component that way.
+controller (osapi-io/osapi#1945, the next change after osapi-io/osapi#1943), one
+docs page for the privileges of the agent, and a lab that runs each component
+that way.
 
 **The agent never runs as root, and never gets root.** It has no sudo rule, no
 capability and no set-user-ID program. It asks a root broker to run one declared
@@ -118,11 +119,15 @@ The broker trusts nothing that the `osapi` user can change:
 - It runs the call or the step in a transient unit of its own. The sandbox of
   that unit has only what the call or the step declares.
   [The sandbox of a call](#the-sandbox-of-a-call) has the properties.
-- It writes one entry for each request to the journal, as root: the peer, the
-  behavior, the call or the step, the arguments or the decoded input, the exit
-  status and the time. A field marked `.Secret()` shows its name and its length,
-  never its value. The agent does not write the entry, so a taken-over agent
-  cannot remove it.
+- It writes one entry for each request to the journal, as root, with the
+  identifier `osapi-privileged`. The entry has these fields: `OSAPI_BEHAVIOR`,
+  the requester; `OSAPI_RUN`, the program and its arguments, or the owner and
+  the name of the step; `OSAPI_INPUT`, the decoded input of a step, or the
+  length of the standard input of a call; and `OSAPI_RESULT`, `ok`, the exit
+  status or the error. The journal adds the time. The entry has no job ID,
+  because the request does not carry one. A field marked `.Secret()` shows its
+  name and its length, never its value. The agent does not write the entry, so a
+  taken-over agent cannot remove it.
 
 The request carries the hash of the declarations of the agent's binary. The
 broker starts from the binary on disk at each connection, so after an upgrade it
@@ -138,10 +143,14 @@ error that says the broker dropped output. A step whose output the broker cut
 fails, because its JSON is not complete.
 
 Each call and each step has a runtime: `.MaxRuntime(d)` in its declaration, or 5
-minutes. The transient unit gets `RuntimeMaxSec=` of that runtime, so systemd
-stops it. The broker waits the runtime and 10 seconds more. Then it stops the
-unit with `systemctl stop`, and gives the agent an error that says why. The
-runtime is in the hash of the declarations.
+minutes. These declare 30 minutes, because a slow mirror or a large image can
+take longer: the `apt-get` install and remove call of packages, the
+`apt-get update` call of updatepackages, the `pull` step of image, and the
+`create` step of docker, which pulls an image that the host does not have. The
+transient unit gets `RuntimeMaxSec=` of that runtime, so systemd stops it. The
+broker waits the runtime and 10 seconds more. Then it stops the unit with
+`systemctl stop`, and gives the agent an error that says why. The runtime is in
+the hash of the declarations.
 
 The broker watches the connection while the call or the step runs. When the
 agent closes the connection, for example because its job was cancelled, the
@@ -253,19 +262,30 @@ users can write it. `osapi agent service install --privileged sysctl,dns` writes
 it with the install. A behavior that the agent's binary does not have is an
 error of `enable`.
 
-The broker accepts a request only from a requester that the list names itself. A
-behavior that the requester requires is not enabled with it. The requester gets
-from each behavior that it requires:
+A request names the requester, the behavior whose method runs, and the owner of
+the call or the step. The broker accepts it only when the list names the
+requester itself. A behavior that the requester requires is not enabled with it.
+The broker runs only a call or a step that the requester declares, or one that
+it gets from a behavior that it requires:
 
 - each read step of that behavior.
 - only the write steps that it names with `behavior.UsesSteps(b, steps...)`.
   Thus `password` names the `password` step of `user`, and `dns`, `route` and
   `interface` name the `write` and `remove` steps of `netplan`.
-  `behavior validate` refuses a `UsesSteps` that names a behavior that the
-  behavior does not require, or a name that is not a write step of it.
-- each declared call of that behavior. Today only the `generate` and `apply`
-  calls of `netplan` reach a different behavior, for `dns`, `route` and
-  `interface`.
+- only the calls that it names with `behavior.UsesCalls(b, names...)`. A call
+  has a name when its declaration has `.Named(name)`. Thus `netplan` names its
+  calls `generate` and `apply`, and `dns`, `route` and `interface` name both.
+
+`behavior validate` refuses a `UsesSteps` or a `UsesCalls` that names a behavior
+that the behavior does not require, a step that is not a write step of it, or a
+call that it does not name. The broker never runs a call or a step under the
+name of a behavior that the requester uses, and never one that the requester
+does not get.
+
+A behavior is root-equivalent when a call or a step that it declares or gets is
+`RootEquivalent()`. Thus `password` is root-equivalent, because it gets the
+`password` step of `user`. `osapi dsl behavior privileges get` and the `Relaxes`
+rule count the calls and the steps that a behavior gets.
 
 A behavior that declares a step of the same name as a step of a behavior that it
 requires replaces that step. Thus a behavior that writes through managedfile,
@@ -284,8 +304,10 @@ launchd starts the broker for each connection: a launch daemon,
 checks the peer with `getpeereid`. With `inetdCompatibility`, launchd connects
 the standard error to the socket too, unless the daemon names a file. Thus the
 launch daemon has `StandardErrorPath` `/var/log/osapi-privileged.log`, owned by
-root, and a log line of the broker never goes into a response. The broker writes
-the entry of each request to the system log of macOS, not to that file.
+root. The file is in `/var/log` itself, which root owns, not in
+`/var/log/osapi`, which the agent owns. A log line of the broker never goes into
+a response. The broker writes the entry of each request to the system log of
+macOS, not to that file.
 
 launchd has no sandbox, so the broker runs each call and each step directly as
 root on macOS. The checks of the input are the same, and the step enforces its
@@ -712,6 +734,7 @@ writes a file declares the capabilities that let root do so:
 | group `add`, `members`, `remove`           | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`                                          |
 | process `signal`                           | `CAP_KILL`                                                                             |
 | netplan `apply`                            | `CAP_NET_ADMIN`                                                                        |
+| hostname `set`                             | none: `hostnamectl` asks `systemd-hostnamed` to write                                  |
 | connectivity `ping`, on Linux              | `CAP_NET_RAW`                                                                          |
 | updatepackages                             | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`                                          |
 | packages                                   | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SETFCAP`, `CAP_KILL` |
@@ -748,11 +771,11 @@ today. osapi-io/osapi#1908 replaces that page.
 
 ## A user for each component
 
-**Build now.** Each component of osapi runs as its own system user. The agent
-gets root only through the broker. The NATS server and the controller need no
-root: each listens on a port above 1024, and writes only its own files. When one
-of them runs as root, or as the user of a person, a bug in it can read the keys
-of the others.
+**Build now** (osapi-io/osapi#1945). Each component of osapi runs as its own
+system user. The agent gets root only through the broker. The NATS server and
+the controller need no root: each listens on a port above 1024, and writes only
+its own files. When one of them runs as root, or as the user of a person, a bug
+in it can read the keys of the others.
 
 | Component   | Linux user         | macOS user          | Its secret files                                                                                                        |
 | ----------- | ------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -1011,8 +1034,9 @@ its rules are labels, not paths, and harder to render.
    describe them.
 4. Done: gohai says what each collector needs privilege for (osapi-io/gohai#817,
    released in gohai v1.22.0). The agent reads it to add the warnings of a read.
-5. Build now: a user for the NATS server and the controller, and the pages of
-   each component in the osapi docs. The `no access` rows and `agent.epub` of
+5. Build now, in osapi-io/osapi#1945, the next change after osapi-io/osapi#1943:
+   a user for the NATS server and the controller, and the pages of each
+   component in the osapi docs. The `no access` rows and `agent.epub` of
    `pki key list` and `pki key get`, and the default key directory
    `/var/lib/osapi/pki`.
 6. Build now: one docs page for the privileges of the agent, which replaces

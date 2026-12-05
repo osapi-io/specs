@@ -767,7 +767,8 @@ Behavior:
   API:          yes
   CLI:          yes
   Platforms:    debian
-  Sudo:         sysctl
+  Root:         none
+  Privileged:   write, remove, apply, reload
   Uses:         managedfile
   Used by:      none
 
