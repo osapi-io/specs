@@ -177,7 +177,7 @@ it again after the confirm or the rescue. Without this rule, the snapshot of the
 second change would hold the file that the first one wrote, and the rescue of
 the second would put that file back after the rescue of the first removed it.
 
-## The rescue unit and its sudo rule
+## The rescue unit and its broker calls
 
 `osapi agent service install` writes the template
 `/etc/systemd/system/osapi-rescue@.service`: a service of type `notify` whose
@@ -185,26 +185,22 @@ command is `osapi -f <config> agent rescue --wait --job %i`. A pending change
 starts the instance `osapi-rescue@<job>.service` with
 `systemctl start osapi-rescue@<job>.service`, and a confirm stops it with
 `systemctl stop`. The template is owned by root, and the unit names the command
-that root runs. The capability set of the agent, such as `CAP_DAC_OVERRIDE`, is
-handled in https://github.com/osapi-io/osapi/issues/1907. For the rescue and the
-check, an agent that is not root needs three sudo rules:
+that root runs. The agent is not root ([Least privilege](least-privilege.md)),
+so the netplan behavior declares the three `systemctl` lines as calls, and the
+root broker runs them:
 
-```sudoers
-osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
-osapi ALL=(root) NOPASSWD: /usr/bin/systemctl stop osapi-rescue@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
-osapi ALL=(root) NOPASSWD: /usr/bin/systemctl start osapi-netplan-check@[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].service
-```
+- `systemctl start osapi-rescue@<job>.service`
+- `systemctl stop osapi-rescue@<job>.service`
+- `systemctl start osapi-netplan-check@<job>.service`
 
-The rules have no `*` or `?`. sudoers matches the arguments as one string, and
-those characters match a space, so a rule with one would also allow
-`systemctl stop` of another unit: an extra unit name after a short ID fits such
-a rule. A bracket class does not match a space. The agent passes exactly this
-form: the lowercase UUID of the job and `.service`, and a job ID of any other
-form is refused. Two tests hold the rules. One builds the pattern in Go and
-holds it to the unit that the store starts. The other reads the rule lines from
-the page of agent hardening and runs them, with the attack strings, through a
-matcher that has the semantics of sudo, where `*` and `?` match a space: the
-rules refuse each attack string and accept a real job ID.
+The shape of `<job>` is the lowercase UUID of the job, made of bracket classes
+with fixed lengths: 8, 4, 4, 4 and 12 characters of `[0-9a-f]`, with a literal
+`-` between them, then the literal `.service`. A class never holds a space, so
+no extra unit name fits the shape. The broker matches each argument by itself,
+and never joins them with a space. The agent passes exactly this form, and a job
+ID of any other form is refused. The probes of the matcher in
+`behavior validate` try each call with an extra argument, an option and each
+literal changed, and each probe must be refused.
 
 The template has `Restart=on-failure`, so a rescue that ends with an error runs
 again, and the run finds the job and finishes it. A rescue is a series of steps
@@ -258,19 +254,17 @@ Root removes the output at a later check, after the agent removed its request.
 `osapi agent service install` writes both templates.
 
 The netplan behavior also runs `netplan generate` and `netplan apply` as root,
-with no other argument. Its sudo lines name exactly those arguments and have no
-wildcard: `/usr/sbin/netplan generate` and `/usr/sbin/netplan apply`.
+with no other argument. Its declared calls name exactly those arguments.
 
-A rule for `systemd-run` would let the agent run any program as root, because
-sudoers cannot limit the command that follows its options. The netplan behavior
-declares `systemctl` with `behavior.Sudo`, so the preflight check lists it, and
-the hardening page of osapi names the three lines. A confirm stops a unit that
-still waits. A rescue that runs from the unit does not stop it, because the unit
-is the process that runs the rescue. An abort, which the agent does when the
-apply fails, writes the file `abort` in the snapshot. The unit sees it and rolls
-back at once, and the agent waits for the result of that rollback. A host that
-has no template fails a netplan change at the start of the unit, before the
-change.
+The agent never asks for `systemd-run` with a command of its own. Only the
+broker runs it, with the program and the properties of the declaration. The
+hardening page of osapi and `osapi dsl behavior privileges get --name netplan`
+print the three calls. A confirm stops a unit that still waits. A rescue that
+runs from the unit does not stop it, because the unit is the process that runs
+the rescue. An abort, which the agent does when the apply fails, writes the file
+`abort` in the snapshot. The unit sees it and rolls back at once, and the agent
+waits for the result of that rollback. A host that has no template fails a
+netplan change at the start of the unit, before the change.
 
 ## Audit and spans
 
@@ -329,6 +323,6 @@ the state `pending` for the file, not `drifted`.
 
 - A behavior other than netplan. Each one that uses the rescue path declares
   what it snapshots and the command that applies the restored state.
-- The other sudo rules of an agent that is not root.
-  [Least privilege](least-privilege.md) has them. This page has the three rules
+- The other declared calls of an agent that is not root.
+  [Least privilege](least-privilege.md) has them. This page has the three calls
   of the rescue and check units.
