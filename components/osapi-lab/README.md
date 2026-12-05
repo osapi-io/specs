@@ -41,10 +41,9 @@ whose instance checks the new config of a netplan change as root. They are the
 units that `osapi agent service install` writes. A VM that upgrades in place is
 never baked again, so `lab_agent` installs the same three files on each VM that
 a run reaches. Thus `just bump` and `just deploy` both give them to such a VM.
-Agents
-connect out to NATS. Thus nothing needs a route into a VM. A VM gets to the hub
-at the `.1` address of its vmnet subnet. A remote machine gets to the hub by its
-tailnet name.
+Agents connect out to NATS. Thus nothing needs a route into a VM. A VM gets to
+the hub at the `.1` address of its vmnet subnet. A remote machine gets to the
+hub by its tailnet name.
 
 Today the NATS server and the controller run as the user of the hub, and each
 agent runs as root.
@@ -281,9 +280,9 @@ this order:
   `osapi-agent` when the agent runs a binary that a copy replaced, which
   `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
   before the restart leaves the restart to the next run. It also installs the
-  three rescue units from the files of `packer/` (owner root, mode 0644), reloads
-  systemd when one changed, and enables the boot unit. In a `restart`, it
-  otherwise only restarts the agent.
+  three rescue units from the files of `packer/` (owner root, mode 0644),
+  reloads systemd when one changed, and enables the boot unit. In a `restart`,
+  it otherwise only restarts the agent.
 - **`fleet_ready`** waits until the controller reports each agent of the run as
   `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
   a new `started_at`. If an agent does not come back in 3 minutes, the run
