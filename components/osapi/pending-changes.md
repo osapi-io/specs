@@ -112,12 +112,17 @@ The rescue runs as root, and the agent can run as the `osapi` user. Root writes
 nothing in a path that the agent owns, because the agent could plant a link
 there. The rescue writes its outcome, `rolled-back.json`, and its copy of the
 tried config in `/var/lib/osapi-rescue/<job>`, a directory of root (mode 0755,
-files 0644, created with `O_EXCL` and `O_NOFOLLOW`). The agent can read it and
-cannot write it. The agent reads the outcome and writes the final result one
-time: it makes the file `<job>.reported` in `/var/lib/osapi/pending`, which it
-owns, after it wrote the result. A pass of the reporter that finds the marker
-does not write a second result. Root removes the directories of a job that the
-agent reported, at the next run of the rescue, and the boot unit does it too.
+files 0644). Root writes each file with `atomicfile`: it opens a temporary file
+with `O_CREATE|O_WRONLY|O_TRUNC` and renames it over the name. Thus the
+directory, which only root can write, is what protects the files: the agent
+cannot plant a link in it. The agent can read it and cannot write it. The agent
+reads the outcome and writes the final result one time: it makes the file
+`<job>.reported` in `/var/lib/osapi/pending`, which it owns, after it wrote the
+result. A pass of the reporter that finds the marker does not write a second
+result. Root removes the directories of a job that the agent reported when a
+rescue finishes, and only then: the cleanup runs at the end of the rescue of a
+change. Thus the boot unit removes them only when a change was pending at boot,
+and a host that boots with no pending change keeps them until the next rescue.
 
 The rescue reads only this directory and the host. It does not need NATS or a
 running agent.
@@ -224,11 +229,13 @@ write. It opens the pending root and the directory of the job with `O_DIRECTORY`
 and `O_NOFOLLOW`, then opens each component below it with `openat` relative to
 the descriptor before it and `O_NOFOLLOW`. Thus a link that the agent swaps in
 between two steps does not send root elsewhere. Each directory has root or the
-agent as its owner. It checks with `Fstat` on the open file that it is a regular
-file of at most 1 MiB, and clamps the mode to 0600. It writes into
-`/etc/netplan` through a temporary file that it makes in the same directory, and
-renames the file over the target. The copy of the tried config also skips each
-entry that is not a regular file. A test plants a link at each of these paths.
+agent as its owner. It opens the last component with `O_NONBLOCK`, so a FIFO
+that the agent plants does not make root wait for a writer. It checks with
+`Fstat` on the open file that it is a regular file of at most 1 MiB, and clamps
+the mode to 0600. It writes into `/etc/netplan` through a temporary file that it
+makes in the same directory, and renames the file over the target. The copy of
+the tried config also skips each entry that is not a regular file. A test plants
+a link at each of these paths.
 
 The check of a new config runs as root, too, because an agent that is not root
 cannot read all of `/etc/netplan` and cannot make a directory under `/run`. The
@@ -236,9 +243,15 @@ unit `osapi-netplan-check@.service` (`Type=oneshot`, command
 `osapi agent rescue --check --job %i`) reads the request that the agent wrote in
 `<job>.check` through a no-follow open. It confines the path as the rescue does,
 builds the tree under `/run/osapi-rescue-check`, copies `/etc/netplan`, puts the
-new content on the copy, and runs `netplan generate --root-dir` on it. It writes
-the result in the rescue directory, and `systemctl start` returns its exit
-status. `osapi agent service install` writes both templates.
+new content on the copy, and runs `netplan generate --root-dir` on it. A link
+among the config files fails the check, because a check that skips a link
+validates another config than the one that netplan reads. When the command
+fails, the unit writes its output, cut to 64 KiB, in
+`/run/osapi-rescue-check/<job>.output`, a file in a directory of root. The agent
+can read it and cannot write it, and it puts the output in the error of the job.
+Root removes the output at a later check, after the agent removed its request.
+`systemctl start` returns the exit status of the check.
+`osapi agent service install` writes both templates.
 
 The netplan behavior also runs `netplan generate` and `netplan apply` as root,
 with no other argument. Its sudo lines name exactly those arguments and have no
