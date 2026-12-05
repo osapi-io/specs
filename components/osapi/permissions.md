@@ -140,6 +140,17 @@ that needs it is marked `AdminOnly()`:
 | `admission:write`, `agent:write`, `audit:read` | `AdminOnly()` on the endpoint groups                                                  |
 | `secret:reveal`                                | `AdminOnly()` on secret reveal: the value of a secret                                 |
 
+**Build now** (osapi-io/osapi#1907). Each write and action that can reach root
+becomes admin only: each one of a behavior with a declared sudo call or a
+privileged step, also through a behavior that it uses. The permissions that this
+adds, and what `automation` and `operator` lose, are in
+[Who may call a privileged write](least-privilege.md#who-may-call-a-privileged-write).
+Admin only is a property of the permission, not of the method: when one method
+of `sysctl:write` reaches root, `sysctl:write` is admin only, and
+`authtoken.Check` refuses methods of one permission with different marks. A
+permission that stays open to the other roles says why, with
+`.NotAdminOnly("<reason>")` on each method that uses it.
+
 `schedule:write` is admin only from `AdminOnly()` on the create, update and
 delete methods of the schedule behavior (osapi-io/osapi#1106). `command:execute`
 is admin only from `AdminOnly()` on the exec action of the command behavior
@@ -171,11 +182,12 @@ runs a command is a root shell on the host. A docker create that sets a command
 or a bind mount is also refused when `agent.command.enabled` is false, with
 `host.ErrCommandDisabled`, the same as docker exec.
 
-`file:write`, `package:write` and `sysctl:write` stay with `automation`. Each of
-them can reach root: a file can be a unit or a sudoers entry, a package runs
-install scripts, and a sysctl value can weaken the kernel. Thus give
-`automation` only to a program that you trust as root, and say so where it is
-configured. osapi does not hide this behind the role's name.
+`file:write`, `package:write` and `sysctl:write` are with `automation` today.
+Each of them can reach root: a file can be a unit or a sudoers entry, a package
+runs install scripts, and a sysctl value can weaken the kernel. With
+osapi-io/osapi#1907 they become admin only, and `automation` loses them. A
+deployment that trusts a program as root gives them back with a custom role that
+names them, and the audit log shows that grant.
 
 `read` keeps `log:read`, `file:read` and `process:read`, which can show a
 secret: a log line, the content of a file, the arguments of a process. A
@@ -233,6 +245,14 @@ person who expects a union of the two gets an unexpected result.
 custom roles first. Thus a deployment that defines its own `admin` replaces the
 built-in `admin`. It does not add to it. A custom role without `audit:read`
 removes that permission.
+
+**Admin only limits the built-in roles, not an explicit grant.**
+`RolePermissions` leaves each admin-only permission out of `operator`,
+`automation` and `read`. A custom role and the direct permissions of a token get
+each permission that they name, also an admin-only one. That is how a deployment
+gives a privileged write to a role other than `admin`. With osapi-io/osapi#1907,
+`role get` and `role list` mark such a permission as a privileged grant, and the
+controller audits the grant when it loads the role or issues the token.
 
 `HasPermission` is then a map lookup. There is no wildcard, no inheritance at
 check time and no implicit grant.

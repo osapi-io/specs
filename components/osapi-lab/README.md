@@ -22,8 +22,8 @@ It has no Go and ships nothing. Its content is:
    │ jaeger     :4317, :16686 │           └──────────────────────────────┘
    └────────────▲─────────────┘
                 │ vmnet, the subnet's .1
-     ┌──────────┼───────────┬────────────┐
- ubuntu-1    debian-1    fedora-1    debian-lts    Tart VMs, one agent each
+    ┌───────────┼───────────┬───────────┬────────────┐
+ ubuntu-1    debian-1    fedora-1    opensuse-1   debian-lts    Tart VMs, one agent each
 ```
 
 The hub runs the embedded NATS server of osapi, the controller and Jaeger as
@@ -35,6 +35,11 @@ the fleet starts again when the hub reboots. Each VM runs `osapi-agent` under
 systemd. Agents connect out to NATS. Thus nothing needs a route into a VM. A VM
 gets to the hub at the `.1` address of its vmnet subnet. A remote machine gets
 to the hub by its tailnet name.
+
+Today the NATS server and the controller run as the user of the hub, and each
+agent runs as root.
+[Each component as its own user](#each-component-as-its-own-user) has the design
+that changes this.
 
 Each process sends its traces to Jaeger on the hub, over OTLP gRPC on 4317:
 
@@ -260,10 +265,13 @@ this order:
 - **`vm_inventory`** adds each running VM to the inventory, in the groups that
   the run acts on.
 - **`lab_agent`** copies the linux build to `/usr/local/bin/osapi` on each VM
-  that the run updates. It restarts `osapi-agent` when the agent runs a binary
-  that a copy replaced, which `/proc/<pid>/exe` shows as deleted. Thus a run
-  that stopped after the copy and before the restart leaves the restart to the
-  next run. In a `restart`, it only restarts the agent.
+  that the run updates. With `lab_least_privilege`, it first renders and checks
+  the sudoers files and the systemd drop-ins of the new build, and installs them
+  before it replaces the binary, as [On each VM](#on-each-vm) says. It restarts
+  `osapi-agent` when the agent runs a binary that a copy replaced, which
+  `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
+  before the restart leaves the restart to the next run. In a `restart`, it only
+  restarts the agent.
 - **`fleet_ready`** waits until the controller reports each agent of the run as
   `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
   a new `started_at`. If an agent does not come back in 3 minutes, the run
@@ -341,6 +349,146 @@ it cannot read, and does not break it.
 
 The lock play refuses a run whose inventory has no hub: it would hold nothing
 (osapi-io/osapi-lab#93).
+
+## Each component as its own user
+
+**Build now**, in osapi-io/osapi#1907 and osapi-io/osapi-lab#115. One flag in
+`group_vars/all.yml`, `lab_least_privilege`, decides how the lab runs osapi. It
+is `true` by default. When it is on, the lab installs each component as
+[Least privilege](../osapi/least-privilege.md#a-user-for-each-component) and the
+docs of osapi say: each component as its own system user, with only its own
+files. When it is `false`, the lab runs as it does today: NATS and the
+controller as the user of the hub, and each agent as root. The lab follows the
+pages of osapi. When it needs a rule that they do not have, the rule goes into
+osapi's docs first.
+
+| Component   | Where   | User                | Runs as                                                       |
+| ----------- | ------- | ------------------- | ------------------------------------------------------------- |
+| NATS server | hub     | `_osapi-nats`       | a launch daemon                                               |
+| Controller  | hub     | `_osapi-controller` | a launch daemon                                               |
+| Agent       | each VM | `osapi`             | `osapi-agent.service`, with sudo for writes and no capability |
+| Jaeger      | hub     | the user of the hub | a launchd agent, as today                                     |
+| Each VM     | hub     | the user of the hub | a launchd agent that runs `tart run`                          |
+
+The user owns each file of its component, with the modes that osapi's page
+gives: 0600 for a secret, 0700 for a directory, 0644 for a CA certificate and
+the certificate of a server, which each client reads, and 0640 with the group
+`osapi-admin` for a key that an admin command reads. root owns the binaries and
+the units.
+
+### On each VM
+
+The image creates the `osapi` user, the group `osapi-admin` with the lab's login
+user in it, and the base unit of the agent that osapi renders for the platform
+of the VM: `User=osapi`, no `AmbientCapabilities=`, the base
+`CapabilityBoundingSet=` that sudo needs, `ReadWritePaths=-/run/sudo` and
+`StateDirectory=osapi`
+([Capabilities](../osapi/least-privilege.md#capabilities)). The image adds the
+login user to `osapi-admin` before the image is saved. Thus each session on a
+clone has the group. A recipe that adds the group on a running VM opens a new
+SSH session after it, so the first `just int` has the group. The config has
+`agent.privilege_escalation.enabled: true` and the binary path
+`/usr/local/bin/osapi`. The image has no sudoers rule, because the rules change
+with each build.
+
+`lab_agent` installs the rules on each run that reaches a VM, `deploy`,
+`rebuild` and `bump` included. The order keeps the binary and its rules
+together:
+
+1. It copies the new binary to a temporary directory on the VM, and renders the
+   sudoers files and the drop-ins of each behavior of `osapi dsl behavior list`
+   with it, for the platform of the VM, into a second temporary directory.
+2. It checks each sudoers file with `visudo -cf`. It does not use `visudo -c`,
+   which checks the whole config and fails for a broken file that the lab did
+   not install. If one check fails, the run stops here, and the VM keeps its old
+   binary and its old rules.
+3. It installs the new files and removes each `osapi-*` file that the new build
+   does not render, in one step.
+4. It replaces `/usr/local/bin/osapi`, reloads systemd and restarts the agent.
+   The rules go in before the restart, so the preflight of the new agent reads
+   them.
+
+The VM installs the files of each behavior, including those marked
+`RootEquivalent()`, because the write tests of `just int` use each behavior. On
+the lab, the `osapi` user can thus reach root through docker. A host outside the
+lab installs only the behaviors that it enables.
+
+`just int` runs as before, under the final unit. Thus each write test proves
+that the rendered rules let the real calls through, on each VM, and that the
+bounding set of the unit lets sudo change to root. The run includes one declared
+call, one privileged step, and one step that changes an owner. Then it checks
+the refusals on each VM:
+
+- each probe of `behavior validate`, through `sudo -l -U osapi` and the command
+  line, must be refused
+- a declared command line with one extra argument must be refused
+- `sudo -l -U osapi` must show a rule of each installed file, which shows that
+  sudo reads the file
+- with the files of one `RootEquivalent()` behavior removed, its call must be
+  refused. The run then installs them again.
+- no declared read path of a call is writable by the `osapi` user
+
+A refusal that does not occur fails the run.
+
+### On the hub
+
+NATS and the controller are launch daemons in `/Library/LaunchDaemons`, each
+with `UserName` and `GroupName` set to its own account. `hub_host` creates each
+account with `dscl`, with the fixed UID that `group_vars/all.yml` gives in the
+range 200 to 400, `IsHidden` 1, `UserShell` `/usr/bin/false` and
+`NFSHomeDirectory` `/var/empty`. It also creates `_osapi-admin` and adds the
+user of the hub to it.
+
+`hub_host` renders one config for each component, in place of the one
+`hub.yaml`. Each component has its files in
+`/Library/Application Support/osapi/<component>` and its log in
+`/var/log/osapi/<component>.log`, which its plist names in `StandardOutPath`.
+These paths are outside the home of the user of the hub, which a role account
+cannot read, and outside each folder that TCC protects. The binaries go to a
+directory that root owns. The operator key stays in `~/.osapi-lab/nats`, which
+only the user of the hub reads.
+
+The recipes run as the user of the hub, which is in `_osapi-admin`. `hub_host`
+adds the user to the group before it starts a component. A shell that started
+before that does not have the group. macOS has no `sg`, so the recipes run the
+first admin command in a new login shell. Thus `just int` and the `client` role
+read the signing key, and mint the token of `cli.yaml` with
+`osapi controller token`, as today, with no `sudo -u`.
+
+NATS and the controller bind the `.1` address of the vmnet subnet and the
+tailnet address. The `.1` address exists only after the first `tart run`, and
+each VM is a launchd agent that starts when the user of the hub logs in. Thus a
+daemon that starts at boot does not bind at once and loop under `KeepAlive`. Its
+plist runs a short start script, which root owns, that waits for the address and
+then starts osapi.
+
+The tradeoff, on the hub:
+
+- A bug in NATS or in the controller cannot read the operator key, the keys of
+  the other component, the SSH key of the VMs or the Tart VMs.
+- A launch daemon starts at boot, with no session of a person, and waits for
+  vmnet.
+- Each start, stop, copy and log read needs sudo. The lab already has
+  passwordless sudo on the hub, so no recipe asks for a password, but
+  `just logs` and a person at the hub read the logs with sudo.
+- `teardown` also removes the two daemons, the two accounts and the group.
+- The firewall of macOS admits a binary by its code signature, as today. The
+  path of the binary changes one time.
+
+Jaeger stays a launchd agent of the user of the hub. It is not part of osapi,
+and the docs of osapi make no rule for it. Its UI listens only on the tailnet
+address. Each VM also stays a launchd agent, because Tart needs the `HOME` of
+the user ([One launchd agent for each VM](#why-it-is-built-this-way)). The
+remote agent of `just agent` runs on the machine of a person, and the flag does
+not change it.
+
+A change of `lab_least_privilege` changes the user and the unit in each image.
+Thus the flag is part of the fingerprint of each image, and a change needs
+`just deploy`. A `bump` refuses it, as it refuses a change of `packer/`.
+
+Each VM has a sudo of 1.9.10 or later. Thus the lab does not test the glob rules
+on sudo 1.9.9, the sudo of Ubuntu 22.04. CI tests them in an Ubuntu 22.04
+container, as [Least privilege](../osapi/least-privilege.md#checks) says.
 
 ## Why it is built this way
 
@@ -559,9 +707,10 @@ binary by its code signature. Each build has a new signature, so each rebuild
 admits the binary again through sudo. A recipe does not ask for a password. Thus
 the user on the hub must have a `NOPASSWD: ALL` rule in `/etc/sudoers.d`. A rule
 for one command is not sufficient, because Ansible runs a different command
-through sudo each time. The VMs also have passwordless sudo. Thus an agent can
-deploy the lab with no person present; [AGENTS.md](../../AGENTS.md#use-the-lab)
-says when.
+through sudo each time. The VMs also have passwordless sudo for the user that
+the lab logs in as. The `osapi` user of the agent has only the rules that osapi
+renders. Thus an agent can deploy the lab with no person present;
+[AGENTS.md](../../AGENTS.md#use-the-lab) says when.
 
 **A binary is never overwritten in place.** macOS kills a signed binary whose
 bytes change while it runs. Ansible's `copy` writes a temporary file and renames
