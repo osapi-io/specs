@@ -274,15 +274,15 @@ this order:
 - **`vm_inventory`** adds each running VM to the inventory, in the groups that
   the run acts on.
 - **`lab_agent`** copies the linux build to `/usr/local/bin/osapi` on each VM
-  that the run updates. With `lab_least_privilege`, it first renders and checks
-  the sudoers files and the systemd drop-ins of the new build, and installs them
-  before it replaces the binary, as [On each VM](#on-each-vm) says. It restarts
-  `osapi-agent` when the agent runs a binary that a copy replaced, which
-  `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
-  before the restart leaves the restart to the next run. It also installs the
-  three rescue units from the files of `packer/` (owner root, mode 0644),
-  reloads systemd when one changed, and enables the boot unit. In a `restart`,
-  it otherwise only restarts the agent.
+  that the run updates. With `lab_least_privilege`, it then runs
+  `osapi agent service install` of the new build, which writes the units of the
+  agent and of the broker, and enables each behavior, as
+  [On each VM](#on-each-vm) says. It restarts `osapi-agent` when the agent runs
+  a binary that a copy replaced, which `/proc/<pid>/exe` shows as deleted. Thus
+  a run that stopped after the copy and before the restart leaves the restart to
+  the next run. It also installs the three rescue units from the files of
+  `packer/` (owner root, mode 0644), reloads systemd when one changed, and
+  enables the boot unit. In a `restart`, it otherwise only restarts the agent.
 - **`fleet_ready`** waits until the controller reports each agent of the run as
   `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
   a new `started_at`. If an agent does not come back in 3 minutes, the run
@@ -377,7 +377,7 @@ osapi's docs first.
 | ----------- | ------- | ------------------- | ------------------------------------------------------------- |
 | NATS server | hub     | `_osapi-nats`       | a launch daemon                                               |
 | Controller  | hub     | `_osapi-controller` | a launch daemon                                               |
-| Agent       | each VM | `osapi`             | `osapi-agent.service`, with sudo for writes and no capability |
+| Agent       | each VM | `osapi`             | `osapi-agent.service`, with the root broker and no capability |
 | Jaeger      | hub     | the user of the hub | a launchd agent, as today                                     |
 | Each VM     | hub     | the user of the hub | a launchd agent that runs `tart run`                          |
 
@@ -389,55 +389,43 @@ the units.
 
 ### On each VM
 
-The image creates the `osapi` user, the group `osapi-admin` with the lab's login
-user in it, and the base unit of the agent that osapi renders for the platform
-of the VM: `User=osapi`, no `AmbientCapabilities=`, the base
-`CapabilityBoundingSet=` that sudo needs, `ReadWritePaths=-/run/sudo` and
-`StateDirectory=osapi`
-([Capabilities](../osapi/least-privilege.md#capabilities)). The image adds the
-login user to `osapi-admin` before the image is saved. Thus each session on a
-clone has the group. A recipe that adds the group on a running VM opens a new
-SSH session after it, so the first `just int` has the group. The config has
-`agent.privilege_escalation.enabled: true` and the binary path
-`/usr/local/bin/osapi`. The image has no sudoers rule, because the rules change
-with each build.
+The image creates the `osapi` user and the group `osapi-admin`, with the lab's
+login user in it, through `osapi agent service install`. The install writes the
+unit of the agent, `User=osapi` with `NoNewPrivileges=yes` and an empty bounding
+set, and the socket and the service of the root broker
+([The root broker](../osapi/least-privilege.md#the-root-broker)). The image adds
+the login user to `osapi-admin` before the image is saved. Thus each session on
+a clone has the group. A recipe that adds the group on a running VM opens a new
+SSH session after it, so the first `just int` has the group. The `osapi` user
+has no sudo rule.
 
-`lab_agent` installs the rules on each run that reaches a VM, `deploy`,
-`rebuild` and `bump` included. The order keeps the binary and its rules
-together:
+`lab_agent` runs the install of the new build on each run that reaches a VM,
+`deploy`, `rebuild` and `bump` included. The install replaces the units and the
+enabled list in one step, then the role restarts the agent. The broker starts
+from the binary on disk at each connection, so it has the declarations of the
+new build at once.
 
-1. It copies the new binary to a temporary directory on the VM, and renders the
-   sudoers files and the drop-ins of each behavior of `osapi dsl behavior list`
-   with it, for the platform of the VM, into a second temporary directory.
-2. It checks each sudoers file with `visudo -cf`. It does not use `visudo -c`,
-   which checks the whole config and fails for a broken file that the lab did
-   not install. If one check fails, the run stops here, and the VM keeps its old
-   binary and its old rules.
-3. It installs the new files and removes each `osapi-*` file that the new build
-   does not render, in one step.
-4. It replaces `/usr/local/bin/osapi`, reloads systemd and restarts the agent.
-   The rules go in before the restart, so the preflight of the new agent reads
-   them.
+The VM enables each behavior, including those marked `RootEquivalent()`, because
+the write tests of `just int` use each behavior. On the lab, the `osapi` user
+can thus reach root through the broker for docker. A host outside the lab
+enables only the behaviors that it needs.
 
-The VM installs the files of each behavior, including those marked
-`RootEquivalent()`, because the write tests of `just int` use each behavior. On
-the lab, the `osapi` user can thus reach root through docker. A host outside the
-lab installs only the behaviors that it enables.
+`just int` runs as before, under the final units. Thus each write test proves
+that the broker lets the real calls through, on each VM, and that the transient
+unit of each call has what the call needs. The run includes one declared call,
+one privileged step, and one step that changes an owner. Then it checks the
+refusals on each VM:
 
-`just int` runs as before, under the final unit. Thus each write test proves
-that the rendered rules let the real calls through, on each VM, and that the
-bounding set of the unit lets sudo change to root. The run includes one declared
-call, one privileged step, and one step that changes an owner. Then it checks
-the refusals on each VM:
-
-- each probe of `behavior validate`, through `sudo -l -U osapi` and the command
-  line, must be refused
+- each probe of `behavior validate`, sent to the broker as the `osapi` user,
+  must be refused
 - a declared command line with one extra argument must be refused
-- `sudo -l -U osapi` must show a rule of each installed file, which shows that
-  sudo reads the file
-- with the files of one `RootEquivalent()` behavior removed, its call must be
-  refused. The run then installs them again.
+- a request from a different user than `osapi` must be refused
+- with one `RootEquivalent()` behavior disabled, its call must be refused. The
+  run then enables it again.
+- `sudo -n -l` as `osapi` must fail
 - no declared read path of a call is writable by the `osapi` user
+- after a restart of the agent, `/var/lib/osapi/pki` is still
+  `osapi:osapi-admin` with mode 2750
 
 A refusal that does not occur fails the run.
 
@@ -496,10 +484,6 @@ not change it.
 A change of `lab_least_privilege` changes the user and the unit in each image.
 Thus the flag is part of the fingerprint of each image, and a change needs
 `just deploy`. A `bump` refuses it, as it refuses a change of `packer/`.
-
-Each VM has a sudo of 1.9.10 or later. Thus the lab does not test the glob rules
-on sudo 1.9.9, the sudo of Ubuntu 22.04. CI tests them in an Ubuntu 22.04
-container, as [Least privilege](../osapi/least-privilege.md#checks) says.
 
 ## Why it is built this way
 
