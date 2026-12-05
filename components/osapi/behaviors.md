@@ -860,13 +860,16 @@ for files, `h.Exec` for programs, `h.Sources()` for gohai, `h.Objects`,
 `h.FileState`, `h.Facts`, `h.Time()`, the settings and the required providers.
 The fake host of `behaviortest` replaces each one: an in-memory filesystem, a
 generated mock of the command runner, an in-memory store, the objects of
-`Stored`, no facts, and a fixed clock. `h.Facts` returns the facts that the
-agent collected last, for a template that a person uploaded, such as the object
-of a cron entry. A value that the provider uses itself comes from gohai. Thus a
-behavior that uses these services gets its tests with no fake of its own.
-`behavior spec get` has a term for each service, under "The host a provider
-gets", with what it is, how the tests replace it, and when to use it. A test
-fails when a field of `host.Host` has no term.
+`Stored`, no facts, and a fixed clock. The platform of the fake host is the
+platform of the example, but an example on `PlatformLinux` runs as the RHEL
+family. A real agent's platform is the family that gohai detects, never `linux`,
+and gohai reads a family that it does not know as unsupported. `h.Facts` returns
+the facts that the agent collected last, for a template that a person uploaded,
+such as the object of a cron entry. A value that the provider uses itself comes
+from gohai. Thus a behavior that uses these services gets its tests with no fake
+of its own. `behavior spec get` has a term for each service, under "The host a
+provider gets", with what it is, how the tests replace it, and when to use it. A
+test fails when a field of `host.Host` has no term.
 
 A read of a fact of the host goes through gohai: a collector with `h.Sources()`,
 such as `services.NewWith(h.Sources())`. gohai's runner marks the context of
@@ -879,15 +882,17 @@ read is a change to gohai first. A provider takes the result of a collector with
 `host.Collected[T](got, err, what)`. It returns an error, not a panic, when the
 collector fails or returns a result of a different type.
 
-`behavior spec get` lists gohai's collectors, under "gohai collectors", from
-`gohai.Collectors()` (gohai v1.11.0). Each entry says what the collector
-returns, how a provider builds it, such as `dns.NewWith(h.Sources())`, and the
-files and commands that it reads on debian, rhel and darwin. An example gives
-those with `Exists` and `Prints`. gohai records the reads on an empty host, so a
-collector also reads under those paths when they have content. An example that
-the host cannot hold, such as a file under a path that is a file, fails with
-that reason. `internal/behavior/collectors` makes the section, and the generated
-Behavior DSL page has it too.
+`behavior spec get` lists gohai's collectors, under "gohai collectors", from the
+output of `list --json` of gohai's collector command, which osapi mounts as
+`osapi agent collector`. gohai keeps the description of its collectors out of
+its SDK (gohai v1.22.0). Each entry says what the collector returns, how a
+provider builds it, such as `dns.NewWith(h.Sources())`, and the files and
+commands that it reads on debian, rhel and darwin. An example gives those with
+`Exists` and `Prints`. gohai records the reads on an empty host, so a collector
+also reads under those paths when they have content. An example that the host
+cannot hold, such as a file under a path that is a file, fails with that reason.
+`internal/behavior/collectors` makes the section, and the generated Behavior DSL
+page has it too.
 
 ## Tests a behavior gets from its definition
 
