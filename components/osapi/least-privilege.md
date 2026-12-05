@@ -252,10 +252,14 @@ knowingly. These are root equivalent, and their pages say so:
 - **service, for a unit that a job names.** To start a unit runs its `ExecStart`
   as root, and the deploy writes unit files.
 
-The process behavior sends a signal through a privileged step. The step refuses
-PID 1, the processes of osapi itself and kernel threads, as root. To signal each
-other process of the host is the power of the operation. The page of the
-behavior says so, and does not call it safe.
+The process behavior sends a signal through a privileged step. As root, on each
+platform, the step refuses each PID below 2: 0, which `kill(2)` reads as the
+process group of the caller, each negative PID, which it reads as a process
+group or as each process, and 1. It also refuses the processes of osapi itself
+and kernel threads. The API checks the PID too, but a taken-over agent skips
+that check, so the step checks again. To signal each other process of the host
+is the power of the operation. The page of the behavior says so, and does not
+call it safe.
 
 A PID can go to a new process between the check and the signal. Thus the step
 does not use `kill`. It opens the process with `pidfd_open`, makes the checks
@@ -266,11 +270,14 @@ the flags field of `/proc/<pid>/stat`, not by its name, because a process can
 choose its own name.
 
 `pidfd` and `/proc` are Linux only. The process behavior also signals on macOS,
-and the step keeps that. On macOS it reads the target with `proc_pidinfo`, makes
-the same refusals there, PID 1 (`launchd`) and the processes of osapi, and then
-calls `kill(2)`. The cost: macOS has no `pidfd`, so when the process ends and
-its PID goes to a new process between the check and `kill(2)`, the step signals
-the new process. The page of the behavior says so.
+and the step keeps that. On macOS it reads the target with `proc_pidinfo` and
+makes the same refusals there: each PID below 2, `launchd` as PID 1, and the
+processes of osapi. It keeps the start time from `proc_pidinfo`, reads the start
+time again from the `KERN_PROC_PID` sysctl just before `kill(2)`, and refuses
+when the two differ. The cost: macOS has no `pidfd`, so a short window stays
+between the second read and `kill(2)`. When the process ends and its PID goes to
+a new process in that window, the step signals the new process. The page of the
+behavior says so.
 
 managedfile becomes a library that `Apply` calls, because the agent no longer
 writes `/etc/sysctl.d` itself. Thus its `chown` runs as root inside the step,
@@ -357,12 +364,32 @@ The base unit, `osapi-agent.service`, is static:
 `ProtectSystem=strict` keeps `ConfigurationDirectory=` read-only for the
 service. Thus each file that the agent writes while it runs is under
 `StateDirectory=`: its key and certificate in `/var/lib/osapi/pki`, which it
-writes when it joins and when it rotates the key. The `osapi` user owns
-`/var/lib/osapi/pki` with mode 0700, and each key in it has mode 0600. No admin
-command reads the key of the agent, so it has no `osapi-admin` group. The
-default key directory of the agent moves there from `/etc/osapi/pki/agent`,
-which [Agent identity](agent-identity.md) has today. The agent only reads
-`/etc/osapi`.
+writes when it joins and when it rotates the key. `osapi pki key list` and
+`osapi pki key get` read that directory as the admin
+(`internal/cli/commands/pkikey/sources.go`), thus the modes let the admin read
+the public files and not the private ones:
+
+| Path                          | Owner and group     | Mode | Why                                                                       |
+| ----------------------------- | ------------------- | ---- | ------------------------------------------------------------------------- |
+| `/var/lib/osapi`              | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
+| `/var/lib/osapi/pki`          | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
+| `agent.key`, `agent.ekey`     | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
+| `agent.pub`, each certificate | `osapi:osapi-admin` | 0640 | public files: the admin reads them through `osapi-admin`                  |
+
+The install makes `/var/lib/osapi/pki` with
+`install -d -m 2750 -o osapi -g osapi-admin`. The agent is not in `osapi-admin`,
+and it cannot give a file that group itself. The set-group-ID bit of the
+directory gives the group to each file that the agent makes there, and the agent
+sets the mode of each file.
+
+For a file that it cannot read, `pki key list` and `pki key get` show the entry
+with the state `no access`. They do not fail, and they do not leave the entry
+out. Thus the admin sees that the private key is there, and reads its
+fingerprint from `agent.pub`.
+
+The default key directory of the agent moves to `/var/lib/osapi/pki` from
+`/etc/osapi/pki/agent`, which [Agent identity](agent-identity.md) has today. The
+agent only reads `/etc/osapi`.
 
 The base unit must not set these, because each one breaks sudo or a step:
 
@@ -538,9 +565,11 @@ The rules for each component:
   and the vault commands run as the admin, without `sudo -u`. A session that
   started before the admin joined the group does not have the group. The admin
   logs in again. On Linux, `sg osapi-admin -c "<command>"` also works.
-- The 0640 rule applies only to the keys of the controller and of the NATS
-  server that an admin command reads, such as the signing keys. The key of the
-  agent is 0600 and owned by `osapi`, because no admin command reads it.
+- The private key of the agent is the exception to the 0640 rule. It stays 0600,
+  because no admin command needs its private part. Its public files are 0640
+  with `osapi-admin`, so `osapi pki key list` and `get` read them.
+  [What each behavior puts on a host](#what-each-behavior-puts-on-a-host) has
+  the modes.
 - root owns the binary and the unit, with mode 0755 and 0644. Thus a component
   cannot change its own program or how it starts.
 - The identity key of the NATS operator stays with the admin who made it. The
