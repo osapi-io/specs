@@ -38,11 +38,12 @@ each pending change of osapi (osapi-io/osapi#1707), the template
 `osapi-rescue@.service`, whose instance `osapi-rescue@<job>` rolls back one
 change at its rescue time, and the template `osapi-netplan-check@.service`,
 whose instance checks the new config of a netplan change as root. They are the
-units that `osapi agent service install` writes. `lab_agent` does not install
-them: a change to them needs `just deploy`, which bakes new images. Agents
-connect out to NATS. Thus nothing needs a route into a VM. A VM gets to the hub
-at the `.1` address of its vmnet subnet. A remote machine gets to the hub by its
-tailnet name.
+units that `osapi agent service install` writes. A VM that upgrades in place is
+never baked again, so `lab_agent` installs the same three files on each VM that
+a run reaches. Thus `just bump` and `just deploy` both give them to such a VM.
+Agents connect out to NATS. Thus nothing needs a route into a VM. A VM gets to
+the hub at the `.1` address of its vmnet subnet. A remote machine gets to the
+hub by its tailnet name.
 
 Today the NATS server and the controller run as the user of the hub, and each
 agent runs as root.
@@ -278,8 +279,10 @@ this order:
   before it replaces the binary, as [On each VM](#on-each-vm) says. It restarts
   `osapi-agent` when the agent runs a binary that a copy replaced, which
   `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
-  before the restart leaves the restart to the next run. In a `restart`, it only
-  restarts the agent.
+  before the restart leaves the restart to the next run. It also installs the
+  three rescue units from the files of `packer/` (owner root, mode 0644),
+  reloads systemd when one changed, and enables the boot unit. In a `restart`,
+  it otherwise only restarts the agent.
 - **`fleet_ready`** waits until the controller reports each agent of the run as
   `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
   a new `started_at`. If an agent does not come back in 3 minutes, the run
@@ -596,7 +599,8 @@ cloned one time. After that, each deploy copies the new build into it and
 restarts its agent, as an operator upgrades a host. It keeps its machine ID, the
 KV records of its agent, its file state, its consumers and its job history. This
 breaks the rule that a VM is its image, for one VM only. It keeps the config and
-the packages of its first image. A change to `packer/` does not get to it.
+the packages of its first image. A change to `packer/` does not get to it,
+except the three rescue units, which `lab_agent` installs on each VM.
 `just rebuild debian-lts` bakes its image again and replaces it, so a person can
 reset it. `fleet_ready` and `nats_consumers` check it as they check the other
 VMs (osapi-io/osapi-lab#49).
