@@ -304,6 +304,8 @@ target. Write a test.
 - Use `testify/suite` with table-driven cases.
 - Do not write a custom assertion message. Write `s.Equal(want, got)`, not
   `s.Equal(want, got, "expected equal")`. The name of the row tells what failed.
+- Each row can fail, and it tests what its name says. A row whose check passes
+  for any result, or that keeps a defect as the expected result, is not a test.
 - Use example values in a test, a sample, a comment and a page: `example.com`,
   `192.0.2.0/24`, `2001:db8::/32`, and users such as `alice`. Do not copy a
   value from a real host, such as its hostname, its address, its users or the
