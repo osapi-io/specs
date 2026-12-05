@@ -104,7 +104,11 @@ records again and writes the result. The agent also finishes each
 restarted between the steps finishes without a second confirm.
 `osapi agent rescue --all` at boot leaves a `<job>.confirm`: the change is
 confirmed, and it is not rolled back. A confirm job whose change is already
-finished answers with success and writes nothing.
+finished answers with success and writes nothing. The same holds for a change
+that the rescue rolled back: when the agent loses NATS, the confirm that the
+controller sent reaches it after the rescue. The job that made the change has
+the failure, `rolled_back`, so the confirm has nothing to add and does not fail.
+Thus the latest failed job is the job of the change, and not a confirm.
 
 ## A rescue that the agent cannot remove
 
