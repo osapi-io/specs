@@ -266,13 +266,11 @@ the flags field of `/proc/<pid>/stat`, not by its name, because a process can
 choose its own name.
 
 `pidfd` and `/proc` are Linux only. The process behavior also signals on macOS,
-and the step runs there too, with a weaker check. It reads the start time of the
-process from the `KERN_PROC_PID` sysctl before the checks, reads it again just
-before `kill(2)`, and refuses when the two differ. A short window between the
-second read and the signal stays, because macOS has no descriptor for a process.
-The page of the behavior says so. On macOS the step refuses PID 0 and PID 1, and
-has no kernel threads to refuse, because a kernel thread of macOS is not a
-process with a PID of its own.
+and the step keeps that. On macOS it reads the target with `proc_pidinfo`, makes
+the same refusals there, PID 1 (`launchd`) and the processes of osapi, and then
+calls `kill(2)`. The cost: macOS has no `pidfd`, so when the process ends and
+its PID goes to a new process between the check and `kill(2)`, the step signals
+the new process. The page of the behavior says so.
 
 managedfile becomes a library that `Apply` calls, because the agent no longer
 writes `/etc/sysctl.d` itself. Thus its `chown` runs as root inside the step,
@@ -300,14 +298,13 @@ with `Groups(...)`, such as `Groups("systemd-journal")` for the logs or
 a grant that sudo does not see. Thus `behavior get --section privileges` prints
 it.
 
-A group that gives root is `docker`, `disk`, `shadow` or `root`.
-`behavior validate` refuses such a group on a behavior that is not marked
-`RootEquivalent()`. The docker behavior is marked, so `Groups("docker")` is
-valid there. [Preflight](#checks) still warns on each such group, also a
-declared one. The warning is intended: the group gives root to each process of
-the unit, not only to the method that needs it, and the admin must see that. The
-warning names the behavior that declared the group, so the admin can tell a
-declared group from a membership that nobody declared.
+A group that gives root is `docker`, `disk`, `shadow`, `root`, `lxd` or
+`libvirt`. `behavior validate` refuses such a group on a behavior that is not
+marked `RootEquivalent()`. The docker behavior is marked, so `Groups("docker")`
+is valid there. `behavior get` and the privileges page of the docs mark such a
+group as root equivalent. [Preflight](#checks) does not warn on a group that an
+installed `RootEquivalent()` behavior declares: the admin chose that behavior,
+and its page says what it gives.
 
 sudo does not read a file in `sudoers.d` whose name has a `.` or ends with `~`,
 and `visudo -cf` still accepts the file. Thus the file name is
@@ -328,7 +325,9 @@ the step, as root, writes.
 A setting that a drop-in relaxes applies to the whole unit, not to one step.
 sysctl turns off `ProtectKernelTunables`, because `/proc/sys` is under it. Thus
 each process of the unit can then see `/proc/sys` as writable, and only root can
-write it. The page of the behavior says so.
+write it. The page of the behavior says so. The cost: each relaxed setting
+weakens the sandbox of the whole agent for as long as the behavior is installed,
+also while no step of it runs.
 
 systemd adds up `ReadWritePaths=`, `CapabilityBoundingSet=` and
 `SupplementaryGroups=` across drop-ins, so each behavior's file stands alone.
@@ -345,9 +344,11 @@ The base unit, `osapi-agent.service`, is static:
 `ProtectSystem=strict` keeps `ConfigurationDirectory=` read-only for the
 service. Thus each file that the agent writes while it runs is under
 `StateDirectory=`: its key and certificate in `/var/lib/osapi/pki`, which it
-writes when it joins and when it rotates the key. The default key directory of
-the agent moves there from `/etc/osapi/pki/agent`, which
-[Agent identity](agent-identity.md) has today. The agent only reads
+writes when it joins and when it rotates the key. The `osapi` user owns
+`/var/lib/osapi/pki` with mode 0700, and each key in it has mode 0600. No admin
+command reads the key of the agent, so it has no `osapi-admin` group. The
+default key directory of the agent moves there from `/etc/osapi/pki/agent`,
+which [Agent identity](agent-identity.md) has today. The agent only reads
 `/etc/osapi`.
 
 The base unit must not set these, because each one breaks sudo or a step:
@@ -447,17 +448,18 @@ can have, and sudo and each program that sudo runs are such processes. An empty
 bounding set breaks sudo: it cannot change to root, and each call fails with
 `sudo: unable to change to root gid`. Thus the base unit keeps what sudo needs:
 
-| Capability            | Platforms                            | Why                                                                                         |
-| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `CAP_SETUID`          | each Linux                           | sudo changes its user to root                                                               |
-| `CAP_SETGID`          | each Linux                           | sudo changes its group and its groups                                                       |
-| `CAP_AUDIT_WRITE`     | each Linux                           | sudo and PAM write an audit record                                                          |
-| `CAP_DAC_READ_SEARCH` | the RHEL family, Fedora and openSUSE | PAM reads `/etc/shadow` for the account check, and the file has mode 0000 on these families |
+| Capability            | Platforms                  | Why                                                                                         |
+| --------------------- | -------------------------- | ------------------------------------------------------------------------------------------- |
+| `CAP_SETUID`          | each Linux                 | sudo changes its user to root                                                               |
+| `CAP_SETGID`          | each Linux                 | sudo changes its group and its groups                                                       |
+| `CAP_AUDIT_WRITE`     | each Linux                 | sudo and PAM write an audit record                                                          |
+| `CAP_DAC_READ_SEARCH` | the RHEL family and Fedora | PAM reads `/etc/shadow` for the account check, and the file has mode 0000 on these families |
 
-On Debian and Ubuntu, `/etc/shadow` has mode 0640 and the owner root, so root
-reads it with no capability, and the base set has no `CAP_DAC_READ_SEARCH`. The
-unit for each family comes from the same template in osapi, and
-`behavior get --section systemd` renders the base set for the platform.
+On Debian, Ubuntu and openSUSE, `/etc/shadow` has mode 0640 and the owner root,
+so root reads it with no capability, and the base set has no
+`CAP_DAC_READ_SEARCH`. The unit for each family comes from the same template in
+osapi, and `behavior get --section systemd` renders the base set for the
+platform.
 
 The drop-in of a behavior adds the union of the capabilities that its steps
 declare, such as `CAP_CHOWN` for a step that calls managedfile, or `CAP_KILL`
@@ -635,10 +637,11 @@ gives no warning. The warnings are:
 - `!env_reset`, or an `env_keep` that names `LD_*`, `PATH` or `SYSTEMD_*`
 - a rule that runs as `(ALL)` and not as root only
 - the `osapi` user in the group `sudo`, `wheel` or `admin`
-- the `osapi` user, or the unit through `SupplementaryGroups=`, in the group
-  `docker`, `disk`, `shadow` or `root`. Each of them gives root, or each secret
-  of the host, without sudo. For a group that a behavior declared, the warning
-  names the behavior.
+- the `osapi` user, or the unit through `SupplementaryGroups=`, in a group that
+  no installed behavior declares
+- the `osapi` user in `docker`, `disk`, `shadow`, `root`, `lxd` or `libvirt`
+  when no installed `RootEquivalent()` behavior declares that group. Each of
+  them gives root, or each secret of the host, without sudo.
 
 The warning names the line of `sudo -n -l`. The agent still starts. The admin
 removes the wide rule and installs the rendered file. A text check misses a wide
@@ -652,6 +655,15 @@ the host, is `.AdminOnly()`. Such a write is each write and action of a behavior
 with a declared call or a privileged step, also through a behavior that it uses,
 each write of the trust store of the certificate behavior, and each write of
 docker and image.
+
+The unit of admin only is the permission, not the method. In osapi today,
+`authtoken.AdminOnly(p)` is true when a method that needs `p` is marked, and
+`authtoken.Check` fails with "`<permission>` is AdminOnly on `<a>` but not on
+`<b>`" when the methods of one permission do not agree. Thus each write method
+of sysctl shares `sysctl:write`, and when one of them reaches root, the whole
+permission is admin only. Each action of a behavior shares `<behavior>:execute`,
+so one action that reaches root makes each action of the behavior admin only,
+unless the action that reaches root has a verb of its own with `.PermitAs`.
 
 `.AdminOnly()` means what it means in osapi today: no built-in role but `admin`
 grants the permission. It does not stop an explicit grant.
@@ -676,11 +688,11 @@ schedule reach one through managedfile or netplan
 behavior that runs a program with sudo moves to a declared call or a privileged
 step in the same work. Thus after the build:
 
-| Built-in role | What it loses                                                                                                                                                              |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `automation`  | each `write` that needs root, such as `file:write`, `package:write`, `sysctl:write`, `service:write`, `certificate:write`, `ntp:write`, `interface:write` and `user:write` |
-| `operator`    | each `execute` of an action that needs root, such as a reboot of `power` and a signal of `process`. It keeps each read, `job:write` and the actions that need no root      |
-| `read`        | nothing. A read never makes a privileged call                                                                                                                              |
+| Built-in role | What it loses                                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `automation`  | each `write` permission that needs root, such as `file:write`, `package:write`, `sysctl:write`, `service:write`, `certificate:write`, `ntp:write`, `interface:write` and `user:write` |
+| `operator`    | each `execute` permission of an action that needs root, such as a reboot of `power` and a signal of `process`. It keeps each read, `job:write` and the actions that need no root      |
+| `read`        | nothing. A read never makes a privileged call                                                                                                                                         |
 
 A deployment that wants a role other than `admin` to change hosts gives the
 permission back in one of two ways:
@@ -688,9 +700,9 @@ permission back in one of two ways:
 - **A custom role** in `controller.api.security.roles` that names each
   permission. A custom role with the name of a built-in role replaces it, so a
   custom `automation` can name `package:write`. The audit log shows the grant.
-- **`.NotAdminOnly("<reason>")`** on the method, in the code of osapi. This
-  gives the permission back to the built-in roles on each deployment.
-  `behavior get` and the docs page of the behavior print the reason.
+- **`.NotAdminOnly("<reason>")`** on each method of the permission, in the code
+  of osapi. This gives the permission back to the built-in roles on each
+  deployment. `behavior get` and the docs page of the behavior print the reason.
   `behavior validate` fails a write that reaches root and has neither
   `.AdminOnly()` nor a reason. Thus a person decides each exception, and the
   decision is in the declaration, not in a review.
