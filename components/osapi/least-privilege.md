@@ -302,8 +302,7 @@ stops `sudo VAR=value`. The agent thus cannot give root a `LD_PRELOAD` or a
 A behavior that reads through a group, and not through sudo, declares the group
 with `Groups(...)`, such as `Groups("systemd-journal")` for the logs or
 `Groups("docker")`. The drop-in renders it as `SupplementaryGroups=`. A group is
-a grant that sudo does not see. Thus `behavior get --section privileges` prints
-it.
+a grant that sudo does not see. Thus `behavior privileges get` prints it.
 
 A group that gives root is `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
 `sudo` or `wheel`. `behavior validate` refuses such a group on a behavior that
@@ -334,8 +333,11 @@ weakens the sandbox of each process of the agent for as long as the behavior is
 installed, also while no step of it runs. Most rows open something that only
 root can use, so their cost falls on a program that sudo runs, not on the
 `osapi` user. `ProtectHome=no` is the exception: the agent itself, as `osapi`,
-can then read each file in the home of a user that other users can read. The
-page of each behavior names what its drop-in relaxes. The costs:
+can then read each file in the home of a user that other users can read. A
+behavior declares each setting that its drop-in turns off with `Relaxes(...)`,
+such as `Relaxes(ProtectKernelTunables)` for sysctl. `behavior validate` refuses
+a setting that is not in the table. The page of each behavior names what its
+drop-in relaxes. The costs:
 
 | What a drop-in adds or relaxes       | A behavior that needs it         | What each root process of the unit can then do                                                                |
 | ------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -423,26 +425,29 @@ prints the version of a host.
 
 ### Rendering them
 
-`behavior get` renders both. They are part of what the behavior is, like its
-methods. `--section` prints one part of `get`, so the default output stays a
-short summary and never prints the files:
+Three commands of the `behavior` group render them, beside `method get` and
+`openapi get`. They are part of what the behavior is, like its methods. Thus
+`behavior get` stays a short summary: it lists the names of the steps and
+whether the behavior is root equivalent, and never prints a file.
 
 ```sh
-osapi dsl behavior get --name sysctl                       # the summary, with a short Privileges part
-osapi dsl behavior get --name sysctl --section privileges  # the calls and steps, what they read, write, run and refuse
-osapi dsl behavior get --name sysctl --section sudoers     # the sudoers file, styled to read
-osapi dsl behavior get --name sysctl --section systemd     # the drop-in, styled to read
-osapi dsl behavior get --name sysctl --section sudoers --json
+osapi dsl behavior get --name sysctl              # the summary, with Privileged and Root equivalent
+osapi dsl behavior privileges get --name sysctl   # the calls and steps, what they read, write, run and refuse
+osapi dsl behavior sudoers get --name sysctl      # the sudoers file
+osapi dsl behavior systemd get --name sysctl      # the drop-in
+osapi dsl behavior sudoers get --name sysctl --json
 # {"path": "/etc/sudoers.d/osapi-sysctl", "content": "..."}
 ```
 
-The text output is styled for a person: headings, indents and color. It is not
-the file. The file is the `content` field of the JSON, and installs use that.
+`sudoers get` and `systemd get` print the file as it is, as `openapi get` prints
+its YAML. The JSON has the path and the `content`, and installs use that. A
+behavior that runs nothing as root has no sudoers file, and one that adds
+nothing to the unit has no drop-in. The command then fails and says so.
 
-The section names are the headings `get` prints today, `behavior`, `uses`,
-`used-by`, `methods`, `types`, `settings` and `telemetry`, plus `privileges`,
-`sudoers` and `systemd`. Without `--section`, `--json` gives every part, `sudo`,
-`privileged`, `root_equivalent`, `sudoers` and `systemd` included.
+These are commands of their own, not a `--section` flag of `get`. A command of
+osapi has one output type, and the output of a file is a different type from the
+summary. The group already shows one method and the OpenAPI part of a behavior
+with a command each.
 
 **Build now** (osapi-io/osapi#1908). One page of the osapi docs tells the
 privileges of the agent. It is generated from the same JSON for each behavior.
@@ -451,21 +456,22 @@ Thus the page, the preflight and `get` cannot show different rules.
 The rule names the agent user and the binary path. The user defaults to `osapi`
 on Linux and to `_osapi` on macOS. The path defaults to `/usr/local/bin/osapi`,
 where `operate/join.md` installs the binary. `--agent-user` and `--binary`
-change them, and the config of the agent must name the same binary. `get` reads
-no config, so its output depends only on the binary and the flags. It renders
-for the platform of the host that runs it. `--platform` names a different one.
+change them, and the config of the agent must name the same binary. The commands
+read no config, so their output depends only on the binary and the flags. They
+render for the platform of the host that runs them. `--platform` names a
+different one.
 
 ### Installing them
 
 The admin installs them. The agent never writes its own grants.
 
 ```sh
-osapi dsl behavior get --name sysctl --section sudoers --json | jq -r '.content' > /tmp/osapi-sysctl
+osapi dsl behavior sudoers get --name sysctl --json | jq -r '.content' > /tmp/osapi-sysctl
 sudo visudo -cf /tmp/osapi-sysctl
 sudo install -m 0440 -o root -g root /tmp/osapi-sysctl /etc/sudoers.d/osapi-sysctl
 
 sudo mkdir -p /etc/systemd/system/osapi-agent.service.d
-osapi dsl behavior get --name sysctl --section systemd --json | jq -r '.content' \
+osapi dsl behavior systemd get --name sysctl --json | jq -r '.content' \
   | sudo tee /etc/systemd/system/osapi-agent.service.d/osapi-sysctl.conf
 sudo systemctl daemon-reload && sudo systemctl restart osapi-agent
 ```
@@ -508,8 +514,8 @@ bounding set breaks sudo: it cannot change to root, and each call fails with
 On Debian, Ubuntu and openSUSE, `/etc/shadow` has mode 0640 and the owner root,
 so root reads it with no capability, and the base set has no
 `CAP_DAC_READ_SEARCH`. The unit for each family comes from the same template in
-osapi, and `behavior get --section systemd` renders the base set for the
-platform.
+osapi, and `osapi agent service install` writes the base set for the family of
+the host. The drop-in of a behavior adds only its own capabilities.
 
 The drop-in of a behavior adds the union of the capabilities that its steps
 declare, such as `CAP_CHOWN` for a step that calls managedfile, or `CAP_KILL`
@@ -790,8 +796,8 @@ of the behavior does. docker is a container runtime, thus its calls are marked
 **Later: a behavior, like the others** (osapi-io/osapi#1910). Command exec
 becomes a behavior. It declares one privileged step, marked `RootEquivalent()`.
 To let commands run as root, an admin installs the sudoers file that
-`behavior get --name command --section sudoers` renders. That file is the
-opt-in. Without it, no command runs as root, whatever a job asks.
+`behavior sudoers get --name command` renders. That file is the opt-in. Without
+it, no command runs as root, whatever a job asks.
 
 The two platform changes that it waited for are built: action methods, because
 `exec` is not create, update or delete, and the `execute` permission of an
@@ -808,8 +814,8 @@ the code alone. It reads [the rule](#the-rule) through the DSL commands, and
 runs `behavior validate --json` until it reports nothing.
 
 **Later** (osapi-io/osapi#1909). A new skill, `break-a-behavior`, reads
-`behavior get --section privileges --json` and tries to get past each rule. Each
-way past that it finds becomes a probe in `behavior validate`.
+`behavior privileges get --json` and tries to get past each rule. Each way past
+that it finds becomes a probe in `behavior validate`.
 
 ## Hand-written providers
 
@@ -853,14 +859,14 @@ are labels, not paths, and harder to render.
 3. Build now, in osapi-io/osapi#1907: the declared calls with segments and the
    table of paths, the denylist, the probes through the real sudo in CI and the
    matcher in `behavior validate` and `just test`, the check of the fake host,
-   the preflight probes and warnings, `--section` in `behavior get`, the unit
-   with no ambient capability and the base bounding set of sudo, the `Defaults`
-   line and `Groups(...)`, and the rule in the output of
-   `osapi dsl behavior spec get`, which CONTRIBUTING.md and the build-a-behavior
-   skill link to. Also: no privileged call in a read, `.AdminOnly()` for each
-   write that can reach root with the privileged grant in `role get` and the
-   audit log, and the integration write examples as `osapi` under the real unit
-   in CI.
+   the preflight probes and warnings, `privileges get`, `sudoers get` and
+   `systemd get` in the `behavior` group, the unit with no ambient capability
+   and the base bounding set of sudo, the `Defaults` line and `Groups(...)`, and
+   the rule in the output of `osapi dsl behavior spec get`, which
+   CONTRIBUTING.md and the build-a-behavior skill link to. Also: no privileged
+   call in a read, `.AdminOnly()` for each write that can reach root with the
+   privileged grant in `role get` and the audit log, and the integration write
+   examples as `osapi` under the real unit in CI.
 4. Build now: `Privileged`, `Escalate` and `osapi agent privileged`, with
    `.Secret()` fields, sysctl first, the signal step through `pidfd`, and a
    privileged step or `RootEquivalent()` for each behavior that declares a
