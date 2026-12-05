@@ -175,9 +175,8 @@ osapi ALL=(root) NOPASSWD: /usr/bin/systemctl stop osapi-rescue@[0-9a-f][0-9a-f]
 
 The rules have no `*` or `?`. sudoers matches the arguments as one string, and
 those characters match a space, so a rule with one would also allow
-`systemctl stop` of another unit after a short ID: the string
-`start osapi-rescue@aaaaaaaa-bbbb-cccc-dddd-xxxx rsyslog.service` matches such a
-rule. A bracket class does not match a space. The agent passes exactly this
+`systemctl stop` of another unit: an extra unit name after a short ID fits such
+a rule. A bracket class does not match a space. The agent passes exactly this
 form: the lowercase UUID of the job and `.service`, and a job ID of any other
 form is refused. Two tests hold the rules. One builds the pattern in Go and
 holds it to the unit that the store starts. The other reads the rule lines from
