@@ -134,6 +134,13 @@ safe to do again:
 - `power.reboot`
 - `power.shutdown`
 
+A change that can cut the host off from NATS, such as a netplan change, is the
+exception. The agent acknowledges its message before the change, so NATS does
+not send it again at reconnect. Its first result is `pending`, and a confirm job
+from the controller or the rescue on the host writes the final result. A job can
+thus have two results for one host. The job shows the last one.
+[Pending changes](pending-changes.md) has the steps.
+
 **A job that ran is complete.** The agent acknowledges after it records a
 response, for success and for failure. Thus a new delivery does not try a failed
 operation again. A failure is a result, not a reason to try again.
@@ -261,7 +268,7 @@ reasons:
 
 ## What a caller gets back
 
-The result for each host has one of four statuses. The difference between them
+The result for each host has one of five statuses. The difference between them
 is important.
 
 | Status    | Means                                                  |
@@ -270,6 +277,15 @@ is important.
 | `failed`  | it ran and did not succeed                             |
 | `skipped` | it does not apply to that host's OS family             |
 | `timeout` | the controller stopped waiting; unknown whether it ran |
+| `pending` | it ran, and the controller has not confirmed it yet    |
+
+The controller computes the status of a host from the events, not from the last
+event. Each status has a rank in `job.StatusPriority` (`internal/job/types.go`),
+and the host takes the event of the highest rank: submitted 0, acknowledged 1,
+started 2, `pending` 3, failed and skipped 4, completed and retried 5, refused
+6\. A final result thus outranks `pending`, and a late `started` event never
+replaces a result. The timeline of the job shows each event in the order that it
+happened: a change that was rolled back shows `pending` and then `failed`.
 
 `pkg/sdk/client/status.go` has them. `internal/job/client/client.go` makes the
 timeout row. No agent reports it. That is why it cannot tell more.
