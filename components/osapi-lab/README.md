@@ -36,6 +36,20 @@ systemd. Agents connect out to NATS. Thus nothing needs a route into a VM. A VM
 gets to the hub at the `.1` address of its vmnet subnet. A remote machine gets
 to the hub by its tailnet name.
 
+Each agent runs as root today. **Build now**, in osapi-io/osapi#1907. One more
+VM, `ubuntu-osapi`, on Ubuntu 22.04, runs its agent as the `osapi` user, as
+[Least privilege](../osapi/least-privilege.md) designs it. Its unit is the base
+unit of that page, and it has the sudoers file and the systemd drop-in that
+`osapi dsl behavior get` renders for each behavior. The `lab_agent` role renders
+them with the new build, checks each with `visudo -cf`, and installs them on
+each deploy and each bump, because a new build can declare different calls. A
+person writes no rule. Ubuntu 22.04 has sudo 1.9.9, the oldest sudo that the
+rules support. `just int` runs on this VM as on the others. Thus each write test
+proves that the rendered rules let the real calls through. The VM also asks its
+own sudo about each probe of `behavior validate`, with `sudo -n -l` and the
+command line, as the `osapi` user. A probe that the real sudo permits fails the
+run.
+
 Each process sends its traces to Jaeger on the hub, over OTLP gRPC on 4317:
 
 - the controller to `127.0.0.1`
