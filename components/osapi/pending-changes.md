@@ -34,18 +34,18 @@ sends a new change to try again.
 
 ## Who does what
 
-| Step | Who        | What                                                                                                                                           |
-| ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                   |
-| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                      |
-| 3    | Agent      | Starts the rescue timer, `osapi-rescue-<job>.timer`, which runs `osapi agent rescue --job <job>` after the rescue delay.                       |
-| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                  |
-| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                            |
-| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                   |
-| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                |
-| 7b   | Agent      | Runs the confirm job: stops the timer, makes the record managed, removes the snapshot, and writes the final result, `ok`.                      |
-| 8    | systemd    | No confirm before the timer: runs the rescue. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy. |
-| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`: `rolled back: the controller did not hear from <host> within <delay>`.  |
+| Step | Who        | What                                                                                                                                                                             |
+| ---- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Agent      | Checks the new content. netplan runs `netplan generate --root-dir` on a copy of `/etc/netplan`, with the files at mode 0600.                                                     |
+| 2    | Agent      | Writes the snapshot: each file that the change touches, with its old content or "absent".                                                                                        |
+| 3    | Agent      | Starts the rescue timer, `osapi-rescue-<job>.timer`, which runs `osapi agent rescue --job <job>` after the rescue delay.                                                         |
+| 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                    |
+| 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                                                              |
+| 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. The CLI shows it at once.                                                                     |
+| 7a   | Controller | Sees the `pending` result, and sends a confirm job to the host.                                                                                                                  |
+| 7b   | Agent      | Runs the confirm job: stops the timer, makes the record managed, removes the snapshot, and writes the final result, `ok`.                                                        |
+| 8    | systemd    | No confirm before the timer: runs the rescue. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy.                                   |
+| 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`, with the error code `rolled_back`: `rolled back: the controller did not hear from <host> within <delay>`. |
 
 The controller decides. The host only carries out the decision. The `pending`
 result in step 6 shows that the agent can write to NATS after the change. The
@@ -65,6 +65,15 @@ The snapshot is in `/var/lib/osapi/pending/<job>/`:
 - `old/<n>`: the old content of each file that existed.
 - `result.json`: the result of the job, which the confirm writes as the final
   result.
+- `state/`: a copy of the config that the change tried, which the rescue makes
+  before it puts the files back.
+  [An interface that a change adds](#an-interface-that-a-change-adds) tells why.
+- `announced`: an empty marker. It shows that the controller has the `pending`
+  result of the job. The agent writes the `pending` result again until it
+  exists.
+- `handled`: an empty marker. It shows that the job of the change tried to write
+  its `pending` result. Until then the job runs, and the agent writes nothing in
+  its place.
 - `rolled-back.json`: written by the rescue. The agent reads it, writes the
   final result, and removes the directory.
 
@@ -87,11 +96,32 @@ within 2 s.
 
 ## A reboot during the trial
 
-The timer of a job does not survive a reboot. `osapi agent install` installs one
-more unit, `osapi-rescue-boot.service`. At boot it runs
+The timer of a job does not survive a reboot. `osapi agent service install`
+installs one more unit, `osapi-rescue-boot.service`. At boot it runs
 `osapi agent rescue --all`, which rolls back each change that has a snapshot.
 After a reboot the controller can no longer confirm a change from before it, so
 each one is rolled back.
+
+## Audit and spans
+
+No request makes the confirm, the rescue or the rollback report. Each one has
+its audit entry and its span, as the constitution requires for a change that
+does not go through the API:
+
+| Change                            | Audit entry                                                                                                       | Span                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| The controller sends the confirm  | `pending.confirm`, actor `system`, user `controller`, target the job, code 200 or 500                             | `pending.send_confirm`                            |
+| An agent reports a rollback       | `pending.rollback`, actor `agent`, user the machine ID, target the job, summary the failure text of the job       | `pending.audit_rollback`                          |
+| `osapi agent rescue` runs on host | `pending.rescue`, actor `local`, user the operating-system user, target the job or `all`, summary the jobs undone | `pending.rescue_command`                          |
+| The agent reports its changes     | none: the entry of the rollback is the controller's                                                               | `pending.report`                                  |
+| The store of the snapshot         | none: it is part of the changes above                                                                             | `pending.begin`, `.extend`, `.confirm`, `.rescue` |
+
+An agent host keeps no audit log, so `osapi agent rescue` writes its entry only
+where the controller keeps a log. The controller records the rollback that the
+agent reports, which gives the log an entry for each rollback. The controller
+writes an entry for a rollback that it sees after it starts: a rollback that was
+reported before is not written again. A span carries the attribute
+`osapi.job.id`, and never a secret.
 
 ## See what is pending
 
