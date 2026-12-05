@@ -331,23 +331,25 @@ the step, as root, writes.
 
 A setting that a drop-in relaxes applies to the whole unit, not to one step. It
 weakens the sandbox of each process of the agent for as long as the behavior is
-installed, also while no step of it runs. Only root can use what it opens, so
-the cost falls on a program that sudo runs, not on the `osapi` user. The page of
-each behavior names what its drop-in relaxes. The costs:
+installed, also while no step of it runs. Most rows open something that only
+root can use, so their cost falls on a program that sudo runs, not on the
+`osapi` user. `ProtectHome=no` is the exception: the agent itself, as `osapi`,
+can then read each file in the home of a user that other users can read. The
+page of each behavior names what its drop-in relaxes. The costs:
 
-| What a drop-in adds or relaxes       | A behavior that needs it         | What each root process of the unit can then do                |
-| ------------------------------------ | -------------------------------- | ------------------------------------------------------------- |
-| `ReadWritePaths=-<dir>`              | each step with `Writes`          | write `<dir>`, which `ProtectSystem=strict` kept read-only    |
-| `ProtectKernelTunables=no`           | sysctl                           | write each file under `/proc/sys` and `/sys`                  |
-| `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user                          |
-| `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel  |
-| `ProtectClock=no`                    | ntp, when it steps the clock     | set the clock of the host, which breaks certificates and logs |
-| `PrivateDevices=no`                  | a step that reads a block device | read and write each device node, each disk included           |
-| `RestrictAddressFamilies=` with more | interface, route                 | open a socket of that family, such as `AF_PACKET`             |
-| `CAP_CHOWN`, `CAP_FOWNER` in the set | each step that calls managedfile | change the owner and the mode of each file that it can write  |
-| `CAP_KILL` in the set                | process                          | signal each process of the host                               |
-| `CAP_NET_ADMIN` in the set           | interface, route, dns            | change each interface, route and firewall rule                |
-| `CAP_SYS_ADMIN` in the set           | a step that mounts               | most of root: mount, namespaces and many ioctls               |
+| What a drop-in adds or relaxes       | A behavior that needs it         | What each root process of the unit can then do                                                                |
+| ------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `ReadWritePaths=-<dir>`              | each step with `Writes`          | write `<dir>`, which `ProtectSystem=strict` kept read-only                                                    |
+| `ProtectKernelTunables=no`           | sysctl                           | write each file under `/proc/sys` and `/sys`                                                                  |
+| `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user. The `osapi` user too can read each file there that other users can read |
+| `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel                                                  |
+| `ProtectClock=no`                    | ntp, when it steps the clock     | set the clock of the host, which breaks certificates and logs                                                 |
+| `PrivateDevices=no`                  | a step that reads a block device | read and write each device node, each disk included                                                           |
+| `RestrictAddressFamilies=` with more | interface, route                 | open a socket of that family, such as `AF_PACKET`                                                             |
+| `CAP_CHOWN`, `CAP_FOWNER` in the set | each step that calls managedfile | change the owner and the mode of each file that it can write                                                  |
+| `CAP_KILL` in the set                | process                          | signal each process of the host                                                                               |
+| `CAP_NET_ADMIN` in the set           | interface, route, dns            | change each interface, route and firewall rule                                                                |
+| `CAP_SYS_ADMIN` in the set           | a step that mounts               | most of root: mount, namespaces and many ioctls                                                               |
 
 systemd adds up `ReadWritePaths=`, `CapabilityBoundingSet=` and
 `SupplementaryGroups=` across drop-ins, so each behavior's file stands alone.
@@ -382,10 +384,12 @@ and it cannot give a file that group itself. The set-group-ID bit of the
 directory gives the group to each file that the agent makes there, and the agent
 sets the mode of each file.
 
-For a file that it cannot read, `pki key list` and `pki key get` show the entry
-with the state `no access`. They do not fail, and they do not leave the entry
-out. Thus the admin sees that the private key is there, and reads its
-fingerprint from `agent.pub`.
+The build changes `pki key list` and `pki key get`: for a file that they cannot
+read, they show the row with the state `no access`. Today they fail on such a
+file. They do not leave the row out. Thus the admin sees that the private key is
+there, and reads its fingerprint from `agent.pub`. On a host with the controller
+and the agent, such as a VM of the lab, the admin in `osapi-admin` reads each
+public file of the two.
 
 The default key directory of the agent moves to `/var/lib/osapi/pki` from
 `/etc/osapi/pki/agent`, which [Agent identity](agent-identity.md) has today. The
