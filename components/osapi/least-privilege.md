@@ -328,11 +328,11 @@ behavior.Privileged("apply", Apply).
 An `Arg` pattern follows the rule of a class: it never starts with `-`, and the
 step refuses a value with `..`. Thus a key never becomes an option of `sysctl`.
 
-A write method calls `host.Escalate(ctx, h, "sysctl", "apply", input)`. When the
-agent is root, as in a test of `osapi start`, `Escalate` calls `Apply`. When it
-is not, `Escalate` sends the request to the broker. The same Go code runs on the
-two sides of the socket. Thus root still makes the checks that a taken-over
-agent skips.
+A write method calls `host.Escalate(ctx, h, "sysctl", "apply", input)`. In the
+agent, `Escalate` always sends the request to the broker. Inside a step, and on
+the fake host of the tests, `Escalate` runs the step in the same process. The
+same Go code runs on the two sides of the socket. Thus root still makes the
+checks that a taken-over agent skips.
 
 An input field can hold a secret, such as a password hash or a private key. The
 step marks it with `.Secret()`, as in `.Arg("hash", pattern).Secret()`. The
@@ -408,6 +408,13 @@ file with the set-user-ID, set-group-ID or sticky bit, and a file with more than
 one link. Thus a link that the `osapi` user made cannot send a write of root to
 a different file.
 
+The walk follows a link in a parent directory only when root owns the link and
+its directory, and no group or other user can write that directory. It follows
+at most 8 such links. macOS needs this, because `/etc` and `/var` are links to
+`/private`. The `osapi` user cannot make such a link. The walk never follows a
+link in the last component. The guard also refuses a temporary file or directory
+that it does not name, a new link, and the removal of a directory tree.
+
 ### Read steps
 
 **Build now.** A read runs as `osapi`. A file that only root can read gives no
@@ -425,12 +432,22 @@ A read step writes nothing and has no `Writes`. Its output type has only fixed
 fields, which hold no secret: `behavior validate` refuses a `secret.Value`
 field, and a field whose name is on the denylist of the audit, in the output of
 a read step. sshkey returns the public key lines. The users read returns
-`locked` as a bool, never the hash.
+`locked` as a bool, never the hash. docker and image read the containers and the
+images in a read step, because the agent is not in the `docker` group: they
+return the fields that `list` and `get` show, and the names of the environment
+variables, never their values.
 
-A read that declares no read step stays unprivileged. When gohai says that a
-collector gives less without root (osapi-io/gohai#817), the read adds a
-`warnings` field to its output, such as "the agent cannot read the files of
-other users". Thus a person sees why a list is short.
+A read that declares no read step stays unprivileged. Each row of its output
+then has a `warnings` field, for two reasons:
+
+- gohai declares what each collector lacks when it does not run as root
+  (osapi-io/gohai#817). A read that runs such a collector as the agent, and that
+  no read step covers, gives that text, such as "the agent does not run as root,
+  so locked is unset for each account on Linux".
+- A collector can give a partial fact with an error. The read gives the fact,
+  with one warning for each error, and fails only when it has no fact.
+
+Thus a person sees why a list is short.
 
 ## What the install puts on a host
 
