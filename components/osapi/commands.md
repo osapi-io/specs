@@ -201,14 +201,15 @@ var Group = command.Register(command.Define(
   entry, such as a file in a checkout that is not a state of osapi. A method
   that changes something declares one of the two. A read and a process declare
   neither. The DSL has no flag for a read, so the last word of the method
-  decides: `list`, `get`, `status`, `validate`, `fingerprint`, `liveness`,
-  `ready`, `ping` and `version` are reads. Before osapi-io/osapi#1913, a group
-  got its `Audit` dep in `cmd/commands.go` by hand. Thus a new command that
-  changed state could write no entry, and no check failed. `command.Run` fails a
-  handler that records an action that its method does not declare.
-  `TestAuditsTested` in `internal/cli/commands/all` fails when no test in the
-  package of the group runs the handler with a mockgen audit `Writer` and
-  expects the action:
+  decides: a read is a word of
+  [`command.ReadVerbs`](https://github.com/osapi-io/osapi/blob/main/internal/cli/command/validate.go),
+  the one list of them. Before osapi-io/osapi#1913, a group got its `Audit` dep
+  in `cmd/commands.go` by hand. Thus a new command that changed state could
+  write no entry, and no check failed. `command.Run` fails a handler that
+  records an action that its method does not declare, and a method with
+  `.Audits` whose `Deps` gives no `Audit` recorder. `TestAuditsTested` in
+  `internal/cli/commands/all` fails when no test in the package of the group
+  runs the handler with a mockgen audit `Writer` and expects the action:
   `w.EXPECT().Write(gomock.Any(), audittest.Action("token.generate"))`.
 - **`Uses[Deps]()`** names what the methods use, as interfaces. The CLI gives
   them with `command.Provide(token.Group, func() token.Deps {...})` in
@@ -283,7 +284,8 @@ the endpoints and the behaviors, and which layer made each one.
 - a `.Sub` segment that makes a command of its own has no `SubDoc`, so its help
   would say `Roles commands`
 - a method that changes something declares neither `.Audits` nor `.NoAudit`, or
-  a read declares one of them (rule `audit`)
+  a read declares one of them, or a method declares `.Audits` in a group whose
+  `Deps` has no `Audit` recorder (rule `audit`)
 
 Each check has its rule and its fix, as for endpoints.
 
