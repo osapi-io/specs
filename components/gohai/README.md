@@ -97,9 +97,10 @@ has 21 of the 64 collectors, and the `DEFAULT` column of `gohai collector list`
 names them. The large and privileged collectors are off, such as ssh host keys,
 the full package inventory and the full service list. Each cloud collector, and
 many hardware and Linux collectors, are off too. A collector that is off still
-runs when a selected collector depends on it: `shard` is on and depends on
-`dmi`, so a default run has 22 statuses. A consumer who expects a collector that
-is off gets nothing and no error.
+runs when a selected collector depends on it, such as `dmi` for `ec2`. No
+default collector depends on a collector that is off, so a default run has 21
+statuses. A consumer who expects a collector that is off gets nothing and no
+error.
 
 `Category` returns one of ten values. Constants close the set. A convention does
 not.
@@ -190,8 +191,9 @@ collector, `Errors` (`_errors`), `Status` (`_status`) and, with `WithTimings`,
 collector depends on, directly or through a different dependency. The registry
 adds each dependency to a run, so without this error the disabled collector
 runs. The error names the two collectors, and tells the caller to enable the
-first or to disable the second too. Thus `gohai collect --no-collector.dmi`
-fails, because the default `shard` depends on `dmi`.
+first or to disable the second too. Thus
+`gohai collect --no-collector.machine_id` fails, because the default `shard`
+depends on `machine_id`.
 
 `Facts.Err(name)` returns the error value of a collector, and `Errors` has its
 text. `Err` is not nil for each collector with the status `failed` or `partial`.
