@@ -126,10 +126,10 @@ the tags for authors. This page records why the design is as it is.
 | `.Describe`, `.Explain`                       | The one-line description, and the longer text that the help and the CLI page of a command, and the spec, carry. Neither has `<`, `>`, `{` or `}`: the docs site reads them as markup, so `behavior validate` refuses them                                                                                                                                                                                                                                                                                        |
 | `.Example`                                    | Sample calls. They are the examples of a command, and the tests                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `behavior.Config(v)`                          | Settings under `behaviors.<name>`, with `v` as their defaults                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `behavior.Platform(p, f)`                     | How the provider is built on platform `p`, a `PlatformName` constant: `PlatformDebian`, `PlatformSUSE`, `PlatformDarwin`, or `PlatformLinux` for every Linux host without its own. On any other, the methods report `skipped`                                                                                                                                                                                                                                                                                    |
+| `behavior.Platform(p, f)`                     | How the provider is built on platform `p`, a `PlatformName` constant: `PlatformDebian`, `PlatformSUSE`, or `PlatformLinux` for every Linux host without its own. On any other, the methods report `skipped`                                                                                                                                                                                                                                                                                                      |
 | `behavior.Root("prog", args...)`              | A program the provider runs as root, through the root broker, with the exact shape of its arguments. [Least privilege](least-privilege.md#declared-calls) has the shapes and the rule                                                                                                                                                                                                                                                                                                                            |
 | `behavior.Runs("prog")`                       | A program the provider runs as the agent's user; the agent warns at startup when it is missing                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `behavior.RunsOnPlatform(p, "prog")`          | A program the provider runs on platform `p` only, such as `vm_stat` on darwin; a Linux host is not asked for it                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `behavior.RunsOnPlatform(p, "prog")`          | A program the provider runs on platform `p` only, such as `dpkg-query` on debian; a host of a different platform is not asked for it                                                                                                                                                                                                                                                                                                                                                                             |
 | `behavior.RootOnPlatform(p, "prog", args...)` | A program that the provider of platform `p` runs as root, through the root broker, such as `update-ca-certificates` on debian and `update-ca-trust` on linux. It holds on each host that this provider serves, so linux does not hold on debian when debian has its own provider                                                                                                                                                                                                                                 |
 | `behavior.Privileged(name, f)`                | A privileged step: a typed function that the root broker runs as root, and that checks its own input there. [Least privilege](least-privilege.md#privileged-steps) has the steps                                                                                                                                                                                                                                                                                                                                 |
 | `behavior.RunsIfPresent("prog")`              | A program the provider runs only when the host has it, such as `zfs`; the agent and the integration test do not ask for it                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -452,30 +452,27 @@ each behavior one time at startup, for the platform of the agent. It uses what
 the definition declares with `behavior.Platform`, and runs the methods of any
 behavior with it.
 
-A platform matches exactly first. If no platform matches, a host that is not
-macOS gets the provider declared for `linux`, because the agent runs only on
-Linux and macOS. gohai's `family.Detect` names the platform: a family as Ohai
-names it, such as `debian`, `rhel`, `fedora` or `amazon`, `darwin` on macOS, or
-the distribution's own name when it has no family. Without the fallback, a
-behavior that works the same on each distribution needs a line for each
-distribution.
+A platform matches exactly first. If no platform matches, the host gets the
+provider declared for `linux`, because the agent runs only on Linux. gohai's
+`family.Detect` names the platform: a family as Ohai names it, such as `debian`,
+`rhel`, `fedora` or `amazon`, or the distribution's own name when it has no
+family. Without the fallback, a behavior that works the same on each
+distribution needs a line for each distribution.
 
 One method can run on fewer platforms than its behavior. `hostname` declares
-`linux` and `darwin`, and its `get` reads the name on both. Its `update` has
+`linux`, and its `get` reads the name on each Linux host. Its `update` has
 `.On(behavior.PlatformDebian)`, so it runs only on the Debian family. The agent
 does not call the provider for `update` on any other host, and reports
 `skipped`. `.On` takes the names that `behavior.Platform` takes, and `linux` in
-`.On` is each host that is not macOS. A name that resolves to no provider of the
-behavior fails `behavior validate`. The macOS provider still implements
-`SetHostname`, because the provider interface has each method, but it only
-returns `ErrUnsupported`.
+`.On` is each host. A name that resolves to no provider of the behavior fails
+`behavior validate`.
 
 The builder gets a `host.Host` from `internal/behavior/host`: the platform, the
 filesystem, the command runner, the file state store, the hostname, the facts,
 the clock and the settings of the behavior. A provider gets the time from
 `h.Time()`, not from `time.Now`. Thus the fake host can give an example a fixed
-time, and an output that the time changes, such as uptime on macOS, is the same
-each run. If a behavior has no provider on the platform, or its builder returns
+time, and an output that the time changes, such as the uptime, is the same each
+run. If a behavior has no provider on the platform, or its builder returns
 `behavior.ErrUnsupported`, its methods report `skipped`. The agent logs which
 providers it built. The built providers go into the registry of the agent. A
 provider reads the facts of the agent from `h.Facts`.
@@ -561,8 +558,8 @@ at the interval of the heartbeat. A program declared on a method counts only on
 a platform where the method runs. A behavior that has no provider for a platform
 runs nothing there, so it needs no program there. Thus an agent on Fedora does
 not ask for the `apt-get` of a behavior that has only a Debian provider.
-`hostname` declares `hostnamectl` on `update`, so an agent on macOS does not ask
-for it. A missing program fails only that behavior, so it does not stop the
+`hostname` declares `hostnamectl` on `update`, so an agent on Fedora does not
+ask for it. A missing program fails only that behavior, so it does not stop the
 agent. Nobody edits either list for a behavior. The fake host fails an example
 that runs a program without its declaration, and counts the programs that the
 required behaviors declare. The integration test `TestPrograms` reads
@@ -888,12 +885,13 @@ output of `list --json` of gohai's collector command, which osapi mounts as
 `osapi agent collector`. gohai keeps the description of its collectors out of
 its SDK (gohai v1.22.0). Each entry says what the collector returns, how a
 provider builds it, such as `dns.NewWith(h.Sources())`, and the files and
-commands that it reads on debian, rhel and darwin. An example gives those with
-`Exists` and `Prints`. gohai records the reads on an empty host, so a collector
-also reads under those paths when they have content. An example that the host
-cannot hold, such as a file under a path that is a file, fails with that reason.
-`internal/behavior/collectors` makes the section, and the generated Behavior DSL
-page has it too.
+commands that it reads on debian and rhel. gohai also reads macOS, and the
+section leaves those reads out, because the agent runs only on Linux. An example
+gives those with `Exists` and `Prints`. gohai records the reads on an empty
+host, so a collector also reads under those paths when they have content. An
+example that the host cannot hold, such as a file under a path that is a file,
+fails with that reason. `internal/behavior/collectors` makes the section, and
+the generated Behavior DSL page has it too.
 
 ## Tests a behavior gets from its definition
 
@@ -909,9 +907,9 @@ example can tell how the host is before the call:
 - `Links`: a symbolic link, such as `/etc/localtime` to the zone file of the
   timezone
 - `OnPlatform`: the platforms the example runs on, for an answer that is the
-  platform's own. An Ubuntu host reads `ubuntu` and a Mac reads `darwin`, so one
-  example cannot hold for both. Each platform that a method serves must still
-  run one of its examples, or the `platforms` check fails.
+  platform's own. An Ubuntu host reads `ubuntu` and a Fedora host reads
+  `fedora`, so one example cannot hold for both. Each platform that a method
+  serves must still run one of its examples, or the `platforms` check fails.
 
 It can also tell what the call changes, with `Wrote`, `Removed` and `Ran`.
 
@@ -1432,10 +1430,10 @@ no hash, and an example under `Fails` shows the refusal.
 
 A value that the DSL selects from a fixed set is a named type with constants, as
 `types.Verb` is. A platform is a `PlatformName`: `PlatformLinux`,
-`PlatformDarwin`, `PlatformDebian` or `PlatformSUSE`. `Platform`, `On`,
-`RunsOnPlatform`, `RootOnPlatform` and `OnPlatform` take one. Go converts an
-untyped string literal to a named type. Thus `Platform("debain", ...)` compiles,
-and `behavior validate` is the guard: under the rule `platform`, it fails a name
+`PlatformDebian` or `PlatformSUSE`. `Platform`, `On`, `RunsOnPlatform`,
+`RootOnPlatform` and `OnPlatform` take one. Go converts an untyped string
+literal to a named type. Thus `Platform("debain", ...)` compiles, and
+`behavior validate` is the guard: under the rule `platform`, it fails a name
 outside `KnownPlatforms()`. Before this rule, `Platform("debain", ...)` fell
 back to the linux provider, and a behavior with no linux provider skipped each
 method on Debian with no error. To name a new family of gohai, add its constant

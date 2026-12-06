@@ -106,9 +106,7 @@ type, and the stale list of the controller reads the object from that record.
 - The owner and the group are names, not numeric IDs.
 
 The upload, list, get and delete of objects stay with the file endpoints of the
-controller ([endpoints](endpoints.md)). `file` and `managedfile` run on macOS
-too. There, `managedfile` reads the owner with BSD `stat -f %Su:%Sg`, because
-BSD `stat` does not have `-c` (osapi-io/osapi#1119).
+controller ([endpoints](endpoints.md)).
 
 ## Schedules
 
@@ -135,16 +133,14 @@ facts of the agent through `host.Host.Facts`. The CLI takes the vars as
 ## Certificate authorities
 
 `certificate` manages the CA trust store (osapi-io/osapi#1108). The
-`ca_certificates` collector of gohai reads the trust store on each platform: the
-directories of the family on Linux, and the system keychains on macOS. Each CA
-has its subject, its SHA-256 fingerprint and its expiry. On Linux, `create` and
-`update` deploy an uploaded object as `osapi-<name>.crt` through the `object`
-and `managedfile` behaviors, and rebuild the trust store. This includes SUSE,
-which has its own provider: it writes to `/etc/pki/trust/anchors` and runs
-`update-ca-certificates` (osapi-io/osapi#1122). On macOS the writes report
-`skipped`. osapi does not support Alpine, where the writes also report
-`skipped`. The hand-written domain wrote only on the Debian family, and listed
-only the names of the files.
+`ca_certificates` collector of gohai reads the trust store in the directories of
+the family. Each CA has its subject, its SHA-256 fingerprint and its expiry.
+`create` and `update` deploy an uploaded object as `osapi-<name>.crt` through
+the `object` and `managedfile` behaviors, and rebuild the trust store. This
+includes SUSE, which has its own provider: it writes to `/etc/pki/trust/anchors`
+and runs `update-ca-certificates` (osapi-io/osapi#1122). osapi does not support
+Alpine, where the writes also report `skipped`. The hand-written domain wrote
+only on the Debian family, and listed only the names of the files.
 
 The routes do not have the `/ca` segment of the hand-written domain:
 `/api/node/{hostname}/certificate` and
@@ -257,9 +253,9 @@ facts of the agent, and the behavior has no list of them.
 `osapi client node connectivity ping --address <ip>`, at
 `POST /api/node/{hostname}/connectivity/ping`. A behavior named `ping` with an
 action `ping` gives the command `ping ping`. Thus the behavior has the name of
-what it reports. One provider serves Linux and macOS. It sends three ICMP echo
+what it reports. One provider serves each Linux host. It sends three ICMP echo
 requests itself, on the ICMP datagram socket that `h.ListenICMP` opens, with no
-root and no `ping` program. On Linux the group of the agent must be in
+root and no `ping` program. The group of the agent must be in
 `net.ipv4.ping_group_range`, which `osapi agent service install` widens to hold
 it. Each request waits for its reply for two seconds. The fake host gives a
 socket where a loopback address answers at once and each other address answers
@@ -271,11 +267,10 @@ broker.
 ## Users, groups and SSH keys
 
 `group` moved alone (osapi-io/osapi#992). It reads the groups through gohai on
-each platform: `/etc/group` on Linux, and the directory service with `dscl` on
-macOS. Thus Fedora and macOS answer `list` and `get`. It changes groups on the
-Debian family. Its permissions are `group:read` and `group:write`, the name of
-the behavior, not `user:read` and `user:write`. A custom role that named
-`user:write` for groups must name `group:write`.
+each Linux family from `/etc/group`. Thus Fedora answers `list` and `get`. It
+changes groups on the Debian family. Its permissions are `group:read` and
+`group:write`, the name of the behavior, not `user:read` and `user:write`. A
+custom role that named `user:write` for groups must name `group:write`.
 
 `user` moved after the group (osapi-io/osapi#992). Its `create` hashes the
 password on the controller, so the job has only the hash
@@ -338,8 +333,7 @@ osapi-io/osapi#1258 the entries were the behavior `entry`, under a `log` group,
 at `/log/entry`. A query of the journal and a query of one unit are one `list`
 with a `unit` filter. journald gives the journal, so both behaviors read with
 `journalctl`, and say so with `.NotAFact`. They run on each Linux host, and skip
-in a container and on macOS. The hand-written domain ran on the Debian family
-only.
+in a container. The hand-written domain ran on the Debian family only.
 
 Each filter goes to `journalctl` in one argument with its option, such as
 `--unit=nginx.service`. The generated probe found that a value that starts with
@@ -366,16 +360,15 @@ clock of its host, each method reports `skipped`.
 
 `process` moved after the `execute` verb (osapi-io/osapi#1112,
 osapi-io/osapi#999). `list` and `get` read through the process collector of
-gohai: `/proc` on Linux and `ps` on macOS. `get` reads one process, not the
-list. `signal` is an action, so it needs `process:execute`. The `operator` role
-has it, and the `automation` role does not. It sends the signal in a privileged
-step that the broker runs as root. It keeps the six signals of the hand-written
-domain, and refuses a PID below 1 or above 4194304, the largest `pid_max` of
-Linux. The rule of the input and the provider both refuse it, because the
-provider converts the PID to an `int32`, and a larger value wraps to a different
-process (osapi-io/osapi#1806). A PID that the host does not have is not found,
-because `signal` reads the process first. Each row of a list is one process of
-one host.
+gohai, from `/proc`. `get` reads one process, not the list. `signal` is an
+action, so it needs `process:execute`. The `operator` role has it, and the
+`automation` role does not. It sends the signal in a privileged step that the
+broker runs as root. It keeps the six signals of the hand-written domain, and
+refuses a PID below 1 or above 4194304, the largest `pid_max` of Linux. The rule
+of the input and the provider both refuse it, because the provider converts the
+PID to an `int32`, and a larger value wraps to a different process
+(osapi-io/osapi#1806). A PID that the host does not have is not found, because
+`signal` reads the process first. Each row of a list is one process of one host.
 
 No method of `process` starts a process for the signal to stop. Thus the example
 of `signal` has `NotLive`, and the lab tests it by hand
@@ -387,8 +380,8 @@ of `signal` has `NotLive`, and the lab tests it by hand
 is `power:execute`, and the `operator` role has it. On the Debian family each
 one runs `shutdown -r -- +N` or `shutdown -h -- +N` as root, in the privileged
 step `shutdown`. The `--` stops a message that starts with `-` from becoming an
-option. A container, macOS and the other Linux families report `skipped`. Each
-method has `.Disrupts`, so the integration test does not run it on a live host.
+option. A container and the other Linux families report `skipped`. Each method
+has `.Disrupts`, so the integration test does not run it on a live host.
 
 ## Command
 

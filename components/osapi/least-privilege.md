@@ -184,9 +184,8 @@ Only the agent's user reaches the broker. Two checks hold it:
 
 - The socket is owned by `root`, with the group `osapi` and mode 0660. Only root
   and the members of `osapi` can connect.
-- The broker reads the UID of the peer from the kernel, with `SO_PEERCRED` on
-  Linux and `getpeereid` on macOS. It refuses each UID that is not the UID of
-  the agent's user.
+- The broker reads the UID of the peer from the kernel, with `SO_PEERCRED`. It
+  refuses each UID that is not the UID of the agent's user.
 
 The broker uses no token. The kernel gives the UID of the peer with each
 connection, and the peer cannot change it. A token is a secret that the agent
@@ -313,8 +312,7 @@ socket from root and from its own user. Without the socket, chronyc uses UDP,
 and chronyd refuses the command with "501 Not authorised". `CAP_DAC_OVERRIDE`
 also lets root make the socket, but it lets the unit read each file of root that
 `InaccessiblePaths=` does not hide. Thus a call that a daemon trusts as the user
-of the daemon uses `.As`, not a capability. Only a unit of systemd changes the
-user, so `behavior validate` refuses `.As` on a call of macOS, and refuses
+of the daemon uses `.As`, not a capability. `behavior validate` refuses
 `.As("root")`.
 
 netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
@@ -398,26 +396,6 @@ with its own `write` and `remove` steps held to its own paths, never gets the
 
 The agent cannot change the list. The admin, as root, decides which behaviors
 can reach root on the host, and the broker reads the decision at each request.
-
-### macOS
-
-launchd starts the broker for each connection: a launch daemon,
-`io.osapi.privileged`, with `UserName` root, a `Sockets` entry for
-`/var/run/osapi/privileged.sock` with mode 0660 and the group `_osapi`, and
-`inetdCompatibility` with `Wait` false. The protocol is the same. The broker
-checks the peer with `getpeereid`. With `inetdCompatibility`, launchd connects
-the standard error to the socket too, unless the daemon names a file. Thus the
-launch daemon has `StandardErrorPath` `/var/log/osapi-privileged.log`, owned by
-root. The file is in `/var/log` itself, which root owns, not in
-`/var/log/osapi`, which the agent owns. A log line of the broker never goes into
-a response. The broker writes the entry of each request to the system log of
-macOS, not to that file.
-
-launchd has no sandbox, so the broker runs each call and each step directly as
-root on macOS. The checks of the input are the same, and the step enforces its
-`Writes` itself. The page of each behavior says that macOS has no sandbox for
-its units. sysctl returns `ErrUnsupported` on macOS today, so its steps are
-Linux only.
 
 ## Root steps in the chain record
 
@@ -625,13 +603,6 @@ signal fails. The step finds a kernel thread by the `PF_KTHREAD` flag in the
 flags field of `/proc/<pid>/stat`, not by its name, because a process can choose
 its own name.
 
-On macOS the step reads the target with `proc_pidinfo` and makes the same
-refusals there: each PID below 2, `launchd` as PID 1, and the processes of
-osapi. It keeps the start time, reads it again from the `KERN_PROC_PID` sysctl
-just before `kill(2)`, and refuses when the two differ. macOS has no `pidfd`, so
-a short window stays between the second read and `kill(2)`. The page of the
-behavior says so.
-
 ### Steps that write a file
 
 Each behavior that writes a file through managedfile has its own `write` and
@@ -665,22 +636,9 @@ one link and a file with a special bit, and it reads at most 1 MiB. `Mkdir` and
 `Writes`, or be a parent directory of one.
 
 The walk follows no link at all. It also moves a file with `renameat` and
-removes one with `unlinkat`, through the descriptor of the directory. On macOS,
-`/etc`, `/var` and `/tmp` are links to `/private`. A declaration names
-`/etc/...`, so the guard changes the first component of the path from a fixed
-table:
-
-| Link   | Target        |
-| ------ | ------------- |
-| `/etc` | `private/etc` |
-| `/var` | `private/var` |
-| `/tmp` | `private/tmp` |
-
-Before it uses a row, the guard checks the link with `lstat`: it must be a link,
-root must own it, and its target must be the target of the row. Otherwise the
-guard refuses the write. Then it walks the real path with `O_NOFOLLOW`, as on
-Linux. Linux has no table. The guard also refuses a temporary file or directory
-that it does not name, a new link, and the removal of a directory tree.
+removes one with `unlinkat`, through the descriptor of the directory. The guard
+also refuses a temporary file or directory that it does not name, a new link,
+and the removal of a directory tree.
 
 ### Read steps
 
@@ -742,9 +700,7 @@ Thus a person sees why a list is short.
 `osapi agent service install` writes each of them, and makes the `osapi` user
 and the `osapi-admin` group when they are not there. It runs
 `systemctl enable --now osapi-privileged.socket`, so the socket listens before
-the agent starts and after each boot. A second run changes nothing. On macOS it
-makes `_osapi` and `_osapi-admin` with `dscl`, and writes the two launch
-daemons.
+the agent starts and after each boot. A second run changes nothing.
 
 ### The agent's unit
 
@@ -895,18 +851,18 @@ such a socket only to a group in `net.ipv4.ping_group_range`. The
 `50-default.conf` of systemd sets it to `0 2147483647` on Debian, Fedora and
 openSUSE. Ubuntu has no such file and keeps the kernel default, `1 0`, which is
 no group: ubuntu-1 showed this on 5 December 2026. Thus
-`osapi agent service install` reads the range on Linux. When the range does not
-hold the gid of `osapi`, it writes `/etc/sysctl.d/60-osapi-ping.conf` with the
-smallest range that holds the range and the gid, keeps the range from before in
-a comment, and runs `sysctl -p` on the file. It never makes a range smaller.
+`osapi agent service install` reads the range. When the range does not hold the
+gid of `osapi`, it writes `/etc/sysctl.d/60-osapi-ping.conf` with the smallest
+range that holds the range and the gid, keeps the range from before in a
+comment, and runs `sysctl -p` on the file. It never makes a range smaller.
 `osapi agent service uninstall` removes the file and sets the range from before
 with `sysctl -w`. It does not run `sysctl --system`, which would also reset each
 value that the host set only at run time. When this step fails, uninstall still
 removes the units, and returns the error at the end. When the kernel refuses the
 socket, the ping fails with an error that names the parameter. The ping has no
-root fallback. macOS gives the socket to each user. A call of `ping` as root did
-not work: on Fedora and openSUSE, SELinux runs `ping` in the domain `ping_t`,
-which may not read or write the files of the broker in `/run/osapi/privileged`.
+root fallback. A call of `ping` as root did not work: on Fedora and openSUSE,
+SELinux runs `ping` in the domain `ping_t`, which may not read or write the
+files of the broker in `/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
@@ -940,16 +896,15 @@ the controller need no root: each listens on a port above 1024, and writes only
 its own files. When one of them runs as root, or as the user of a person, a bug
 in it can read the keys of the others.
 
-| Component   | Linux user         | macOS user          | Its secret files                                                                                                        |
-| ----------- | ------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| NATS server | `osapi-nats`       | `_osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key, `setup.creds`                                         |
-| Controller  | `osapi-controller` | `_osapi-controller` | its config, its database, the vault key, `controller.creds`, `system.creds`, the signing keys that it uses, its TLS key |
-| Agent       | `osapi`            | `_osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`                          |
+| Component   | User               | Its secret files                                                                                                        |
+| ----------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| NATS server | `osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key, `setup.creds`                                         |
+| Controller  | `osapi-controller` | its config, its database, the vault key, `controller.creds`, `system.creds`, the signing keys that it uses, its TLS key |
+| Agent       | `osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`                          |
 
 The names have the prefix `osapi-` because a distribution's package of the NATS
 server can make a user named `nats`. Two programs with one user can read the
-files of each other. macOS names an account for a daemon with a leading `_`,
-such as `_www`. Thus osapi does the same there, for each of the three.
+files of each other.
 
 `osapi start` runs the three in one process. It is for a test only. It runs in
 the foreground as the user that starts it, refuses to run as root, and installs
@@ -966,11 +921,11 @@ The rules for each component:
   certificate, and the certificate of a server. Each client checks the server
   with it, and it holds no secret. It is the one exception.
 - A key that an admin command reads has mode 0640, with the group `osapi-admin`
-  (`_osapi-admin` on macOS). The admin user of the host is a member, and no
-  component user is. Thus `osapi controller token`, `osapi pki`, `osapi nats`
-  and the vault commands run as the admin, without `sudo -u`. A session that
-  started before the admin joined the group does not have the group. The admin
-  logs in again. On Linux, `sg osapi-admin -c "<command>"` also works.
+  The admin user of the host is a member, and no component user is. Thus
+  `osapi controller token`, `osapi pki`, `osapi nats` and the vault commands run
+  as the admin, without `sudo -u`. A session that started before the admin
+  joined the group does not have the group. The admin logs in again.
+  `sg osapi-admin -c "<command>"` also works.
 - The private key of the agent is the exception to the 0640 rule. It stays 0600,
   because no admin command needs its private part. Its public files are 0640
   with `osapi-admin`, so `osapi pki key list` and `get` read them.
@@ -979,23 +934,13 @@ The rules for each component:
   cannot change its own program or how it starts.
 - The identity key of the NATS operator stays with the admin who made it. The
   controller gets only the signing keys of the join and of the revocation.
-- On Linux, systemd makes the directories: `StateDirectory=`,
-  `ConfigurationDirectory=` and `LogsDirectory=` with `UMask=0077`. Thus
-  `ProtectSystem=strict` needs no `ReadWritePaths=` that a person writes, and no
-  `chown` in a recipe. `ConfigurationDirectory=` stays read-only for the
-  service. Thus each file that a component writes while it runs, such as a key
-  that it makes, a store or a database, is under `StateDirectory=`. The unit of
-  each of the three has `User=`, `NoNewPrivileges=yes` and an empty
-  `CapabilityBoundingSet=`.
-- On macOS, the component is a launch daemon in `/Library/LaunchDaemons` with
-  `UserName` and `GroupName`. Its files are in
-  `/Library/Application Support/osapi/<component>` and its log in
-  `/var/log/osapi/<component>.log`, which its user owns, and `StandardOutPath`
-  names that log. The files are not in the home of a person, which a role
-  account cannot read, and not in a folder that TCC protects. `dscl` makes the
-  account with a fixed UID from 200 to 400 that no other account has, a primary
-  group that `GroupName` names, `IsHidden` 1, `UserShell` `/usr/bin/false` and
-  `NFSHomeDirectory` `/var/empty`. `dscl` does not choose a UID.
+- systemd makes the directories: `StateDirectory=`, `ConfigurationDirectory=`
+  and `LogsDirectory=` with `UMask=0077`. Thus `ProtectSystem=strict` needs no
+  `ReadWritePaths=` that a person writes, and no `chown` in a recipe.
+  `ConfigurationDirectory=` stays read-only for the service. Thus each file that
+  a component writes while it runs, such as a key that it makes, a store or a
+  database, is under `StateDirectory=`. The unit of each of the three has
+  `User=`, `NoNewPrivileges=yes` and an empty `CapabilityBoundingSet=`.
 
 The docs of osapi do not say this today. `operate/controller.md` and
 `operate/nats.md` have no user and no file modes, and the unit of
@@ -1066,9 +1011,6 @@ These give a warning, and the agent starts:
   until it does.
 - The broker has different declarations from the agent. The agent must restart.
 - The agent is in a group that no enabled behavior declares.
-
-macOS has no bounding set and no `NoNewPrivs`. There preflight checks the groups
-and the broker.
 
 The checks fail the start only when the agent runs as the `osapi` user, as its
 unit runs it. `osapi start` runs as the user that starts it, for a test, and

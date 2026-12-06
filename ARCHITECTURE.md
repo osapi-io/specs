@@ -239,11 +239,11 @@ clock and the family) from the caller, and gohai does not use `gopsutil`
 (osapi-io/gohai#292). Thus a behavior of osapi can call a collector with the
 sources of `host.Host`, and its example runs on the fake host. osapi does not
 use `gopsutil`: its facts, its host, disk, memory, load and process reads, and
-the process metrics of its heartbeats come from gohai, on each Linux family and
-on macOS (osapi-io/osapi#960). The node-read behaviors call gohai's collectors
-with `host.Host.Sources()`: the host's filesystem, its commands through
-`RunCmd`, its clock, its platform as the family, and its resolver. The adapter
-is in osapi, and gohai knows nothing of osapi (osapi-io/osapi#965).
+the process metrics of its heartbeats come from gohai, on each Linux family
+(osapi-io/osapi#960). The node-read behaviors call gohai's collectors with
+`host.Host.Sources()`: the host's filesystem, its commands through `RunCmd`, its
+clock, its platform as the family, and its resolver. The adapter is in osapi,
+and gohai knows nothing of osapi (osapi-io/osapi#965).
 
 ## What is not here
 

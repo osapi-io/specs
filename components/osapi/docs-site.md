@@ -167,7 +167,7 @@ Each command page of a behavior shows what its examples print, under Result.
 
 - the command for one host, `--target web-01`, and what the CLI prints;
 - the same command for `--target _all`, where `web-01` and `web-02` answer and
-  `mac-01` skips with `operation not supported on this OS family`;
+  `arch-01` skips with `operation not supported on this OS family`;
 - the API's response, which `--json` prints.
 
 The two screens come from the CLI's own printer, with the colors forced on. The
@@ -182,18 +182,18 @@ A page that a person wrote shows the same screens with a marker, which
 `osapi dsl docs generate` fills from the first example of a behavior's method:
 
 ```markdown
-<!-- osapi:output sysctl list web-01 mac-01:skipped web-02:failed -->
+<!-- osapi:output sysctl list web-01 arch-01:skipped web-02:failed -->
 <!-- /osapi:output -->
 ```
 
 The words after the method are the hosts: `host` answers the example,
-`host:skipped` skips as a Mac does, and `host:failed` fails. One host is
-`--target host`, and more hosts are `--target _all`. `--json` last gives the
-response body, which the CLI prints with no table and no color. The output page,
-`usage/cli/output.md`, is made of these screens. Before, it wrote them by hand
-in `text` blocks, which have no colors. In a fleet screen, a value that is the
-example's host becomes the host's own, so `hostname get` shows each host's own
-name.
+`host:skipped` skips as a host of a family with no provider does, and
+`host:failed` fails. One host is `--target host`, and more hosts are
+`--target _all`. `--json` last gives the response body, which the CLI prints
+with no table and no color. The output page, `usage/cli/output.md`, is made of
+these screens. Before, it wrote them by hand in `text` blocks, which have no
+colors. In a fleet screen, a value that is the example's host becomes the host's
+own, so `hostname get` shows each host's own name.
 
 osapi-io/osapi#725 removed this output with the pages of each method. Before
 then, the same three things were on each method's page, as raw HTML in an `.mdx`
@@ -346,6 +346,6 @@ behavior that it uses for the permission, the platforms and the route of each
 method. It does not copy them. Before osapi-io/osapi#1010, seven feature pages
 had their own tables of operations, platforms and permissions, and four were
 wrong: the update checks asked for `package:*`, the node status for `node:read`,
-the timezone read was "skipped" on macOS and Linux where it runs, and the
-network page listed a route get that no longer exists. A copy goes stale the
-first time its behavior changes, and no check reads it.
+the timezone read was "skipped" on hosts where it runs, and the network page
+listed a route get that no longer exists. A copy goes stale the first time its
+behavior changes, and no check reads it.

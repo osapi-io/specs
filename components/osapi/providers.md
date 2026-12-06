@@ -157,10 +157,10 @@ cascade, not only `/.dockerenv`. `agent.Setup` in `internal/agent/setup.go`
 reads them one time, and the methods of `hostEnv` in
 `internal/agent/providers.go` select the provider.
 
-**A read is not selected by family.** gohai reads the host on every Linux family
-and on macOS, so an operation that only reads, such as disk usage, memory, load
-or the process list, comes from gohai on each of them. Fedora, RHEL and Arch get
-the same reads as Debian. The family selects only an operation that changes the
+**A read is not selected by family.** gohai reads the host on every Linux
+family, so an operation that only reads, such as disk usage, memory, load or the
+process list, comes from gohai on each of them. Fedora, RHEL and Arch get the
+same reads as Debian. The family selects only an operation that changes the
 host, such as a package or a service. When gohai does not have a read that an
 operation needs, and the read is a fact about the host, it goes into gohai
 first: the process list's CPU and memory shares did (osapi-io/osapi#960). The
@@ -181,7 +181,7 @@ init, package_mgr, network and virtualization collectors. It changes the result
 into `job.FactsRegistration` and writes it to the facts bucket. A new fact is a
 new gohai collector, or a new field of one. It is never a method of a provider
 (osapi-io/osapi#962). When gohai does not have a read, the change goes into
-gohai first, as the macOS routes did (osapi-io/gohai#301).
+gohai first, as the process shares did (osapi-io/osapi#960).
 
 **A behavior's provider reads the facts from its host, as `h.Facts`.** This is
 the only path for the facts to a provider. `buildRegistry` in
@@ -289,8 +289,8 @@ and understand it.
 Tests have these obligations. They make the coverage gate possible to pass.
 
 Test each platform variant alone, also the variant that the test machine is not.
-A suite on a Mac does not run a Debian implementation. Thus each variant has its
-own file.
+A suite on a Fedora host does not run a Debian implementation. Thus each variant
+has its own file.
 
 Test the idempotency rules as results, not as code paths. Create on a resource
 that exists asserts no change and no error. Delete on a resource that is not

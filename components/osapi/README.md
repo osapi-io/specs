@@ -1,12 +1,19 @@
 # osapi
 
-osapi manages Linux and macOS hosts over a message bus. Thus you can configure a
-host through an interface. You do not log in and edit files. Almost each
-constraint below comes from the need to do this on a fleet, not on one machine.
+osapi manages Linux hosts over a message bus. Thus you can configure a host
+through an interface. You do not log in and edit files. Almost each constraint
+below comes from the need to do this on a fleet, not on one machine.
 
 osapi ships two parts together: a **controller** with a REST API, and an
 **agent** on each managed host. `cmd/` has the two entry points, and `main.go`
 selects between them.
+
+The agent and its root broker run on Linux only. osapi installs a service only
+with systemd. The release also builds the binary for macOS, because the CLI
+client manages no host. The controller and the NATS server of that build also
+start on macOS, as a plain process. osapi installs no service for them there.
+The agent refuses to start on a host that is not Linux, because each provider
+reads and writes a Linux host.
 
 **osapi queues work for a host. It does not call the host.** The controller runs
 nothing itself. A request becomes a job. An agent takes the job, and a provider
