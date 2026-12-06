@@ -806,9 +806,8 @@ writes `agent.epub`, the public part alone, with mode 0640, and the command
 reads it. The admin then sees the same fingerprint as the admission, without the
 private files.
 
-The default key directory of the agent moves to `/var/lib/osapi/agent/pki` from
-`/etc/osapi/pki/agent`, which [Agent identity](agent-identity.md) has today. The
-agent only reads `/etc/osapi`.
+The default key directory of the agent is `/var/lib/osapi/agent/pki`, as
+[Agent identity](agent-identity.md) says. The agent only reads `/etc/osapi`.
 
 ### Rendering the privileges
 
