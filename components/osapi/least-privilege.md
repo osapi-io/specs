@@ -305,6 +305,18 @@ write, as `systemctl` and `hostnamectl` do, writes nothing itself.
 `Writes` itself. The `-` before the path makes systemd skip a directory that the
 host does not have, such as `/etc/chrony/sources.d` on a host without chrony.
 
+A call can run as a user of the host, not as root, with `.As(user)`. Its unit
+gets `User=` and no capability. `chronyc reload sources` runs as `_chrony`, with
+`.Writes("/run/chrony/*")`. chronyc makes its client socket in `/run/chrony`,
+which has mode 0700 and belongs to chrony, and chronyd takes commands on that
+socket from root and from its own user. Without the socket, chronyc uses UDP,
+and chronyd refuses the command with "501 Not authorised". `CAP_DAC_OVERRIDE`
+also lets root make the socket, but it lets the unit read each file of root that
+`InaccessiblePaths=` does not hide. Thus a call that a daemon trusts as the user
+of the daemon uses `.As`, not a capability. Only a unit of systemd changes the
+user, so `behavior validate` refuses `.As` on a call of macOS, and refuses
+`.As("root")`.
+
 netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
 which writes under `/sys`. The lab confirms that `netplan apply` fails without
 it. If it does not fail, the build removes the setting.
