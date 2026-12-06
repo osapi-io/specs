@@ -103,7 +103,7 @@ use:
 - if it requires an internal behavior, or must split one out under the rule of
   two
 - what is an input and what is a setting
-- what runs with sudo, and what is a secret
+- what runs as root through the broker, and what is a secret
 - if the request is a workflow across hosts, which belongs to osapi-orchestrator
 
 The skill asks only what the request does not tell. It recommends an answer to
@@ -158,7 +158,8 @@ it.
 The requests cover these cases:
 
 - a served behavior
-- a behavior with a key, that runs a program with sudo and declares refusals
+- a behavior with a key, that runs a program as root through the broker and
+  declares refusals
 - an internal behavior, with no routes and no commands
 - a behavior that requires `managedfile`, and does not copy it
 - a behavior for the `linux` platform
