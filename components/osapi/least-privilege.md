@@ -221,6 +221,12 @@ step on those hosts. The input is a file, not `StandardInputData=`, because each
 user of the host can read the properties of a unit, and the input can hold a
 secret.
 
+`/run` is memory. While the unit runs, the broker checks the size of its two
+output files every 100 ms. When they hold more than 1 MiB together, it stops the
+unit, and the output is truncated, as a step reports it. The unit has no
+`LimitFSIZE=`, because that limit applies to each file that the program writes,
+such as a package that apt downloads.
+
 The unit gets these properties:
 
 | Property                         | Value                                                                    |
@@ -285,7 +291,20 @@ step. The `reload` step of sysctl relaxes `PrivateDevices`. That setting removes
 `CAP_SYS_RAWIO` from the bounding set of the unit, and `sysctl --system` needs
 `CAP_SYS_RAWIO` to set `vm.mmap_min_addr`. The lab showed the refusal on 5
 December 2026. The other steps of sysctl keep a private `/dev`. A step that
-relaxes `ProtectSystem` must be `RootEquivalent()`.
+relaxes `ProtectSystem` or `NoNewPrivileges` must be `RootEquivalent()`.
+
+A call can relax a setting for its own unit too, with `.Relaxes(...)` on the
+call. On Fedora and openSUSE, SELinux moves a program such as `docker` or `ping`
+to its own domain when it runs, and `NoNewPrivileges=yes` stops that: the
+program fails with "permission denied", or does not start. docker relaxes
+`NoNewPrivileges` for the behavior, which is `RootEquivalent()`. The `ping` call
+of connectivity relaxes it for that call. An operator can call ping, so a call
+that is not `RootEquivalent()` may relax `NoNewPrivileges` only when it has
+`.Needs(...)` and a shape for each argument. `behavior validate` refuses each
+other case. The ping call also has `.AsDynamicUser()`: its unit runs as a user
+that systemd makes for the run, `DynamicUser=yes`, with
+`AmbientCapabilities=CAP_NET_RAW`, not as root. The lab confirmed ping this way
+on Fedora, openSUSE, Ubuntu and Debian on 5 December 2026.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
