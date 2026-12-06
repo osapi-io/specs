@@ -202,18 +202,24 @@ that, not the identity of the process.
 ### The sandbox of a call
 
 Each call and each step runs in a transient unit that the broker starts with
-`systemd-run --wait --pipe --collect --quiet`, as root. The name of the unit is
+`systemd-run --wait --collect --quiet`, as root. The name of the unit is
 `osapi-privileged-<behavior>-<pid>-<n>.service`: the behavior, the process ID of
 the broker, and a count in that broker. Thus `systemctl` and the journal show
 which behavior a unit runs, and two units never have the same name. The name has
 no job ID, because the request does not carry one.
 
-The broker gives `systemd-run` a Unix socket for its standard input, output and
-error, not a pipe. `--pipe` passes these streams to systemd. systemd 257, on
-Fedora 42 and openSUSE, closes the connection when a service passes it a pipe.
-Then `systemd-run` fails with "Connection reset by peer". The lab found this on
-5 December 2026, on each call and each step on those hosts. A socket works on
-each version.
+The unit reads its standard input from a file and writes its standard output and
+error to files, in the runtime directory of the broker,
+`/run/osapi-privileged/<instance>`, with mode 0700. The broker unit sets
+`RuntimeDirectory=osapi-privileged/%i`. systemd opens each file itself, and the
+broker reads the output, at most 1 MiB, and removes the files. The broker does
+not pass its own streams with `--pipe`. On openSUSE, systemd 257 closes the
+connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
+from using a descriptor of the broker. Then `systemd-run` fails with "Connection
+reset by peer". The lab found this on 5 December 2026, on each call and each
+step on those hosts. The input is a file, not `StandardInputData=`, because each
+user of the host can read the properties of a unit, and the input can hold a
+secret.
 
 The unit gets these properties:
 
@@ -239,23 +245,23 @@ A sandbox setting applies to one call or one step, for its run only. The cost of
 a relaxed setting thus falls on one program that the behavior declares, not on
 each process of the agent while the behavior is enabled. The costs:
 
-| What a unit adds or relaxes          | A behavior that needs it         | What that call or step can then do                            |
-| ------------------------------------ | -------------------------------- | ------------------------------------------------------------- |
-| `ReadWritePaths=-<dir>`              | each call or step with `Writes`  | write `<dir>`, which `ProtectSystem=strict` keeps read-only   |
-| `ProtectSystem=no`                   | package, file                    | write each file of the host. Only on a root-equivalent call   |
-| `ProtectKernelTunables=no`           | sysctl, netplan                  | write each file under `/proc/sys` and `/sys`                  |
-| `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user                          |
-| `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel  |
-| `ProtectClock=no`                    | ntp, when it steps the clock     | set the clock of the host, which breaks certificates and logs |
-| `PrivateDevices=no`                  | sysctl, a read of a block device | read and write each device node, each disk included           |
-| `RestrictAddressFamilies=` with more | interface, route                 | open a socket of that family, such as `AF_PACKET`             |
-| `CAP_CHOWN`, `CAP_FOWNER`            | each step that writes a file     | change the owner and the mode of each file that it can write  |
-| `CAP_DAC_OVERRIDE`                   | each step that writes a file     | write a file that its mode does not let root write            |
-| `CAP_DAC_READ_SEARCH`                | a read step of a private file    | read each file and list each directory that it can see        |
-| `CAP_AUDIT_WRITE`                    | user                             | write a record to the audit log of the kernel                 |
-| `CAP_KILL`                           | process                          | signal each process of the host                               |
-| `CAP_NET_ADMIN`                      | interface, route, dns, netplan   | change each interface, route and firewall rule                |
-| `CAP_SYS_ADMIN`                      | a step that mounts               | most of root: mount, namespaces and many ioctls               |
+| What a unit adds or relaxes          | A behavior that needs it        | What that call or step can then do                            |
+| ------------------------------------ | ------------------------------- | ------------------------------------------------------------- |
+| `ReadWritePaths=-<dir>`              | each call or step with `Writes` | write `<dir>`, which `ProtectSystem=strict` keeps read-only   |
+| `ProtectSystem=no`                   | package, file                   | write each file of the host. Only on a root-equivalent call   |
+| `ProtectKernelTunables=no`           | sysctl, netplan                 | write each file under `/proc/sys` and `/sys`                  |
+| `ProtectHome=no`                     | sshkey, user                    | read and write the home of each user                          |
+| `ProtectKernelModules=no`            | a step that loads a module      | load and remove a kernel module, which is root in the kernel  |
+| `ProtectClock=no`                    | ntp, when it steps the clock    | set the clock of the host, which breaks certificates and logs |
+| `PrivateDevices=no`                  | sysctl reload, a block device   | read and write each device node, each disk included           |
+| `RestrictAddressFamilies=` with more | interface, route                | open a socket of that family, such as `AF_PACKET`             |
+| `CAP_CHOWN`, `CAP_FOWNER`            | each step that writes a file    | change the owner and the mode of each file that it can write  |
+| `CAP_DAC_OVERRIDE`                   | each step that writes a file    | write a file that its mode does not let root write            |
+| `CAP_DAC_READ_SEARCH`                | a read step of a private file   | read each file and list each directory that it can see        |
+| `CAP_AUDIT_WRITE`                    | user                            | write a record to the audit log of the kernel                 |
+| `CAP_KILL`                           | process                         | signal each process of the host                               |
+| `CAP_NET_ADMIN`                      | interface, route, dns, netplan  | change each interface, route and firewall rule                |
+| `CAP_SYS_ADMIN`                      | a step that mounts              | most of root: mount, namespaces and many ioctls               |
 
 A declared call names the files that its program writes itself, and the
 capabilities that it needs, with `.Writes(...)` and `.Needs(...)`, such as
@@ -274,9 +280,12 @@ file relaxes `ProtectSystem`. It writes the path that its caller names, so its
 equal to root by design. Its limits are the enabled list and `AdminOnly` on each
 of its writes.
 
-sysctl relaxes `PrivateDevices`. That setting removes `CAP_SYS_RAWIO` from the
-bounding set of the unit, and `sysctl --system` needs `CAP_SYS_RAWIO` to set
-`vm.mmap_min_addr`. The lab showed the refusal on 5 December 2026.
+A step can relax a setting for its own unit only, with `.Relaxes(...)` on the
+step. The `reload` step of sysctl relaxes `PrivateDevices`. That setting removes
+`CAP_SYS_RAWIO` from the bounding set of the unit, and `sysctl --system` needs
+`CAP_SYS_RAWIO` to set `vm.mmap_min_addr`. The lab showed the refusal on 5
+December 2026. The other steps of sysctl keep a private `/dev`. A step that
+relaxes `ProtectSystem` must be `RootEquivalent()`.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
@@ -543,7 +552,9 @@ knowingly. These are root equivalent, and their pages say so:
   weaken the host.
 - **user, group and password.** A user tool can change who can log in.
 - **packages and updatepackages.** A package runs its scripts as root.
-- **docker and image.** A container runtime gives root on the host.
+- **docker and image.** A container runtime gives root on the host. Each write
+  of docker and image is `AdminOnly`, and `docker exec` needs `docker:exec`,
+  which only `admin` has. Their limits are the enabled list and `AdminOnly`.
 - **certificate.** Each program of the host trusts a CA in the trust store.
 - **service and file.** A unit runs its `ExecStart` as root, and a file at each
   path is root.
@@ -639,7 +650,11 @@ variables, never their values.
 A read step reads only the paths that its behavior writes, and opens no link.
 file's `sum` step reads a path only when it matches a pattern of file's
 `Writes`. It gives whether the path is there, whether it is a directory, and the
-SHA-256 of a regular file. It does not give the content.
+SHA-256 of a regular file. It does not give the content. It streams the file, so
+a file larger than 1 MiB has a hash too. file's `Writes` is `*`, so `file get`
+calls the step only for a path that file deployed, from its own record. An
+operator can call `file get`. For each other path, such as `/etc/shadow`, it
+says `unmanaged` and root reads nothing.
 
 A read that declares no read step stays unprivileged. Each row of its output
 then has a `warnings` field, for two reasons:
