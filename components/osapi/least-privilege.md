@@ -985,10 +985,11 @@ cannot read that directory. Thus `osapi controller service install`, as root,
 copies the files that the controller uses into
 `/var/lib/osapi/controller/nats-auth`, with the owner `osapi-controller` and
 mode 0600: `controller.creds`, `system.creds`, `agent-signing.nk`,
-`join-signing.nk`, `operator-signing.nk` and `account.jwt`. Its config names
-each copy. `operator.nk`, `account.nk` and `setup.creds` stay with NATS. When
-NATS has no `nats-auth`, such as with static users, the install copies nothing,
-and the admin gives the controller its auth in its config.
+`join-signing.nk`, `account.pub`, `operator-signing.nk` and `account.jwt`. Its
+config names each copy, and the controller reads `account.pub` beside
+`join-signing.nk`. `operator.nk`, `account.nk` and `setup.creds` stay with NATS.
+When NATS has no `nats-auth`, such as with static users, the install copies
+nothing, and the admin gives the controller its auth in its config.
 
 The certificate. The controller rotates the certificate of NATS: it writes
 `nats.next.crt` and `nats.next.key`, and renames them over `nats.crt` and
