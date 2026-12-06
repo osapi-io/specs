@@ -233,7 +233,7 @@ Each behavior has:
 
 - its name, its title from its definition, such as "Package updates", its area,
   its doc and its parent, such as `user` for `sshkey`.
-- the platforms of its providers, such as `debian` and `darwin`.
+- the platforms of its providers, such as `debian` and `linux`.
 - the behaviors that it calls, `uses`, and the behaviors that call it,
   `used_by`, and its chain, as `osapi dsl chain list` prints it.
 - its methods.

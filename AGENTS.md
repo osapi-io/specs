@@ -30,7 +30,7 @@ and macOS VMs. An agent can deploy the lab with no person present. The hub and
 the VMs have passwordless sudo, so no recipe asks for a password.
 
 Deploy the lab when a change needs a real host: to run the integration tests, or
-to see that a read or a write operates on Linux and on macOS.
+to see that a read or a write operates on Linux.
 
 - `just lab-session <name> "<commands>"` in osapi-lab holds the lab for your
   deploy and your tests, and gives it back at the end, also when a step fails.
