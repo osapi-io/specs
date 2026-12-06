@@ -87,7 +87,7 @@ controller:
     vaults:
       - name: default
         type: nats
-        key_file: /etc/osapi/secrets.key
+        key_file: /var/lib/osapi/controller/secrets.key
       - name: prod
         type: vault # from an extension
         targets: [group:prod]
@@ -100,12 +100,13 @@ nats:
 ```
 
 A config with no `controller.secrets.vaults` has one vault, `default`, of type
-`nats`, with the key file `/etc/osapi/secrets.key`
+`nats`, with the key file `/var/lib/osapi/controller/secrets.key`
 (`config.DefaultVaultKeyFile`). It is a default of `config.Defaults`, so
 `config list` shows it, and a list in the file or the environment replaces it.
 Thus `secret://default/<key>` works on a new install with no config
-(osapi-io/osapi#1308). osapi has no state directory of the controller.
-`/etc/osapi` has its config and its other keys.
+(osapi-io/osapi#1308). The key is in the state directory of the controller,
+because `ProtectSystem=strict` keeps `/etc/osapi` read-only for its unit
+([A user for each component](least-privilege.md#a-user-for-each-component)).
 
 Each item of `controller.secrets.vaults` is a `vault.Spec`:
 
@@ -140,7 +141,7 @@ does not load stops the controller, with the name of the vault:
 
 ```
 start the controller: vault "default": make its key: make the directory of
-/etc/osapi/secrets.key: mkdir /etc/osapi: permission denied
+/var/lib/osapi/controller/secrets.key: mkdir /var/lib/osapi/controller: permission denied
 ```
 
 The controller does not start with a vault that it cannot use, because each

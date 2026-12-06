@@ -3,11 +3,10 @@
 A design, partly built. The agent runs as an `osapi` user that can do only what
 its enabled behaviors allow. osapi-io/osapi#1943 builds the declared calls and
 privileged steps, the rule for them, the root broker that runs them, and the
-checks. The sections without a mark describe that build. The parts that are not
-built yet are marked **Build now**: a user for the NATS server and the
-controller (osapi-io/osapi#1945, the next change after osapi-io/osapi#1943), one
-docs page for the privileges of the agent, and a lab that runs each component
-that way.
+checks. osapi-io/osapi#1945 builds a user for the NATS server and the
+controller. The sections without a mark describe those builds. The parts that
+are not built yet are marked **Build now**: one docs page for the privileges of
+the agent, and a lab that runs each component that way.
 
 **The agent never runs as root, and never gets root.** It has no sudo rule, no
 capability and no set-user-ID program. It asks a root broker to run one declared
@@ -900,17 +899,17 @@ and step needs.
 
 ## A user for each component
 
-**Build now** (osapi-io/osapi#1945). Each component of osapi runs as its own
-system user. The agent gets root only through the broker. The NATS server and
-the controller need no root: each listens on a port above 1024, and writes only
-its own files. When one of them runs as root, or as the user of a person, a bug
-in it can read the keys of the others.
+Each component of osapi runs as its own system user. The agent gets root only
+through the broker. The NATS server and the controller need no root: each
+listens on a port above 1024, and writes only its own files. When one of them
+runs as root, or as the user of a person, a bug in it can read the keys of the
+others.
 
-| Component   | User               | Its secret files                                                                                                        |
-| ----------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| NATS server | `osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key, `setup.creds`                                         |
-| Controller  | `osapi-controller` | its config, its database, the vault key, `controller.creds`, `system.creds`, the signing keys that it uses, its TLS key |
-| Agent       | `osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`                          |
+| Component   | User               | Its secret files                                                                                     |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
+| NATS server | `osapi-nats`       | `/etc/osapi/nats.yaml`, the JetStream store, the operator files in `nats-auth`, its TLS key          |
+| Controller  | `osapi-controller` | `/etc/osapi/controller.yaml`, its keys, the vault key, its copy of the NATS credentials that it uses |
+| Agent       | `osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`       |
 
 The names have the prefix `osapi-` because a distribution's package of the NATS
 server can make a user named `nats`. Two programs with one user can read the
@@ -921,7 +920,93 @@ the foreground as the user that starts it, refuses to run as root, and installs
 no service. A real host with the three components runs three services under
 three users.
 
-The rules for each component:
+### The install of NATS and the controller
+
+`osapi nats service install` and `osapi controller service install` have the
+shape of `osapi agent service install`, and use the same code. Each runs as
+root, and a second run changes nothing:
+
+1. It makes the system user and the group of the component when they are not
+   there, with no home and no shell, and the group `osapi-admin`.
+2. It writes the config file of the component, which the user of the component
+   owns with mode 0600. The file has only the paths of the component.
+3. It makes the state directory of the component through descriptors, as
+   [the agent's unit](#the-agents-unit) tells, and refuses a link there.
+4. It writes the unit, and starts it with `systemctl enable --now`.
+
+Install NATS first, on the same host. The install of the controller reads two
+things that NATS made at its first start, the credentials of the controller and
+the certificate of NATS. NATS on a different host is the work of
+osapi-io/osapi#1946. `uninstall` stops the unit and removes it. With `--purge`
+it also removes the config file and the state directory.
+
+Each of the three uses one sandbox function of `internal/initsys`, with these
+lines for each component:
+
+| Line                   | NATS                                       | Controller                                             |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                     |
+| `StateDirectory=`      | `osapi/nats`, mode 0711                    | `osapi/controller`, 0700                               |
+| `SupplementaryGroups=` | none                                       | `osapi-nats`                                           |
+| `ReadWritePaths=`      | none                                       | `/var/lib/osapi/nats/pki/tls`                          |
+| `ExecStart=`           | `osapi -f /etc/osapi/nats.yaml nats start` | `osapi -f /etc/osapi/controller.yaml controller start` |
+
+Each other line is the same as in the agent's unit: `NoNewPrivileges=yes`, an
+empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
+`ConfigurationDirectory=osapi` and `UMask=0077`. The controller gets the two
+NATS lines only when NATS runs on its host.
+
+### The files of each component
+
+| Path                                    | Owner and group                     | Mode | What it is                                            |
+| --------------------------------------- | ----------------------------------- | ---- | ----------------------------------------------------- |
+| `/etc/osapi/nats.yaml`                  | `osapi-nats:osapi-nats`             | 0600 | the config of NATS                                    |
+| `/etc/osapi/controller.yaml`            | `osapi-controller:osapi-controller` | 0600 | the config of the controller                          |
+| `/var/lib/osapi/nats`                   | `osapi-nats:osapi-nats`             | 0711 | `nats.server.store_dir`; the store is in `jetstream`  |
+| `/var/lib/osapi/nats/pki`               | `osapi-nats:osapi-nats`             | 0711 | `nats.server.key_dir`                                 |
+| `/var/lib/osapi/nats/pki/nats-auth`     | `osapi-nats:osapi-nats`             | 0700 | the operator, the account and the credentials         |
+| `/var/lib/osapi/nats/pki/tls`           | `osapi-nats:osapi-nats`             | 2770 | the certificate of NATS, which the controller rotates |
+| `/var/lib/osapi/controller`             | `osapi-controller:osapi-controller` | 0700 | the state of the controller                           |
+| `/var/lib/osapi/controller/pki`         | `osapi-controller:osapi-controller` | 0700 | `controller.pki.key_dir`                              |
+| `/var/lib/osapi/controller/secrets.key` | `osapi-controller:osapi-controller` | 0600 | the key of the `default` vault                        |
+| `/var/lib/osapi/controller/nats-auth`   | `osapi-controller:osapi-controller` | 0700 | the copy of the NATS files that the controller uses   |
+
+These are the defaults of the config, not only the values of the install. Thus a
+command of the admin on the host, as root, finds each file with no config.
+
+### What the controller takes from NATS
+
+Two agreements cross the two users. The install makes one, and a shared group
+makes the other. Neither component reads the private directory of the other.
+
+The credentials. In operator mode, NATS makes the operator, the account and the
+credentials of each role in `nats-auth` at its first start. The controller
+cannot read that directory. Thus `osapi controller service install`, as root,
+copies the files that the controller uses into
+`/var/lib/osapi/controller/nats-auth`, with the owner `osapi-controller` and
+mode 0600: `controller.creds`, `system.creds`, `agent-signing.nk`,
+`join-signing.nk`, `account.pub`, `operator-signing.nk` and `account.jwt`. Its
+config names each copy, and the controller reads `account.pub` beside
+`join-signing.nk`. `operator.nk`, `account.nk` and `setup.creds` stay with NATS.
+When NATS has no `nats-auth`, such as with static users, the install copies
+nothing, and the admin gives the controller its auth in its config.
+
+The certificate. The controller rotates the certificate of NATS: it writes
+`nats.next.crt` and `nats.next.key`, and renames them over `nats.crt` and
+`nats.key` when each agent trusts the next one. Thus the certificate is in its
+own directory, `tls` in `nats.server.key_dir`, with the group `osapi-nats` and
+mode 2770. The controller unit has `osapi-nats` as a supplementary group, and
+the directory in `ReadWritePaths=`. The set-group-ID bit gives each new file the
+group `osapi-nats`, and the key has mode 0640, so NATS reads a key that the
+controller wrote. The controller can then read and replace the key of NATS. That
+gives it nothing new. It already decides which certificate each agent trusts.
+`nats-auth` is not in `tls`, so the controller cannot rename it.
+
+The controller opens each file in `tls` with no link-following. A rotation that
+NATS does itself, when it reads the signed record, removes this grant
+(osapi-io/osapi#1984).
+
+### The rules for each component
 
 - Each component has its own config file. One config with the secrets of two
   components gives each of them the secrets of the other.
@@ -935,28 +1020,25 @@ The rules for each component:
   `osapi controller token`, `osapi pki`, `osapi nats` and the vault commands run
   as the admin, without `sudo -u`. A session that started before the admin
   joined the group does not have the group. The admin logs in again.
-  `sg osapi-admin -c "<command>"` also works.
+  `sg osapi-admin -c "<command>"` also works. **Build later**
+  (osapi-io/osapi#1985): the keys of NATS and the controller are 0600 today, and
+  these commands run as root.
 - The private key of the agent is the exception to the 0640 rule. It stays 0600,
   because no admin command needs its private part. Its public files are 0640
   with `osapi-admin`, so `osapi pki key list` and `get` read them.
   [The agent's unit](#the-agents-unit) has the modes.
 - root owns the binary and the units, with mode 0755 and 0644. Thus a component
   cannot change its own program or how it starts.
-- The identity key of the NATS operator stays with the admin who made it. The
-  controller gets only the signing keys of the join and of the revocation.
-- systemd makes the directories: `StateDirectory=`, `ConfigurationDirectory=`
-  and `LogsDirectory=` with `UMask=0077`. Thus `ProtectSystem=strict` needs no
-  `ReadWritePaths=` that a person writes, and no `chown` in a recipe.
-  `ConfigurationDirectory=` stays read-only for the service. Thus each file that
-  a component writes while it runs, such as a key that it makes, a store or a
-  database, is under `StateDirectory=`. The unit of each of the three has
-  `User=`, `NoNewPrivileges=yes` and an empty `CapabilityBoundingSet=`.
+- The identity key of the NATS operator stays with NATS, or with the admin who
+  made it. The controller gets only the signing keys of the join and of the
+  revocation.
+- `ConfigurationDirectory=` stays read-only for the service. Thus each file that
+  a component writes while it runs, such as a key that it makes or a store, is
+  under `StateDirectory=`.
 
-The docs of osapi do not say this today. `operate/controller.md` and
-`operate/nats.md` have no user and no file modes, and the unit of
-`operate/join.md` runs the agent as root. The build adds the user, the files and
-the unit or plist of each component to its page. The lab follows those pages,
-and does not make rules of its own.
+The pages `operate/nats.md`, `operate/controller.md` and `operate/join.md` of
+the osapi docs give the user, the files and the unit of each component. The lab
+follows those pages, and does not make rules of its own.
 
 ## Checks
 
@@ -1149,11 +1231,13 @@ its rules are labels, not paths, and harder to render.
    describe them.
 4. Done: gohai says what each collector needs privilege for (osapi-io/gohai#817,
    released in gohai v1.22.0). The agent reads it to add the warnings of a read.
-5. Build now, in osapi-io/osapi#1945, the next change after osapi-io/osapi#1943:
-   a user for the NATS server and the controller, and the pages of each
-   component in the osapi docs. The `no access` rows and `agent.epub` of
-   `pki key list` and `pki key get`, and the default key directory
-   `/var/lib/osapi/agent/pki`.
+5. Done in osapi-io/osapi#1945: a user for the NATS server and the controller,
+   `nats service install` and `controller service install`, the defaults under
+   `/var/lib/osapi`, and the pages of each component in the osapi docs. Later:
+   the `no access` rows and `agent.epub` of `pki key list` and `pki key get`
+   (osapi-io/osapi#1986), the admin reads of the keys of NATS and the controller
+   (osapi-io/osapi#1985), and a rotation of the certificate that NATS does
+   itself (osapi-io/osapi#1984).
 6. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
    page for the privileges of the agent. Build now: move the privilege part of
    `architecture/security.md` into it (osapi-io/osapi#1908).
@@ -1187,4 +1271,8 @@ Written from `internal/agent/preflight.go`, `internal/exec/`,
 main yet), `internal/behaviors/sysctl/`, the declarations under
 `internal/behaviors/`, `cmd/root.go` (`skipConfigCmds`),
 `docs/docs/sidebar/operate/secure/least-privilege.md`,
-`docs/docs/sidebar/operate/join.md` and a by-hand run on the lab's debian-1.
+`docs/docs/sidebar/operate/join.md` and a by-hand run on the lab's debian-1. The
+section [A user for each component](#a-user-for-each-component) is written from
+`internal/serviceinstall/`, `internal/cli/commands/natsservice/`,
+`internal/cli/commands/controllerservice/`, `internal/initsys/` and
+`internal/config/selfsigned.go` in osapi-io/osapi#1945.

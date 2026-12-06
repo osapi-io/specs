@@ -153,7 +153,7 @@ The embedded server can encrypt each stream and bucket that it keeps in
 ```yaml
 nats:
   server:
-    store_dir: /var/lib/osapi/jetstream
+    store_dir: /var/lib/osapi/nats
     jetstream:
       key_file: /etc/osapi/nats/jetstream.key
 ```
