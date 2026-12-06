@@ -234,7 +234,7 @@ each process of the agent while the behavior is enabled. The costs:
 | What a unit adds or relaxes          | A behavior that needs it         | What that call or step can then do                            |
 | ------------------------------------ | -------------------------------- | ------------------------------------------------------------- |
 | `ReadWritePaths=-<dir>`              | each call or step with `Writes`  | write `<dir>`, which `ProtectSystem=strict` keeps read-only   |
-| `ProtectSystem=no`                   | package                          | write each file of the host. Only on a root-equivalent call   |
+| `ProtectSystem=no`                   | package, file                    | write each file of the host. Only on a root-equivalent call   |
 | `ProtectKernelTunables=no`           | sysctl, netplan                  | write each file under `/proc/sys` and `/sys`                  |
 | `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user                          |
 | `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel  |
@@ -260,6 +260,11 @@ host does not have, such as `/etc/chrony/sources.d` on a host without chrony.
 netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
 which writes under `/sys`. The lab confirms that `netplan apply` fails without
 it. If it does not fail, the build removes the setting.
+
+file relaxes `ProtectSystem`. It writes the path that its caller names, so its
+`Writes` is `*`, and no `ReadWritePaths=` can hold it to a directory. file is
+equal to root by design. Its limits are the enabled list and `AdminOnly` on each
+of its writes.
 
 sysctl relaxes `PrivateDevices`. That setting removes `CAP_SYS_RAWIO` from the
 bounding set of the unit, and `sysctl --system` needs `CAP_SYS_RAWIO` to set
