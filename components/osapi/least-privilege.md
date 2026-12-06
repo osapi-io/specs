@@ -355,8 +355,9 @@ A root step has these fields:
 - the requester, the behavior whose method sent the request
 - the call or the step, by its name
 - the target: the path that a step writes, or the program and the arguments of a
-  call. A field of a step that holds a secret shows as `(secret, N bytes)`, and
-  a field of data shows its length and SHA-256.
+  call. A field of a step that holds a secret shows as `(secret, N bytes)`. A
+  field of data, such as the content of a file, is left out. The journal of the
+  broker shows its length and SHA-256.
 - changed, the error and the duration
 
 A request that the broker refuses is a failed root step. Its error is the reason
