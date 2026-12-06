@@ -235,12 +235,32 @@ The unit gets these properties:
 | `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
 | `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
 | `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty                                                                                                              |
-| `NoNewPrivileges=yes`            | unless a declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                                       |
+| `NoNewPrivileges=yes`            | unless a `RootEquivalent()` declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                    |
 | `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                             |
 | `PrivateTmp=yes`                 | always                                                                                                                                                                                |
 | `PrivateDevices=yes`             | unless the behavior relaxes it                                                                                                                                                        |
-| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK`, and more only when the behavior declares them                                                                                                                   |
+| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                 |
 | `Environment=`                   | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
+| `InaccessiblePaths=`             | for a call that is not `RootEquivalent()`: each of `/etc/shadow`, `/etc/gshadow`, `/etc/ssh` and `/root` that its `Writes` and `Reads` do not name                                    |
+
+The unit of a call runs as uid 0 with a small bounding set. uid 0 still reads
+each file that root owns and that has the read bit of its owner, with no
+capability. Thus `InaccessiblePaths=` hides the secrets of the host from a call
+that is not `RootEquivalent()`: the password hashes, the host keys of SSH and
+the home of root. A path that the call names in `Writes` or `Reads`, such as the
+account files of useradd, stays open. A step does not get this property. A step
+runs the code of osapi, and the read steps of user and sshkey must read the
+shadow file and the host keys.
+
+When SELinux enforces, it refuses a mount over a file of type `shadow_t`
+(`avc: denied { mounton }`), and the unit fails with 226/NAMESPACE. The lab
+showed this on fedora-1 and opensuse-1 on 5 December 2026. Thus the broker does
+not hide a path that SELinux labels `shadow_t` while SELinux enforces. It reads
+`/sys/fs/selinux/enforce` and the `security.selinux` attribute of the path. On
+Fedora, `/etc/shadow` has mode 0000, so a call with no `CAP_DAC_OVERRIDE` or
+`CAP_DAC_READ_SEARCH` cannot read it. On openSUSE, `/etc/shadow` has mode 0640,
+owner root. Thus on openSUSE the unit of a call can read it. This gap stays
+open.
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
@@ -294,20 +314,15 @@ December 2026. The other steps of sysctl keep a private `/dev`. A step that
 relaxes `ProtectSystem` or `NoNewPrivileges` must be `RootEquivalent()`.
 
 A call can relax a setting for its own unit too, with `.Relaxes(...)` on the
-call. On Fedora and openSUSE, SELinux moves a program such as `docker` or `ping`
-to its own domain when it runs, and `NoNewPrivileges=yes` stops that: the
-program fails with "permission denied", or does not start. docker relaxes
-`NoNewPrivileges` for the behavior, which is `RootEquivalent()`. The `ping` call
-of connectivity relaxes it for that call. An operator can call ping, so a call
-that is not `RootEquivalent()` may relax `NoNewPrivileges` only when it has
-`.Needs(...)` and a shape for each argument. `behavior validate` refuses each
-other case. The unit of ping runs as root, with `CAP_NET_RAW` as the only
-capability in its bounding set. It cannot run as a different user, such as with
-`DynamicUser=yes`: systemd sets `NoNewPrivileges=yes` for the unit of a user
-that is not root when the unit has a sandbox setting, such as `ProtectSystem=`.
-On fedora-1 on 5 December 2026, a ping unit with `DynamicUser=yes` failed with
-status 203/EXEC and the SELinux denial `nnp_transition`. The same unit as root
-sent the ping.
+call. On Fedora and openSUSE, SELinux moves a program such as `docker` to its
+own domain when it runs, and `NoNewPrivileges=yes` stops that: the program fails
+with "permission denied", or does not start. docker relaxes `NoNewPrivileges`
+for the behavior, which is `RootEquivalent()`. Only a `RootEquivalent()` call or
+step may relax `NoNewPrivileges` or `ProtectSystem`. `behavior validate` refuses
+each other case. A unit cannot run as a different user to keep `NoNewPrivileges`
+off, such as with `DynamicUser=yes`: systemd sets `NoNewPrivileges=yes` for the
+unit of a user that is not root when the unit has a sandbox setting, such as
+`ProtectSystem=`.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
@@ -850,15 +865,19 @@ writes a file declares the capabilities that let root do so:
 | process `signal`                           | `CAP_KILL`                                                                             |
 | netplan `apply`                            | `CAP_NET_ADMIN`                                                                        |
 | hostname `set`                             | none: `hostnamectl` asks `systemd-hostnamed` to write                                  |
-| connectivity `ping`, on Linux              | `CAP_NET_RAW`                                                                          |
 | updatepackages                             | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`                                          |
 | packages                                   | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SETFCAP`, `CAP_KILL` |
 
-`NoNewPrivileges=yes` removes the file capability of `/usr/bin/ping` from the
-agent. Thus on Linux the ping of the connectivity behavior is a declared call,
-`ping -n -c 3 -W 2 <address>`, where the address is a class of digits, hex
-letters, `.` and `:`. osapi does not change `net.ipv4.ping_group_range`. On
-macOS the agent runs `ping` itself.
+The ping of the connectivity behavior does not use the broker. The agent sends
+the ICMP echo requests itself, on an ICMP datagram socket
+(`golang.org/x/net/icmp`, `udp4` or `udp6`), with no capability. Linux gives
+such a socket to each group in `net.ipv4.ping_group_range`, which the
+`50-default.conf` of systemd sets to `0 2147483647`. The lab VMs have that value
+on 5 December 2026. When the kernel refuses the socket, the ping fails with an
+error that names the parameter. osapi does not change it, and has no root
+fallback. macOS gives the socket to each user. A call of `ping` as root did not
+work: on Fedora and openSUSE, SELinux runs `ping` in the domain `ping_t`, which
+may not read or write the files of the broker in `/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
