@@ -112,7 +112,7 @@ connects.
 
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
 sends them. The default, `/etc/osapi/pki/agent`, needs no setting. With
-osapi-io/osapi#1907 the default moves to `/var/lib/osapi/pki`, under the
+osapi-io/osapi#1907 the default moves to `/var/lib/osapi/agent/pki`, under the
 `StateDirectory=` of the agent
 ([Least privilege](least-privilege.md#the-agents-unit)).
 

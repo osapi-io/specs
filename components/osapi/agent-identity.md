@@ -301,8 +301,8 @@ for a test fleet such as the lab and the integration suite.
 
 The default key directories differ: `/etc/osapi/pki` for the controller and
 `/etc/osapi/pki/agent` for the agent. With osapi-io/osapi#1907 the default of
-the agent moves to `/var/lib/osapi/pki`, because the agent runs as `osapi` and
-writes its key there at run time
+the agent moves to `/var/lib/osapi/agent/pki`, because the agent runs as `osapi`
+and writes its key there at run time
 ([A user for each component](least-privilege.md#a-user-for-each-component)). The
 agent keeps the public key of the controller as `controller.pub` in its
 directory, and the controller keeps its own key with the same name in its

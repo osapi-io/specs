@@ -399,12 +399,13 @@ the group `vms_install`, and the role runs there too. The role:
 3. Puts the lab's agent config back, owned by `osapi` with mode 0600. The
    install replaces the config with `--force`, and the lab's config has the
    hostname, the labels and the tracing.
-4. Gives `osapi` the state that a root agent made. A VM that upgrades in place,
-   such as `debian-lts`, ran a root agent with its keys in
-   `/etc/osapi/pki/agent`. The role moves the keys to `/var/lib/osapi/pki`,
-   which the controller admitted, and writes the new path of the creds file in
-   the join record. The key directory keeps the group `osapi-admin` and mode
-   2750\.
+4. Gives `osapi` the state of an older agent. A VM that upgrades in place, such
+   as `debian-lts`, has its keys where its old agent kept them: a root agent in
+   `/etc/osapi/pki/agent`, an earlier `osapi` agent in `/var/lib/osapi/pki` with
+   its pending changes in `/var/lib/osapi/pending`. The role moves them to
+   `/var/lib/osapi/agent`, which the controller admitted, and writes the new
+   path of the creds file in the join record. The key directory keeps the group
+   `osapi-admin` and mode 2750. Root keeps `/var/lib/osapi`.
 5. Restarts the agent.
 
 The broker starts from the binary on disk at each connection, so it has the
@@ -429,7 +430,7 @@ person or an agent runs them by hand in the lab session, on each VM:
 - `CapBnd` in `/proc/<pid>/status` of the agent is 0, and the bounding set of a
   transient unit has only the capabilities that its call declares
 - no declared read path of a call is writable by the `osapi` user
-- after a restart of the agent, `/var/lib/osapi/pki` is still
+- after a restart of the agent, `/var/lib/osapi/agent/pki` is still
   `osapi:osapi-admin` with mode 2750
 
 ### On the hub

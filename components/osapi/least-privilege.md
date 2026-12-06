@@ -210,8 +210,8 @@ no job ID, because the request does not carry one.
 
 The unit reads its standard input from a file and writes its standard output and
 error to files, in the runtime directory of the broker,
-`/run/osapi-privileged/<instance>`, with mode 0700. The broker unit sets
-`RuntimeDirectory=osapi-privileged/%i`. systemd opens each file itself, and the
+`/run/osapi/privileged/<instance>`, with mode 0700. The broker unit sets
+`RuntimeDirectory=osapi/privileged/%i`. systemd opens each file itself, and the
 broker reads the output, at most 1 MiB, and removes the files. The broker does
 not pass its own streams with `--pipe`. On openSUSE, systemd 257 closes the
 connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
@@ -235,7 +235,7 @@ The unit gets these properties:
 | `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`         |
 | `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step       |
 | `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty |
-| `NoNewPrivileges=yes`            | always                                                                   |
+| `NoNewPrivileges=yes`            | unless a declaration relaxes it with `Relaxes(NoNewPrivileges)`          |
 | `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                |
 | `PrivateTmp=yes`                 | always                                                                   |
 | `PrivateDevices=yes`             | unless the behavior relaxes it                                           |
@@ -321,7 +321,7 @@ sudo osapi agent privileged disable --name sysctl
 osapi agent privileged list
 ```
 
-The list is `/etc/osapi-privileged/enabled`, one behavior name on each line,
+The list is `/etc/osapi/privileged/enabled`, one behavior name on each line,
 owned by root with mode 0644, in a directory owned by root with mode 0755. The
 broker refuses the file when root does not own it, or when a group or other
 users can write it. `osapi agent service install --privileged sysctl,dns` writes
@@ -694,9 +694,12 @@ Thus a person sees why a list is short.
 | `/etc/systemd/system/osapi-agent.service`       | `root:root` 0644   | the agent, as `osapi`, in [its unit](#the-agents-unit) |
 | `/etc/systemd/system/osapi-privileged.socket`   | `root:root` 0644   | the socket of the broker                               |
 | `/etc/systemd/system/osapi-privileged@.service` | `root:root` 0644   | the broker, one instance for each connection           |
-| `/etc/osapi-privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](#enabled-behaviors)            |
+| `/etc/osapi/privileged`                         | `root:root` 0755   | the directory of the enabled list                      |
+| `/etc/osapi/privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](#enabled-behaviors)            |
 | `/etc/osapi/osapi.yaml`                         | `osapi:osapi` 0600 | the config of the agent                                |
-| `/var/lib/osapi`                                | `osapi:osapi` 0711 | the state of the agent                                 |
+| `/var/lib/osapi`                                | `root:root` 0755   | the state of osapi                                     |
+| `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                 |
+| `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                          |
 
 `osapi agent service install` writes each of them, and makes the `osapi` user
 and the `osapi-admin` group when they are not there. It runs
@@ -729,7 +732,7 @@ ProtectKernelLogs=yes
 ProtectClock=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
-StateDirectory=osapi
+StateDirectory=osapi/agent
 StateDirectoryMode=0711
 ConfigurationDirectory=osapi
 UMask=0077
@@ -759,25 +762,27 @@ that is in one.
 
 `ProtectSystem=strict` keeps `ConfigurationDirectory=` read-only for the
 service. Thus each file that the agent writes while it runs is under
-`StateDirectory=`: its key and certificate in `/var/lib/osapi/pki`, which it
-writes when it joins and when it rotates the key. `osapi pki key list` and
+`StateDirectory=`: its key and certificate in `/var/lib/osapi/agent/pki`, which
+it writes when it joins and when it rotates the key. `osapi pki key list` and
 `osapi pki key get` read that directory as the admin
 (`internal/cli/commands/pkikey/sources.go`), thus the modes let the admin read
 the public files and not the private ones:
 
 | Path                                        | Owner and group     | Mode | Why                                                                       |
 | ------------------------------------------- | ------------------- | ---- | ------------------------------------------------------------------------- |
-| `/var/lib/osapi`                            | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
-| `/var/lib/osapi/pki`                        | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
+| `/var/lib/osapi`                            | `root:root`         | 0755 | the parent of `StateDirectory=`: the agent cannot rename what is in it    |
+| `/var/lib/osapi/agent`                      | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
+| `/var/lib/osapi/agent/pki`                  | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
 | `agent.key`, `agent.ekey`                   | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
 | `agent.pub`, `agent.epub`, each certificate | `osapi:osapi-admin` | 0640 | public files: the admin reads them through `osapi-admin`                  |
 
-The install makes `/var/lib/osapi/pki` with mode 2750 and the group
-`osapi-admin`, and `/var/lib/osapi` with mode 0711. It makes each one through
-descriptors: it opens the parent with `O_DIRECTORY|O_NOFOLLOW`, makes the
-directory with `mkdirat`, opens it with `openat` and `O_NOFOLLOW`, and sets the
-owner and the mode with `fchown` and `fchmod`. It refuses a link in the place of
-the directory. The agent is not in `osapi-admin`, and it cannot give a file that
+The install makes `/var/lib/osapi/agent/pki` with mode 2750 and the group
+`osapi-admin`, `/var/lib/osapi/agent` with mode 0711, and `/var/lib/osapi` and
+`/var/lib/osapi/privileged` as root. It makes each one through descriptors: it
+opens the parent with `O_DIRECTORY|O_NOFOLLOW`, makes the directory with
+`mkdirat`, opens it with `openat` and `O_NOFOLLOW`, and sets the owner and the
+mode with `fchown` and `fchmod`. It refuses a link in the place of the
+directory. The agent is not in `osapi-admin`, and it cannot give a file that
 group itself. The set-group-ID bit of the directory gives the group to each file
 that the agent makes there, and the agent sets the mode of each file.
 
@@ -787,7 +792,7 @@ change the modes. The top is `osapi:osapi`, so systemd keeps the group and the
 mode of `pki`. The lab checks this on each platform, after a restart of the
 agent: `pki` is still `osapi:osapi-admin` with mode 2750, and each file in it
 keeps its group and its mode. If systemd changes one, the unit keeps
-`StateDirectory=osapi` for the top only, and the install makes `pki`.
+`StateDirectory=osapi/agent` for the top only, and the install makes `pki`.
 
 The build changes `pki key list` and `pki key get`: for a file that they cannot
 read, they show the row with the state `no access`, not an error, and they do
@@ -801,7 +806,7 @@ writes `agent.epub`, the public part alone, with mode 0640, and the command
 reads it. The admin then sees the same fingerprint as the admission, without the
 private files.
 
-The default key directory of the agent moves to `/var/lib/osapi/pki` from
+The default key directory of the agent moves to `/var/lib/osapi/agent/pki` from
 `/etc/osapi/pki/agent`, which [Agent identity](agent-identity.md) has today. The
 agent only reads `/etc/osapi`.
 
@@ -889,7 +894,7 @@ in it can read the keys of the others.
 | ----------- | ------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | NATS server | `osapi-nats`       | `_osapi-nats`       | its config, the JetStream store, the resolver files, its TLS key, `setup.creds`                                         |
 | Controller  | `osapi-controller` | `_osapi-controller` | its config, its database, the vault key, `controller.creds`, `system.creds`, the signing keys that it uses, its TLS key |
-| Agent       | `osapi`            | `_osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi` with its key in `/var/lib/osapi/pki`                                      |
+| Agent       | `osapi`            | `_osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`                          |
 
 The names have the prefix `osapi-` because a distribution's package of the NATS
 server can make a user named `nats`. Two programs with one user can read the
@@ -1146,7 +1151,7 @@ its rules are labels, not paths, and harder to render.
    a user for the NATS server and the controller, and the pages of each
    component in the osapi docs. The `no access` rows and `agent.epub` of
    `pki key list` and `pki key get`, and the default key directory
-   `/var/lib/osapi/pki`.
+   `/var/lib/osapi/agent/pki`.
 6. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
    page for the privileges of the agent. Build now: move the privilege part of
    `architecture/security.md` into it (osapi-io/osapi#1908).
