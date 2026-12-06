@@ -236,6 +236,20 @@ machine ID, not the DMI UUID. The `opts` of a mount have each option of
 mount point. The other Linux facts are the same as v1.2.0 on an Ubuntu host
 (osapi-io/gohai#300).
 
+On Linux, `shard` seeds from the machine name and the machine ID of
+`machine_id`, not from the DMI serial and UUID. Only root can read the DMI
+serial and UUID, so a run as a different user got a different seed for the same
+host (osapi-io/gohai#824). Each user can read `/etc/machine-id`, so a host gets
+one seed. `shard` takes the ID only from `/etc/machine-id` or
+`/var/lib/dbus/machine-id`, never from the DMI fallback of `machine_id`. A host
+with neither file gets no seed, and `shard` has the status `failed`. Ohai also
+gives no seed when it cannot read its inputs, and never seeds from fewer inputs
+(osapi-io/gohai#827). Ohai's default inputs are the machine name, the serial and
+the UUID, and it can take `machine_id` as an input. Thus the seed of a host
+differs from Ohai's, as it already did, because gohai hashes with SHA-256 and
+Ohai uses MD5 when FIPS is off. macOS keeps its inputs, which a user that is not
+root can read.
+
 ## Compiling everywhere
 
 Collector code compiles on each target platform, and no file has a `//go:build`
