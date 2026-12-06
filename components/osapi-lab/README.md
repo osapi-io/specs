@@ -434,6 +434,8 @@ person or an agent runs them by hand in the lab session, on each VM:
 
 ### On the hub
 
+**Build now**, in osapi-io/osapi-lab#116, after osapi-io/osapi#1945.
+
 NATS and the controller are launch daemons in `/Library/LaunchDaemons`, each
 with `UserName` and `GroupName` set to its own account. `hub_host` creates each
 account with `dscl`, with the fixed UID that `group_vars/all.yml` gives in the
