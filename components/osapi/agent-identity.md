@@ -47,7 +47,7 @@ restart the agent.
 
 The agent saves the controller's key as `enrolled-controller.pub`, not
 `controller.pub`, which is the name of the controller's own key pair. The two
-share `/etc/osapi/pki` when an operator sets one directory for both. Before
+share one directory when an operator sets one directory for both. Before
 osapi-io/osapi#1398 an agent on the controller's host read the controller's own
 file, thought that it was enrolled, and never asked, so no job ran. An agent
 admitted before then still reads its `controller.pub`, but only when no
@@ -299,9 +299,9 @@ enrolls at its first start and verifies each job. An agent takes no job until
 the controller admits it. `controller.pki.auto_admit` stays, `false` by default,
 for a test fleet such as the lab and the integration suite.
 
-The default key directories differ: `/etc/osapi/pki` for the controller and
-`/var/lib/osapi/agent/pki` for the agent. The agent runs as `osapi` and writes
-its key there at run time
+The default key directories differ: `/var/lib/osapi/controller/pki` for the
+controller and `/var/lib/osapi/agent/pki` for the agent. The agent runs as
+`osapi` and writes its key there at run time
 ([A user for each component](least-privilege.md#a-user-for-each-component)). The
 agent keeps the public key of the controller as `controller.pub` in its
 directory, and the controller keeps its own key with the same name in its
