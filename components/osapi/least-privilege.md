@@ -239,7 +239,7 @@ each process of the agent while the behavior is enabled. The costs:
 | `ProtectHome=no`                     | sshkey, user                     | read and write the home of each user                          |
 | `ProtectKernelModules=no`            | a step that loads a module       | load and remove a kernel module, which is root in the kernel  |
 | `ProtectClock=no`                    | ntp, when it steps the clock     | set the clock of the host, which breaks certificates and logs |
-| `PrivateDevices=no`                  | a step that reads a block device | read and write each device node, each disk included           |
+| `PrivateDevices=no`                  | sysctl, a read of a block device | read and write each device node, each disk included           |
 | `RestrictAddressFamilies=` with more | interface, route                 | open a socket of that family, such as `AF_PACKET`             |
 | `CAP_CHOWN`, `CAP_FOWNER`            | each step that writes a file     | change the owner and the mode of each file that it can write  |
 | `CAP_DAC_OVERRIDE`                   | each step that writes a file     | write a file that its mode does not let root write            |
@@ -260,6 +260,10 @@ host does not have, such as `/etc/chrony/sources.d` on a host without chrony.
 netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
 which writes under `/sys`. The lab confirms that `netplan apply` fails without
 it. If it does not fail, the build removes the setting.
+
+sysctl relaxes `PrivateDevices`. That setting removes `CAP_SYS_RAWIO` from the
+bounding set of the unit, and `sysctl --system` needs `CAP_SYS_RAWIO` to set
+`vm.mmap_min_addr`. The lab showed the refusal on 5 December 2026.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
@@ -616,6 +620,11 @@ a read step. sshkey returns the public key lines. The users read returns
 images in a read step, because the agent is not in the `docker` group: they
 return the fields that `list` and `get` show, and the names of the environment
 variables, never their values.
+
+A read step reads only the paths that its behavior writes, and opens no link.
+file's `sum` step reads a path only when it matches a pattern of file's
+`Writes`. It gives whether the path is there, whether it is a directory, and the
+SHA-256 of a regular file. It does not give the content.
 
 A read that declares no read step stays unprivileged. Each row of its output
 then has a `warnings` field, for two reasons:
