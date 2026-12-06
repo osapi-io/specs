@@ -260,7 +260,8 @@ not hide a path that SELinux labels `shadow_t` while SELinux enforces. It reads
 Fedora, `/etc/shadow` has mode 0000, so a call with no `CAP_DAC_OVERRIDE` or
 `CAP_DAC_READ_SEARCH` cannot read it. On openSUSE, `/etc/shadow` has mode 0640,
 owner root. Thus on openSUSE the unit of a call can read it. This gap stays
-open.
+open, and [osapi-io/osapi#1960](https://github.com/osapi-io/osapi/issues/1960)
+tracks it.
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
