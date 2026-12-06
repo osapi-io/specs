@@ -893,6 +893,36 @@ example that the host cannot hold, such as a file under a path that is a file,
 fails with that reason. `internal/behavior/collectors` makes the section, and
 the generated Behavior DSL page has it too.
 
+### A host with no cluster
+
+`osapi install` runs the behaviors on a host before NATS exists
+(osapi-io/osapi#1946). Thus that host has no `file-state` bucket and no object
+store. The behaviors that write files operate there with two changes
+(osapi-io/osapi#1990):
+
+- **A local file state.** `localstate.New(fs, dir)` in
+  `internal/provider/localstate` is a `provider.FileState` that keeps each
+  record in a file on the host: `<dir>/<bucket>/<key>`, with the JSON of the
+  record and its revision. The default directory is `/var/lib/osapi/state`. Root
+  owns it, with mode 0700, and each record has mode 0600. A key that has a
+  character other than a letter, a digit, `.`, `_` or `-` is refused, so a key
+  cannot name a path outside its bucket. A record that is not there gives
+  `jetstream.ErrKeyNotFound`, as the bucket does. A write goes to a temporary
+  file and a rename. Thus `managedfile`, `sysctl`, `file` and `service` operate
+  on this host with no change to their providers.
+- **The content in the input.** `file update` and `service create` and `update`
+  take `content`, the whole text of the file, as an alternative to an object of
+  the object store. The input has `content` or the object, not both, and not
+  neither. The content is 1 MiB or less. A deploy of content reads no object, so
+  it operates with no object store. Its record has no object, and its content
+  type is the content type of the input.
+
+The agent does not use the local file state. When NATS exists, the agent keeps
+the `file-state` bucket and the object store, as before. A host that
+`osapi install` set up thus has two sets of records: the install's, in the local
+file state, and the agent's, in the bucket. Each set records only the files that
+its own writer deployed.
+
 ## Tests a behavior gets from its definition
 
 The examples of a behavior are its tests at each layer above the provider. An
