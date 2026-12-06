@@ -206,8 +206,16 @@ Each call and each step runs in a transient unit that the broker starts with
 `osapi-privileged-<behavior>-<pid>-<n>.service`: the behavior, the process ID of
 the broker, and a count in that broker. Thus `systemctl` and the journal show
 which behavior a unit runs, and two units never have the same name. The name has
-no job ID, because the request does not carry one. The unit gets these
-properties:
+no job ID, because the request does not carry one.
+
+The broker gives `systemd-run` a Unix socket for its standard input, output and
+error, not a pipe. `--pipe` passes these streams to systemd. systemd 257, on
+Fedora 42 and openSUSE, closes the connection when a service passes it a pipe.
+Then `systemd-run` fails with "Connection reset by peer". The lab found this on
+5 December 2026, on each call and each step on those hosts. A socket works on
+each version.
+
+The unit gets these properties:
 
 | Property                         | Value                                                                    |
 | -------------------------------- | ------------------------------------------------------------------------ |
