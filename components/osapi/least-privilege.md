@@ -999,7 +999,9 @@ the directory in `ReadWritePaths=`. The set-group-ID bit gives each new file the
 group `osapi-nats`, and the key has mode 0640, so NATS reads a key that the
 controller wrote. The controller can then read and replace the key of NATS. That
 gives it nothing new. It already decides which certificate each agent trusts.
-`nats-auth` is not in `tls`, so the controller cannot rename it. A rotation that
+`nats-auth` is not in `tls`, so the controller cannot rename it.
+
+The controller opens each file in `tls` with no link-following. A rotation that
 NATS does itself, when it reads the signed record, removes this grant
 (osapi-io/osapi#1984).
 
