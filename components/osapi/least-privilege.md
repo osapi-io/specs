@@ -355,7 +355,8 @@ A root step has these fields:
 - the requester, the behavior whose method sent the request
 - the call or the step, by its name
 - the target: the path that a step writes, or the program and the arguments of a
-  call. A secret value shows as `<redacted>`.
+  call. A field of a step that holds a secret shows as `(secret, N bytes)`, and
+  a field of data shows its length and SHA-256.
 - changed, the error and the duration
 
 A request that the broker refuses is a failed root step. Its error is the reason
@@ -374,7 +375,7 @@ controller.
 A behavior declares each call that the broker runs for it: one program, and the
 exact shape of its arguments. The declaration is the one source. The broker
 matches each request against it, the fake host of the tests checks each command
-line against it, and the agent-hardening page of the docs and
+line against it, and the Least privilege page of the docs and
 `osapi dsl behavior privileges get` print it.
 
 ```go
@@ -825,8 +826,8 @@ Each capability that the agent held is a grant that no declaration limits:
 - `CAP_NET_ADMIN` lets it change each interface, route and firewall rule.
 
 An operation that needed one goes through a declared call or a privileged step.
-The agent-hardening page of the osapi docs grants all six in its unit file
-today. osapi-io/osapi#1908 replaces that page.
+The Least privilege page of the osapi docs lists the capabilities that each call
+and step needs.
 
 ## A user for each component
 
@@ -1098,9 +1099,9 @@ its rules are labels, not paths, and harder to render.
    component in the osapi docs. The `no access` rows and `agent.epub` of
    `pki key list` and `pki key get`, and the default key directory
    `/var/lib/osapi/pki`.
-6. Build now: one docs page for the privileges of the agent, which replaces
-   `architecture/security.md`'s privilege part and
-   `operate/secure/agent-hardening.md` (osapi-io/osapi#1908).
+6. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
+   page for the privileges of the agent. Build now: move the privilege part of
+   `architecture/security.md` into it (osapi-io/osapi#1908).
 7. In osapi-lab: each agent of the lab runs as `osapi` with the broker
    (osapi-io/osapi-lab#115), and NATS and the controller of the hub run as their
    own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
@@ -1130,5 +1131,5 @@ Written from `internal/agent/preflight.go`, `internal/exec/`,
 `internal/privileged/` and `internal/initsys/` in osapi-io/osapi#1943 (not on
 main yet), `internal/behaviors/sysctl/`, the declarations under
 `internal/behaviors/`, `cmd/root.go` (`skipConfigCmds`),
-`docs/docs/sidebar/operate/secure/agent-hardening.md`,
+`docs/docs/sidebar/operate/secure/least-privilege.md`,
 `docs/docs/sidebar/operate/join.md` and a by-hand run on the lab's debian-1.
