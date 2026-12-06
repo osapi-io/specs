@@ -884,13 +884,14 @@ no group: ubuntu-1 showed this on 5 December 2026. Thus
 hold the gid of `osapi`, it writes `/etc/sysctl.d/60-osapi-ping.conf` with the
 smallest range that holds the range and the gid, keeps the range from before in
 a comment, and runs `sysctl -p` on the file. It never makes a range smaller.
-`osapi agent service uninstall` removes the file, sets the range from before
-with `sysctl -w`, and runs `sysctl --system`, so that a file of the host wins.
-When the kernel refuses the socket, the ping fails with an error that names the
-parameter. The ping has no root fallback. macOS gives the socket to each user. A
-call of `ping` as root did not work: on Fedora and openSUSE, SELinux runs `ping`
-in the domain `ping_t`, which may not read or write the files of the broker in
-`/run/osapi/privileged`.
+`osapi agent service uninstall` removes the file and sets the range from before
+with `sysctl -w`. It does not run `sysctl --system`, which would also reset each
+value that the host set only at run time. When this step fails, uninstall still
+removes the units, and returns the error at the end. When the kernel refuses the
+socket, the ping fails with an error that names the parameter. The ping has no
+root fallback. macOS gives the socket to each user. A call of `ping` as root did
+not work: on Fedora and openSUSE, SELinux runs `ping` in the domain `ping_t`,
+which may not read or write the files of the broker in `/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
