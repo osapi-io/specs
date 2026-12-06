@@ -229,18 +229,19 @@ such as a package that apt downloads.
 
 The unit gets these properties:
 
-| Property                         | Value                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------ |
-| `RuntimeMaxSec=`                 | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes      |
-| `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`         |
-| `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step       |
-| `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty |
-| `NoNewPrivileges=yes`            | unless a declaration relaxes it with `Relaxes(NoNewPrivileges)`          |
-| `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                |
-| `PrivateTmp=yes`                 | always                                                                   |
-| `PrivateDevices=yes`             | unless the behavior relaxes it                                           |
-| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK`, and more only when the behavior declares them      |
-| `Environment=`                   | none: the unit starts with the environment of systemd, not of the agent  |
+| Property                         | Value                                                                                                    |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `RuntimeMaxSec=`                 | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                      |
+| `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                         |
+| `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step                                       |
+| `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty                                 |
+| `NoNewPrivileges=yes`            | unless a declaration relaxes it with `Relaxes(NoNewPrivileges)`                                          |
+| `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                |
+| `PrivateTmp=yes`                 | always                                                                                                   |
+| `Environment=HOME=/tmp`          | always: the home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
+| `PrivateDevices=yes`             | unless the behavior relaxes it                                                                           |
+| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK`, and more only when the behavior declares them                                      |
+| `Environment=`                   | none: the unit starts with the environment of systemd, not of the agent                                  |
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
@@ -301,10 +302,13 @@ program fails with "permission denied", or does not start. docker relaxes
 of connectivity relaxes it for that call. An operator can call ping, so a call
 that is not `RootEquivalent()` may relax `NoNewPrivileges` only when it has
 `.Needs(...)` and a shape for each argument. `behavior validate` refuses each
-other case. The ping call also has `.AsDynamicUser()`: its unit runs as a user
-that systemd makes for the run, `DynamicUser=yes`, with
-`AmbientCapabilities=CAP_NET_RAW`, not as root. The lab confirmed ping this way
-on Fedora, openSUSE, Ubuntu and Debian on 5 December 2026.
+other case. The unit of ping runs as root, with `CAP_NET_RAW` as the only
+capability in its bounding set. It cannot run as a different user, such as with
+`DynamicUser=yes`: systemd sets `NoNewPrivileges=yes` for the unit of a user
+that is not root when the unit has a sandbox setting, such as `ProtectSystem=`.
+On fedora-1 on 5 December 2026, a ping unit with `DynamicUser=yes` failed with
+status 203/EXEC and the SELinux denial `nnp_transition`. The same unit as root
+sent the ping.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
