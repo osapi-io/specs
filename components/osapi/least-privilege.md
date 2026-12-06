@@ -178,6 +178,27 @@ of an attacker. The protection is in the checks before the broker asks systemd:
 the check of the peer, the declarations compiled into the binary, the exact
 match of each argument and each input, and the enabled list.
 
+### Who can reach the broker
+
+Only the agent's user reaches the broker. Two checks hold it:
+
+- The socket is owned by `root`, with the group `osapi` and mode 0660. Only root
+  and the members of `osapi` can connect.
+- The broker reads the UID of the peer from the kernel, with `SO_PEERCRED` on
+  Linux and `getpeereid` on macOS. It refuses each UID that is not the UID of
+  the agent's user.
+
+The broker uses no token. The kernel gives the UID of the peer with each
+connection, and the peer cannot change it. A token is a secret that the agent
+keeps in a file, and each process that can read the file can send the token.
+Each such process runs as the agent's user already, so a token adds no check to
+the UID. It adds a file to protect and a secret to rotate.
+
+A process that runs as the agent's user gets what the agent gets: the calls and
+the steps of the behaviors that the admin enabled, with their declared shapes.
+The enabled list, the compiled-in declarations and the exact matching limit
+that, not the identity of the process.
+
 ### The sandbox of a call
 
 Each call and each step runs in a transient unit that the broker starts with
@@ -314,6 +335,35 @@ root on macOS. The checks of the input are the same, and the step enforces its
 `Writes` itself. The page of each behavior says that macOS has no sandbox for
 its units. sysctl returns `ErrUnsupported` on macOS today, so its steps are
 Linux only.
+
+## Root steps in the chain record
+
+Each call and each step that the broker runs for a job is a leaf step in the
+chain of the behavior that asked. The job record shows it with the other steps
+of the host:
+
+```text
+managedfile update → root: write /etc/netplan/60-osapi.yaml (changed)
+```
+
+A root step has these fields:
+
+- the requester, the behavior whose method sent the request
+- the call or the step, by its name
+- the target: the path that a step writes, or the program and the arguments of a
+  call. A secret value shows as `<redacted>`.
+- changed, the error and the duration
+
+A request that the broker refuses is a failed root step. Its error is the reason
+of the refusal. The record holds each call and each step, read steps included,
+because a record costs one append for each request.
+
+The root steps show in `osapi client job get`, as the `Chain` field and with
+`--json` in `responses[].steps`, in the `CHAIN` column of
+`osapi client job list`, in the job view of the UI, and in the audit entry of
+the job. The journal entry of the broker ([The root broker](#the-root-broker))
+stays: it is the record on the host, and the chain is the record in the
+controller.
 
 ## Declared calls
 
@@ -1042,10 +1092,10 @@ its rules are labels, not paths, and harder to render.
 6. Build now: one docs page for the privileges of the agent, which replaces
    `architecture/security.md`'s privilege part and
    `operate/secure/agent-hardening.md` (osapi-io/osapi#1908).
-7. Build now, in osapi-lab: `lab_least_privilege`, which runs each component of
-   the lab as its own user, and each agent as `osapi` with the broker, as
-   [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user) describes
-   (osapi-io/osapi-lab#115).
+7. In osapi-lab: each agent of the lab runs as `osapi` with the broker
+   (osapi-io/osapi-lab#115), and NATS and the controller of the hub run as their
+   own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
+   [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user) describes.
 8. Later: the `break-a-behavior` skill (osapi-io/osapi#1909).
 9. Later: command exec as a behavior (osapi-io/osapi#1910). Docker exec is one
    (osapi-io/osapi#994).
