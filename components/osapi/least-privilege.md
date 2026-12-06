@@ -223,9 +223,12 @@ secret.
 
 `/run` is memory. While the unit runs, the broker checks the size of its two
 output files every 100 ms. When they hold more than 1 MiB together, it stops the
-unit, and the output is truncated, as a step reports it. The unit has no
-`LimitFSIZE=`, because that limit applies to each file that the program writes,
-such as a package that apt downloads.
+unit, and the output is truncated, as a step reports it. When `systemctl stop`
+fails, the broker kills each process of the unit with SIGKILL. A unit that
+systemd does not have ended already, and the stop and the kill take it as
+stopped: a tick just after the end of a unit does not fail a good run. The unit
+has no `LimitFSIZE=`, because that limit applies to each file that the program
+writes, such as a package that apt downloads.
 
 The unit gets these properties:
 
