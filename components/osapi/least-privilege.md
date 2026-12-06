@@ -229,19 +229,18 @@ such as a package that apt downloads.
 
 The unit gets these properties:
 
-| Property                         | Value                                                                                                    |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `RuntimeMaxSec=`                 | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                      |
-| `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                         |
-| `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step                                       |
-| `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty                                 |
-| `NoNewPrivileges=yes`            | unless a declaration relaxes it with `Relaxes(NoNewPrivileges)`                                          |
-| `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                |
-| `PrivateTmp=yes`                 | always                                                                                                   |
-| `Environment=HOME=/tmp`          | always: the home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
-| `PrivateDevices=yes`             | unless the behavior relaxes it                                                                           |
-| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK`, and more only when the behavior declares them                                      |
-| `Environment=`                   | none: the unit starts with the environment of systemd, not of the agent                                  |
+| Property                         | Value                                                                                                                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RuntimeMaxSec=`                 | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                                                                                                   |
+| `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
+| `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
+| `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty                                                                                                              |
+| `NoNewPrivileges=yes`            | unless a declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                                       |
+| `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                             |
+| `PrivateTmp=yes`                 | always                                                                                                                                                                                |
+| `PrivateDevices=yes`             | unless the behavior relaxes it                                                                                                                                                        |
+| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK`, and more only when the behavior declares them                                                                                                                   |
+| `Environment=`                   | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
