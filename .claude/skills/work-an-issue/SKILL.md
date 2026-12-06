@@ -38,8 +38,7 @@ gh issue view "$n" --repo "osapi-io/$r" --json state,title,body,labels,createdAt
 gh api "repos/osapi-io/$r/issues/$n/comments" -q '.[] | "\(.user.login): \(.body)"'
 ```
 
-Read the comments before you make a plan. Usually the only comment is from a
-greeting bot, and it says nothing. But a human comment can make the problem
+Read the comments before you make a plan. A comment can make the problem
 smaller, or refuse an approach.
 
 Then make sure that the claim is still true. Run what the issue gives. Do not

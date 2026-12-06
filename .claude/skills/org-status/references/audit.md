@@ -117,10 +117,11 @@ Workflow triggers that give a privileged token to PR code:
 grep -nE 'pull_request_target|workflow_run' ~/git/osapi-io/*/.github/workflows/*.y*ml
 ```
 
-`pull_request_target` runs with the token of the base repository. It is safe
-while the job never checks out the head of the pull request. The labeler and
-greetings workflows here do not check it out. A `pull_request_target` job with
-an `actions/checkout` of `github.event.pull_request.head` is a **STOP**.
+`pull_request_target` runs with the token of the base repository. No workflow
+here uses it. GitHub blocks it on public repositories by default, so a run
+that uses it fails at startup. The labeler runs on `pull_request`. A
+`pull_request_target` job with an `actions/checkout` of
+`github.event.pull_request.head` is a **STOP**.
 
 ### What was released
 
