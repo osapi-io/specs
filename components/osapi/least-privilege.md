@@ -876,13 +876,21 @@ writes a file declares the capabilities that let root do so:
 The ping of the connectivity behavior does not use the broker. The agent sends
 the ICMP echo requests itself, on an ICMP datagram socket
 (`golang.org/x/net/icmp`, `udp4` or `udp6`), with no capability. Linux gives
-such a socket to each group in `net.ipv4.ping_group_range`, which the
-`50-default.conf` of systemd sets to `0 2147483647`. The lab VMs have that value
-on 5 December 2026. When the kernel refuses the socket, the ping fails with an
-error that names the parameter. osapi does not change it, and has no root
-fallback. macOS gives the socket to each user. A call of `ping` as root did not
-work: on Fedora and openSUSE, SELinux runs `ping` in the domain `ping_t`, which
-may not read or write the files of the broker in `/run/osapi/privileged`.
+such a socket only to a group in `net.ipv4.ping_group_range`. The
+`50-default.conf` of systemd sets it to `0 2147483647` on Debian, Fedora and
+openSUSE. Ubuntu has no such file and keeps the kernel default, `1 0`, which is
+no group: ubuntu-1 showed this on 5 December 2026. Thus
+`osapi agent service install` reads the range on Linux. When the range does not
+hold the gid of `osapi`, it writes `/etc/sysctl.d/60-osapi-ping.conf` with the
+smallest range that holds the range and the gid, keeps the range from before in
+a comment, and runs `sysctl -p` on the file. It never makes a range smaller.
+`osapi agent service uninstall` removes the file, sets the range from before
+with `sysctl -w`, and runs `sysctl --system`, so that a file of the host wins.
+When the kernel refuses the socket, the ping fails with an error that names the
+parameter. The ping has no root fallback. macOS gives the socket to each user. A
+call of `ping` as root did not work: on Fedora and openSUSE, SELinux runs `ping`
+in the domain `ping_t`, which may not read or write the files of the broker in
+`/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
