@@ -250,7 +250,11 @@ that is not `RootEquivalent()`: the password hashes, the host keys of SSH and
 the home of root. A path that the call names in `Writes` or `Reads`, such as the
 account files of useradd, stays open. A step does not get this property. A step
 runs the code of osapi, and the read steps of user and sshkey must read the
-shadow file and the host keys.
+shadow file and the host keys. The list does not name each secret. Other secrets
+that root owns, such as `/etc/ssl/private`, `/etc/wireguard` and the connections
+of NetworkManager, stay readable in the unit.
+[osapi-io/osapi#1960](https://github.com/osapi-io/osapi/issues/1960) tracks an
+allowlist of what each call may read, in place of the list.
 
 When SELinux enforces, it refuses a mount over a file of type `shadow_t`
 (`avc: denied { mounton }`), and the unit fails with 226/NAMESPACE. The lab
