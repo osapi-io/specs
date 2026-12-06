@@ -461,7 +461,7 @@ line against it, and the Least privilege page of the docs and
 ```go
 behavior.Root("netplan", "apply").
 	Writes("/run/systemd/network/*", "/run/netplan/*").
-	Needs("CAP_NET_ADMIN"),
+	Needs("CAP_CHOWN", "CAP_NET_ADMIN"),
 behavior.RootOnPlatform(behavior.PlatformDebian, "update-ca-certificates",
 	behavior.NoArgs).
 	Reads("/usr/local/share/ca-certificates", "/etc/ca-certificates/update.d"),
@@ -883,10 +883,20 @@ writes a file declares the capabilities that let root do so:
 | user `locked` (a read step)                | `CAP_DAC_READ_SEARCH`                                                                  |
 | group `add`, `members`, `remove`           | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`                                          |
 | process `signal`                           | `CAP_KILL`                                                                             |
-| netplan `apply`                            | `CAP_NET_ADMIN`                                                                        |
+| netplan `generate`                         | `CAP_CHOWN`                                                                            |
+| netplan `apply`                            | `CAP_CHOWN`, `CAP_NET_ADMIN`                                                           |
 | hostname `set`                             | none: `hostnamectl` asks `systemd-hostnamed` to write                                  |
 | updatepackages                             | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`                                          |
 | packages                                   | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SETFCAP`, `CAP_KILL` |
+
+netplan writes the files of networkd in `/run/systemd/network` with the mode
+0640 and the group `systemd-network`. networkd runs as the user
+`systemd-network`, so it reads the files through that group. The change of the
+group needs `CAP_CHOWN`. Without it, the files keep the group root. Then
+networkd cannot read them, and each link that netplan configures becomes
+`unmanaged`. On the GitHub runner of the integration tests, eth0 then lost its
+address, and the runner lost its network
+(https://github.com/osapi-io/osapi/issues/1976).
 
 The ping of the connectivity behavior does not use the broker. The agent sends
 the ICMP echo requests itself, on an ICMP datagram socket
