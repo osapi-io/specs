@@ -189,9 +189,14 @@ that root runs. The agent is not root ([Least privilege](least-privilege.md)),
 so the netplan behavior declares the three `systemctl` lines as calls, and the
 root broker runs them:
 
-- `systemctl start osapi-rescue@<job>.service`
-- `systemctl stop osapi-rescue@<job>.service`
-- `systemctl start osapi-netplan-check@<job>.service`
+- `systemctl start osapi-rescue@<job>.service`, named `rescue-start`
+- `systemctl stop osapi-rescue@<job>.service`, named `rescue-stop`
+- `systemctl start osapi-netplan-check@<job>.service`, named `check`
+
+dns, route and interface name the three calls with `UsesCalls`, so the broker
+runs them for each of the three. The agent stores the behavior that made the
+change with it. A confirm is a job of the agent, not a method of a behavior. It
+names that behavior to the broker when it stops the unit.
 
 The shape of `<job>` is the lowercase UUID of the job, made of bracket classes
 with fixed lengths: 8, 4, 4, 4 and 12 characters of `[0-9a-f]`, with a literal
