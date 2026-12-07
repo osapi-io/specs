@@ -504,10 +504,12 @@ commands of an endpoint do. `internal/controller/endpoint/gen/commandgen`, the
 endpoint layer's command writer, writes `gen/cli.go`. The endpoint command
 runtime runs each command: it reads the flags into the request, sends it, and
 prints `--json` as the API sent it. `--target` is the flag of the request's
-`hostname` field, with the default `_all`. The commands attach under the fixed
-segments of the group's prefix, such as `next node`. `internal/behavior/command`
-keeps the one table layout that each behavior renders in, as the renderer of
-each method, and the pages of each behavior.
+`hostname` field. It has no default, and each command requires it, a read too.
+Thus a command with no `--target` never goes to the whole fleet. `--target _all`
+is the fan-out, and the caller sets it (osapi-io/osapi#1786). The commands
+attach under the fixed segments of the group's prefix, such as `next node`.
+`internal/behavior/command` keeps the one table layout that each behavior
+renders in, as the renderer of each method, and the pages of each behavior.
 
 Behaviors are under `internal/`:
 
