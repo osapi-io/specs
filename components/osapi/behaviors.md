@@ -1149,8 +1149,13 @@ Behaviors that call outside APIs are osapi-io/osapi#1064.
   it. The builder answers `behavior.ErrUnsupported`, and its methods report
   `skipped`. A builder that also has a provider that only reads answers with
   that provider. Thus service, certificate and the network behaviors read on a
-  host with no file state store, and refuse each write. If a required builder
-  fails, the requiring builder fails too, with the two names in the error.
+  host with no file state store, and refuse each write. A builder that stores
+  the result of `host.Require` checks it for nil. A builder that cannot operate
+  without the requirement answers `behavior.ErrUnsupported`, as `file` and
+  `schedule` do. Before osapi-io/osapi#1802, `file`, `service` and `schedule`
+  stored a nil provider, and a call stopped the agent with a panic. If a
+  required builder fails, the requiring builder fails too, with the two names in
+  the error.
 - **Internal.** `behavior.Internal` marks a behavior that only other behaviors
   use. It has no route, no command, no spec and no permissions.
   `behavior validate` fails an internal behavior that also declares `API` or
@@ -1173,8 +1178,9 @@ Store: a file that a person uploads one time with `osapi client file upload`,
 with its content type, `raw` or `template`, and its SHA-256. It does not render
 a template. The behavior that deploys the object renders it. The agent gives the
 Object Store to each behavior as `host.Host.Objects`. An agent with no Object
-Store has none, and `object` and each behavior that requires it report `skipped`
-there. An example says what the store has with
+Store has none, and `object` reports `skipped` there. `schedule` reports
+`skipped` too. `file` and `service` refuse a deploy of an object, and deploy
+`content` (osapi-io/osapi#1802). An example says what the store has with
 `behavior.Stored(name, content, contentType)`, and the fake host of
 `behaviortest` serves it.
 
@@ -1221,6 +1227,17 @@ keeps a record of them in `file-state`. It operates on each Linux family. A
 caller sets the mode, owner and group of the file. A caller can also mark
 content as a secret. Then the record keeps no checksum of it, because somebody
 can recover a short secret from its SHA-256 by guessing.
+
+The `status` read of `managedfile` tells the state of a path, with its record
+(osapi-io/osapi#1963). It answers `managed` for a path that osapi deployed. It
+does not look at that file, because only root can read some deployed files, and
+the caller reads them as root. For a path that osapi does not manage, the agent
+looks at the path with `Lstat`, through `Exists` of the provider. It answers
+`unmanaged` when something is there, and `missing` when nothing is there. A path
+with no record is an answer, not an error. Thus a chain records the read as a
+step that operated correctly. `certificate`, `file`, `ntp`, `schedule` and
+`service` read through `status`. Before this change, they read through `get`,
+and their chains recorded `ErrNotManaged` as a failed step.
 
 The record keeps two checksums. `sha256` is the SHA-256 of the file. `file get`
 compares the file on the host with it to find drift. `object_sha256` is the
