@@ -394,17 +394,17 @@ A component that keeps the setup context for its goroutines stops them on the
 signal, before its `Stop` runs. A component whose goroutines must run until
 `Stop` makes their context itself, and cancels it in `Stop`.
 
-Each process is built (osapi-io/osapi#917): `nats server start`, `agent start`,
-`controller start` and `start`. A process's flags are config keys:
+Each process is built (osapi-io/osapi#917): `nats server start`, `agent start`
+and `controller start`. A process's flags are config keys:
 `.Flag("agent.max_jobs")` makes `--agent-max-jobs`, with the type, the default
 and the doc of the key, and binds it to the key. The DSL package cannot read the
 config, because the config imports the CLI through the behaviors. Thus the
 generated command calls `config.BindFlags`.
 
 Each start has a `Components` function, which makes its parts and starts none.
-`osapi start` calls the three of them, with one tracer and the job namespace of
-the controller, and adds the stop of the tracer with `command.Then`. Each debug
-log of the config is still written in its setup.
+Each debug log of the config is still written in its setup. `osapi start`, which
+started the three in one process for a test, is deleted: `osapi install`
+installs each as a service ([Install osapi on a host](install.md)).
 
 ## What this page does not cover
 

@@ -1,0 +1,107 @@
+# Install osapi on a host
+
+`osapi install` installs osapi on a Linux host with systemd, as services, with
+one command and no config. `osapi uninstall` removes it. Both run the `install`
+behavior in the process of the command. The behavior is a chain of the behaviors
+that osapi has: `group`, `user`, `directory`, `file`, `service` and `sysctl`.
+osapi has no installer script.
+
+```bash
+sudo osapi install                                   # NATS, the controller and the agent
+sudo osapi install --agent --join <join string>      # only an agent, which joins a controller
+sudo osapi install --dry-run                         # what the install changes, and no change
+sudo osapi install --restart                         # also restart each component
+sudo osapi uninstall                                 # stop and remove each component
+sudo osapi uninstall --purge                         # also remove the configs and the state
+```
+
+At the end, the install prints the URL of the UI, and the command that makes the
+first admin token.
+
+## The chain
+
+The install makes each component in this order. Each step is a call of a
+behavior through `behavior.Call`. Thus the chain record has each step, and each
+step has the checks and the tests of its behavior.
+
+01. `group create`: `osapi`, `osapi-admin`, `osapi-nats` and `osapi-controller`.
+02. `user create`: `osapi`, `osapi-nats` and `osapi-controller`, each a system
+    user with no home and no login shell.
+03. `directory update`: the state directories of
+    [The files of each component](least-privilege.md#the-files-of-each-component),
+    with their owner, their group and their mode, such as 2770 for
+    `/var/lib/osapi/nats/pki/tls`.
+04. `file update`: the config file of each component, only when it is not there,
+    and the enabled list of the broker.
+05. `service create`: the unit of NATS, then `service start`. The install then
+    waits until NATS made `nats-auth` at its first start.
+06. `file update`: the copy of the NATS files that the controller uses
+    ([What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats)).
+07. `service create` and `service start`: the controller.
+08. The join string of the agent. The install makes a join token with 1 use and
+    a short expiry, with the code of `osapi controller join token create`, and
+    puts the join string in the config of the agent. Thus a host that runs each
+    component needs no input.
+09. `sysctl create`: the range of ping, when the range does not hold the group
+    of `osapi` ([Capabilities](least-privilege.md#capabilities)).
+10. `service create`: the socket and the service of the root broker, the units
+    of the rescue, and the unit of the agent. Then `service start` on the socket
+    and on the agent.
+
+With `--agent`, the chain does only the steps of the agent: the groups `osapi`
+and `osapi-admin`, the user `osapi`, its directories, its config with the join
+string of `--join`, the range of ping and the units. `--privileged` names the
+behaviors of the enabled list, and `--labels` gives the labels of the host.
+
+`osapi uninstall` calls the `delete` method of the behavior. It stops each unit
+and removes it, and removes the range of ping. With `--purge` it also removes
+the config files and the state directories. It does not remove the users and the
+groups. A file that a user owns can stay on the host, and a new user with the
+same ID would get it.
+
+## In the process, with no broker
+
+At install time no NATS, controller or broker runs. Thus the command builds a
+`host.Host` with no `Escalator` and no `Root`, and each privileged step runs in
+the process of the command. A person ran the command with sudo, so the process
+is root. The state of each managed file goes in the local state of
+`internal/provider/localstate`, under `/var/lib/osapi/state`, in place of the
+bucket in NATS. The content of each file and unit goes in the request, in place
+of an object of the object store. After the install, the agent sends each root
+operation through the broker.
+
+`behavior.Local()` marks the `install` behavior. The `internal` rule then
+accepts a behavior that no other behavior requires: a local command runs it. The
+API does not serve it. A later change can serve it, to install and upgrade the
+agents of a fleet (osapi-io/osapi#1954).
+
+## A second run
+
+A second run of the install changes only what drifted. Each step is idempotent,
+and reports `changed`. The install restarts a component only when its unit, its
+config or its binary changed. `--restart` restarts each component. Thus to
+upgrade a host, replace the binary and run the install again.
+
+The install writes the config file of a component only when the file is not
+there. After that, the file is the file of the admin, and a second run does not
+replace an edit. `--join` on a host that has the config of the agent refuses,
+and names the file. To join again, remove the config, or run
+`osapi uninstall --purge` first.
+
+`--dry-run` calls the `get` method of the behavior. It reads each item of the
+chain, and prints each step that the install would change. It changes nothing.
+
+## Platforms
+
+The install runs only on Linux with systemd. On macOS it refuses, and names the
+platform. On macOS, the controller and the NATS server start as a plain process,
+and osapi installs no service there. The hub of
+[the lab](../osapi-lab/README.md) is a Mac, so it keeps its launchd agents.
+
+## What this page does not cover
+
+- Each file, unit and sandbox that the install writes:
+  [Least privilege](least-privilege.md).
+- The join of an agent: [Agent join](agent-join.md).
+- An install on a host that runs NATS on a different host: the install of the
+  controller reads files that NATS makes on the same host.

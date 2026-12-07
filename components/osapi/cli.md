@@ -100,9 +100,9 @@ and the commands that write the docs were under `cli`.
 8. **Each process is `<component> start`.** `start` alone starts each component.
 
 9. **The keys and the certificates on a host are under `pki`, not under each
-   component.** One host often runs each component, with `osapi start`. Thus one
-   command shows each certificate and its expiry, and one command rotates it.
-   Before, the keys were in four groups, `controller key`, `agent key`,
+   component.** One host often runs each component, from `osapi install`. Thus
+   one command shows each certificate and its expiry, and one command rotates
+   it. Before, the keys were in four groups, `controller key`, `agent key`,
    `nats key` and `controller secret key`, and a certificate command for each
    component made seven. A token, a join token and a role are grants of the
    controller, not files of the host, so they stay under `controller`.

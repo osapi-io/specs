@@ -306,13 +306,13 @@ action `ping` gives the command `ping ping`. Thus the behavior has the name of
 what it reports. One provider serves each Linux host. It sends three ICMP echo
 requests itself, on the ICMP datagram socket that `h.ListenICMP` opens, with no
 root and no `ping` program. The group of the agent must be in
-`net.ipv4.ping_group_range`, which `osapi agent service install` widens to hold
-it. Each request waits for its reply for two seconds. The fake host gives a
-socket where a loopback address answers at once and each other address answers
-none, and its clock does not move. Thus the examples show round trips of 0.00ms.
-A host that does not answer is 100% loss, not an error.
-[Least privilege](least-privilege.md) tells why the ping does not use the
-broker.
+`net.ipv4.ping_group_range`, which `osapi install` widens to hold it with a
+`sysctl` step ([Install osapi on a host](install.md)). Each request waits for
+its reply for two seconds. The fake host gives a socket where a loopback address
+answers at once and each other address answers none, and its clock does not
+move. Thus the examples show round trips of 0.00ms. A host that does not answer
+is 100% loss, not an error. [Least privilege](least-privilege.md) tells why the
+ping does not use the broker.
 
 ## Users, groups and SSH keys
 

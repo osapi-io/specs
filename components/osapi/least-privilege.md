@@ -362,9 +362,9 @@ osapi agent privileged list
 The list is `/etc/osapi/privileged/enabled`, one behavior name on each line,
 owned by root with mode 0644, in a directory owned by root with mode 0755. The
 broker refuses the file when root does not own it, or when a group or other
-users can write it. `osapi agent service install --privileged sysctl,dns` writes
-it with the install. A behavior that the agent's binary does not have is an
-error of `enable`.
+users can write it. `osapi install --agent --privileged sysctl,dns` writes it
+with the install. A behavior that the agent's binary does not have is an error
+of `enable`.
 
 A request names the requester, the behavior whose method runs, and the owner of
 the call or the step. The broker accepts it only when the list names the
@@ -707,8 +707,9 @@ Thus a person sees why a list is short.
 | `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                 |
 | `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                          |
 
-`osapi agent service install` writes each of them, and makes the `osapi` user
-and the `osapi-admin` group when they are not there. It runs
+`osapi install` writes each of them, and makes the `osapi` user and the
+`osapi-admin` group when they are not there
+([Install osapi on a host](install.md)). It runs
 `systemctl enable --now osapi-privileged.socket`, so the socket listens before
 the agent starts and after each boot. A second run changes nothing.
 
@@ -870,19 +871,20 @@ the ICMP echo requests itself, on an ICMP datagram socket
 such a socket only to a group in `net.ipv4.ping_group_range`. The
 `50-default.conf` of systemd sets it to `0 2147483647` on Debian, Fedora and
 openSUSE. Ubuntu has no such file and keeps the kernel default, `1 0`, which is
-no group: ubuntu-1 showed this on 5 December 2026. Thus
-`osapi agent service install` reads the range. When the range does not hold the
-gid of `osapi`, it writes `/etc/sysctl.d/60-osapi-ping.conf` with the smallest
-range that holds the range and the gid, keeps the range from before in a
-comment, and runs `sysctl -p` on the file. It never makes a range smaller.
-`osapi agent service uninstall` removes the file and sets the range from before
-with `sysctl -w`. It does not run `sysctl --system`, which would also reset each
-value that the host set only at run time. When this step fails, uninstall still
-removes the units, and returns the error at the end. When the kernel refuses the
-socket, the ping fails with an error that names the parameter. The ping has no
-root fallback. A call of `ping` as root did not work: on Fedora and openSUSE,
-SELinux runs `ping` in the domain `ping_t`, which may not read or write the
-files of the broker in `/run/osapi/privileged`.
+no group: ubuntu-1 showed this on 5 December 2026. Thus `osapi install` reads
+the range. When the range does not hold the gid of `osapi`, it calls
+`sysctl create` with the smallest range that holds the range and the gid. The
+sysctl behavior writes `/etc/sysctl.d/osapi-<key>.conf`, here
+`osapi-net.ipv4.ping_group_range.conf`, keeps the value from before in its
+state, and applies the file. The install never makes a range smaller.
+`osapi uninstall` calls `sysctl delete`, which removes the file and sets the
+value from before. It does not run `sysctl --system`, which would also reset
+each value that the host set only at run time. When this step fails, uninstall
+still removes the units, and returns the error at the end. When the kernel
+refuses the socket, the ping fails with an error that names the parameter. The
+ping has no root fallback. A call of `ping` as root did not work: on Fedora and
+openSUSE, SELinux runs `ping` in the domain `ping_t`, which may not read or
+write the files of the broker in `/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
@@ -926,30 +928,17 @@ The names have the prefix `osapi-` because a distribution's package of the NATS
 server can make a user named `nats`. Two programs with one user can read the
 files of each other.
 
-`osapi start` runs the three in one process. It is for a test only. It runs in
-the foreground as the user that starts it, refuses to run as root, and installs
-no service. A real host with the three components runs three services under
-three users.
+A host with the three components runs three services under three users.
+`osapi install` installs them ([Install osapi on a host](install.md)).
 
-### The install of NATS and the controller
+### The order of the install
 
-`osapi nats service install` and `osapi controller service install` have the
-shape of `osapi agent service install`, and use the same code. Each runs as
-root, and a second run changes nothing:
-
-1. It makes the system user and the group of the component when they are not
-   there, with no home and no shell, and the group `osapi-admin`.
-2. It writes the config file of the component, which the user of the component
-   owns with mode 0600. The file has only the paths of the component.
-3. It makes the state directory of the component through descriptors, as
-   [the agent's unit](#the-agents-unit) tells, and refuses a link there.
-4. It writes the unit, and starts it with `systemctl enable --now`.
-
-Install NATS first, on the same host. The install of the controller reads two
-things that NATS made at its first start, the credentials of the controller and
-the certificate of NATS. NATS on a different host is the work of
-osapi-io/osapi#1946. `uninstall` stops the unit and removes it. With `--purge`
-it also removes the config file and the state directory.
+The install of the controller reads two things that NATS made at its first
+start: the credentials of the controller and the certificate of NATS. Thus
+`osapi install` starts NATS first, on the same host, and waits for its files
+([The chain](install.md#the-chain)). NATS on a different host is not in the
+install. `osapi uninstall` stops each unit and removes it. With `--purge` it
+also removes the config files and the state directories.
 
 Each of the three uses one sandbox function of `internal/initsys`, with these
 lines for each component:
@@ -992,15 +981,15 @@ makes the other. Neither component reads the private directory of the other.
 
 The credentials. In operator mode, NATS makes the operator, the account and the
 credentials of each role in `nats-auth` at its first start. The controller
-cannot read that directory. Thus `osapi controller service install`, as root,
-copies the files that the controller uses into
-`/var/lib/osapi/controller/nats-auth`, with the owner `osapi-controller` and
-mode 0600: `controller.creds`, `system.creds`, `agent-signing.nk`,
-`join-signing.nk`, `account.pub`, `operator-signing.nk` and `account.jwt`. Its
-config names each copy, and the controller reads `account.pub` beside
-`join-signing.nk`. `operator.nk`, `account.nk` and `setup.creds` stay with NATS.
-When NATS has no `nats-auth`, such as with static users, the install copies
-nothing, and the admin gives the controller its auth in its config.
+cannot read that directory. Thus `osapi install`, as root, copies the files that
+the controller uses into `/var/lib/osapi/controller/nats-auth`, with the owner
+`osapi-controller` and mode 0600: `controller.creds`, `system.creds`,
+`agent-signing.nk`, `join-signing.nk`, `account.pub`, `operator-signing.nk` and
+`account.jwt`. Its config names each copy, and the controller reads
+`account.pub` beside `join-signing.nk`. `operator.nk`, `account.nk` and
+`setup.creds` stay with NATS. When NATS has no `nats-auth`, such as with static
+users, the install copies nothing, and the admin gives the controller its auth
+in its config.
 
 The certificate. The controller rotates the certificate of NATS: it writes
 `nats.next.crt` and `nats.next.key`, and renames them over `nats.crt` and
@@ -1078,10 +1067,10 @@ There is no copy of a matcher to differ from: the tests and the broker run the
 same code.
 
 **The write examples run as `osapi` in CI.** The integration job of CI runs
-`osapi agent service install` with each behavior enabled, and starts the agent
-with `systemctl` under the real `osapi-agent.service`, with the broker on its
-socket. A GitHub runner has systemd, so the agent and each transient unit run in
-the same sandbox as on a host. Then the job runs each write example of the
+`osapi install --agent` with each behavior enabled, and starts the agent with
+`systemctl` under the real `osapi-agent.service`, with the broker on its socket.
+A GitHub runner has systemd, so the agent and each transient unit run in the
+same sandbox as on a host. Then the job runs each write example of the
 integration tests. CI no longer runs them as root, and no longer runs the agent
 outside the unit. Thus a call that the broker refuses, or that the sandbox of
 its unit stops, fails in CI, not first on a host.
@@ -1116,8 +1105,8 @@ These give a warning, and the agent starts:
 - The agent is in a group that no enabled behavior declares.
 
 The checks fail the start only when the agent runs as the `osapi` user, as its
-unit runs it. `osapi start` runs as the user that starts it, for a test, and
-gets the same findings as warnings.
+unit runs it. `osapi agent start` that a person runs as another user, for a
+test, gets the same findings as warnings.
 
 ## Who may call a privileged write
 
@@ -1243,9 +1232,9 @@ its rules are labels, not paths, and harder to render.
 4. Done: gohai says what each collector needs privilege for (osapi-io/gohai#817,
    released in gohai v1.22.0). The agent reads it to add the warnings of a read.
 5. Done in osapi-io/osapi#1945: a user for the NATS server and the controller,
-   `nats service install` and `controller service install`, the defaults under
-   `/var/lib/osapi`, and the pages of each component in the osapi docs. Later:
-   the `no access` rows and `agent.epub` of `pki key list` and `pki key get`
+   the install of NATS and the controller, the defaults under `/var/lib/osapi`,
+   and the pages of each component in the osapi docs. Later: the `no access`
+   rows and `agent.epub` of `pki key list` and `pki key get`
    (osapi-io/osapi#1986), the admin reads of the keys of NATS and the controller
    (osapi-io/osapi#1985), and a rotation of the certificate that NATS does
    itself (osapi-io/osapi#1984).
