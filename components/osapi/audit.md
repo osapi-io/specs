@@ -111,11 +111,12 @@ about the deployed file.
 ## Where entries go
 
 `Store` is an interface with four methods: `Write`, `Get`, `List` with a limit
-and an offset, and `Scan`. `Scan` gives each entry to a function, newest first,
-until the function returns false. It reads the log one page at a time, so a read
-of the whole log holds one page in memory (osapi#1795). The implementation is
-`StreamStore`. It uses a **NATS JetStream stream**, not a KV bucket. An audit
-trail is a sequence that only grows at the end, and a stream has that shape.
+and an offset, and `Scan`. `Scan` gives each entry below a stream sequence to a
+function, newest first, until the function returns false. A sequence of 0 starts
+at the newest entry. It reads the log one page at a time, so a read of the whole
+log holds one page in memory (osapi#1795). The implementation is `StreamStore`.
+It uses a **NATS JetStream stream**, not a KV bucket. An audit trail is a
+sequence that only grows at the end, and a stream has that shape.
 
 A read from the store has a five-second fetch timeout.
 
@@ -125,17 +126,39 @@ A read from the store has a five-second fetch timeout.
 method but GET), `user`, `operation` (text of the operation ID or of the path,
 in any case) and `status`. An entry is listed when it matches each filter that
 is set. The stream pages by sequence, so it cannot skip the entries that do not
-match. Thus a request with a filter reads the whole log with `Scan`, as an
-export does. The endpoint counts each entry that matches, and keeps only the
-entries of its page. `total_items` is then the count of the entries that match.
-A request with no filter reads only its page with `List`. A token with a target
-scope is the same as a filter: the request reads the whole log and pages the
-entries in the scope. [Permissions](permissions.md#a-tokens-target-scope) has
-the rule.
+match. Thus a request with a filter reads the whole log with `Scan`. The
+endpoint counts each entry that matches, and keeps only the entries of its page.
+`total_items` is then the count of the entries that match. A request with no
+filter reads only its page with `List`. A token with a target scope is the same
+as a filter: the request reads the whole log and pages the entries in the scope.
+[Permissions](permissions.md#a-tokens-target-scope) has the rule.
 
 The cost of a filter grows with the size of the log, which the retention of the
 stream limits. An index by subject, such as one subject for each method, would
 let JetStream filter with no full read. Nothing needs it yet.
+
+## An export reads one page
+
+`GET /api/audit/export` and `osapi client audit export` give the log one page at
+a time, newest first. The request takes `after` and `limit`. `limit` is 1000
+when the request does not set it, and it cannot be more than 1000. The answer
+has `items` and `next`, which is the stream sequence of the last entry of the
+page. The next request sends `next` as its `after`. On the last page, `next` is
+empty ([a cursor list](api.md#a-list-is-items-and-total_items)).
+
+The endpoint calls `Scan` with `after` as the sequence. Thus a page starts below
+the page before it, and does not read the newer entries again. `Scan` reads the
+stream in chunks of 500 sequences, and the endpoint stops it after one entry
+more than `limit`. That entry tells that the log continues. A page holds at most
+`limit` entries, so an export of a large log does not hold all of the log in
+memory (osapi-io/osapi#1861). A token with a target scope gets only the entries
+in its scope. `Scan` reads the entries out of its scope too, and the endpoint
+skips them. Thus a page of a token with a scope can read many more entries than
+`limit`.
+
+The command reads each page, with the `next` of a page as the `after` of the
+page that follows. It prints each page when it reads it. With `--json`, each
+page is one JSON document. The UI reads each page into one file.
 
 ## The write outlives the request
 

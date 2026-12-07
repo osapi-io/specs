@@ -504,10 +504,12 @@ commands of an endpoint do. `internal/controller/endpoint/gen/commandgen`, the
 endpoint layer's command writer, writes `gen/cli.go`. The endpoint command
 runtime runs each command: it reads the flags into the request, sends it, and
 prints `--json` as the API sent it. `--target` is the flag of the request's
-`hostname` field, with the default `_all`. The commands attach under the fixed
-segments of the group's prefix, such as `next node`. `internal/behavior/command`
-keeps the one table layout that each behavior renders in, as the renderer of
-each method, and the pages of each behavior.
+`hostname` field. It has no default, and each command requires it, a read too.
+Thus a command with no `--target` never goes to the whole fleet. `--target _all`
+is the fan-out, and the caller sets it (osapi-io/osapi#1786). The commands
+attach under the fixed segments of the group's prefix, such as `next node`.
+`internal/behavior/command` keeps the one table layout that each behavior
+renders in, as the renderer of each method, and the pages of each behavior.
 
 Behaviors are under `internal/`:
 
@@ -1240,7 +1242,8 @@ step that operated correctly. `certificate`, `file`, `ntp`, `schedule` and
 and their chains recorded `ErrNotManaged` as a failed step.
 
 The record keeps two checksums. `sha256` is the SHA-256 of the file. `file get`
-compares the file on the host with it to find drift. `object_sha256` is the
+compares the file on the host with it, and with the mode, the owner and the
+group in the record, to find drift (osapi-io/osapi#1822). `object_sha256` is the
 SHA-256 of the object that the file came from, when the caller names an object.
 `file stale list` compares the object in the object store with it. For a
 template, the file is the rendered object, so the two checksums are different.
@@ -1477,10 +1480,11 @@ declares a controller step with `.Before(fn)`. The function is
 The generated route calls the step through `dispatch.Run`, on the controller,
 before it queues the job. The step runs in a span of its own,
 `behavior.<name>.<method>.before`. It changes what the caller sent into what the
-agent gets: a user's `password` becomes `password_hash` with `password.Hash`,
-the SHA-512 crypt hash that `chpasswd -e` takes. `internal/password` has the
-hash. The `create` of the user behavior and the `update` of the password
-behavior each have a step.
+agent gets: a user's `password` becomes `password_hash` with
+`passwordhash.Hash`, the SHA-512 crypt hash that `chpasswd -e` takes.
+`internal/passwordhash` has the hash, and `passwordhash.Check`, which the agent
+uses to refuse a hash that is not valid (osapi-io/osapi#1811). The `create` of
+the user behavior and the `update` of the password behavior each have a step.
 
 The step clears the plain secret. A secret field that the step leaves set goes
 to the job sealed for the target agents, and is not refused

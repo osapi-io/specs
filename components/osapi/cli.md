@@ -251,7 +251,8 @@ A flag does not repeat the noun of its command: `job get --id`, not `--job-id`.
 - One concept has one flag in each command: `--interface`, not
   `--interface-name`. `-T, --target` is where a node command runs, never
   `--target-hostname`.
-- Each list that can grow takes `--limit` and `--offset`.
+- Each list that can grow takes `--limit` and `--offset`. A list that pages by a
+  cursor, such as `audit export`, takes `--limit` and `--after`.
 - Flags are kebab-case. A boolean has the name of what it turns on.
 
 ### Renamed on 12 November 2026
@@ -387,14 +388,21 @@ osapi generates the commands of a behavior from its method names.
 (`remove`, `add`, `describe`, `show`, `rm`, `ls`, `new`, `destroy`), and names
 the verb to use. A read is `list`, `get` or `status`.
 
-## Two flags every command inherits
+## `--json` and `--target`
 
 `--json`, `-j` is global. The root command declares it one time.
 
-`client node` declares `--target`, `-T` one time, with the default `_all`. It
-accepts a hostname, the reserved values `_any` and `_all`, or a label selector
-such as `group:web.dev`. No domain declares it again. Thus its meaning cannot
-become different between domains.
+Each command that runs on hosts declares `--target`, `-T`, a read too. The
+command generator writes it from the `hostname` field of the method, so its help
+and its values are the same in each command. It accepts a hostname, the reserved
+values `_any` and `_all`, or a label selector such as `group:web.dev`. It has no
+default, and each such command requires it. Thus the CLI refuses a reboot with
+no `--target`, and the reboot does not go to each host. `--target _all` is the
+fan-out, and the caller sets it (osapi-io/osapi#1786).
+`TestEveryHostCommandNeedsATarget` in `cmd/` fails on a command whose `--target`
+is not there, has a default, or is not required. `client node` has no `--target`
+of its own. A command of the controller, such as `agent`, `job` or `audit`, has
+no target.
 
 ## JSON returns before anything is formatted
 
@@ -538,12 +546,20 @@ its output, and nothing renders it.
 
 ## Errors go through one handler
 
-`cli.HandleError` unwraps an `APIError`, prints the status code and message as
-`✗ api error (403): …`, and exits with a value that is not zero. 120 of the
-commands call it. That is each command that can fail. `cli.LogFatal` does the
-same for each error that stops a command from starting, for example a config
-that does not load, with the details in gray below it. Only `cmd/` calls it.
-Code in `internal/` returns the error, and the command calls `LogFatal`.
+`cli.HandleError` unwraps an `APIError` and prints the status code and message
+as `✗ api error (403): …`. It does not exit. It records the exit code, and the
+command returns. A command that fails returns its error. `Execute` in
+`cmd/root.go` prints that error and returns the exit code. `main` calls
+`os.Exit` with that code. Nothing else calls `os.Exit`. Thus each deferred step
+of a command runs before the process stops (osapi-io/osapi#1770).
+
+An error that stops a command before it starts, for example a config that does
+not load, is a `cli.FatalError`. `Fatal` in `internal/cli/log.go` makes it, with
+the details. `Execute` prints it with the details in gray below it, and the
+process exits 1. The config loads in the `PersistentPreRunE` of the root
+command, so a config that does not load fails each command. Before
+osapi-io/osapi#1770, `cli.LogFatal` printed this error and exited at once, and
+the deferred steps did not run.
 
 A command does not decide what an error means, and does not print its own
 message. The user sees the status code that the API declared.

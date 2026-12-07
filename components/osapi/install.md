@@ -9,7 +9,7 @@ chain of the behaviors that osapi has: `group`, `user`, `directory`, `file`,
 
 ```bash
 sudo osapi install --url <url>                       # NATS, the controller and the agent
-sudo osapi install --agent --join <join string>      # only an agent, which joins a controller
+sudo osapi install --agent --join - < join.txt       # only an agent, which joins a controller
 sudo osapi install --url <url> --dry-run             # what the install changes, and no change
 sudo osapi install --url <url> --restart             # also restart each component
 sudo osapi uninstall                                 # stop and remove each component
@@ -118,12 +118,18 @@ file is not there. After that, the content is the admin's, and a second run does
 not replace an edit. Each run sets the owner and the mode of each config, also
 of a config that the host had before the install: a service cannot read a config
 that root owns with mode 0600, and restarts each 5 seconds. `--join` on a host
-that has the config of the agent refuses, and names the file. To join again,
-remove the config, or run `osapi uninstall --purge` first.
+that has the config of the agent refuses, and names the file. `--join` is a
+secret flag: `--join -` reads the join string from standard input
+(osapi-io/osapi#1947). The install refuses a join string in the flag, because
+the process list shows it to each user. It also refuses a vault reference,
+because the host has no vault before the install. To join again, remove the
+config, or run `osapi uninstall --purge` first.
 
-`--dry-run` calls the `get` method of the behavior. Some steps of the install
-are not in its plan yet (osapi-io/osapi#2044). It reads each item of the chain,
-and prints each step that the install would change. It changes nothing.
+`--dry-run` calls the `get` method of the behavior. It reads each step that
+`update` takes, in the same order: the enabled list of the broker, the copies of
+the NATS credentials, the rescue units, the socket of the broker, each unit, the
+restarts, and the owner and the mode of each file (osapi-io/osapi#2044). It
+prints each step that the install would change. It changes nothing.
 
 ## Platforms
 

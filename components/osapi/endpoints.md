@@ -54,7 +54,7 @@ command is the current list.
 | --------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | admission | list, get, admit, reject, revoke, delete                      | a key in the path (`{machine_id}`); actions on the key (`/admission/{machine_id}/admit`); a query filter of the state; 409                                                                                                                                                                                                                               |
 | agent     | facts, list, get, join, drain, getconfig, setconfig, undrain  | a fixed sub-path beside the key (`/agent/facts`), so the order of the routes is important; a key in the path (`{hostname}`); actions on the key (`/agent/{hostname}/drain`); a public method with no command, which a join token authorizes (`join`); a word in the path and in the command, `.Sub("config")` (`/agent/config/{hostname}`, `config get`) |
-| audit     | list, get, export                                             | pagination (`limit`, `offset`) and a total; an export of each entry                                                                                                                                                                                                                                                                                      |
+| audit     | list, get, export                                             | pagination (`limit`, `offset`) and a total; an export by a cursor, `.Pages("after", "next")`                                                                                                                                                                                                                                                             |
 | catalog   | get                                                           | one document, not a list; an enum of the spec from a registry (`Permission`, `OperationID`); the permission `catalog:read`, which each built-in role has                                                                                                                                                                                                 |
 | file      | list, stale, get, upload, update, delete                      | a multipart upload; 201 with `Location`; 200 for a file that exists; 409; 404 for an update of a file that is not there; 503 when no Object Store is set                                                                                                                                                                                                 |
 | health    | liveness, ready, status                                       | no auth for liveness and ready, which probes call; 503; the permission `health:read`                                                                                                                                                                                                                                                                     |
@@ -274,6 +274,13 @@ var Group = endpoint.Register(endpoint.Define(
   the permission that covers each command under it. A parent that has flags or
   hooks, such as `client` and `client node`, stays in `cmd/`. So does
   `client controller`, while its `key` command is hand-written.
+
+- **`.Pages("after", "next")`** makes a method a
+  [cursor list](api.md#a-list-is-items-and-total_items). `after` is a string
+  query field of the input, and `next` is a string field of the output, empty on
+  the last page. `validate` checks the two fields. The command reads each page,
+  with `after` set to the `next` of the page before, and prints each page when
+  it reads it. The export of the audit log uses it (osapi-io/osapi#1861).
 
 ## What it generates
 
