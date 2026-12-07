@@ -161,8 +161,8 @@ within 2 s.
 ## A reboot during the trial
 
 The unit of a job does not survive a reboot: the template has no `[Install]`
-section, so nothing starts an instance at boot. `osapi agent service install`
-installs one more unit, `osapi-rescue-boot.service`. At boot it runs
+section, so nothing starts an instance at boot. `osapi install` installs one
+more unit, `osapi-rescue-boot.service`. At boot it runs
 `osapi agent rescue --all`, which rolls back each change that has a snapshot,
 and finishes each rescue that a reboot or a kill stopped half way. After a
 reboot the controller can no longer confirm a change from before it, so each one
@@ -192,10 +192,10 @@ the second would put that file back after the rescue of the first removed it.
 
 ## The rescue unit and its broker calls
 
-`osapi agent service install` writes the template
-`/etc/systemd/system/osapi-rescue@.service`: a service of type `notify` whose
-command is `osapi -f <config> agent rescue --wait --job %i`. A pending change
-starts the instance `osapi-rescue@<job>.service` with
+`osapi install` writes the template `/etc/systemd/system/osapi-rescue@.service`:
+a service of type `notify` whose command is
+`osapi -f <config> agent rescue --wait --job %i`. A pending change starts the
+instance `osapi-rescue@<job>.service` with
 `systemctl start osapi-rescue@<job>.service`, and a confirm stops it with
 `systemctl stop`. The template is owned by root, and the unit names the command
 that root runs. The agent is not root ([Least privilege](least-privilege.md)),
@@ -268,8 +268,8 @@ fails, the unit writes its output, cut to 64 KiB, in
 `/run/osapi/rescue-check/<job>.output`, a file in a directory of root. The agent
 can read it and cannot write it, and it puts the output in the error of the job.
 Root removes the output at a later check, after the agent removed its request.
-`systemctl start` returns the exit status of the check.
-`osapi agent service install` writes both templates.
+`systemctl start` returns the exit status of the check. `osapi install` writes
+both templates.
 
 The netplan behavior also runs `netplan generate` and `netplan apply` as root,
 with no other argument. Its declared calls name exactly those arguments.

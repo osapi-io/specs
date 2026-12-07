@@ -251,10 +251,10 @@ connection made each agent write millions of log lines in each 30 seconds.
 
 **A start with NATS down exits.** The agent and the controller connect, then
 open their buckets at once, so `RetryFirstConnect` is off. A process that starts
-before NATS fails, and its service manager starts it again: the unit of
-`osapi agent service install` has `Restart=always`, and its plist and the plists
-of the lab have `KeepAlive`. A one-time command, such as `osapi nats setup`,
-fails at once on a wrong address.
+before NATS fails, and its service manager starts it again: the unit that
+`osapi install` writes has `Restart=always`, and its plist and the plists of the
+lab have `KeepAlive`. A one-time command, such as `osapi nats setup`, fails at
+once on a wrong address.
 
 **An agent runs up to `agent.max_jobs` jobs of each consumer at the same time.**
 Before nats-client v1.5.0, `MaxInFlight` did nothing, and each consumer ran one
