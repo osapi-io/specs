@@ -575,6 +575,26 @@ fewer clients, such as `cli`. Each run writes `.lab/int/<vm>-<client>.log`. The
 lab has no recipe of its own for this: `just go-unit-int` in osapi is the one
 entry point.
 
+**The VMs run at the same time.** A full pass in sequence takes some hours. Each
+VM is a different target, so `just int` starts one chain for each VM in the
+background. The clients of one VM run in sequence in their chain, because they
+write the same host. First the recipe builds osapi and the suite one time, into
+the build cache of Go, and writes `.lab/int/build.log`. Thus a build error shows
+one time, and the runs do not compile the same packages at the same time. The
+runs share no local files. Each run has its own temporary directory, its own
+ports and its own binary, and the build cache of Go is safe for runs at the same
+time. When each chain stops, the recipe prints one line for each VM and client,
+and the time of the pass. It fails if one run fails. A background process
+ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each chain.
+
+The runs share one controller. Thus the suite gives each run its own names on
+the controller. Each object that a run uploads has a prefix of the run. A run
+finds its own failed job by a user name with the stamp of the run
+(osapi-io/osapi#1950). Thus the cleanup of one run does not delete what a
+different run uses. The netplan rescue scenario is an exception. It finds its
+job by the interface name `osapi8`, which each target uses, so a run can read
+the job of a different target (osapi-io/osapi#1983).
+
 **Ansible, not a justfile of shell.** The first version was bash in the
 justfile. It had a render script for templates, an scp loop for the VMs and a
 sudo check written by hand. It also needed a copy of the repository on the hub,
