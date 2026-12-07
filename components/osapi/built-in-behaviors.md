@@ -15,16 +15,15 @@ so.
 
 uptime, os, memory, load and disk moved together. Each one reads through
 `host.Host`, not gopsutil, so that the fake host can run their examples.
-hostname moved with them. Its `update` runs only on the Debian family, with
-`.On`.
+hostname moved with them. Its `update` runs `hostnamectl` on each Linux family.
 
 `status` is the summary of a node, at `GET /api/node/{hostname}/status`
 (osapi-io/osapi#945). It requires the hostname, uptime, os, load, memory and
 disk behaviors, and calls the `get` of each through `behavior.Call`. A read that
 fails is in `errors`, and the other reads still answer.
 
-gohai reads the timezone on each platform, and `timedatectl` sets it on the
-Debian family (osapi-io/osapi#964).
+gohai reads the timezone on each platform, and `timedatectl` sets it on each
+Linux family (osapi-io/osapi#964).
 
 ## sysctl
 
@@ -41,9 +40,12 @@ host as it is, and sysctl now does the same.
 
 Packages are two behaviors (osapi-io/osapi#964). `package` reads through gohai
 on each platform, and installs and removes with `apt-get` on the Debian family.
-Its Go package is `packages`, because `package` is a Go keyword.
+Its writes have a `.Limited` reason: dnf and zypper come with
+osapi-io/osapi#2001. Its Go package is `packages`, because `package` is a Go
+keyword.
 
-`updates` lists and refreshes the package index with apt. It is under the
+`updates` lists and refreshes the package index with apt, on the Debian family
+only, with the same `.Limited` reason (osapi-io/osapi#2001). It is under the
 collection of `package`, with `behavior.Under`:
 `osapi client node package updates list|update`, at
 `/api/node/{hostname}/package/updates`. Its permissions are `package:read` and
@@ -63,7 +65,7 @@ either, because the CI runner prints them on each run.
 ## Services
 
 gohai reads the services of each Linux host with `systemctl`
-(osapi-io/osapi#991). On the Debian family, `create` and `update` deploy an
+(osapi-io/osapi#991). On each Linux family, `create` and `update` deploy an
 uploaded object, or the `content` of the input, as
 `/etc/systemd/system/osapi-<name>.service`, through the `object` and
 `managedfile` behaviors. A deploy of `content` reads no object
@@ -145,7 +147,7 @@ components. Each method is a step of root, through the root broker:
 
 `schedule` writes cron files (osapi-io/osapi#1106). Its `create`, `update` and
 `delete` get the object through `object`, and write the cron file through
-`managedfile`, on the Debian family. Its `list` and `get` read the records of
+`managedfile`, on each Linux family. Its `list` and `get` read the records of
 `managedfile` for the files in `/etc/cron.d` and in
 `/etc/cron.{hourly,daily,weekly,monthly}`. Thus they show only the entries that
 osapi deployed. These entries are not facts of the host, so gohai does not read
@@ -301,7 +303,7 @@ broker.
 
 `group` moved alone (osapi-io/osapi#992). It reads the groups through gohai on
 each Linux family from `/etc/group`. Thus Fedora answers `list` and `get`. It
-changes groups on the Debian family. Its permissions are `group:read` and
+changes groups on each Linux family. Its permissions are `group:read` and
 `group:write`, the name of the behavior, not `user:read` and `user:write`. A
 custom role that named `user:write` for groups must name `group:write`.
 
@@ -309,8 +311,10 @@ custom role that named `user:write` for groups must name `group:write`.
 password on the controller, so the job has only the hash
 ([a step on the controller](behaviors.md#a-step-on-the-controller)). The
 behavior reads through the users collector of gohai on each platform, and
-changes users on the Debian family. Its writes are `AdminOnly()`, because an
-account gets to root.
+changes users on each Linux family. Its writes are `AdminOnly()`, because an
+account gets to root. `useradd` differs by family: its default shell is
+`/bin/sh` on the Debian family and `/bin/bash` on Fedora and SUSE, and Fedora
+and SUSE also make a mail spool. The examples of `create` show each family.
 
 `password` is under `user`, with `behavior.Of` (osapi-io/osapi#1258):
 `osapi client node user password update`, at
@@ -326,7 +330,7 @@ permits `.Always()` on an `update`, as on an action, and the tests run it once.
 
 `sshkey` is under `user`, with `behavior.Of` (osapi-io/osapi#993):
 `osapi client node user sshkey`. It reads through the ssh collector of gohai,
-and writes `~/.ssh/authorized_keys` on the Debian family. Its writes are
+and writes `~/.ssh/authorized_keys` on each Linux family. Its writes are
 `AdminOnly()` too. The two behaviors declare `user:read` and `user:write`, which
 are not built-in permissions now.
 
@@ -382,12 +386,32 @@ of the host, so it does not go through gohai. The lab found that the
 hand-written domain ran `chronyc sources -c`, which prints the table and not
 CSV. Thus each host returned no servers.
 
-The writes go through `managedfile` to
-`/etc/chrony/sources.d/osapi-ntp.sources`, so the file-state bucket records the
-file. The rule `ntp_server` checks each server: a hostname or an IP address. The
-hand-written domain checked only that the list was not empty, so a server with a
-line break could add a directive to the file. In a container, which uses the
-clock of its host, each method reports `skipped`.
+The writes go through `managedfile`, so the file-state bucket records the file.
+The file and the command that applies it depend on the family:
+
+| Family             | File                                      | Applies it with             |
+| ------------------ | ----------------------------------------- | --------------------------- |
+| Debian             | `/etc/chrony/sources.d/osapi-ntp.sources` | `chronyc reload sources`    |
+| SUSE, Fedora, RHEL | `/etc/chrony.d/osapi-ntp.conf`            | `systemctl restart chronyd` |
+
+Only the stock config of the Debian family has a `sourcedir` line, and
+`chronyc reload sources` reads only such a directory. The stock config of
+openSUSE has `confdir /etc/chrony.d`, but chrony reads a `confdir` only when it
+starts. Thus a change on SUSE and the RHEL family restarts chronyd. A failure of
+the reload or the restart is a warning: the file is written, and chrony reads it
+at its next start.
+
+The stock `/etc/chrony.conf` of Fedora reads no directory. osapi does not change
+the config of the host. Thus, before a `create` or an `update` on SUSE or the
+RHEL family, the provider looks for a `confdir` line that names `/etc/chrony.d`,
+in `/etc/chrony.conf`, or in `/usr/etc/chrony.conf` when the first is not there.
+If the line is not there, the write fails and tells a person to add
+`confdir /etc/chrony.d`. A host with neither file fails as not installed. `get`
+and `delete` need no change to the config. The rule `ntp_server` checks each
+server: a hostname or an IP address. The hand-written domain checked only that
+the list was not empty, so a server with a line break could add a directive to
+the file. In a container, which uses the clock of its host, each method reports
+`skipped`.
 
 ## Processes
 
@@ -410,11 +434,11 @@ of `signal` has `NotLive`, and the lab tests it by hand
 ## Power
 
 `reboot` and `shutdown` are actions (osapi-io/osapi#1111), so their permission
-is `power:execute`, and the `operator` role has it. On the Debian family each
+is `power:execute`, and the `operator` role has it. On each Linux family each
 one runs `shutdown -r -- +N` or `shutdown -h -- +N` as root, in the privileged
 step `shutdown`. The `--` stops a message that starts with `-` from becoming an
-option. A container and the other Linux families report `skipped`. Each method
-has `.Disrupts`, so the integration test does not run it on a live host.
+option. A container reports `skipped`. Each method has `.Disrupts`, so the
+integration test does not run it on a live host.
 
 ## Command
 
