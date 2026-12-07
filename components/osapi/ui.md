@@ -403,7 +403,11 @@ The preflight refuses nothing. **Run** runs each step that can run, in order,
 and continues after a step fails. Each step that ran shows its job and its
 trace, its result, and the chain of calls of its job on each host. The bar with
 Run is pinned to the bottom of the window. After a run, the bar says what the
-run did, such as `3 ran: 3 ok`, and has Clear, to start over, and Run again.
+run did, and has Clear, to start over, and Run again. The bar counts each host
+of each step that ran, as the summary of the CLI does, such as
+`3 ran: 3 hosts: 3 ok`. A step that ran can still have a host that failed. A
+step whose call failed, such as a refusal of the controller, is a step that
+failed to run, such as `2 ran: 1 host: 1 ok; 1 failed to run` (osapi#1966).
 
 **Export YAML** shows the plan as a workflow file, read only, with a button that
 copies it. A step with no target has a comment in place of its target. A plan

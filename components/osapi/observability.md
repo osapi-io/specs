@@ -104,7 +104,7 @@ these spans instead of `job.publish`:
 | `job.summary`                                                       | the job client                  |                           |
 | `agent.list`, `agent.get`, `agent.timeline`                         | the job client                  | the count, or the agent   |
 | `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete` | `internal/controller/admission` | the count, or the machine |
-| `audit.list`, `audit.get`, `audit.export`                           | `internal/audit`                | the count, or the entry   |
+| `audit.list`, `audit.get`, `audit.scan`                             | `internal/audit`                | the count, or the entry   |
 | `traces.read`                                                       | `internal/telemetry/traces`     | the trace ID              |
 
 Without them, `trace get` showed `GET /api/job` with only the two response
