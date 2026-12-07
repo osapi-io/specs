@@ -414,6 +414,13 @@ there. If that config does not have a `confdir` line for `/etc/chrony.d`:
   `/usr`, because a package update replaces it. The stock config of openSUSE has
   the line, so this occurs only when a person changed it.
 
+The step also makes `/etc/chrony.d` when the host does not have it, as on a
+stock Fedora host. The write of the drop-in cannot make it: the unit of that
+write opens only `/etc/chrony.d` with `ReadWritePaths=-`, and systemd skips a
+directory that is not there. The step writes `/etc/chrony.conf`, so its unit
+opens `/etc`. The agent runs the step when the line or the directory is not
+there.
+
 A host with neither file fails as not installed. `delete` removes only the
 drop-in file and leaves the `confdir` line. The config has no record in the
 file-state bucket, so osapi does not own it. `get` does not read the config.
