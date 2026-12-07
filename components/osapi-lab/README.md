@@ -428,14 +428,17 @@ the server cannot write fails.
 
 ### The tools
 
-| Tool          | Input                       | Gives                                                                                                    |
-| ------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `lab_status`  | none                        | the holder of the lock and its start, the health and build of the controller, each agent, the last build |
-| `int_summary` | run ID, VMs, clients        | for each VM and client: pass, fail, incomplete or missing, the time, new and known failures              |
-| `denials`     | VMs, since (`1h`, RFC 3339) | the SELinux AVCs and AppArmor denials, grouped by source, target, class and permissions                  |
-| `pr_status`   | repository, number          | the head, the review labels, the last comment of each review and if it names the head, each check        |
+| Tool            | Input                         | Gives                                                                                                    |
+| --------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `lab_status`    | none                          | the holder of the lock and its start, the health and build of the controller, each agent, the last build |
+| `int_summary`   | run ID, VMs, clients          | for each VM and client: pass, fail, incomplete or missing, the time, new and known failures              |
+| `denials`       | VMs, since (`1h`, RFC 3339)   | the SELinux AVCs and AppArmor denials, grouped by source, target, class and permissions                  |
+| `pr_status`     | repository, number            | the head, the review labels, the last comment of each review and if it names the head, each check        |
+| `feedback`      | workflow, instead, wish, cost | the note that the server kept, with its time and its caller                                              |
+| `feedback_list` | limit (50, 500 at most)       | the notes, the newest first                                                                              |
 
-Each of these tools only reads. The tools that act come next:
+Each of these tools only reads the lab. `feedback` adds a note to
+`.lab/mcp/feedback.log` and changes nothing else. The tools that act come next:
 
 - `lab_session` takes and gives back the lock under a name.
 - `bump` and `int` start a run in the background and give its run ID at once.
@@ -466,6 +469,12 @@ a file, and each of them counts. `ausearch` reads stdin when stdin is not a
 terminal, so without `--input-logs` it reads the rest of the script. A VM that
 does not answer gets its error, and the other VMs keep their result. The window
 is 1 hour when the caller gives none, and 168 hours at most.
+
+`feedback` is for an agent that runs commands because no tool does the work. The
+note tells the workflow, what the agent ran in its place, the tool that it
+wishes existed, and what it cost. The owner reads the notes with
+`feedback_list`, and they decide which tool to build next. The schema of the
+tool requires a workflow and a wish. Each text has 2000 characters at most.
 
 `pr_status` reads the REST API through `gh api`, as the review model requires
 for a shared quota. A head with no checks is `none`, not `success`. A review
