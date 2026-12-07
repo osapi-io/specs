@@ -321,10 +321,67 @@ loaded. A new release changes the module when a behavior changes the allowlist,
 and the next `osapi install` loads it again. Debian and Ubuntu need no rule: the
 AppArmor of these hosts does not confine systemd or the agent.
 
-[osapi-io/osapi#2045](https://github.com/osapi-io/osapi/issues/2045) is the next
-phase: a confined domain and an AppArmor profile for each call, from its
-declared reads and writes, so the policy of the kernel also limits what a call
-reads.
+### The policy of the agent
+
+[osapi-io/osapi#2045](https://github.com/osapi-io/osapi/issues/2045) builds
+this. The agent gets its own SELinux domain, `osapi_agent_t`, and its own
+AppArmor profile, `osapi-agent`. Thus the policy of the kernel also limits what
+the agent reads, under the sandbox of [its unit](#the-agents-unit). A host gets
+the policy of its family: SELinux on Fedora, RHEL and openSUSE, and AppArmor on
+Debian and Ubuntu.
+
+One generator writes both, so that each policy lets the agent do the same
+things. `internal/securitypolicy` first makes a model with no syntax of SELinux
+or AppArmor. Each rule of the model is a read or a write of a path, a program
+that the agent runs, a connection to a Unix socket or to the network, or a
+capability. Each rule names the platforms where it applies, and the declaration
+that it comes from. The model comes from these declarations:
+
+| Declaration                                                        | Rules of the model  |
+| ------------------------------------------------------------------ | ------------------- |
+| `Reads` of each collector of gohai, its `Files` and its `Commands` | read, run a program |
+| `Method.Runs` of each behavior                                     | run a program       |
+| The files of the agent in the install: its config and its state    | read, write         |
+| The socket of the broker, `/run/osapi/privileged.sock`             | connect             |
+| The NATS server in the config of the agent                         | network             |
+
+The calls of the broker are not in the model, because they do not run in the
+agent. The [sandbox of a call](#the-sandbox-of-a-call) and the module above
+limit them. A domain for each call is a different decision,
+[osapi-io/osapi#2074](https://github.com/osapi-io/osapi/issues/2074).
+
+Two renderers take the model. The SELinux renderer adds `osapi_agent_t` to the
+CIL module, with an `allow` rule for each rule of the model. A path gets its
+type from a table of labels, as the paths of `/etc` get theirs from `etcLabels`.
+A path with no label stops `go generate`. The AppArmor renderer writes the
+profile `osapi-agent`, with `<abstractions/base>` and a rule for each rule of
+the model. Each renderer also gives the list of the rules of the model that it
+wrote. A test makes the model from `behavior.All()` and the collectors, and
+fails when the list of a renderer is not equal to the model, for each platform.
+Thus the two policies cannot let the agent do different things. `go generate`
+writes both to `internal/behaviors/all/gen/`.
+
+The two policies start in complain mode: `typepermissive osapi_agent_t` in the
+module, and `flags=(complain)` in the profile. The kernel then records each
+access that the policy does not let, and does not stop it. The unit of the agent
+names the policy with `SELinuxContext=-` and `AppArmorProfile=-`. The `-` lets
+the agent start on a host that did not load the policy. `osapi install` writes
+the profile to `/etc/apparmor.d/osapi-agent` and loads it with
+`apparmor_parser -r`. It runs `apparmor_parser` as root in its own process, and
+declares it with `RunsIfPresent`, as it does `semodule`. `osapi uninstall` runs
+`apparmor_parser -R` and removes the file. `osapi agent policy get` prints the
+two policies. `osapi agent policy status` also tells whether AppArmor is
+enabled, from `/sys/kernel/security/apparmor`, and whether the profile is loaded
+and in complain mode.
+
+The lab finds what the declarations do not have. After `just int` on each VM,
+`ausearch -m avc` shows the records of `osapi_agent_t` on fedora-1 and
+opensuse-1, and `journalctl -k` shows the `apparmor="ALLOWED"` records of
+`osapi-agent` on ubuntu-1 and debian-1. Each record is a collector read, a
+program or a label that has no declaration. The fix goes in the declaration, not
+in a renderer, so that the other policy gets it too. When one run of `just int`
+on the four VMs gives no record, a last change removes complain mode from the
+two policies.
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
@@ -754,18 +811,19 @@ Thus a person sees why a list is short.
 
 ## What the install puts on a host
 
-| File                                            | Owner and mode     | What it is                                                         |
-| ----------------------------------------------- | ------------------ | ------------------------------------------------------------------ |
-| `/etc/systemd/system/osapi-agent.service`       | `root:root` 0644   | the agent, as `osapi`, in [its unit](#the-agents-unit)             |
-| `/etc/systemd/system/osapi-privileged.socket`   | `root:root` 0644   | the socket of the broker                                           |
-| `/etc/systemd/system/osapi-privileged@.service` | `root:root` 0644   | the broker, one instance for each connection                       |
-| `/etc/osapi/privileged`                         | `root:root` 0755   | the directory of the enabled list                                  |
-| `/etc/osapi/privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](#enabled-behaviors)                        |
-| `/etc/osapi/osapi.yaml`                         | `osapi:osapi` 0600 | the config of the agent                                            |
-| `/var/lib/osapi`                                | `root:root` 0755   | the state of osapi                                                 |
-| `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                             |
-| `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                                      |
-| `/var/lib/osapi/privileged/osapi.cil`           | `root:root` 0644   | the [SELinux module](#the-selinux-module), when SELinux is enabled |
+| File                                            | Owner and mode     | What it is                                                                     |
+| ----------------------------------------------- | ------------------ | ------------------------------------------------------------------------------ |
+| `/etc/systemd/system/osapi-agent.service`       | `root:root` 0644   | the agent, as `osapi`, in [its unit](#the-agents-unit)                         |
+| `/etc/systemd/system/osapi-privileged.socket`   | `root:root` 0644   | the socket of the broker                                                       |
+| `/etc/systemd/system/osapi-privileged@.service` | `root:root` 0644   | the broker, one instance for each connection                                   |
+| `/etc/osapi/privileged`                         | `root:root` 0755   | the directory of the enabled list                                              |
+| `/etc/osapi/privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](#enabled-behaviors)                                    |
+| `/etc/osapi/osapi.yaml`                         | `osapi:osapi` 0600 | the config of the agent                                                        |
+| `/var/lib/osapi`                                | `root:root` 0755   | the state of osapi                                                             |
+| `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                                         |
+| `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                                                  |
+| `/var/lib/osapi/privileged/osapi.cil`           | `root:root` 0644   | the [SELinux module](#the-selinux-module), when SELinux is enabled             |
+| `/etc/apparmor.d/osapi-agent`                   | `root:root` 0644   | the [profile of the agent](#the-policy-of-the-agent), when AppArmor is enabled |
 
 `osapi install` writes each of them, and makes the `osapi` user and the
 `osapi-admin` group when they are not there
@@ -801,14 +859,17 @@ StateDirectory=osapi/agent
 StateDirectoryMode=0711
 ConfigurationDirectory=osapi
 UMask=0077
+SELinuxContext=-system_u:system_r:osapi_agent_t:s0
+AppArmorProfile=-osapi-agent
 ```
 
 The unit is the same for each host. It does not change when the admin enables a
-behavior, because the agent never runs a program as root. `NoNewPrivileges=yes`
-stops each set-user-ID program, sudo too. The empty bounding set stops each
-capability. Thus a taken-over agent has one path to root: a request that the
-broker accepts. `Wants=` and `After=` start the socket of the broker before the
-agent, so the first request of the agent finds it.
+behavior, because the agent never runs a program as root. `SELinuxContext=` and
+`AppArmorProfile=` put the agent in [its policy](#the-policy-of-the-agent).
+`NoNewPrivileges=yes` stops each set-user-ID program, sudo too. The empty
+bounding set stops each capability. Thus a taken-over agent has one path to
+root: a request that the broker accepts. `Wants=` and `After=` start the socket
+of the broker before the agent, so the first request of the agent finds it.
 
 A behavior that reads through a group, such as `Groups("systemd-journal")` for
 the logs, adds the group to the unit, as `SupplementaryGroups=`, when the admin
@@ -1271,43 +1332,46 @@ way past that it finds becomes a probe in `behavior validate`.
 
 ## Not planned yet
 
-AppArmor (osapi-io/osapi#1911), as an optional profile rendered from the same
-`Writes`, `Reads` and `Runs`. It can only remove permissions. Thus it limits a
-root process, but it does not replace the broker. A confined SELinux domain for
-each call is osapi-io/osapi#2045.
+A confined SELinux domain and AppArmor profile for each call of the broker, not
+only for the agent. It is a decision, osapi-io/osapi#2074.
 
 ## Order of work
 
-1. Done: preflight ran one `sudo -n -l` and gave warnings, not a refusal (osapi
-   #693, #694). osapi-io/osapi#1943 removes that check, because sudo cannot give
-   root to a unit with `NoNewPrivileges=yes`. The preflight checks the groups,
-   the capabilities and the broker instead.
-2. Done: command exec and docker exec off by default (`agent.command.enabled`).
-3. Done, in osapi-io/osapi#1943 (osapi-io/osapi#1907): the root broker, the
-   declared calls, the privileged steps and the read steps, the enabled list,
-   the agent's unit, the install, the preflight, `privileges get`,
-   `.AdminOnly()` for each write that can reach root, and the integration write
-   examples as `osapi` under the real units in CI. The sections of this page
-   describe them.
-4. Done: gohai says what each collector needs privilege for (osapi-io/gohai#817,
-   released in gohai v1.22.0). The agent reads it to add the warnings of a read.
-5. Done in osapi-io/osapi#1945: a user for the NATS server and the controller,
-   the install of NATS and the controller, the defaults under `/var/lib/osapi`,
-   and the pages of each component in the osapi docs. Later: the `no access`
-   rows and `agent.epub` of `pki key list` and `pki key get`
-   (osapi-io/osapi#1986), the admin reads of the keys of NATS and the controller
-   (osapi-io/osapi#1985), and a rotation of the certificate that NATS does
-   itself (osapi-io/osapi#1984).
-6. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
-   page for the privileges of the agent. Build now: move the privilege part of
-   `architecture/security.md` into it (osapi-io/osapi#1908).
-7. In osapi-lab: each agent of the lab runs as `osapi` with the broker
-   (osapi-io/osapi-lab#115), and NATS and the controller of the hub run as their
-   own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
-   [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user) describes.
-8. Later: the `break-a-behavior` skill (osapi-io/osapi#1909).
-9. Later: command exec as a behavior (osapi-io/osapi#1910). Docker exec is one
-   (osapi-io/osapi#994).
+01. Done: preflight ran one `sudo -n -l` and gave warnings, not a refusal (osapi
+    #693, #694). osapi-io/osapi#1943 removes that check, because sudo cannot
+    give root to a unit with `NoNewPrivileges=yes`. The preflight checks the
+    groups, the capabilities and the broker instead.
+02. Done: command exec and docker exec off by default (`agent.command.enabled`).
+03. Done, in osapi-io/osapi#1943 (osapi-io/osapi#1907): the root broker, the
+    declared calls, the privileged steps and the read steps, the enabled list,
+    the agent's unit, the install, the preflight, `privileges get`,
+    `.AdminOnly()` for each write that can reach root, and the integration write
+    examples as `osapi` under the real units in CI. The sections of this page
+    describe them.
+04. Done: gohai says what each collector needs privilege for
+    (osapi-io/gohai#817, released in gohai v1.22.0). The agent reads it to add
+    the warnings of a read.
+05. Done in osapi-io/osapi#1945: a user for the NATS server and the controller,
+    the install of NATS and the controller, the defaults under `/var/lib/osapi`,
+    and the pages of each component in the osapi docs. Later: the `no access`
+    rows and `agent.epub` of `pki key list` and `pki key get`
+    (osapi-io/osapi#1986), the admin reads of the keys of NATS and the
+    controller (osapi-io/osapi#1985), and a rotation of the certificate that
+    NATS does itself (osapi-io/osapi#1984).
+06. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
+    page for the privileges of the agent. Build now: move the privilege part of
+    `architecture/security.md` into it (osapi-io/osapi#1908).
+07. In osapi-lab: each agent of the lab runs as `osapi` with the broker
+    (osapi-io/osapi-lab#115), and NATS and the controller of the hub run as
+    their own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
+    [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
+    describes.
+08. Later: the `break-a-behavior` skill (osapi-io/osapi#1909).
+09. Later: command exec as a behavior (osapi-io/osapi#1910). Docker exec is one
+    (osapi-io/osapi#994).
+10. Build now: [the policy of the agent](#the-policy-of-the-agent), in complain
+    mode, then in enforce mode after a clean run in the lab
+    (osapi-io/osapi#2045).
 
 Two problems found during this work are fixed. The agent no longer replaces a
 key that it cannot read (osapi #695). `osapi client agent delete` removes the
