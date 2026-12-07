@@ -628,6 +628,13 @@ file with the set-user-ID, set-group-ID or sticky bit, and a file with more than
 one link. Thus a link that the `osapi` user made cannot send a write of root to
 a different file.
 
+A directory can have the set-group-ID bit. Then each new file in the directory
+gets the group of the directory, as the state directories of the components need
+(`2750` and `2770`). The guard sets the bit only on a directory: before
+`fchmod`, it reads the type of the descriptor. It still refuses the set-user-ID
+bit and the sticky bit on a directory, and each special bit on a file. The
+`directory` behavior sets the bit with its `make` step.
+
 A read through the guard opens only a regular file, with the same walk. It
 refuses a FIFO, a socket, a device, a directory, a link, a file with more than
 one link and a file with a special bit, and it reads at most 1 MiB. `Mkdir` and
@@ -637,7 +644,8 @@ one link and a file with a special bit, and it reads at most 1 MiB. `Mkdir` and
 The walk follows no link at all. It also moves a file with `renameat` and
 removes one with `unlinkat`, through the descriptor of the directory. The guard
 also refuses a temporary file or directory that it does not name, a new link,
-and the removal of a directory tree.
+and the removal of a directory tree. The `remove` step of `directory` removes a
+tree one entry at a time, and the guard checks each removal.
 
 ### Read steps
 

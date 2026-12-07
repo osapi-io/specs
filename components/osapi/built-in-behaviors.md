@@ -67,7 +67,9 @@ gohai reads the services of each Linux host with `systemctl`
 uploaded object, or the `content` of the input, as
 `/etc/systemd/system/osapi-<name>.service`, through the `object` and
 `managedfile` behaviors. A deploy of `content` reads no object
-([A host with no cluster](behaviors.md#a-host-with-no-cluster)). `delete`,
+([A host with no cluster](behaviors.md#a-host-with-no-cluster)). A name that
+ends in `@`, such as `app@`, is a template unit, `osapi-app@.service`. systemd
+starts a template only as an instance, so osapi only deploys it. `delete`,
 `start`, `stop`, `restart`, `enable` and `disable` are actions on a service that
 osapi deployed.
 
@@ -113,6 +115,31 @@ stale list of the controller reads the object from that record.
 
 The upload, list, get and delete of objects stay with the file endpoints of the
 controller ([endpoints](endpoints.md)).
+
+## Directories
+
+The `directory` behavior makes a directory with its owner, its group and its
+mode, reads one, and removes one, at `/api/node/{hostname}/directory`
+(osapi-io/osapi#1946). `osapi install` uses it for the state directories of the
+components. Each method is a step of root, through the root broker:
+
+- `update` makes the directory and the parents that are not there, or keeps the
+  directory that is there. Then it sets the owner, the group and the mode. The
+  mode can have the setgid bit, such as `2770`. Then each new file in the
+  directory gets the group of the directory. The step refuses a setuid bit and a
+  sticky bit. A directory that has the mode and the owner already reports
+  `changed: false`.
+- `get` reads whether the directory is there, its mode in octal, and its owner
+  and its group by name. It shows an account that the host does not have by its
+  ID.
+- `delete` removes an empty directory. With `recursive`, it removes each entry
+  first, by its own path. Thus it removes a link in the tree, not the file that
+  the link names. It refuses a directory of the system, such as `/etc` or
+  `/var/lib`.
+- A path that is there and is not a directory is refused. The guard of the step
+  refuses a link at each component of the path.
+
+`update` and `delete` are admin only, because a directory at each path is root.
 
 ## Schedules
 
