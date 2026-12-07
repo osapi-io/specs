@@ -6,11 +6,13 @@ command builds your osapi branch, with the uncommitted changes, and restarts all
 of the fleet on it. People restart osapi and send new builds here, by hand,
 before a release.
 
-It has no Go and ships nothing. Its content is:
+It ships nothing. Its content is:
 
 - Ansible roles and playbooks that `uv` runs
 - Packer templates for the VM images
 - a justfile that calls them
+- an MCP server in Go, which gives agents typed tools for the lab
+  ([The MCP server](#the-mcp-server))
 
 ## The shape
 
@@ -352,6 +354,110 @@ it cannot read, and does not break it.
 
 The lock play refuses a run whose inventory has no hub: it would hold nothing
 (osapi-io/osapi-lab#93).
+
+## The MCP server
+
+The MCP server gives an agent, or a person, typed tools for the lab, in place of
+recipes and text output. It is a Go module at the root of osapi-lab: `main.go`
+and `internal/`. It uses the official Go SDK of MCP, over streamable HTTP, at
+the path `/mcp` (osapi-lab#127).
+
+```
+   caller on the tailnet                   machine that runs just
+ ┌───────────────────────┐  HTTP :8765   ┌──────────────────────────────────┐
+ │ Claude Code, an agent │──────────────►│ osapi-lab-mcp  (launchd agent)   │
+ └───────────────────────┘   tailnet     │  WhoIs ─► tailscaled local API   │
+                                         │  ssh -F .lab/ssh/config ─► hub, VMs
+                                         │  .lab/bin/osapi client ─► API    │
+                                         │  gh api ─► GitHub REST           │
+                                         └──────────────────────────────────┘
+```
+
+### Where it runs
+
+The server runs on the machine that runs `just`, not on the hub. Its tools read
+`.lab`, run the osapi client of `.lab/bin`, and use the SSH config of the lab.
+That machine has these files, the osapi checkout and `gh`. The hub has none of
+them. A second `.lab` on the hub would make a second NATS operator, and each
+credential of the lab would stop. The server reads the tailnet addresses of the
+machine from the local API of Tailscale, and listens only on them. Thus a move
+of the driver to the hub later changes the deployment, not the code.
+
+`just mcp` runs `playbooks/mcp.yml` on this machine. The `mcp_server` role
+builds the server into `.lab/bin/osapi-lab-mcp`, admits it through the macOS
+firewall with the `firewall` role, and runs it under launchd as
+`io.osapi.lab.mcp`, with the `PATH` of the run. It restarts the server when the
+binary changed. `just mcp-stop` stops it. The firewall holds each incoming
+connection to a new unsigned binary, also when it reports the binary as
+permitted, until the firewall admits that build. Thus each new build goes
+through the role. A connection from the same machine to its own tailnet address
+also does not reach the server: Tailscale on macOS does not deliver it. Connect
+from a different peer.
+
+A client connects with its URL on the tailnet:
+
+```bash
+claude mcp add --transport http osapi-lab http://<driver>.<tailnet>.ts.net:8765/mcp
+```
+
+### Who calls
+
+Each request goes to the local API of Tailscale with `WhoIs` on its remote
+address. A request from an address that is not a peer gets 403. The server
+writes the caller into the request in the header `X-Osapi-Lab-Caller`, and first
+deletes the header that the client sent. Thus a caller cannot give itself a
+different name.
+
+Each call of a tool writes one line of JSON to `.lab/mcp/audit.log`: the time,
+the login, the node and its tags, the address, the tool, the input, the outcome,
+the error and the time that it took. A call whose line the server cannot write
+fails. A tagged node has no login, and its tags name it.
+
+### The tools
+
+| Tool          | Input                       | Gives                                                                                                    |
+| ------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `lab_status`  | none                        | the holder of the lock and its start, the health and build of the controller, each agent, the last build |
+| `int_summary` | run ID, VMs, clients        | for each VM and client: pass, fail, incomplete or missing, the time, new and known failures              |
+| `denials`     | VMs, since (`1h`, RFC 3339) | the SELinux AVCs and AppArmor denials, grouped by source, target, class and permissions                  |
+| `pr_status`   | repository, number          | the head, the review labels, the last comment of each review and if it names the head, each check        |
+
+Each of these tools only reads. The tools that act come next:
+
+- `lab_session` takes and gives back the lock under a name.
+- `bump` and `int` start a run in the background and give its run ID at once.
+- `vm_exec` runs one command on a VM, with its output.
+
+A long run never holds a call open. The run ID goes to `int_summary` and to a
+status tool. No tool runs `teardown` or changes a security setting of the lab,
+such as the firewall or the sudo rules. A person asks for those (AGENTS.md).
+
+`lab_status` reads the lock on the hub over `ssh -F .lab/ssh/config lab-hub`.
+The `client` role writes the `lab-hub` host into that config. A part that the
+server cannot read, such as a controller that is down, goes into `errors`, and
+the other parts stay.
+
+`int_summary` reads `.lab/int/<vm>-<client>.log`, where `just int` writes, or
+`.lab/runs/<id>/int/` for a run ID. A failed test that has a failed subtest
+names nothing new, so the tool reports only the deepest failures.
+`known-failures.yaml` of osapi-lab names each known failure: a test, which also
+covers its subtests, the URL of its issue, and VMs and clients that limit it. A
+failure with no failed test, such as a build error, gives the last 20 lines of
+the log.
+
+`denials` reads each VM in parallel, with `ausearch --input-logs` where auditd
+runs and with `journalctl -k`. It counts a record that both have one time, by
+its audit time and serial. `ausearch` reads stdin when stdin is not a terminal,
+so without `--input-logs` it reads the rest of the script. A VM that does not
+answer gets its error, and the other VMs keep their result. The window is 1 hour
+when the caller gives none, and 168 hours at most.
+
+`pr_status` reads the REST API through `gh api`, as the review model requires
+for a shared quota. A head with no checks is `none`, not `success`. A review
+comment counts for the head only when it names a prefix of the head commit.
+
+A name that goes to `ssh`, such as a VM or a run ID, must be a name of the lab
+and match `[a-z0-9][a-z0-9._-]*`. Thus no input becomes an option of `ssh`.
 
 ## Each component as its own user
 
@@ -786,8 +892,10 @@ the exception for a deploy: it keeps its state until a rebuild.
 ## Where it sits
 
 It depends on osapi as a checkout, not as a module: it builds whatever the
-inventory points at. Its justfile fetches the `md`, `just` and `ansible` modules
-from [osapi-justfiles](../osapi-justfiles/README.md). Nothing depends on it.
+inventory points at. Its justfile fetches the `go`, `md`, `just` and `ansible`
+modules from [osapi-justfiles](../osapi-justfiles/README.md). The MCP server
+uses the Go SDK of MCP and the local API client of Tailscale. Parts of it can
+move into `osapi mcp serve` later (osapi-io/osapi#2019). Nothing depends on it.
 
 ## Not covered here
 
