@@ -83,7 +83,7 @@ that it took. For a tailnet caller, the caller is the login, the node and its
 tags. A tagged node has no login, and its tags name it. For a loopback caller,
 it is the local user, the process ID and the command. A call whose line the
 server cannot write fails. A call that the input schema refuses has no line
-(osapi-io/osapi-lab#129).
+(osapi-io/osapi-mcp#2).
 
 ## The tools
 
