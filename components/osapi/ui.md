@@ -365,6 +365,9 @@ can move up and down. The form of a step comes from the input of its method:
 - A field with the values of an enum is a select.
 - A list is a field of tags. Enter, a comma or a space adds a tag.
 - A flag is a checkbox, and an object is JSON.
+- A string that the input tags `form:"text"`, such as the content of a file or
+  of a unit, is a text area of several lines. A one-line field drops the line
+  breaks of a file, and systemd then refuses the unit.
 - A secret field takes a reference, `secret://<vault>/<key>`, from a picker
   beside it, as a text field takes a `@fact.` reference. The picker lists each
   key of each vault, grouped by vault, from `GET /api/secret` and

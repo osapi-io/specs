@@ -382,7 +382,7 @@ the host. Thus a host that answered with nothing is different from a host that
 did not answer. The generated API tests expected no row there, until route `get`
 gave the first example with an empty list (osapi-io/osapi#990).
 
-The platform, not the schema, reads two more tags:
+The platform, not the schema, reads these tags:
 
 - `render` tells how an output field shows in a table (`-` hides it, `bytes`,
   `age`, `status`). Thus the output of each behavior renders through one layout,
@@ -393,6 +393,11 @@ The platform, not the schema, reads two more tags:
   `key=vm.swappiness`. osapi records no other field. Thus by default, a password
   or the content of a file cannot get into a trace. A `secret.Value` field is
   never recorded, and `behavior validate` refuses it as the key.
+- `form:"text"` marks a string input as text of several lines, such as the
+  `content` of `file update`. The catalog gives it the kind `text`, and the form
+  of a step in the UI takes it in a text area, which keeps its line breaks.
+  `behavior validate` refuses another value, and the tag on a field that is not
+  a string.
 - `template:"vars"` marks a string input as a Go template. Its `.Vars` are in
   the input field `vars`, a `map[string]string`, which the CLI takes as
   `--vars key=value`. A template reads `.Facts`, `.Vars` and `.Hostname`, the
