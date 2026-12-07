@@ -26,6 +26,11 @@ credential of the lab would stop. The server reads the tailnet addresses of the
 machine from the local API of Tailscale, and listens on them and on `127.0.0.1`.
 Thus a move of the driver to the hub later changes the deployment, not the code.
 
+The server opens each listener before it serves on one. If an address cannot
+listen, the server closes the listeners that it opened, and stops with the
+error. It serves until SIGINT or SIGTERM. Then the calls that run get 10 seconds
+to end, and the listeners close.
+
 A connection from the same machine to its own tailnet address does not reach the
 server, because Tailscale on macOS does not deliver it. Thus a client on the
 driver connects over loopback:
@@ -47,11 +52,13 @@ to admit it through the macOS firewall. The
 ## The config
 
 viper reads the config, as in osapi. A value comes from the first of these that
-sets it: a flag of `serve`, an environment variable with the prefix
-`OSAPI_MCP_`, the file that `--config` (`-f`) names, and the default.
+sets it: a flag, an environment variable with the prefix `OSAPI_MCP_`, the file
+that `--config` (`-f`) names, and the default. `--debug` and `--config` are
+flags of each command. The other flags are flags of `serve`.
 
 | Key             | Flag             | Default                 | Is                                         |
 | --------------- | ---------------- | ----------------------- | ------------------------------------------ |
+| `debug`         | `--debug` (`-d`) | `false`                 | log at the debug level                     |
 | `lab.dir`       | `--lab-dir`      | `.`                     | the checkout of osapi-lab, with its `.lab` |
 | `lab.hub_state` | `--hub-state`    | `.osapi-lab`            | the state directory of the lab on the hub  |
 | `server.port`   | `--port`         | `8765`                  | the port on each address                   |

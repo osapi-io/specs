@@ -45,6 +45,7 @@ gets the `go`, `just` and `md` modules from
 | `internal/feedback`  | The notes of the `feedback` tool                                          |
 | `internal/command`   | The commands that the tools run                                           |
 | `internal/pattern`   | The regular expressions, compiled one time                                |
+| `internal/cli`       | The theme, the banner and the help of the CLI, as in gohai                |
 
 Each package is in `internal/`. No program imports osapi-mcp.
 
