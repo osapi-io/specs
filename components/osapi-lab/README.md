@@ -220,7 +220,10 @@ through the hub. Thus `ssh`, `scp` and `rsync` get to a VM with `-F`. Its
 `lab-hub`, and the jump of each VM, name the hub by `lab_hub_addr`, its name on
 the tailnet. It does not use `ansible_host`, because that can be an alias of
 `~/.ssh/config`, and ssh does not read an alias again in a `HostName`. The file
-includes `~/.ssh/config` for its defaults, because `-F` replaces it.
+includes `~/.ssh/config` for its defaults, because `-F` replaces it. A VM offers
+only the key of the lab (`IdentitiesOnly yes`): otherwise ssh offers each key of
+an agent first, and the VM stops at its `MaxAuthTries`. `BatchMode yes` makes a
+failed login exit at once, so a script never waits on a password prompt.
 
 ## How a build reaches the fleet
 
