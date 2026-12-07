@@ -383,23 +383,28 @@ admit.
 
 `sudo -n` works on the driver because of one sudoers file. A person writes it
 one time with `just firewall-sudoers`, which asks for the sudo password. The
-`firewall_sudoers` role writes `/etc/sudoers.d/osapi-lab-firewall` from the user
-and the `HOME` of the run, and `visudo -cf` checks it first:
+`firewall_sudoers` role writes `/etc/sudoers.d/osapi-lab-firewall`, and
+`visudo -cf` checks it first. Each line names the user of the run and one
+literal path, the real path of `.lab/bin/osapi-mcp` of this checkout:
 
 ```text
-alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw ^--(add|unblockapp|getappblocked) /Users/alice(/\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)+$
+alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw --add /Users/alice/osapi-lab/.lab/bin/osapi-mcp
+alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp /Users/alice/osapi-lab/.lab/bin/osapi-mcp
+alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw --getappblocked /Users/alice/osapi-lab/.lab/bin/osapi-mcp
 ```
 
-The owner approved this rule. sudoers matches the arguments as one string
-against a regular expression in `^...$`. A `*` of a sudoers wildcard also
-matches a space, so `--add /Users/alice/*` would allow
-`--add /Users/alice/x --setglobalstate off`. The regular expression allows one
-of the three options and one path under the home directory, and nothing more.
-Each part of the path starts with a letter, a digit, `_`, `-`, or one dot and
-one of those. Thus `..` cannot leave the home directory. The rule does not allow
-a change to the global state of the firewall, such as block-all. The role checks
-that the user and the home directory have no character that the regular
-expression reads.
+The owner approved this rule. A process of the user can admit this one program,
+and no other. The rule has no wildcard: a `*` of sudoers also matches a space,
+so `--add /Users/alice/*` would allow
+`--add /Users/alice/x --setglobalstate off`. It does not allow a change to the
+global state of the firewall, such as block-all. The role checks that the user
+and the path have no character that sudoers reads, and it resolves the path, so
+a run from a worktree names the real `.lab`. A move of the checkout changes the
+path: run `just firewall-sudoers` again.
+
+When the firewall reports the server as permitted, the role does not admit it
+again. If the hub then cannot reach the server, the role says that the firewall
+reports the server as permitted, not that it admitted the server.
 
 ## Each component as its own user
 
