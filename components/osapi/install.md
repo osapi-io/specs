@@ -77,14 +77,17 @@ the host, and a new user with the same ID would get it.
 ## In the process, with no broker
 
 Each command refuses a user that is not root. At install time no NATS,
-controller or broker runs. Thus the command builds a `host.Host` with no
-`Escalator` and no `Root`, and each privileged step runs in the process of the
-command. A person ran the command with sudo, so the process is root. The state
-of each managed file goes in the local state of `internal/provider/localstate`,
-under `/var/lib/osapi/state`, in place of the bucket in NATS. The content of
-each file and unit goes in the request, in place of an object of the object
-store. After the install, the agent sends each root operation through the
-broker.
+controller or broker runs. Thus the command builds a `host.Host` with no `Root`,
+so each root call runs in the process of the command. Its `Escalator` is
+`privileged.Local`, which runs each privileged step in that process as the
+broker runs it in its own: the input goes through JSON, the step makes its
+checks, and its filesystem writes only the paths that the step declares. A host
+with no `Escalator` refuses each privileged step, such as `group create`. A
+person ran the command with sudo, so the process is root. The state of each
+managed file goes in the local state of `internal/provider/localstate`, under
+`/var/lib/osapi/state`, in place of the bucket in NATS. The content of each file
+and unit goes in the request, in place of an object of the object store. After
+the install, the agent sends each root operation through the broker.
 
 `behavior.Local()` marks the `install` behavior. The `internal` rule then
 accepts a behavior that no other behavior requires: a local command runs it. The
