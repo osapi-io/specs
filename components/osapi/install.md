@@ -21,9 +21,12 @@ Without `--agent`, the install requires `--url`, such as
 new config of the controller gets the URL as `controller.api.url` and
 `controller.ui.url`. An `https` URL also sets `controller.api.tls.enabled`. The
 controller then makes a self-signed certificate that names the host of the URL,
-beside its hostname and `localhost`. Health shows the URLs, and the install
-prints the URL of the UI at the end, with the command that makes the first admin
-token. `--url` with `--agent` refuses: an agent has no UI.
+beside its hostname and `localhost`. The host of the URL, on port 4222, is also
+where an agent reaches NATS with TLS: the install writes it as
+`controller.join.url`, which each join string carries, and as `nats.server.url`.
+Health shows the URLs, and the install prints the URL of the UI at the end, with
+the command that makes the first admin token. `--url` with `--agent` refuses: an
+agent has no UI.
 
 ## The chain
 
@@ -69,10 +72,13 @@ behaviors of the enabled list, and `--labels` gives the labels of the host.
 `osapi uninstall` calls the `delete` method of the behavior for each component,
 the agent first. A unit that the host does not have is not an error. It stops
 each unit and removes it, and removes the range of ping. With `--purge` it also
-removes the config files that osapi wrote, and the state directories. A config
-that the host had before the install is not a file of osapi, so it stays. It
-does not remove the users and the groups. A file that a user owns can stay on
-the host, and a new user with the same ID would get it.
+removes the config files, the enabled list and the state directories of each
+component, `/var/lib/osapi/privileged` and `/etc/osapi/privileged` too. A purge
+of each component then removes all of `/var/lib/osapi`, the local state
+included. Thus the host is new to osapi. The install sets the owner of each
+config, also of a config that the host had before it, so the purge removes that
+config too. It does not remove the users and the groups. A file that a user owns
+can stay on the host, and a new user with the same ID would get it.
 
 ## In the process, with no broker
 
@@ -99,16 +105,22 @@ agents of a fleet (osapi-io/osapi#1954).
 A second run of the install changes only what drifted. Each step is idempotent,
 and reports `changed`. The install restarts a component only when its unit, its
 config or its binary changed. `--restart` restarts each component. Thus to
-upgrade a host, replace the binary and run the install again.
+upgrade a host, replace the binary and run the install again. The install keeps
+the SHA-256 of the binary in `/var/lib/osapi/osapi.sha256`, and writes it last,
+after the last restart. A run that fails before its end does not write it, so
+the next run still sees a new binary and restarts each component.
 
-The install writes the config file of a component only when the file is not
-there. After that, the file is the file of the admin, and a second run does not
-replace an edit. `--join` on a host that has the config of the agent refuses,
-and names the file. To join again, remove the config, or run
-`osapi uninstall --purge` first.
+The install writes the content of the config file of a component only when the
+file is not there. After that, the content is the admin's, and a second run does
+not replace an edit. Each run sets the owner and the mode of each config, also
+of a config that the host had before the install: a service cannot read a config
+that root owns with mode 0600, and restarts each 5 seconds. `--join` on a host
+that has the config of the agent refuses, and names the file. To join again,
+remove the config, or run `osapi uninstall --purge` first.
 
-`--dry-run` calls the `get` method of the behavior. It reads each item of the
-chain, and prints each step that the install would change. It changes nothing.
+`--dry-run` calls the `get` method of the behavior. Some steps of the install
+are not in its plan yet (osapi-io/osapi#2044). It reads each item of the chain,
+and prints each step that the install would change. It changes nothing.
 
 ## Platforms
 
