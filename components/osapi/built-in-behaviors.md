@@ -64,9 +64,12 @@ either, because the CI runner prints them on each run.
 
 gohai reads the services of each Linux host with `systemctl`
 (osapi-io/osapi#991). On the Debian family, `create` and `update` deploy an
-uploaded object as `/etc/systemd/system/osapi-<name>.service`, through the
-`object` and `managedfile` behaviors. `delete`, `start`, `stop`, `restart`,
-`enable` and `disable` are actions on a service that osapi deployed.
+uploaded object, or the `content` of the input, as
+`/etc/systemd/system/osapi-<name>.service`, through the `object` and
+`managedfile` behaviors. A deploy of `content` reads no object
+([A host with no cluster](behaviors.md#a-host-with-no-cluster)). `delete`,
+`start`, `stop`, `restart`, `enable` and `disable` are actions on a service that
+osapi deployed.
 
 An action reports `changed: true` only when systemd says that the service moved.
 An `enable` of a unit with no `[Install]` section, which systemd calls static,
@@ -87,11 +90,14 @@ undeploy are writes, not actions, so that their permission is `file:write`. A
 deploy writes each path as root. Thus the decision of osapi-io/osapi#999 gives
 `file:write` to `automation`, not to `operator`.
 
-On each Linux host, a deploy reads the object through the `object` behavior. It
-renders a template with the facts of the agent, `.Vars` and `.Hostname`, and
-writes the file through `managedfile`. Thus `managedfile` runs on each Linux
-host, not only on the Debian family. Its record keeps the object and the content
-type, and the stale list of the controller reads the object from that record.
+On each Linux host, a deploy reads the object through the `object` behavior. A
+deploy can give the `content` of the file in the input in place of an object.
+Then it reads no object, and its record has no object
+([A host with no cluster](behaviors.md#a-host-with-no-cluster)). It renders a
+template with the facts of the agent, `.Vars` and `.Hostname`, and writes the
+file through `managedfile`. Thus `managedfile` runs on each Linux host, not only
+on the Debian family. Its record keeps the object and the content type, and the
+stale list of the controller reads the object from that record.
 
 - An `update` that writes the same file again reports `changed: false`.
 - An undeploy removes the file through `managedfile`, which keeps the record and
