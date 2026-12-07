@@ -251,7 +251,8 @@ A flag does not repeat the noun of its command: `job get --id`, not `--job-id`.
 - One concept has one flag in each command: `--interface`, not
   `--interface-name`. `-T, --target` is where a node command runs, never
   `--target-hostname`.
-- Each list that can grow takes `--limit` and `--offset`.
+- Each list that can grow takes `--limit` and `--offset`. A list that pages by a
+  cursor, such as `audit export`, takes `--limit` and `--after`.
 - Flags are kebab-case. A boolean has the name of what it turns on.
 
 ### Renamed on 12 November 2026
