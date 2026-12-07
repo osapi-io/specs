@@ -17,17 +17,18 @@ osapi or controls it.
 
 The `specs` repository has this documentation and is not a component. It is
 important in one location below, because it uses `osapi-justfiles` like the
-other repositories. Thus a change to the justfiles has an effect on eight
-repositories, not seven.
+other repositories. Thus a change to the justfiles has an effect on nine
+repositories, not eight.
 
 ```
       nats-client ─┐
       nats-server ─┼─→ osapi ──→ osapi-orchestrator
       gohai ───────┘           (osapi's read layer: moving to it)
 
-      osapi-lab                (runs a checkout of osapi on real hosts)
+      osapi-lab ←── osapi-mcp  (runs a checkout of osapi on real hosts;
+                                typed tools for it, for agents)
 
-      osapi-justfiles          (build, all eight, by fetch)
+      osapi-justfiles          (build, all nine, by fetch)
 ```
 
 | Repository                                                    | Is                                     | Read it to learn                               |
@@ -39,11 +40,12 @@ repositories, not seven.
 | [gohai](components/gohai/README.md)                           | A system fact collection library       | how gohai collects facts, if you need them     |
 | [osapi-justfiles](components/osapi-justfiles/README.md)       | Shared `just` recipes                  | why `just test` is the same in each repository |
 | [osapi-lab](components/osapi-lab/README.md)                   | A fleet of real machines running osapi | how to try a branch on hosts before a release  |
+| [osapi-mcp](components/osapi-mcp/README.md)                   | An MCP server for the lab              | which typed tools an agent has in the lab      |
 
 ## Where to start
 
-**Start with osapi.** Each of the other six repositories gives data to it, uses
-it or runs it. Thus its document makes the others clear. Read the
+**Start with osapi.** Each of the other seven repositories gives data to it,
+uses it or runs it. Thus its document makes the others clear. Read the
 [job system](components/osapi/job-system.md) of osapi next, because the full
 product uses the queue.
 
@@ -103,16 +105,16 @@ that `main` is at when the recipe runs. The recipe writes that commit to
 commit, so a merge gets to each repository at its next `fetch`. Each repository
 ignores `.just/` in git.
 
-`md` goes to all eight consumers, `just` to seven, `go` to five, and `react`,
+`md` goes to all nine consumers, `just` to eight, `go` to six, and `react`,
 `docusaurus` and `ansible` to one each. Thus **a change to `md.just` has the
 widest effect in the organization.** The specs repository uses it. Its
 `just test` checks each change to these documents.
 
 ### Continuous integration of the Go repositories
 
-The five Go repositories are gohai, nats-client, nats-server, osapi and
-osapi-orchestrator. Each has `.github/workflows/go.yml`, and each workflow runs
-the checks that `just test` runs on a laptop. Thus a check that passes on a
+The six Go repositories are gohai, nats-client, nats-server, osapi, osapi-mcp
+and osapi-orchestrator. Each has `.github/workflows/go.yml`, and each workflow
+runs the checks that `just test` runs on a laptop. Thus a check that passes on a
 laptop passes in CI.
 
 Each workflow keeps the cache of golangci-lint between runs. An `actions/cache`
@@ -212,7 +214,7 @@ incoming Go connection and no outgoing connection. gohai will have one outgoing
 connection, to osapi, as the next paragraph tells.
 
 **The effect of a change does not follow the size of the repository.**
-`osapi-justfiles` has no Go code, and it goes to eight repositories.
+`osapi-justfiles` has no Go code, and it goes to nine repositories.
 `nats-server` has twelve Go files, and it forces a logging decision on the
 largest repository.
 

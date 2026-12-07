@@ -361,12 +361,12 @@ Contributing. Collectors in gohai and Targeting in osapi-orchestrator are
 examples. [templates/README.md](templates/README.md) has the shape of a Go
 component, the most common kind.
 
-| Kind                 | Repositories                                        | Headings                                                                                                                             |
-| -------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| The product          | osapi                                               | Features, What you can ask, Where it goes next, Alternatives, Getting started, Documentation, Sister projects, Contributing, License |
-| A Go component       | gohai, nats-client, nats-server, osapi-orchestrator | Install, Features, Usage (optional), Examples, Documentation, Contributing, License                                                  |
-| Another component    | osapi-justfiles, osapi-lab                          | Usage, Documentation (optional), Contributing, License                                                                               |
-| An organization repo | specs, .github                                      | Usage, its own headings, Contributing (where it has one), License                                                                    |
+| Kind                 | Repositories                                                   | Headings                                                                                                                             |
+| -------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The product          | osapi                                                          | Features, What you can ask, Where it goes next, Alternatives, Getting started, Documentation, Sister projects, Contributing, License |
+| A Go component       | gohai, nats-client, nats-server, osapi-mcp, osapi-orchestrator | Install, Features, Usage (optional), Examples, Documentation, Contributing, License                                                  |
+| Another component    | osapi-justfiles, osapi-lab                                     | Usage, Documentation (optional), Contributing, License                                                                               |
+| An organization repo | specs, .github                                                 | Usage, its own headings, Contributing (where it has one), License                                                                    |
 
 Each `##` heading starts with one emoji from this index. The same heading always
 has the same emoji:
