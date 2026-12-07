@@ -242,31 +242,89 @@ The unit gets these properties:
 | `PrivateDevices=yes`             | unless the behavior relaxes it                                                                                                                                                        |
 | `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                 |
 | `Environment=`                   | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
-| `InaccessiblePaths=`             | for a call that is not `RootEquivalent()`: each of `/etc/shadow`, `/etc/gshadow`, `/etc/ssh` and `/root` that its `Writes` and `Reads` do not name                                    |
+| `TemporaryFileSystem=/etc:ro`    | for a call that is not `RootEquivalent()` and does not open `/etc`: an empty, read-only `/etc`                                                                                        |
+| `BindReadOnlyPaths=`             | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |
+| `BindPaths=`                     | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
+| `InaccessiblePaths=`             | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
 
 The unit of a call runs as uid 0 with a small bounding set. uid 0 still reads
 each file that root owns and that has the read bit of its owner, with no
-capability. Thus `InaccessiblePaths=` hides the secrets of the host from a call
-that is not `RootEquivalent()`: the password hashes, the host keys of SSH and
-the home of root. A path that the call names in `Writes` or `Reads`, such as the
-account files of useradd, stays open. A step does not get this property. A step
-runs the code of osapi, and the read steps of user and sshkey must read the
-shadow file and the host keys. The list does not name each secret. Other secrets
-that root owns, such as `/etc/ssl/private`, `/etc/wireguard` and the connections
-of NetworkManager, stay readable in the unit.
-[osapi-io/osapi#1960](https://github.com/osapi-io/osapi/issues/1960) tracks an
-allowlist of what each call may read, in place of the list.
+capability. Thus the unit of a call that is not `RootEquivalent()` gets an
+allowlist of `/etc`, not a list of the secrets. `/etc` is an empty tmpfs, and
+the unit binds into it only these paths:
 
-When SELinux enforces, it refuses a mount over a file of type `shadow_t`
-(`avc: denied { mounton }`), and the unit fails with 226/NAMESPACE. The lab
-showed this on fedora-1 and opensuse-1 on 5 December 2026. Thus the broker does
-not hide a path that SELinux labels `shadow_t` while SELinux enforces. It reads
-`/sys/fs/selinux/enforce` and the `security.selinux` attribute of the path. On
-Fedora, `/etc/shadow` has mode 0000, so a call with no `CAP_DAC_OVERRIDE` or
-`CAP_DAC_READ_SEARCH` cannot read it. On openSUSE, `/etc/shadow` has mode 0640,
-owner root. Thus on openSUSE the unit of a call can read it. This gap stays
-open, and [osapi-io/osapi#1960](https://github.com/osapi-io/osapi/issues/1960)
-tracks it.
+- The files that each program reads, such as `/etc/passwd`, `/etc/hosts`,
+  `/etc/ld.so.cache`, `/etc/nsswitch.conf` and the certificates of the CAs. None
+  holds a secret.
+- The config of the program of the call, such as `/etc/iproute2` for `ip`, and
+  `/etc/netplan`, `/etc/systemd/network` and `/etc/udev` for `netplan`.
+- Each path under `/etc` that the call names in `Reads`, and the directory of
+  each path that it names in `Writes`, with write access. A glob binds the
+  directory before its first glob character.
+
+The `-` before each path makes systemd skip a path that the host does not have,
+such as `/etc/pki/tls/certs` on openSUSE. Thus the password hashes, the host
+keys of SSH, `/etc/ssl/private`, the keys of WireGuard and the connections of
+NetworkManager are not in the unit, unless the call names them. A call that
+reads `/etc` or each path, or that writes a file directly in `/etc`, such as the
+account files of useradd, sees each file of `/etc`: a program writes such a file
+with a rename in `/etc`. `behavior.EtcBinds` gives the paths of a call.
+
+A step does not get the allowlist. A step runs the code of osapi, and the read
+steps of user and sshkey must read the shadow file and the host keys.
+
+### The SELinux module
+
+systemd makes a mount point in the empty `/etc` for each path that the unit
+binds. The targeted policy of Fedora and openSUSE does not let `init_t` make a
+file of some types, such as `net_conf_t` (`/etc/hosts`, `/etc/resolv.conf`),
+`ld_so_cache_t`, `hostname_etc_t`, `machineid_t`, a `cert_t` directory and the
+`selinux_config_t` directory. The policy does not audit the refusal, so
+`ausearch` shows nothing. The unit fails with 226/NAMESPACE, and the journal has
+`Failed to create destination mount point node`. The lab showed this on fedora-1
+and opensuse-1 on 7 December 2026.
+
+Thus osapi loads its own SELinux module. The default policy of the host stays
+on, and the agent keeps its domain, `unconfined_service_t`.
+`internal/securitypolicy` writes the module in CIL from the behaviors, and
+`go generate` writes it to `internal/behaviors/all/gen/osapi.cil`, so
+`behavior-gen-check` fails a behavior that changes it without the file. The
+module has two sets of rules, each in an `optional` block, so a host whose
+policy does not have a type loads the rest:
+
+- For each type of each path that a unit binds, and of each directory above one:
+  `allow init_t <type>` to make the file or the directory and mount on it.
+  `etcLabels` gives the types of each path in the targeted policy of each
+  family, such as `ld_so_cache_t` on Fedora and `etc_t` on openSUSE for
+  `/etc/ld.so.cache`. A path of the allowlist with no entry stops `go generate`.
+- For each program that changes its domain when it starts, such as `dnf` and
+  `zypper` (`rpm_t`), `chronyc` (`chronyc_t`) and `docker`
+  (`container_runtime_t`): `nnp_transition` and `nosuid_transition` from the
+  domain that runs it. That is `init_t` for a declared call and
+  `unconfined_service_t` for a program that the agent runs.
+
+The install of the agent, in `osapi install`, writes the module to
+`/var/lib/osapi/privileged/osapi.cil` and loads it with `semodule -i` on a host
+where SELinux is enabled. It loads the module when that file differs from the
+module of the binary, or when the store of the policy does not have it. It loads
+a staged copy, and writes `osapi.cil` only after `semodule` loaded it: a load
+that fails is tried again at the next install. `osapi uninstall` removes it with
+`semodule -r osapi`. The install reads the state of SELinux from files, not from
+a program: `/sys/fs/selinux/enforce` tells that SELinux is enabled and whether
+it enforces, and `/var/lib/selinux/<type>/active/modules/400/osapi` tells that
+the module is loaded, with the type from `/etc/selinux/config`. Thus its dry run
+runs no program. The install runs `semodule` in its own process, which runs as
+root, not through the broker, and declares it with `RunsIfPresent`: a host with
+no SELinux has no `semodule`. `osapi agent policy get` prints the module, and
+`osapi agent policy status` tells the mode of SELinux and whether the module is
+loaded. A new release changes the module when a behavior changes the allowlist,
+and the next `osapi install` loads it again. Debian and Ubuntu need no rule: the
+AppArmor of these hosts does not confine systemd or the agent.
+
+[osapi-io/osapi#2045](https://github.com/osapi-io/osapi/issues/2045) is the next
+phase: a confined domain and an AppArmor profile for each call, from its
+declared reads and writes, so the policy of the kernel also limits what a call
+reads.
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
@@ -310,9 +368,8 @@ which has mode 0700 and belongs to chrony, and chronyd takes commands on that
 socket from root and from its own user. Without the socket, chronyc uses UDP,
 and chronyd refuses the command with "501 Not authorised". `CAP_DAC_OVERRIDE`
 also lets root make the socket, but it lets the unit read each file of root that
-`InaccessiblePaths=` does not hide. Thus a call that a daemon trusts as the user
-of the daemon uses `.As`, not a capability. `behavior validate` refuses
-`.As("root")`.
+is in the unit. Thus a call that a daemon trusts as the user of the daemon uses
+`.As`, not a capability. `behavior validate` refuses `.As("root")`.
 
 netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
 which writes under `/sys`. The lab confirms that `netplan apply` fails without
@@ -697,17 +754,18 @@ Thus a person sees why a list is short.
 
 ## What the install puts on a host
 
-| File                                            | Owner and mode     | What it is                                             |
-| ----------------------------------------------- | ------------------ | ------------------------------------------------------ |
-| `/etc/systemd/system/osapi-agent.service`       | `root:root` 0644   | the agent, as `osapi`, in [its unit](#the-agents-unit) |
-| `/etc/systemd/system/osapi-privileged.socket`   | `root:root` 0644   | the socket of the broker                               |
-| `/etc/systemd/system/osapi-privileged@.service` | `root:root` 0644   | the broker, one instance for each connection           |
-| `/etc/osapi/privileged`                         | `root:root` 0755   | the directory of the enabled list                      |
-| `/etc/osapi/privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](#enabled-behaviors)            |
-| `/etc/osapi/osapi.yaml`                         | `osapi:osapi` 0600 | the config of the agent                                |
-| `/var/lib/osapi`                                | `root:root` 0755   | the state of osapi                                     |
-| `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                 |
-| `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                          |
+| File                                            | Owner and mode     | What it is                                                         |
+| ----------------------------------------------- | ------------------ | ------------------------------------------------------------------ |
+| `/etc/systemd/system/osapi-agent.service`       | `root:root` 0644   | the agent, as `osapi`, in [its unit](#the-agents-unit)             |
+| `/etc/systemd/system/osapi-privileged.socket`   | `root:root` 0644   | the socket of the broker                                           |
+| `/etc/systemd/system/osapi-privileged@.service` | `root:root` 0644   | the broker, one instance for each connection                       |
+| `/etc/osapi/privileged`                         | `root:root` 0755   | the directory of the enabled list                                  |
+| `/etc/osapi/privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](#enabled-behaviors)                        |
+| `/etc/osapi/osapi.yaml`                         | `osapi:osapi` 0600 | the config of the agent                                            |
+| `/var/lib/osapi`                                | `root:root` 0755   | the state of osapi                                                 |
+| `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                             |
+| `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                                      |
+| `/var/lib/osapi/privileged/osapi.cil`           | `root:root` 0644   | the [SELinux module](#the-selinux-module), when SELinux is enabled |
 
 `osapi install` writes each of them, and makes the `osapi` user and the
 `osapi-admin` group when they are not there
@@ -1215,8 +1273,8 @@ way past that it finds becomes a probe in `behavior validate`.
 
 AppArmor (osapi-io/osapi#1911), as an optional profile rendered from the same
 `Writes`, `Reads` and `Runs`. It can only remove permissions. Thus it limits a
-root process, but it does not replace the broker. SELinux, when somebody asks:
-its rules are labels, not paths, and harder to render.
+root process, but it does not replace the broker. A confined SELinux domain for
+each call is osapi-io/osapi#2045.
 
 ## Order of work
 
