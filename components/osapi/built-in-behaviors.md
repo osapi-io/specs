@@ -212,8 +212,13 @@ such as the Debian system CA `mozilla/ISRG_Root_X1`, is in `list` only. The rule
 The networking area has dns, interface, route and connectivity. Each is directly
 under `node`, and route is under interface. Until osapi-io/osapi#1258 they were
 under a `network` group, such as `/network/dns`. The rule `interface_name` is in
-the shared registry, because dns, interface and route each use it. No
-hand-written code reads or writes netplan.
+the shared registry, because dns, interface and route each use it. The files of
+an interface are `osapi-<name>.yaml`, `osapi-dns-<name>.yaml` and
+`osapi-<name>-routes.yaml`. Thus `interface_name` refuses a name that starts
+with `dns-` or ends with `-routes`. Such a name would make the file of one
+behavior the file of a different behavior: the interface file of `eth0-routes`
+would be the routes file of `eth0` (osapi#1804). No hand-written code reads or
+writes netplan.
 
 **dns** (osapi-io/osapi#988). gohai reads it on each platform. It writes through
 `netplan`, an internal behavior that writes a file under `/etc/netplan`,

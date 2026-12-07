@@ -111,9 +111,11 @@ about the deployed file.
 ## Where entries go
 
 `Store` is an interface with four methods: `Write`, `Get`, `List` with a limit
-and an offset, and `ListAll`. The implementation is `StreamStore`. It uses a
-**NATS JetStream stream**, not a KV bucket. An audit trail is a sequence that
-only grows at the end, and a stream has that shape.
+and an offset, and `Scan`. `Scan` gives each entry to a function, newest first,
+until the function returns false. It reads the log one page at a time, so a read
+of the whole log holds one page in memory (osapi#1795). The implementation is
+`StreamStore`. It uses a **NATS JetStream stream**, not a KV bucket. An audit
+trail is a sequence that only grows at the end, and a stream has that shape.
 
 A read from the store has a five-second fetch timeout.
 
@@ -123,12 +125,13 @@ A read from the store has a five-second fetch timeout.
 method but GET), `user`, `operation` (text of the operation ID or of the path,
 in any case) and `status`. An entry is listed when it matches each filter that
 is set. The stream pages by sequence, so it cannot skip the entries that do not
-match. Thus a request with a filter reads the whole log with `ListAll`, as an
-export does, and the endpoint pages the entries that match. `total_items` is
-then the count of the entries that match. A request with no filter reads only
-its page with `List`. A token with a target scope is the same as a filter: the
-request reads the whole log and pages the entries in the scope.
-[Permissions](permissions.md#a-tokens-target-scope) has the rule.
+match. Thus a request with a filter reads the whole log with `Scan`, as an
+export does. The endpoint counts each entry that matches, and keeps only the
+entries of its page. `total_items` is then the count of the entries that match.
+A request with no filter reads only its page with `List`. A token with a target
+scope is the same as a filter: the request reads the whole log and pages the
+entries in the scope. [Permissions](permissions.md#a-tokens-target-scope) has
+the rule.
 
 The cost of a filter grows with the size of the log, which the retention of the
 stream limits. An index by subject, such as one subject for each method, would

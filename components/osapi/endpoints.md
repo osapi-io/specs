@@ -171,9 +171,11 @@ var Group = endpoint.Register(endpoint.Define(
   is a `date-time`. A `float64` is a `number` of format `double`, and a
   `float32` a `number` with no format, as oapi-codegen maps them back. A
   `pattern:"..."` tag gives a string a regular expression, and the route answers
-  400 for a value that does not match. A closed set gives an enum. In the input,
-  a field is required when it is tagged `validate:"required"`. Each input field
-  has a validate tag, and the spec carries the whole tag in
+  400 for a value that does not match. The controller compiles each expression
+  one time, when it makes the route. An expression that does not compile stops
+  the controller before it serves (osapi#1795). A closed set gives an enum. In
+  the input, a field is required when it is tagged `validate:"required"`. Each
+  input field has a validate tag, and the spec carries the whole tag in
   `x-oapi-codegen-extra-tags`. The rules are the behavior DSL's, from
   `internal/validation/rule`; [behaviors](behaviors.md) has them. Each rule of
   each input field has a `.Fails(doc, input)` that breaks it, as a behavior's
@@ -227,7 +229,10 @@ var Group = endpoint.Register(endpoint.Define(
 - **`.Handle(fn)`** sets the function of a method,
   `func(ctx, Deps, In) (Out, error)`. `Validate` checks the signature. A handler
   answers 404 or 409 with `endpoint.Errorf(sentinel, "...")`, so the message
-  names what it was called with. Any other error is a 500, and is logged.
+  names what it was called with. Any other error is a 500. The log gets the
+  error with the ID of the request, and the caller gets a fixed message that
+  names the `X-Request-Id` of the response. An `endpoint.Internal(msg)` gives
+  the caller its `msg` ([api](api.md), osapi#1858).
 
 - **A closed set** is a named string type with the methods `Values()` and
   `Valid()`, such as `types.ContentType`. The spec has the type as a schema of

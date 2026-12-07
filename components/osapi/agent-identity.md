@@ -174,8 +174,10 @@ hostname can change: a rename through osapi, a rename by hand, or a rebuild that
 keeps the machine ID. The record of the machine keeps its machine ID and its
 key, and takes the new hostname.
 
-When a verified registration or a verified answer has a hostname that is not the
-hostname of the record, the controller does these steps:
+The controller watches the registry, from its start. The watch replays each
+registration first, so it also finds a rename that occurred while the controller
+was down. When the key of a machine signed a registration with a hostname that
+is not the hostname of the record, the controller does these steps:
 
 1. It looks for another admitted machine whose registration and record have that
    hostname.
@@ -188,6 +190,11 @@ hostname of the record, the controller does these steps:
 3. If there is none, it moves the record to the new hostname, logs "an agent's
    hostname changed", and writes a `hostname_changed` event to the timeline of
    the machine.
+
+A read of the agents, such as `osapi client agent list`, does not change a
+record. Until the record moves, the registration with the new hostname is not
+verified (osapi#1799). A completed `hostname update` of osapi also moves the
+record, from its answer, so that the later answers of the agent verify.
 
 An answer shows under the hostname of the record. A request to the new hostname
 right after a rename finds the host: an agent that renames its host registers

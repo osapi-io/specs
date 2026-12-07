@@ -81,15 +81,24 @@ path or query parameter that does not bind. The error handler of the API server,
 in `internal/controller/api/server.go`, writes the body for each error that a
 route returns. Without it, echo writes `{"message": "..."}`.
 
-A 500 tells only its status text, `Internal Server Error`. The cause goes to the
-log, and not to the caller.
+A 500 does not give the cause to the caller. The text of an error that no rule
+maps can name a bucket or a URL of NATS. Thus a route that returns such an error
+answers a fixed message:
+`the controller failed: its log has the cause, under the X-Request-Id of the response`.
+The log has the error, with the `request_id` of the request. The response gives
+the same ID in `X-Request-Id`. A handler that returns `endpoint.Internal(msg)`
+gives the caller its `msg`, and the log gets the cause (osapi#1858). A 500 that
+the error handler of the API server writes, such as a panic that the audit
+middleware recovers, gives only its status text, `Internal Server Error`.
 
 ### The exception: the readiness probe
 
 `GET /api/health/ready` answers 503 with its own body, `ReadyResponse`, when the
-controller cannot take traffic. A load balancer reads the 503, and a person
-reads the reason in the body. This is the only non-2xx answer that is not an
-error body.
+controller cannot take traffic. A load balancer reads the 503. The probe needs
+no token, so its body does not give the cause. The `error` of the body is a
+fixed message, and the controller log has the cause, as the warning
+`the controller is not ready` (osapi#1858). This is the only non-2xx answer that
+is not an error body.
 
 `GET /api/health/status` is not a probe. It is a report for a person and the
 CLI. When a component is not healthy, it answers 200, and its overall status is

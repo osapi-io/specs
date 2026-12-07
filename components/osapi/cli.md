@@ -499,15 +499,21 @@ A field changes its own output with tags:
 | `render:"bytes"`    | a size, such as `3.4 GB`                                          |
 | `render:"age"`      | the time since a `time.Time` or a number of seconds, such as `3s` |
 | `render:"time"`     | a time in the one time format of the CLI                          |
-| `render:"duration"` | a duration; `render:"duration=ms"` for an integer of milliseconds |
+| `render:"duration"` | a duration; `render:"duration=ms"` for a number of milliseconds   |
 | `render:"status"`   | a status word, in its color                                       |
-| `render:"short=N"`  | in a table, the first N characters, with `...`; a block shows all |
+| `render:"short=N"`  | in a table, the first N columns, with `...`; a block shows all    |
 | `label:"..."`       | a different label and header                                      |
 | `none:"..."`        | the text for a field with no value, such as `never` for a time    |
 | `empty:"..."`       | on a list: the hint after `None.`                                 |
 | `prefix:"..."`      | text in front of each value, such as `@fact.`                     |
 | `table:"-"`         | not in a table; the key-value block of a get shows it             |
 | `title:"..."`       | on the field `_ struct{}`: a different heading                    |
+
+`short=N` counts the columns of a terminal, not bytes. Thus a cut never splits a
+character, and a wide character, such as 日, counts as two columns. A
+`duration=ms` keeps its fraction, such as `1.5ms`. An `age` of a number of
+seconds prints whole seconds: 0.5 prints `0s`, not an empty value, and a value
+too large for a duration prints the largest age, `106751d 23h` (osapi#1797).
 
 A 204 says the past tense of the method, such as `admitted` for `admit`. A
 method whose result is a state, not a past tense, names it: `.Says("draining")`.

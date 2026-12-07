@@ -801,17 +801,18 @@ agent: `pki` is still `osapi:osapi-admin` with mode 2750, and each file in it
 keeps its group and its mode. If systemd changes one, the unit keeps
 `StateDirectory=osapi/agent` for the top only, and the install makes `pki`.
 
-The build changes `pki key list` and `pki key get`: for a file that they cannot
-read, they show the row with the state `no access`, not an error, and they do
-not leave the row out. Thus the admin sees that the private key is there.
+`pki key list` and `pki key get` show a file that they cannot read as a row with
+the state `no access`, not as an error, and they do not leave the row out. Thus
+the admin sees that the private key is there (osapi#1986).
 
 The fingerprint of the agent covers its signing key and the public part of its
-encryption key, as its admission does. Today the command reads that public part
-from `agent.ekey`, which holds the private key too
-(`internal/cli/commands/pkikey/methods.go`, `readSigning`). Thus the agent also
-writes `agent.epub`, the public part alone, with mode 0640, and the command
-reads it. The admin then sees the same fingerprint as the admission, without the
-private files.
+encryption key, as its admission does. The agent writes `agent.epub`, the public
+part alone, with mode 0640, at each start. The command reads the public parts
+from `agent.pub` and `agent.epub`, not from `agent.ekey`, which holds the
+private key too (`internal/cli/commands/pkikey/methods.go`, `readEKey`). The
+admin then sees the same fingerprint as the admission, without the private
+files. When `agent.epub` is not there, the row says that the agent writes it at
+its start.
 
 The default key directory of the agent is `/var/lib/osapi/agent/pki`, as
 [Agent identity](agent-identity.md) says. The agent only reads `/etc/osapi`.
@@ -1235,11 +1236,11 @@ its rules are labels, not paths, and harder to render.
    released in gohai v1.22.0). The agent reads it to add the warnings of a read.
 5. Done in osapi-io/osapi#1945: a user for the NATS server and the controller,
    the install of NATS and the controller, the defaults under `/var/lib/osapi`,
-   and the pages of each component in the osapi docs. Later: the `no access`
-   rows and `agent.epub` of `pki key list` and `pki key get`
-   (osapi-io/osapi#1986), the admin reads of the keys of NATS and the controller
-   (osapi-io/osapi#1985), and a rotation of the certificate that NATS does
-   itself (osapi-io/osapi#1984).
+   and the pages of each component in the osapi docs. Done in fix-round 1: the
+   `no access` rows and `agent.epub` of `pki key list` and `pki key get`
+   (osapi-io/osapi#1986). Later: the admin reads of the keys of NATS and the
+   controller (osapi-io/osapi#1985), and a rotation of the certificate that NATS
+   does itself (osapi-io/osapi#1984).
 6. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
    page for the privileges of the agent. Build now: move the privilege part of
    `architecture/security.md` into it (osapi-io/osapi#1908).
