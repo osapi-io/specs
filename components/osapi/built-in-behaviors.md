@@ -63,11 +63,22 @@ family (osapi-io/osapi#2001). Each manager has its own root shape. dnf5 refuses
 `--` after its command, so the dnf shape has no `--`. A package name cannot
 start with `-`, so dnf cannot read the name as an option. A version is
 `name=version` for apt-get and zypper, and `name-version` for dnf, in the form
-`[epoch:]version-release` that the list gives. apt-get waits 300 seconds for a
-lock that a different process holds. zypper and dnf do not wait
-(osapi-io/osapi#2006). zypper installs by capability, so a name that a different
-package provides installs that package (osapi-io/osapi#2007). Its Go package is
-`packages`, because `package` is a Go keyword.
+`[epoch:]version-release` that the list gives. A version lower than the
+installed version installs: apt-get gets `--allow-downgrades`, and zypper gets
+`--oldpackage`. dnf needs no option (osapi-io/osapi#1820).
+
+apt-get waits 300 seconds for a lock that a different process holds. zypper and
+dnf do not wait. When zypper exits 7, or dnf cannot get the lock of the rpm
+transaction, the install, the remove and the refresh fail at once with
+`<tool> is busy`. There is no retry (osapi-io/osapi#2006).
+
+zypper gets `--name`, so it installs the package with that name, and not a
+package that provides the name as a capability. After each install, the provider
+reads the packages again. If no package has the name that the caller gave, the
+install fails, and the error names both packages. The check ignores an
+architecture suffix, so `libc6:i386` checks as `libc6`, and `bc.x86_64` checks
+as `bc` (osapi-io/osapi#2007). The Go package is `packages`, because `package`
+is a Go keyword.
 
 `updates` lists and refreshes the package index: with apt on the Debian family,
 with zypper on SUSE, and with dnf5 on Fedora and the RHEL family. The list of
@@ -159,11 +170,13 @@ stale list of the controller reads the object from that record.
 - An `update` that writes the same file again reports `changed: false`.
 - An undeploy removes the file through `managedfile`, which keeps the record and
   marks it undeployed.
-- `status` compares the file with the checksum in the record. It reports
-  `in-sync`, `drifted`, `missing` or `unmanaged`. `missing` is a path with no
-  file: a deployed file that is gone, or a path with no record and nothing at
-  it. `unmanaged` is a file that is there, which osapi did not deploy or
-  undeployed (osapi-io/osapi#1963). It refuses a directory with a 400
+- `status` compares the file with the record: the checksum, and the mode, the
+  owner and the group that osapi gave the file (osapi-io/osapi#1822). A change
+  of one of them is drift. A record with no mode or owner compares only the
+  checksum. It reports `in-sync`, `drifted`, `missing` or `unmanaged`. `missing`
+  is a path with no file: a deployed file that is gone, or a path with no record
+  and nothing at it. `unmanaged` is a file that is there, which osapi did not
+  deploy or undeployed (osapi-io/osapi#1963). It refuses a directory with a 400
   (osapi-io/osapi#1174). It reads the state through the `status` read of
   `managedfile`.
 - A deploy with no content type uses the content type of the object.

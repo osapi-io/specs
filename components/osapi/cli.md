@@ -538,12 +538,20 @@ its output, and nothing renders it.
 
 ## Errors go through one handler
 
-`cli.HandleError` unwraps an `APIError`, prints the status code and message as
-`✗ api error (403): …`, and exits with a value that is not zero. 120 of the
-commands call it. That is each command that can fail. `cli.LogFatal` does the
-same for each error that stops a command from starting, for example a config
-that does not load, with the details in gray below it. Only `cmd/` calls it.
-Code in `internal/` returns the error, and the command calls `LogFatal`.
+`cli.HandleError` unwraps an `APIError` and prints the status code and message
+as `✗ api error (403): …`. It does not exit. It records the exit code, and the
+command returns. A command that fails returns its error. `Execute` in
+`cmd/root.go` prints that error and returns the exit code. `main` calls
+`os.Exit` with that code. Nothing else calls `os.Exit`. Thus each deferred step
+of a command runs before the process stops (osapi-io/osapi#1770).
+
+An error that stops a command before it starts, for example a config that does
+not load, is a `cli.FatalError`. `Fatal` in `internal/cli/log.go` makes it, with
+the details. `Execute` prints it with the details in gray below it, and the
+process exits 1. The config loads in the `PersistentPreRunE` of the root
+command, so a config that does not load fails each command. Before
+osapi-io/osapi#1770, `cli.LogFatal` printed this error and exited at once, and
+the deferred steps did not run.
 
 A command does not decide what an error means, and does not print its own
 message. The user sees the status code that the API declared.

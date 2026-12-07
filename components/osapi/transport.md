@@ -16,9 +16,9 @@ together.
 
 Thus there is no broker to install or operate. The cost: the bus stops when the
 process that has it stops. `server.New` returns an error if the server does not
-start, or if it cannot configure JetStream, and the start command calls
-`LogFatal`. Thus a controller that cannot start a bus does not start in a
-degraded state.
+start, or if it cannot configure JetStream. The start command returns that
+error, and the process exits with a value that is not zero. Thus a controller
+that cannot start a bus does not start in a degraded state.
 
 You can also start the bus alone. `osapi nats start` runs the same function
 without a controller. A deployment uses this to separate the bus from the API.

@@ -320,7 +320,7 @@ to a job.
 
 ## A full job store
 
-`nats.kv.max_bytes` limits `job-queue`. The default is 1 GiB. A KV bucket that
+`nats.kv.max_bytes` limits `job-queue`. The default is 512 MiB. A KV bucket that
 is full refuses each new write. It does not remove old messages to make room.
 Thus, before osapi-io/osapi#1714, a full bucket refused each job until the TTL
 removed old jobs. In the lab on 27 November 2026, the integration runs of one
@@ -329,7 +329,7 @@ day filled 100 MiB, and each job failed with a 500.
 When a write of a job's record gets `maximum bytes exceeded`, the job client
 (`putJob` in `internal/job/client/store.go`) does these steps:
 
-1. It writes again. A different write can have made room first.
+1. It writes again, under a lock. A different write can have made room first.
 2. It removes the oldest finished jobs: a third of the jobs in the bucket, and
    at least one. A third takes a full bucket below the 80% at which health
    status warns. A finished job is completed, failed, partly failed or skipped
@@ -351,9 +351,11 @@ of the controller.
 store that is nearly full still takes jobs. The metrics `osapi_job_store_bytes`
 and `osapi_job_store_max_bytes` give the size and the limit, for an alert.
 
-The 1 GiB default holds approximately ten times the jobs that filled 100 MiB in
-one day of integration runs. A fleet that makes more jobs before the TTL removes
-them sets a larger `nats.kv.max_bytes`, or a shorter `nats.kv.ttl`.
+The 512 MiB default holds approximately five times the jobs that filled 100 MiB
+in one day of integration runs. It is not larger, because the sum of the stream
+and bucket defaults is at most 2 GiB, and the object store takes 1 GiB of it. A
+fleet that makes more jobs before the TTL removes them sets a larger
+`nats.kv.max_bytes`, or a shorter `nats.kv.ttl`.
 
 ## One request, end to end
 
