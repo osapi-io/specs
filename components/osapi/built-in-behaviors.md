@@ -401,17 +401,27 @@ starts. Thus a change on SUSE and the RHEL family restarts chronyd. A failure of
 the reload or the restart is a warning: the file is written, and chrony reads it
 at its next start.
 
-The stock `/etc/chrony.conf` of Fedora reads no directory. osapi does not change
-the config of the host. Thus, before a `create` or an `update` on SUSE or the
-RHEL family, the provider looks for a `confdir` line that names `/etc/chrony.d`,
-in `/etc/chrony.conf`, or in `/usr/etc/chrony.conf` when the first is not there.
-If the line is not there, the write fails and tells a person to add
-`confdir /etc/chrony.d`. A host with neither file fails as not installed. `get`
-and `delete` need no change to the config. The rule `ntp_server` checks each
-server: a hostname or an IP address. The hand-written domain checked only that
-the list was not empty, so a server with a line break could add a directive to
-the file. In a container, which uses the clock of its host, each method reports
-`skipped`.
+The stock `/etc/chrony.conf` of Fedora and RHEL reads no directory. Thus, on
+SUSE and the RHEL family, a `create` or an `update` first finds the config that
+chrony uses: `/etc/chrony.conf`, or `/usr/etc/chrony.conf` when the first is not
+there. If that config does not have a `confdir` line for `/etc/chrony.d`:
+
+- In `/etc/chrony.conf`, the privileged step `confdir` adds the line
+  `confdir /etc/chrony.d` one time. The step writes a new config and replaces
+  the old one with `atomicfile.Replace`, which keeps the owner, the mode and the
+  SELinux label of the old config.
+- In `/usr/etc/chrony.conf`, the write fails. osapi does not change a file under
+  `/usr`, because a package update replaces it. The stock config of openSUSE has
+  the line, so this occurs only when a person changed it.
+
+A host with neither file fails as not installed. `delete` removes only the
+drop-in file and leaves the `confdir` line. The config has no record in the
+file-state bucket, so osapi does not own it. `get` does not read the config.
+
+The rule `ntp_server` checks each server: a hostname or an IP address. The
+hand-written domain checked only that the list was not empty, so a server with a
+line break could add a directive to the file. In a container, which uses the
+clock of its host, each method reports `skipped`.
 
 ## Processes
 
