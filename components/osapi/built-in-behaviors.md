@@ -147,8 +147,10 @@ components. Each method is a step of root, through the root broker:
 
 `schedule` writes cron files (osapi-io/osapi#1106). Its `create`, `update` and
 `delete` get the object through `object`, and write the cron file through
-`managedfile`, on each Linux family. Its `list` and `get` read the records of
-`managedfile` for the files in `/etc/cron.d` and in
+`managedfile`. They run on the Debian family only, with `.Limited`: Fedora, RHEL
+and SUSE have no `/etc/cron.d` until a person installs `cronie`, and
+osapi-io/osapi#2004 adds systemd timers for them. Its `list` and `get` read the
+records of `managedfile` for the files in `/etc/cron.d` and in
 `/etc/cron.{hourly,daily,weekly,monthly}`. Thus they show only the entries that
 osapi deployed. These entries are not facts of the host, so gohai does not read
 them. A `create` refuses a file at a path that osapi did not deploy.
