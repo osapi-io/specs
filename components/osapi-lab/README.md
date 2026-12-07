@@ -214,9 +214,11 @@ each image, as the next section says, so that deploy also bakes each image
 again: a kept image holds a join token that only the old operator accepts.
 
 `.lab/ssh/config` has a `Host` for each VM, with its current address and a jump
-through the hub. Thus `ssh`, `scp` and `rsync` get to a VM with `-F`. It
-includes `~/.ssh/config`, because `-F` replaces it, and the hub can be an alias
-that is defined there.
+through the hub. Thus `ssh`, `scp` and `rsync` get to a VM with `-F`. Its
+`lab-hub`, and the jump of each VM, name the hub by `lab_hub_addr`, its name on
+the tailnet. It does not use `ansible_host`, because that can be an alias of
+`~/.ssh/config`, and ssh does not read an alias again in a `HostName`. The file
+includes `~/.ssh/config` for its defaults, because `-F` replaces it.
 
 ## How a build reaches the fleet
 
