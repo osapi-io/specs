@@ -106,9 +106,12 @@ A second run of the install changes only what drifted. Each step is idempotent,
 and reports `changed`. The install restarts a component only when its unit, its
 config or its binary changed. `--restart` restarts each component. Thus to
 upgrade a host, replace the binary and run the install again. The install keeps
-the SHA-256 of the binary in `/var/lib/osapi/osapi.sha256`, and writes it last,
-after the last restart. A run that fails before its end does not write it, so
-the next run still sees a new binary and restarts each component.
+the SHA-256 of the binary of each component in `/var/lib/osapi/osapi.sha256`,
+one line for each component. The command installs NATS and the controller in one
+call and the agent in a second, so each call compares and writes only the sums
+of its own components. A call writes them last, after the last restart. A run
+that fails before its end does not write them, so the next run still sees a new
+binary and restarts each component.
 
 The install writes the content of the config file of a component only when the
 file is not there. After that, the content is the admin's, and a second run does
