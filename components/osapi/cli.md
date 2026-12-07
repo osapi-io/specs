@@ -510,8 +510,10 @@ A field changes its own output with tags:
 | `title:"..."`       | on the field `_ struct{}`: a different heading                    |
 
 `short=N` counts the columns of a terminal, not bytes. Thus a cut never splits a
-character, and a wide character, such as 日, counts as two columns. An `age` and
-a `duration=ms` keep their fraction, such as `1.5ms` (osapi#1797).
+character, and a wide character, such as 日, counts as two columns. A
+`duration=ms` keeps its fraction, such as `1.5ms`. An `age` of a number of
+seconds prints whole seconds: 0.5 prints `0s`, not an empty value, and a value
+too large for a duration prints `long ago` (osapi#1797).
 
 A 204 says the past tense of the method, such as `admitted` for `admit`. A
 method whose result is a state, not a past tense, names it: `.Says("draining")`.

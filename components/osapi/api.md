@@ -82,12 +82,14 @@ in `internal/controller/api/server.go`, writes the body for each error that a
 route returns. Without it, echo writes `{"message": "..."}`.
 
 A 500 does not give the cause to the caller. The text of an error that no rule
-maps can name a bucket or a URL of NATS. Thus the error of such a 500 is a fixed
-message:
+maps can name a bucket or a URL of NATS. Thus a route that returns such an error
+answers a fixed message:
 `the controller failed: its log has the cause, under the X-Request-Id of the response`.
 The log has the error, with the `request_id` of the request. The response gives
 the same ID in `X-Request-Id`. A handler that returns `endpoint.Internal(msg)`
-gives the caller its `msg`, and the log gets the cause (osapi#1858).
+gives the caller its `msg`, and the log gets the cause (osapi#1858). A 500 that
+the error handler of the API server writes, such as a panic that the audit
+middleware recovers, gives only its status text, `Internal Server Error`.
 
 ### The exception: the readiness probe
 
