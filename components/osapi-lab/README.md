@@ -378,12 +378,14 @@ run, and restarts it when the binary changed. `just mcp-stop` stops it.
 
 The macOS firewall holds each incoming connection to an unsigned binary that it
 did not admit. It also reports such a binary as permitted. Thus the role admits
-each new build, through the `firewall` role, with `sudo -n socketfilterfw --add`
-and `--unblockapp`. It never asks for a password. Then it tests the real path:
-it runs `curl` on the hub to the tailnet address of this machine. If no answer
-comes in 5 seconds, it tells why, and does not fail. Loopback does not go
-through the firewall, so an agent on this machine can use the server before the
-admit.
+the server on each run, through the `firewall` role, with
+`sudo -n socketfilterfw --add` and `--unblockapp`. It does not trust the report:
+a build from before the sudoers file, which nobody admitted, reads as permitted
+too (osapi-io/osapi-lab#142). An admit of an admitted program changes nothing.
+The role never asks for a password. Then it tests the real path: it runs `curl`
+on the hub to the tailnet address of this machine. If no answer comes in 5
+seconds, it tells why, and does not fail. Loopback does not go through the
+firewall, so an agent on this machine can use the server before the admit.
 
 `sudo -n` works on the driver because of one sudoers file. A person writes it
 one time with `just firewall-sudoers`, which asks for the sudo password. The
@@ -406,9 +408,9 @@ and the path have no character that sudoers reads, and it resolves the path, so
 a run from a worktree names the real `.lab`. A move of the checkout changes the
 path: run `just firewall-sudoers` again.
 
-When the firewall reports the server as permitted, the role does not admit it
-again. If the hub then cannot reach the server, the role says that the firewall
-reports the server as permitted, not that it admitted the server.
+If the hub cannot reach the server after the admit, the role says whether sudo
+refused the admit. When the admit ran, it says to check block-all of the
+firewall and Tailscale.
 
 ## Each component as its own user
 
