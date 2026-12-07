@@ -84,9 +84,17 @@ uploaded object, or the `content` of the input, as
 `managedfile` behaviors. A deploy of `content` reads no object
 ([A host with no cluster](behaviors.md#a-host-with-no-cluster)). A name that
 ends in `@`, such as `app@`, is a template unit, `osapi-app@.service`. systemd
-starts a template only as an instance, so osapi only deploys it. `delete`,
-`start`, `stop`, `restart`, `enable` and `disable` are actions on a service that
+starts a template only as an instance, so osapi only deploys it. A name that
+ends in `.socket`, such as `app.socket`, is a socket unit, `osapi-app.socket`.
+systemd starts its service when a client connects to the socket. `delete`,
+`start`, `stop`, `restart`, `enable` and `disable` are actions on a unit that
 osapi deployed.
+
+gohai reads the service units and the socket units, with
+`systemctl --type=service,socket` (gohai v1.23.0). Each entry of `list` and
+`get` has a `kind`, `service` or `socket`, and a name with no suffix. Thus
+`osapi-app.service` and `osapi-app.socket` are two entries with the name `app`.
+`get` of `app.socket` gives the socket.
 
 An action reports `changed: true` only when systemd says that the service moved.
 An `enable` of a unit with no `[Install]` section, which systemd calls static,

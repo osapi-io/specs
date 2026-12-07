@@ -1,22 +1,29 @@
 # Install osapi on a host
 
 `osapi install` installs osapi on a Linux host with systemd, as services, with
-one command and no config. `osapi uninstall` removes it. Both run the `install`
-behavior in the process of the command. The behavior is a chain of the behaviors
-that osapi has: `group`, `user`, `directory`, `file`, `service` and `sysctl`.
-osapi has no installer script.
+one command. On a host that runs each component, the only input is `--url`, the
+URL where a person reaches the controller. `osapi uninstall` removes it. Both
+run the `install` behavior in the process of the command. The behavior is a
+chain of the behaviors that osapi has: `group`, `user`, `directory`, `file`,
+`service` and `sysctl`. osapi has no installer script.
 
 ```bash
-sudo osapi install                                   # NATS, the controller and the agent
+sudo osapi install --url <url>                       # NATS, the controller and the agent
 sudo osapi install --agent --join <join string>      # only an agent, which joins a controller
-sudo osapi install --dry-run                         # what the install changes, and no change
-sudo osapi install --restart                         # also restart each component
+sudo osapi install --url <url> --dry-run             # what the install changes, and no change
+sudo osapi install --url <url> --restart             # also restart each component
 sudo osapi uninstall                                 # stop and remove each component
 sudo osapi uninstall --purge                         # also remove the configs and the state
 ```
 
-At the end, the install prints the URL of the UI, and the command that makes the
-first admin token.
+Without `--agent`, the install requires `--url`, such as
+`https://ops.example.com`. With no `--url` it refuses, and names the flag. The
+new config of the controller gets the URL as `controller.api.url` and
+`controller.ui.url`. An `https` URL also sets `controller.api.tls.enabled`. The
+controller then makes a self-signed certificate that names the host of the URL,
+beside its hostname and `localhost`. Health shows the URLs, and the install
+prints the URL of the UI at the end, with the command that makes the first admin
+token. `--url` with `--agent` refuses: an agent has no UI.
 
 ## The chain
 
@@ -50,8 +57,9 @@ step has the checks and the tests of its behavior.
 09. `sysctl create`: the range of ping, when the range does not hold the group
     of `osapi` ([Capabilities](least-privilege.md#capabilities)).
 10. `service create`: the socket and the service of the root broker, the units
-    of the rescue, and the unit of the agent. Then `service start` on the socket
-    and on the agent.
+    of the rescue, and the unit of the agent. Then `service enable` and
+    `service start` on `osapi-privileged.socket`, so that it listens before the
+    agent starts and after each boot. Then `service start` on the agent.
 
 With `--agent`, the chain does only the steps of the agent: the groups `osapi`
 and `osapi-admin`, the user `osapi`, its directories, its config with the join
@@ -101,10 +109,11 @@ chain, and prints each step that the install would change. It changes nothing.
 
 ## Platforms
 
-The install runs only on Linux with systemd. On macOS it refuses, and names the
-platform. On macOS, the controller and the NATS server start as a plain process,
-and osapi installs no service there. The hub of
-[the lab](../osapi-lab/README.md) is a Mac, so it keeps its launchd agents.
+The install runs on each Linux family with systemd: the Debian family, Fedora,
+RHEL and SUSE. On macOS it refuses, and names the platform. On macOS, the
+controller and the NATS server start as a plain process, and osapi installs no
+service there. The hub of [the lab](../osapi-lab/README.md) is a Mac, so it
+keeps its launchd agents.
 
 ## What this page does not cover
 
