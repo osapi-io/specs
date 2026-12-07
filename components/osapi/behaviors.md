@@ -548,10 +548,14 @@ Inside, the same conventions apply:
   write of a file changes when the content, the mode or the owner changes. It
   also changes when osapi deployed the path with other metadata: then only the
   record changes, as for a cron entry with a new schedule and the same content
-  (osapi-io/osapi#1106). A file that has the content and no record, or an
-  undeployed record, gets a record: a write manages the path from then on. Thus
-  a retry after a record that failed to write records the file
-  (osapi-io/osapi#1808). The time of a record is the host's clock,
+  (osapi-io/osapi#1106). A write of a path that osapi does not manage, with no
+  record or an undeployed record, writes the record before the file, with the
+  `Unapplied` mark. The record after the file removes the mark. Thus a write
+  that stops between the two, or whose last record fails, leaves a record that
+  service, schedule and certificate accept as their own, and the next write
+  completes it. When the write of the file fails, the record goes back to what
+  it was, or to an undeployed record, so a file that the write did not change
+  has no record (osapi-io/osapi#1808). The time of a record is the host's clock,
   `host.Host.Time`, so an example has one answer.
 
 Permissions and root work also come from the definitions. `internal/authtoken`
