@@ -2,7 +2,7 @@
 
 `osapi-justfiles` is a library of shared `just` recipes. It has no Go, no tool
 and no service. It runs only recipes and the shell that they call. It exists so
-that a convention for more than one repository is written one time, not eight
+that a convention for more than one repository is written one time, not nine
 times.
 
 It has six modules, 48 recipes and 25 override variables.
@@ -18,7 +18,7 @@ It has six modules, 48 recipes and 25 override variables.
 
 ## Where it sits
 
-It depends on no other repository in the organization, and eight repositories
+It depends on no other repository in the organization, and nine repositories
 depend on it. It is the only node in the dependency graph with no outgoing
 connection. Thus a change here has the widest effect in the organization. It
 gets to the next continuous integration run of each consumer with no release, no
@@ -31,11 +31,12 @@ tag and no review in the consumer.
 | `nats-client`        |       3 | `go`, `just`, `md`                     |
 | `nats-server`        |       3 | `go`, `just`, `md`                     |
 | `osapi-orchestrator` |       3 | `go`, `just`, `md`                     |
+| `osapi-mcp`          |       3 | `go`, `just`, `md`                     |
 | `specs`              |       2 | `just`, `md`, having no Go and no site |
 | `osapi-lab`          |       3 | `ansible`, `just`, `md`                |
 | `osapi-justfiles`    |       1 | `md`, from itself                      |
 
-Thus `md` goes to all eight, `just` to seven, `go` to five, and `react`,
+Thus `md` goes to all nine, `just` to eight, `go` to six, and `react`,
 `docusaurus` and `ansible` to one each. **A change to `md` has the widest
 effect.** `specs` uses it, and the `just test` of `specs` checks each change to
 these docs.

@@ -92,6 +92,7 @@ answers. Fix what the person could not find. This test found these errors:
 | [nats-server](components/nats-server/README.md)               | A NATS server embedded in its consumer       |
 | [gohai](components/gohai/README.md)                           | A system fact collection library, standalone |
 | [osapi-justfiles](components/osapi-justfiles/README.md)       | Shared `just` recipes                        |
+| [osapi-mcp](components/osapi-mcp/README.md)                   | An MCP server with typed tools for the lab   |
 
 These four facts surprise people most often. Each one has a page:
 
