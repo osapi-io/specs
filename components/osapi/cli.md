@@ -513,7 +513,7 @@ A field changes its own output with tags:
 character, and a wide character, such as 日, counts as two columns. A
 `duration=ms` keeps its fraction, such as `1.5ms`. An `age` of a number of
 seconds prints whole seconds: 0.5 prints `0s`, not an empty value, and a value
-too large for a duration prints `long ago` (osapi#1797).
+too large for a duration prints the largest age, `106751d 23h` (osapi#1797).
 
 A 204 says the past tense of the method, such as `admitted` for `admit`. A
 method whose result is a state, not a past tense, names it: `.Says("draining")`.
