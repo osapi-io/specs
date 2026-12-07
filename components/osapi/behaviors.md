@@ -946,7 +946,9 @@ example can tell how the host is before the call:
   `fedora`, so one example cannot hold for both. Each platform that a method
   serves must still run one of its examples, or the `platforms` check fails.
 
-It can also tell what the call changes, with `Wrote`, `Removed` and `Ran`.
+It can also tell what the call changes, with `Wrote`, `MadeDir`, `Removed` and
+`Ran`. `MadeDir("path", "2750")` says that the call leaves a directory at the
+path with that mode: the permission bits and the setgid bit, in octal.
 
 `NotLive("why")` keeps a write example off the live host of the integration
 test. The test skips the example and shows why. The provider tests still run it
