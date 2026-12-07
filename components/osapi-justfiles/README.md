@@ -5,7 +5,7 @@ and no service. It runs only recipes and the shell that they call. It exists so
 that a convention for more than one repository is written one time, not nine
 times.
 
-It has six modules, 48 recipes and 25 override variables.
+It has six modules, 50 recipes and 32 override variables.
 
 | Module       | What it is for                                                          |
 | ------------ | ----------------------------------------------------------------------- |
@@ -114,19 +114,20 @@ block for each tool. The prefix is the name of the module, except for
 `docusaurus`, whose recipes are `docs-*`. The group tells what the recipes are
 for, not which tool runs them.
 
-| Module       | Group     | Recipes |                                                                                                                                                                                                                                                                                                    |
-| ------------ | --------- | ------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ansible`    | `ansible` |       6 | `ansible-deps`, `ansible-fmt`, `ansible-fmt-check`, `ansible-lint`, `ansible-run`, `ansible-test`                                                                                                                                                                                                  |
-| `docusaurus` | `docs`    |      10 | `docs-build`, `-bump`, `-clean`, `-deploy`, `-deps`, `-fmt`, `-fmt-check`, `-generate`, `-serve`, `-start`                                                                                                                                                                                         |
-| `go`         | `go`      |      20 | `go-ci-checks`, `go-cover-merge`, `go-deps`, `go-fmt`, `go-fmt-check`, `go-generate`, `go-mod`, `go-mod-bump`, `go-mod-check`, `go-run`, `go-test`, `go-unit`, `go-unit-cov`, `go-unit-cov-check`, `go-unit-cov-gaps`, `go-unit-cov-map`, `go-unit-int`, `go-unit-plan`, `go-unit-shard`, `go-vet` |
-| `just`       | `just`    |       2 | `just-fmt`, `just-fmt-check`                                                                                                                                                                                                                                                                       |
-| `md`         | `md`      |       2 | `md-fmt`, `md-fmt-check`                                                                                                                                                                                                                                                                           |
-| `react`      | `react`   |       8 | `react-build`, `react-deps`, `react-dev`, `react-fmt`, `react-fmt-check`, `react-generate`, `react-lint`, `react-test`                                                                                                                                                                             |
+| Module       | Group     | Recipes |                                                                                                                                                                                                                                                                                                                                           |
+| ------------ | --------- | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ansible`    | `ansible` |       6 | `ansible-deps`, `ansible-fmt`, `ansible-fmt-check`, `ansible-lint`, `ansible-run`, `ansible-test`                                                                                                                                                                                                                                         |
+| `docusaurus` | `docs`    |      10 | `docs-build`, `-bump`, `-clean`, `-deploy`, `-deps`, `-fmt`, `-fmt-check`, `-generate`, `-serve`, `-start`                                                                                                                                                                                                                                |
+| `go`         | `go`      |      22 | `go-ci-checks`, `go-cover-merge`, `go-dead-check`, `go-deps`, `go-fmt`, `go-fmt-check`, `go-generate`, `go-mod`, `go-mod-bump`, `go-mod-check`, `go-run`, `go-test`, `go-test-name-check`, `go-unit`, `go-unit-cov`, `go-unit-cov-check`, `go-unit-cov-gaps`, `go-unit-cov-map`, `go-unit-int`, `go-unit-plan`, `go-unit-shard`, `go-vet` |
+| `just`       | `just`    |       2 | `just-fmt`, `just-fmt-check`                                                                                                                                                                                                                                                                                                              |
+| `md`         | `md`      |       2 | `md-fmt`, `md-fmt-check`                                                                                                                                                                                                                                                                                                                  |
+| `react`      | `react`   |       8 | `react-build`, `react-deps`, `react-dev`, `react-fmt`, `react-fmt-check`, `react-generate`, `react-lint`, `react-test`                                                                                                                                                                                                                    |
 
-Three recipes take arguments, and the name does not tell you. `docs-bump` needs
-a `version`. `go-run` takes any number of arguments and gives them to `go run`.
-`ansible-run` needs a `playbook`, and gives more arguments to
-`ansible-playbook`. The other 41 take none.
+Four recipes take arguments, and the name does not tell you. `docs-bump` needs a
+`version`. `go-run` takes any number of arguments and gives them to `go run`.
+`go-unit-shard` needs a `shard` and its `packages`. `ansible-run` needs a
+`playbook`, and gives more arguments to `ansible-playbook`. The other 46 take
+none.
 
 Until all repositories change, the old names, `docusaurus-*` and `run`, still
 work as hidden aliases. A consumer with its own `run` recipe, as voidspan and
@@ -134,7 +135,7 @@ psion have, does not conflict with `go` now.
 
 ## The variables
 
-There are twenty-five, and all have defaults. A consumer sets
+There are thirty-two, and all have defaults. A consumer sets
 `allow-duplicate-variables` and sets the variables that it wants to change in
 its own justfile. The value of the consumer applies, before or after the import.
 A module reads no environment variable. A variable in the justfile is the only
@@ -157,45 +158,58 @@ x := "after"
 just -f b.just show; just -f a.just show
 ```
 
-| Module       | Variable             | Default                                                   |
-| ------------ | -------------------- | --------------------------------------------------------- |
-| `ansible`    | `ansible_dir`        | `ansible`                                                 |
-| `ansible`    | `ansible_playbooks`  | `playbooks`                                               |
-| `docusaurus` | `docusaurus_dir`     | `docs`                                                    |
-| `docusaurus` | `docusaurus_host`    | `localhost`                                               |
-| `docusaurus` | `docusaurus_port`    | `3001`                                                    |
-| `go`         | `go_git_root`        | computed, `git rev-parse --show-toplevel`                 |
-| `go`         | `go_main_package`    | `main.go`                                                 |
-| `go`         | `go_coverage_dir`    | `.coverage`                                               |
-| `go`         | `go_coverage_target` | `100`                                                     |
-| `go`         | `go_quick_checks`    | `go-mod-check`                                            |
-| `go`         | `go_slow_checks`     | `go-fmt-check go-vet`                                     |
-| `go`         | `go_shard_weight`    | `20000`                                                   |
-| `go`         | `go_shard_max`       | `10`                                                      |
-| `go`         | `go_os_tags`         | computed, `-tags=ubuntu` on Ubuntu and empty elsewhere    |
-| `go`         | `go_packages`        | computed, `go list ./...` less `node_modules`             |
-| `md`         | `md_version`         | `1.0.0`                                                   |
-| `md`         | `md_gfm_version`     | `1.0.0`                                                   |
-| `md`         | `md_wrap`            | `80`                                                      |
-| `md`         | `md_python`          | `3.13`                                                    |
-| `md`         | `md_site_dir`        | `docs`                                                    |
-| `md`         | `md_excludes`        | excludes `.claude`, `node_modules`, `.worktrees`, `.just` |
-| `md`         | `md_site_exclude`    | derived from `md_site_dir`, empty when that is empty      |
-| `md`         | `md_extra_excludes`  | empty                                                     |
-| `react`      | `react_dir`          | `.`                                                       |
-| `react`      | `react_fmt_pattern`  | `src/**/*.{ts,tsx,css}`                                   |
+| Module       | Variable                 | Default                                                                |
+| ------------ | ------------------------ | ---------------------------------------------------------------------- |
+| `ansible`    | `ansible_dir`            | `ansible`                                                              |
+| `ansible`    | `ansible_playbooks`      | `playbooks`                                                            |
+| `docusaurus` | `docusaurus_dir`         | `docs`                                                                 |
+| `docusaurus` | `docusaurus_host`        | `localhost`                                                            |
+| `docusaurus` | `docusaurus_port`        | `3001`                                                                 |
+| `go`         | `go_git_root`            | computed, `git rev-parse --show-toplevel`                              |
+| `go`         | `go_main_package`        | `main.go`                                                              |
+| `go`         | `go_coverage_dir`        | `.coverage`                                                            |
+| `go`         | `go_coverage_target`     | `100`                                                                  |
+| `go`         | `go_shared_quick_checks` | `go-mod-check go-test-name-check`                                      |
+| `go`         | `go_shared_slow_checks`  | `go-fmt-check go-vet go-dead-check`                                    |
+| `go`         | `go_extra_quick_checks`  | empty                                                                  |
+| `go`         | `go_extra_slow_checks`   | empty                                                                  |
+| `go`         | `go_quick_checks`        | computed, the shared quick checks and then the extra ones              |
+| `go`         | `go_slow_checks`         | computed, the shared slow checks and then the extra ones               |
+| `go`         | `go_test_name_skip`      | empty                                                                  |
+| `go`         | `go_shard_weight`        | `20000`                                                                |
+| `go`         | `go_shard_max`           | `10`                                                                   |
+| `go`         | `go_os_tags`             | computed, `-tags=ubuntu` on Ubuntu and empty elsewhere                 |
+| `go`         | `go_packages`            | computed, `go list ./...` less `node_modules`                          |
+| `md`         | `md_version`             | `1.0.0`                                                                |
+| `md`         | `md_gfm_version`         | `1.0.0`                                                                |
+| `md`         | `md_frontmatter_version` | `2.2.0`                                                                |
+| `md`         | `md_wrap`                | `80`                                                                   |
+| `md`         | `md_python`              | `3.13`                                                                 |
+| `md`         | `md_agent_exclude`       | excludes `.claude`                                                     |
+| `md`         | `md_site_dir`            | `docs`                                                                 |
+| `md`         | `md_excludes`            | `md_agent_exclude`, and excludes `node_modules`, `.worktrees`, `.just` |
+| `md`         | `md_site_exclude`        | derived from `md_site_dir`, empty when that is empty                   |
+| `md`         | `md_extra_excludes`      | empty                                                                  |
+| `react`      | `react_dir`              | `.`                                                                    |
+| `react`      | `react_fmt_pattern`      | `src/**/*.{ts,tsx,css}`                                                |
 
 An empty default and a missing default look the same in a table that prints
 neither. But they are opposite facts. The first means that a consumer need not
 act. The second means that the consumer must act. The header block of each
-module declares twenty-four variables. `go_packages` is declared at
-`go/go.just:147`, next to the recipe that uses it.
+module declares thirty-one variables. `go_packages` is declared at
+`go/go.just:219`, next to the recipe that uses it.
+
+`go-test-name-check` fails on a test file that has no production file of the
+same name in its directory. Each entry of `go_test_name_skip` is a directory or
+the path of one test file. A consumer puts a test file there when the file
+covers a concern that no production file owns, such as a round trip through a
+reader and a writer.
 
 `just` takes no configuration.
 
 ## What a consumer may depend on
 
-Consumers depend on 48 recipe names and 25 variable names, and nothing in the
+Consumers depend on 50 recipe names and 32 variable names, and nothing in the
 repository declares them.
 
 **The contract is the content of `main`.** There is no release, no tag, no
@@ -239,7 +253,7 @@ no error. The check passes.
 
 ## How big it is
 
-There are six modules, 48 recipes and 25 override variables.
+There are six modules, 50 recipes and 32 override variables.
 
 ## Known limitations
 
