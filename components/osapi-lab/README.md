@@ -380,8 +380,8 @@ The server runs on the machine that runs `just`, not on the hub. Its tools read
 That machine has these files, the osapi checkout and `gh`. The hub has none of
 them. A second `.lab` on the hub would make a second NATS operator, and each
 credential of the lab would stop. The server reads the tailnet addresses of the
-machine from the local API of Tailscale, and listens only on them. Thus a move
-of the driver to the hub later changes the deployment, not the code.
+machine from the local API of Tailscale, and listens on them and on `127.0.0.1`.
+Thus a move of the driver to the hub later changes the deployment, not the code.
 
 `just mcp` runs `playbooks/mcp.yml` on this machine. The `mcp_server` role
 builds the server into `.lab/bin/osapi-lab-mcp`, admits it through the macOS
@@ -390,11 +390,19 @@ firewall with the `firewall` role, and runs it under launchd as
 binary changed. `just mcp-stop` stops it. The firewall holds each incoming
 connection to a new unsigned binary, also when it reports the binary as
 permitted, until the firewall admits that build. Thus each new build goes
-through the role. A connection from the same machine to its own tailnet address
-also does not reach the server: Tailscale on macOS does not deliver it. Connect
-from a different peer.
+through the role. The owner approved this admit of the server binary, and its
+repeat on each new build. It is the only change to a security setting that
+`just mcp` makes.
 
-A client connects with its URL on the tailnet:
+A connection from the same machine to its own tailnet address does not reach the
+server, because Tailscale on macOS does not deliver it. Thus a client on the
+driver connects over loopback:
+
+```bash
+claude mcp add --transport http osapi-lab http://127.0.0.1:8765/mcp
+```
+
+A client on a different machine connects with its URL on the tailnet:
 
 ```bash
 claude mcp add --transport http osapi-lab http://<driver>.<tailnet>.ts.net:8765/mcp
@@ -402,16 +410,21 @@ claude mcp add --transport http osapi-lab http://<driver>.<tailnet>.ts.net:8765/
 
 ### Who calls
 
-Each request goes to the local API of Tailscale with `WhoIs` on its remote
-address. A request from an address that is not a peer gets 403. The server
-writes the caller into the request in the header `X-Osapi-Lab-Caller`, and first
-deletes the header that the client sent. Thus a caller cannot give itself a
-different name.
+A request on the tailnet goes to the local API of Tailscale with `WhoIs` on its
+remote address. A request on loopback goes to `lsof`, which names the process of
+this machine that holds the other end of the connection: its user, its process
+ID and its command. macOS gives no peer credentials for TCP, so `lsof` is the
+source. A request from an address that is not a peer, or that no local process
+holds, gets 403. The server writes the caller into the request in the header
+`X-Osapi-Lab-Caller`, and first deletes the header that the client sent. Thus a
+caller cannot give itself a different name.
 
 Each call of a tool writes one line of JSON to `.lab/mcp/audit.log`: the time,
-the login, the node and its tags, the address, the tool, the input, the outcome,
-the error and the time that it took. A call whose line the server cannot write
-fails. A tagged node has no login, and its tags name it.
+the caller, the address, the tool, the input, the outcome, the error and the
+time that it took. For a tailnet caller, the caller is the login, the node and
+its tags. A tagged node has no login, and its tags name it. For a loopback
+caller, it is the local user, the process ID and the command. A call whose line
+the server cannot write fails.
 
 ### The tools
 
@@ -446,11 +459,13 @@ failure with no failed test, such as a build error, gives the last 20 lines of
 the log.
 
 `denials` reads each VM in parallel, with `ausearch --input-logs` where auditd
-runs and with `journalctl -k`. It counts a record that both have one time, by
-its audit time and serial. `ausearch` reads stdin when stdin is not a terminal,
-so without `--input-logs` it reads the rest of the script. A VM that does not
-answer gets its error, and the other VMs keep their result. The window is 1 hour
-when the caller gives none, and 168 hours at most.
+runs and with `journalctl -k`. It counts a record that both have one time. The
+key is the audit time, the serial and the text of the record after them. One
+event can have two AVCs with one serial, such as one for a directory and one for
+a file, and each of them counts. `ausearch` reads stdin when stdin is not a
+terminal, so without `--input-logs` it reads the rest of the script. A VM that
+does not answer gets its error, and the other VMs keep their result. The window
+is 1 hour when the caller gives none, and 168 hours at most.
 
 `pr_status` reads the REST API through `gh api`, as the review model requires
 for a shared quota. A head with no checks is `none`, not `success`. A review
