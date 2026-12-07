@@ -487,9 +487,7 @@ method that runs on each, because that reason is stale. Before this rule, the
 writes of group, user, service and sysctl ran on the Debian family only. The
 integration test skipped them on Fedora and openSUSE, and nobody saw that
 `osapi install` could not make users there (osapi-io/osapi#2000). The methods
-with a reason now are the writes of the network behaviors (osapi-io/osapi#2002)
-and the writes of `package` and `updates` and the `updates` list, which use apt
-(osapi-io/osapi#2001).
+with a reason now are the writes of the network behaviors (osapi-io/osapi#2002).
 
 The builder gets a `host.Host` from `internal/behavior/host`: the platform, the
 filesystem, the command runner, the file state store, the hostname, the facts,
@@ -582,13 +580,16 @@ at the interval of the heartbeat. A program declared on a method counts only on
 a platform where the method runs. A behavior that has no provider for a platform
 runs nothing there, so it needs no program there. Thus an agent on Fedora does
 not ask for the `apt-get` of a behavior that has only a Debian provider. A
-missing program fails only that behavior, so it does not stop the agent. Nobody
-edits either list for a behavior. The fake host fails an example that runs a
-program without its declaration, and counts the programs that the required
-behaviors declare. The integration test `TestPrograms` reads `missing_programs`
-from each agent that the suite targets, and fails when one is not empty. Thus on
-CI it checks the runner, and against the lab it checks each VM, not the machine
-that runs `go test`.
+program that `RunsOnPlatform(PlatformLinux, ...)` declares holds only on the
+hosts that the linux provider serves, as `RootOnPlatform` does. Thus a Debian
+agent does not ask for the `dnf` of `updates`. A missing program fails only that
+behavior, so it does not stop the agent. Nobody edits either list for a
+behavior. The fake host fails an example that runs a program without its
+declaration, and counts the programs that the required behaviors declare. The
+integration test `TestPrograms` reads `missing_programs` from each agent that
+the suite targets, and fails when one is not empty. Thus on CI it checks the
+runner, and against the lab it checks each VM, not the machine that runs
+`go test`.
 
 The paths and the records that a behavior changes are declared the same way. The
 fake host fails an example that writes, removes or changes the mode of a path

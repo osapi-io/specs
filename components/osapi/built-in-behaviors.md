@@ -39,15 +39,25 @@ host as it is, and sysctl now does the same.
 ## Packages
 
 Packages are two behaviors (osapi-io/osapi#964). `package` reads through gohai
-on each platform, and installs and removes with `apt-get` on the Debian family.
-Its writes have a `.Limited` reason: dnf and zypper come with
-osapi-io/osapi#2001. Its Go package is `packages`, because `package` is a Go
-keyword.
+on each platform with rpm or dpkg. It installs and removes with `apt-get` on the
+Debian family, with `zypper` on SUSE, and with `dnf` on Fedora and the RHEL
+family (osapi-io/osapi#2001). Each manager has its own root shape. dnf5 refuses
+`--` after its command, so the dnf shape has no `--`. A package name cannot
+start with `-`, so dnf cannot read the name as an option. A version is
+`name=version` for apt-get and zypper, and `name-version` for dnf, in the form
+`[epoch:]version-release` that the list gives. apt-get waits 300 seconds for a
+lock that a different process holds. zypper and dnf do not wait
+(osapi-io/osapi#2006). zypper installs by capability, so a name that a different
+package provides installs that package (osapi-io/osapi#2007). Its Go package is
+`packages`, because `package` is a Go keyword.
 
-`updates` lists and refreshes the package index with apt, on the Debian family
-only, with the same `.Limited` reason (osapi-io/osapi#2001). It is under the
-collection of `package`, with `behavior.Under`:
-`osapi client node package updates list|update`, at
+`updates` lists and refreshes the package index: with apt on the Debian family,
+with zypper on SUSE, and with dnf5 on Fedora and the RHEL family. The list of
+dnf has no installed version, so the provider joins `dnf repoquery --upgrades`
+and `--installed` by name and architecture. The list of zypper is its
+`--xmlout list-updates`. Each list reads the cache that the last refresh wrote,
+and does not get the index. It is under the collection of `package`, with
+`behavior.Under`: `osapi client node package updates list|update`, at
 `/api/node/{hostname}/package/updates`. Its permissions are `package:read` and
 `package:write`, the parent's. The refresh stays a write, so `package:write`
 stays with `automation`. An `install` action would give it `package:execute`,
@@ -55,8 +65,11 @@ which the operator role gets (the decision of the owner, 24 November 2026, in
 osapi-io/osapi#1258). Until osapi-io/osapi#1258 it was the behavior
 `updatepackages`, with the permissions `updatepackages:read` and
 `updatepackages:write`. The index is what the repositories have, not a fact
-about the host, so gohai does not read it. A refresh reports `changed: true`
-only when the Release file of a repository under `/var/lib/apt/lists` changed.
+about the host, so gohai does not read it. A refresh runs `apt-get update`,
+`zypper --non-interactive refresh` or `dnf makecache --refresh`. It reports
+`changed: true` only when a file of the index changed: a Release file under
+`/var/lib/apt/lists`, or a `repomd.xml` under `/var/cache/zypp/raw` or
+`/var/cache/libdnf5`. Each manager prints the same lines when nothing changed.
 The apt module of Ansible reports a change on each update that runs, from the
 time stamp, and has `cache_valid_time` to skip one. That breaks the rule that a
 second identical call changes nothing. The `Get:` lines of `apt-get` do not tell

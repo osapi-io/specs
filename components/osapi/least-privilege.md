@@ -143,13 +143,13 @@ fails, because its JSON is not complete.
 
 Each call and each step has a runtime: `.MaxRuntime(d)` in its declaration, or 5
 minutes. These declare 30 minutes, because a slow mirror or a large image can
-take longer: the `apt-get` install and remove call of packages, the
-`apt-get update` call of updatepackages, the `pull` step of image, and the
-`create` step of docker, which pulls an image that the host does not have. The
-transient unit gets `RuntimeMaxSec=` of that runtime, so systemd stops it. The
-broker waits the runtime and 10 seconds more. Then it stops the unit with
-`systemctl stop`, and gives the agent an error that says why. The runtime is in
-the hash of the declarations.
+take longer: the install and remove calls of packages, the refresh calls of
+updatepackages, the `pull` step of image, and the `create` step of docker, which
+pulls an image that the host does not have. The transient unit gets
+`RuntimeMaxSec=` of that runtime, so systemd stops it. The broker waits the
+runtime and 10 seconds more. Then it stops the unit with `systemctl stop`, and
+gives the agent an error that says why. The runtime is in the hash of the
+declarations.
 
 The broker watches the connection while the call or the step runs. When the
 agent closes the connection, for example because its job was cancelled, the
