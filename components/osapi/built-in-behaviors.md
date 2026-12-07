@@ -522,7 +522,9 @@ gohai, from `/proc`. `get` reads one process, not the list. `signal` is an
 action, so it needs `process:execute`. The `operator` role has it, and the
 `automation` role does not. It sends the signal in a privileged step that the
 broker runs as root. It keeps the six signals of the hand-written domain. The
-rule of the input refuses a PID below 1. The provider refuses a PID above
+rule of the input refuses a PID below 1 or above 4194304, the largest `pid_max`
+of Linux. Thus the spec, the CLI and the agent refuse a larger PID as invalid,
+and a read does not look for it. The provider also refuses a PID above
 2147483647, the largest `pid_t`, with `ErrInvalid`. The provider converts the
 PID to an `int32`, and a larger value wraps to a different process: 4294967297
 was PID 1 (osapi-io/osapi#1806). The signal step refuses a PID below 2 or above
