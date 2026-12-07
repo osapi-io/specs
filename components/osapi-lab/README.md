@@ -91,6 +91,7 @@ ansible/
     list, logs, teardown    read the lab, or remove it from the hub
     build, client           the build and the configs of this machine alone
     lock, unlock            the lock, which each other playbook takes
+    mcp, firewall-sudoers   osapi-mcp on this machine, and its sudoers file
   roles/
     build                   compiles the osapi checkout for each OS that the run needs
     secrets                 the lab's secrets and the VMs' SSH key, kept, and the admin token, renewed
@@ -100,6 +101,7 @@ ansible/
     nats_server             osapi's NATS server on the hub
     controller              the controller on the hub, with the API and the UI
     jaeger                  the trace collector on the hub
+    mcp_server              osapi-mcp under launchd on this machine
     lab_images              bakes the image of each VM that needs one
     lab_vm                  clones one of the lab's VMs, mapped onto tart_vm
     vm_inventory            adds each running VM to the inventory
@@ -111,6 +113,7 @@ ansible/
     tart_base               a local base image from a disk image    (generic)
     launchd                 one launchd agent: run, stop, start     (generic)
     firewall                admits one app through the macOS firewall (generic)
+    firewall_sudoers        the sudoers file that lets firewall run on this machine
     lock                    the lock of the hub                     (generic)
 packer/                     one image for each VM: the whole VM, in HCL
 .lab/ (gitignored)          builds, secrets, the VMs' SSH key, rendered configs
@@ -368,21 +371,33 @@ installs osapi-mcp at `mcp_version` of `group_vars/all.yml`, with
 run, and restarts it when the binary changed. `just mcp-stop` stops it.
 
 The macOS firewall holds each incoming connection to an unsigned binary that it
-did not admit. It also reports such a binary as permitted. Thus the role tests
-the real path: it runs `curl` on the hub to the tailnet address of this machine.
-If no answer comes in 5 seconds, the role prints the two commands that admit the
-binary, and does not fail:
+did not admit. It also reports such a binary as permitted. Thus the role admits
+each new build, through the `firewall` role, with `sudo -n socketfilterfw --add`
+and `--unblockapp`. It never asks for a password. Then it tests the real path:
+it runs `curl` on the hub to the tailnet address of this machine. If no answer
+comes in 5 seconds, it tells why, and does not fail. Loopback does not go
+through the firewall, so an agent on this machine can use the server before the
+admit.
 
-```bash
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add <checkout>/.lab/bin/osapi-mcp
-sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp <checkout>/.lab/bin/osapi-mcp
+`sudo -n` works on the driver because of one sudoers file. A person writes it
+one time with `just firewall-sudoers`, which asks for the sudo password. The
+`firewall_sudoers` role writes `/etc/sudoers.d/osapi-lab-firewall` from the user
+and the `HOME` of the run, and `visudo -cf` checks it first:
+
+```text
+alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw ^--(add|unblockapp|getappblocked) /Users/alice(/\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)+$
 ```
 
-A person runs them, because `sudo` asks for a password on the driver. The owner
-approved this admit of the server binary. A build of one version with one Go
-toolchain is the same at each install, so a person admits it one time. Loopback
-does not go through the firewall, so an agent on this machine can use the server
-before the admit.
+The owner approved this rule. sudoers matches the arguments as one string
+against a regular expression in `^...$`. A `*` of a sudoers wildcard also
+matches a space, so `--add /Users/alice/*` would allow
+`--add /Users/alice/x --setglobalstate off`. The regular expression allows one
+of the three options and one path under the home directory, and nothing more.
+Each part of the path starts with a letter, a digit, `_`, `-`, or one dot and
+one of those. Thus `..` cannot leave the home directory. The rule does not allow
+a change to the global state of the firewall, such as block-all. The role checks
+that the user and the home directory have no character that the regular
+expression reads.
 
 ## Each component as its own user
 
