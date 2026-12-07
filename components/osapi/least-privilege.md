@@ -875,16 +875,16 @@ no group: ubuntu-1 showed this on 5 December 2026. Thus `osapi install` reads
 the range. When the range does not hold the gid of `osapi`, it calls
 `sysctl create` with the smallest range that holds the range and the gid. The
 sysctl behavior writes `/etc/sysctl.d/osapi-<key>.conf`, here
-`osapi-net.ipv4.ping_group_range.conf`, keeps the value from before in its
-state, and applies the file. The install never makes a range smaller.
-`osapi uninstall` calls `sysctl delete`, which removes the file and sets the
-value from before. It does not run `sysctl --system`, which would also reset
-each value that the host set only at run time. When this step fails, uninstall
-still removes the units, and returns the error at the end. When the kernel
-refuses the socket, the ping fails with an error that names the parameter. The
-ping has no root fallback. A call of `ping` as root did not work: on Fedora and
-openSUSE, SELinux runs `ping` in the domain `ping_t`, which may not read or
-write the files of the broker in `/run/osapi/privileged`.
+`osapi-net.ipv4.ping_group_range.conf`, and applies it. The install never makes
+a range smaller. `osapi uninstall` calls `sysctl delete`, which removes the file
+and runs `sysctl --system`. Thus the range comes from the other files of the
+host again, and a value that the host set only at run time also goes back to the
+value of its file. No code reads the earlier `60-osapi-ping.conf`. When this
+step fails, uninstall still removes the units, and returns the error at the end.
+When the kernel refuses the socket, the ping fails with an error that names the
+parameter. The ping has no root fallback. A call of `ping` as root did not work:
+on Fedora and openSUSE, SELinux runs `ping` in the domain `ping_t`, which may
+not read or write the files of the broker in `/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
