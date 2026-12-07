@@ -361,7 +361,9 @@ owned by root with mode 0644, in a directory owned by root with mode 0755. The
 broker refuses the file when root does not own it, or when a group or other
 users can write it. `osapi install --agent --privileged sysctl,dns` writes it
 with the install. A behavior that the agent's binary does not have is an error
-of `enable`.
+of `enable`. When the groups of the enabled behaviors change, `enable` and
+`disable` run the install of the agent again in their process. The install
+writes the unit of the broker with the new groups, and restarts the agent.
 
 A request names the requester, the behavior whose method runs, and the owner of
 the call or the step. The broker accepts it only when the list names the
@@ -1270,6 +1272,5 @@ main yet), `internal/behaviors/sysctl/`, the declarations under
 `docs/docs/sidebar/operate/secure/least-privilege.md`,
 `docs/docs/sidebar/operate/join.md` and a by-hand run on the lab's debian-1. The
 section [A user for each component](#a-user-for-each-component) is written from
-`internal/serviceinstall/`, `internal/cli/commands/natsservice/`,
-`internal/cli/commands/controllerservice/`, `internal/initsys/` and
-`internal/config/selfsigned.go` in osapi-io/osapi#1945.
+`internal/behaviors/install/`, `internal/cli/commands/installcmd/`,
+`internal/initsys/` and `internal/config/selfsigned.go` in osapi-io/osapi#1946.
