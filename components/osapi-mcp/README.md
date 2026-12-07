@@ -9,7 +9,7 @@ streamable HTTP, at the path `/mcp`.
 Its tools read the lab: the lock, the controller and the agents, the result of
 the integration suite, the SELinux and AppArmor denials of the VMs, and the
 state of a pull request. Two tools keep the notes of agents about the tools that
-they need. The tools that act on the lab come next.
+they need. The tools that act on the lab come next (osapi-io/osapi-mcp#4).
 
 ## Where it sits
 

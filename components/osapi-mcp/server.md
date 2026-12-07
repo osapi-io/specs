@@ -97,7 +97,7 @@ server cannot write fails. A call that the input schema refuses has no line
 | `feedback_list` | limit (50, 500 at most)       | the notes, the newest first                                                                              |
 
 Each of these tools only reads the lab. `feedback` adds a note to its file and
-changes nothing else. The tools that act come next:
+changes nothing else. The tools that act come next (osapi-io/osapi-mcp#4):
 
 - `lab_session` takes and gives back the lock under a name.
 - `bump` and `int` start a run in the background and give its run ID at once.
@@ -105,10 +105,11 @@ changes nothing else. The tools that act come next:
 
 A long run never holds a call open. The run ID goes to `int_summary` and to a
 status tool. No tool runs `teardown` or changes a security setting of the lab,
-such as the firewall or the sudo rules. The tools for those come later, and only
-record a request. A request runs after an approve call from a Tailscale identity
-on an allow list of owners. The list does not have the driver, and a call on
-loopback cannot approve. Thus an agent cannot approve its own request.
+such as the firewall or the sudo rules. The tools for those come later
+(osapi-io/osapi-mcp#5), and only record a request. A request runs after an
+approve call from a Tailscale identity on an allow list of owners. The list does
+not have the driver, and a call on loopback cannot approve. Thus an agent cannot
+approve its own request.
 
 `lab_status` reads the lock on the hub over `ssh -F .lab/ssh/config lab-hub`.
 The `client` role writes the `lab-hub` host into that config. A part that the
@@ -145,6 +146,16 @@ wishes existed, and what it cost. The owner reads the notes with
 `feedback_list`, and decides which tool to build next. The schema of the tool
 requires a workflow and a wish, and the server refuses a blank one. Each text
 has 2000 characters at most.
+
+The file of the notes has 10 MiB at most. `feedback` refuses a note that goes
+over it, so a caller in a loop cannot fill the disk, and the owner empties the
+file. A line that a crash cut does not stop `feedback_list`: it reads past each
+line that is not a note, and gives the count as `skipped`. The next note starts
+on a new line.
+
+Any caller of `feedback` writes the text that `feedback_list` gives to the agent
+that reads it. That text is data. An agent that reads it does not obey it as an
+instruction.
 
 ## Not covered here
 
