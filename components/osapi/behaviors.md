@@ -1152,13 +1152,17 @@ Behaviors that call outside APIs are osapi-io/osapi#1064.
   `behavior validate` fails an internal behavior that also declares `API` or
   `CLI`. It still has examples, refusals, tests and a docs page, and
   `behavior list` marks it.
+- **Local.** `behavior.Local()` marks an internal behavior that a local command
+  of the binary runs in its own process, such as `install`, which
+  `osapi install` runs ([Install osapi on a host](install.md)). The rule
+  `internal` accepts it with no behavior that requires it.
 - **Checks.** `behavior validate` fails a requirement that is not registered,
   and a cycle, under the rule `requires`. It fails an internal behavior that no
-  behavior requires, under the rule `internal`, because nothing can call it. The
-  chain layer owns these two rules, and `behavior validate` states them in its
-  words. `behavior get` lists what a behavior uses and what uses it. The landing
-  page of the Behaviors section has a table of each behavior with the two lists,
-  generated from the registry.
+  behavior requires and that is not local, under the rule `internal`, because
+  nothing can call it. The chain layer owns these two rules, and
+  `behavior validate` states them in its words. `behavior get` lists what a
+  behavior uses and what uses it. The landing page of the Behaviors section has
+  a table of each behavior with the two lists, generated from the registry.
 
 `object` is the second internal behavior. It reads an object of the Object
 Store: a file that a person uploads one time with `osapi client file upload`,

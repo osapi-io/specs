@@ -35,10 +35,10 @@ hub needs no Docker. Each VM is also a launchd agent that runs `tart run`. Thus
 the fleet starts again when the hub reboots. Each VM runs `osapi-agent` under
 systemd as the user `osapi`, with the root broker of osapi
 ([On each VM](#on-each-vm)). The image bakes no unit of osapi. `lab_agent` runs
-`osapi agent service install` on each VM that a run reaches, and the install
-writes the units of the agent, of the broker and of the rescue of a pending
-change (osapi-io/osapi#1707). Agents connect out to NATS. Thus nothing needs a
-route into a VM. A VM gets to the hub at the `.1` address of its vmnet subnet. A
+`osapi install --agent` on each VM that a run reaches, and the install writes
+the units of the agent, of the broker and of the rescue of a pending change
+(osapi-io/osapi#1707). Agents connect out to NATS. Thus nothing needs a route
+into a VM. A VM gets to the hub at the `.1` address of its vmnet subnet. A
 remote machine gets to the hub by its tailnet name.
 
 Today the NATS server and the controller run as the user of the hub.
@@ -279,12 +279,12 @@ this order:
   the run acts on.
 - **`lab_agent`** copies the linux build to `/usr/local/bin/osapi` on each VM
   that the run updates. On each VM that the run updates or clones, it then runs
-  `osapi agent service install --privileged <each behavior> --force` of the
-  build, puts the lab's agent config back, and restarts `osapi-agent`, as
-  [On each VM](#on-each-vm) says. It also restarts the agent when the agent runs
-  a binary that a copy replaced, which `/proc/<pid>/exe` shows as deleted. Thus
-  a run that stopped after the copy and before the restart leaves the restart to
-  the next run. In a `restart`, it only restarts the agent.
+  `osapi install --agent --privileged <each behavior>` of the build, and
+  restarts `osapi-agent`, as [On each VM](#on-each-vm) says. It also restarts
+  the agent when the agent runs a binary that a copy replaced, which
+  `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
+  before the restart leaves the restart to the next run. In a `restart`, it only
+  restarts the agent.
 - **`fleet_ready`** waits until the controller reports each agent of the run as
   `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
   a new `started_at`. If an agent does not come back in 3 minutes, the run
@@ -432,6 +432,10 @@ agent: osapi has no root agent.
 | Jaeger      | hub     | the user of the hub | a launchd agent, as today                                     |
 | Each VM     | hub     | the user of the hub | a launchd agent that runs `tart run`                          |
 
+The hub is a Mac, and `osapi install` installs services only on Linux with
+systemd ([Install osapi on a host](../osapi/install.md#platforms)). Thus the hub
+keeps its own launch daemons, and the VMs use `osapi install --agent`.
+
 The user owns each file of its component, with the modes that osapi's page
 gives: 0600 for a secret, 0700 for a directory, 0644 for a CA certificate and
 the certificate of a server, which each client reads, and 0640 with the group
@@ -445,27 +449,23 @@ The image bakes the binary and the lab's agent config, and no unit of osapi.
 `deploy`, `rebuild` and `bump`. `vm_inventory` puts a VM that the run clones in
 the group `vms_install`, and the role runs there too. The role:
 
-1. Reads the join string from the lab's config, and the behaviors from
-   `osapi dsl behavior list`.
-2. Runs
-   `osapi agent service install --join <join> --privileged <each behavior> --force`.
-   The install makes the `osapi` user and the `osapi-admin` group, the state
-   directory and the key directory, the agent's unit (`User=osapi`,
-   `NoNewPrivileges=yes`, an empty bounding set), the socket and the service of
-   the root broker
+1. Reads the behaviors from `osapi dsl behavior list`.
+2. Runs `osapi install --agent --privileged <each behavior>`. The image has the
+   lab's agent config, with the join string, the hostname, the labels and the
+   tracing, and the install keeps a config that is there. The install makes the
+   `osapi` user and the `osapi-admin` group, the state directory and the key
+   directory, the agent's unit (`User=osapi`, `NoNewPrivileges=yes`, an empty
+   bounding set), the socket and the service of the root broker
    ([The root broker](../osapi/least-privilege.md#the-root-broker)), the enabled
    list and the units of the rescue.
-3. Puts the lab's agent config back, owned by `osapi` with mode 0600. The
-   install replaces the config with `--force`, and the lab's config has the
-   hostname, the labels and the tracing.
-4. Gives `osapi` the state of an older agent. A VM that upgrades in place, such
+3. Gives `osapi` the state of an older agent. A VM that upgrades in place, such
    as `debian-lts`, has its keys where its old agent kept them: a root agent in
    `/etc/osapi/pki/agent`, an earlier `osapi` agent in `/var/lib/osapi/pki` with
    its pending changes in `/var/lib/osapi/pending`. The role moves them to
    `/var/lib/osapi/agent`, which the controller admitted, and writes the new
    path of the creds file in the join record. The key directory keeps the group
    `osapi-admin` and mode 2750. Root keeps `/var/lib/osapi`.
-5. Restarts the agent.
+4. Restarts the agent.
 
 The broker starts from the binary on disk at each connection, so it has the
 declarations of the new build at once. The `osapi` user has no sudo rule. The

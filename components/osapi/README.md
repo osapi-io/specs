@@ -12,8 +12,9 @@ The agent and its root broker run on Linux only. osapi installs a service only
 with systemd. The release also builds the binary for macOS, because the CLI
 client manages no host. The controller and the NATS server of that build also
 start on macOS, as a plain process. osapi installs no service for them there.
-The agent refuses to start on a host that is not Linux, because each provider
-reads and writes a Linux host.
+`osapi install` installs each component on a Linux host
+([Install osapi on a host](install.md)). The agent refuses to start on a host
+that is not Linux, because each provider reads and writes a Linux host.
 
 **osapi queues work for a host. It does not call the host.** The controller runs
 nothing itself. A request becomes a job. An agent takes the job, and a provider
@@ -81,6 +82,7 @@ operating system.
 | [The parts of a DSL](dsls.md)               | What each DSL shares: spec, checks, typed values, tag keys, permissions, generation, docs and skill, and the tests that hold them                                                                 |
 | [Secrets](secrets.md)                       | A plan: one `secret://` reference in each DSL, the `secret` endpoint group, vaults that an extension can add, and values sealed to the agent that uses them                                       |
 | [Vaults](vaults.md)                         | The store of secrets on the controller: the interface, the registry of types, the `nats` type, its key and its rotation                                                                           |
+| [Install osapi on a host](install.md)       | `osapi install` and `osapi uninstall`: the chain of behaviors that installs each component as a service, in the process of the command, and what a second run changes                             |
 | [Least privilege](least-privilege.md)       | A design, partly built: the agent as a user that is not root, the exact calls and privileged steps that a behavior declares, the rule and the checks for them, and the root broker that runs them |
 | [Workflows](workflows.md)                   | A proposal: named, ordered behavior calls in a file, checked against the registry, and run again with the same result                                                                             |
 
