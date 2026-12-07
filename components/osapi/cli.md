@@ -62,16 +62,16 @@ and the commands that write the docs were under `cli`.
 
 2. **A command goes where it runs and what it touches:**
 
-   | The command                                                   | Goes under                                      |
-   | ------------------------------------------------------------- | ----------------------------------------------- |
-   | goes through the API                                          | `client`. No other command uses the API.        |
-   | runs on this host, on the process or the files of a component | `controller`, `agent` or `nats`                 |
-   | runs on this host, on a key or a certificate of a component   | `pki`                                           |
-   | runs on this host, on the config that each component reads    | `config`                                        |
-   | works on the definitions of osapi, for an author              | `dsl`                                           |
-   | works on the skills in the binary                             | `skill`                                         |
-   | describes or checks the Go SDK in the binary, for its callers | `sdk`                                           |
-   | acts on the whole binary or host                              | the root. Only `start` and `version` are there. |
+   | The command                                                   | Goes under                                                     |
+   | ------------------------------------------------------------- | -------------------------------------------------------------- |
+   | goes through the API                                          | `client`. No other command uses the API.                       |
+   | runs on this host, on the process or the files of a component | `controller`, `agent` or `nats`                                |
+   | runs on this host, on a key or a certificate of a component   | `pki`                                                          |
+   | runs on this host, on the config that each component reads    | `config`                                                       |
+   | works on the definitions of osapi, for an author              | `dsl`                                                          |
+   | works on the skills in the binary                             | `skill`                                                        |
+   | describes or checks the Go SDK in the binary, for its callers | `sdk`                                                          |
+   | acts on the whole binary or host                              | the root. Only `install`, `uninstall` and `version` are there. |
 
 3. **Under `client`, the words follow the API path.** The group is the endpoint
    group. `client node` has the behaviors, each by its own name, and nested only
@@ -97,7 +97,8 @@ and the commands that write the docs were under `cli`.
    (`gohai collector`), mounted with its path. Thus the two binaries print the
    same collectors.
 
-8. **Each process is `<component> start`.** `start` alone starts each component.
+8. **Each process is `<component> start`.** `install` installs each component as
+   a service ([Install osapi on a host](install.md)).
 
 9. **The keys and the certificates on a host are under `pki`, not under each
    component.** One host often runs each component, from `osapi install`. Thus
@@ -116,7 +117,8 @@ and the commands that write the docs were under `cli`.
 
 | Word         | Purpose                                                                        |
 | ------------ | ------------------------------------------------------------------------------ |
-| `start`      | Start each component of osapi on this host                                     |
+| `install`    | Install osapi on this host as services                                         |
+| `uninstall`  | Stop and remove osapi on this host                                             |
 | `version`    | Show the version of this binary                                                |
 | `controller` | Run the controller on this host, and work on its key, its tokens and its roles |
 | `agent`      | Run the agent on this host, and work on its key                                |
@@ -132,7 +134,8 @@ and the commands that write the docs were under `cli`.
 
 ```
 osapi
-  start                 each component on this host
+  install               each component on this host, as services
+  uninstall
   version
   controller  start | key fingerprint | token generate|validate | role list|get | secret key create|rotate
   agent       start | key fingerprint | collector list|get|spec get|validate
@@ -183,10 +186,10 @@ The rules are in three locations, and each one agrees with this page:
   the list, and on a help that is not its purpose.
 - The command DSL checks a local group against the rules. `RuleRoot` refuses a
   group whose first word is not a group of `command.RootGroups`, a local group
-  under `client`, and a command of the root that is not `start` or `version`.
-  `osapi dsl command validate` reports it, and `osapi dsl command spec get`
-  states the rules under "Root(word) and RootGroups". The `build-a-command` dev
-  skill sends an author to them.
+  under `client`, and a command of the root that is not `install`, `uninstall`
+  or `version`. `osapi dsl command validate` reports it, and
+  `osapi dsl command spec get` states the rules under "Root(word) and
+  RootGroups". The `build-a-command` dev skill sends an author to them.
 
 ## Command and flag names
 
@@ -226,8 +229,8 @@ Use `create`, never `add` or `new`. Use `get`, never `describe` or `show`.
 
 A command directly under `osapi` that acts on the whole binary or host is not a
 resource and a verb. Each command line tool has these, as `kubectl version` is.
-Only `start` and `version` are such commands. They are the leaves of
-`command.RootGroups` ([where a command goes](#where-a-command-goes)).
+Only `install`, `uninstall` and `version` are such commands. They are the leaves
+of `command.RootGroups` ([where a command goes](#where-a-command-goes)).
 
 The verbs cost one natural name. `user ssh-key add` became `create`, which is
 less natural than "add a key". The change was made anyway, because one verb set

@@ -34,14 +34,19 @@ step has the checks and the tests of its behavior.
 04. `file update`: the config file of each component, only when it is not there,
     and the enabled list of the broker.
 05. `service create`: the unit of NATS, then `service start`. The install then
-    waits until NATS made `nats-auth` at its first start.
+    waits up to a minute for the files that NATS makes at its first start: the
+    certificate of its TLS, and in operator mode the credentials of the
+    controller in `nats-auth`. It reads `/etc/osapi/nats.yaml` to know which: a
+    config with static users or a certificate of its own makes fewer.
 06. `file update`: the copy of the NATS files that the controller uses
     ([What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats)).
 07. `service create` and `service start`: the controller.
-08. The join string of the agent. The install makes a join token with 1 use and
-    a short expiry, with the code of `osapi controller join token create`, and
-    puts the join string in the config of the agent. Thus a host that runs each
-    component needs no input.
+08. The join string of the agent. The command makes a join token with 1 use that
+    expires in 10 minutes, with the code of `osapi controller join token create`
+    and `/etc/osapi/controller.yaml`. It tries again for up to a minute, until
+    the controller made the bucket of the tokens. It puts the join string in the
+    config of the agent. Thus a host that runs each component needs no input. A
+    host that has the config of the agent gets no token.
 09. `sysctl create`: the range of ping, when the range does not hold the group
     of `osapi` ([Capabilities](least-privilege.md#capabilities)).
 10. `service create`: the socket and the service of the root broker, the units
@@ -53,22 +58,25 @@ and `osapi-admin`, the user `osapi`, its directories, its config with the join
 string of `--join`, the range of ping and the units. `--privileged` names the
 behaviors of the enabled list, and `--labels` gives the labels of the host.
 
-`osapi uninstall` calls the `delete` method of the behavior. It stops each unit
-and removes it, and removes the range of ping. With `--purge` it also removes
-the config files and the state directories. It does not remove the users and the
-groups. A file that a user owns can stay on the host, and a new user with the
-same ID would get it.
+`osapi uninstall` calls the `delete` method of the behavior for each component,
+the agent first. A unit that the host does not have is not an error. It stops
+each unit and removes it, and removes the range of ping. With `--purge` it also
+removes the config files that osapi wrote, and the state directories. A config
+that the host had before the install is not a file of osapi, so it stays. It
+does not remove the users and the groups. A file that a user owns can stay on
+the host, and a new user with the same ID would get it.
 
 ## In the process, with no broker
 
-At install time no NATS, controller or broker runs. Thus the command builds a
-`host.Host` with no `Escalator` and no `Root`, and each privileged step runs in
-the process of the command. A person ran the command with sudo, so the process
-is root. The state of each managed file goes in the local state of
-`internal/provider/localstate`, under `/var/lib/osapi/state`, in place of the
-bucket in NATS. The content of each file and unit goes in the request, in place
-of an object of the object store. After the install, the agent sends each root
-operation through the broker.
+Each command refuses a user that is not root. At install time no NATS,
+controller or broker runs. Thus the command builds a `host.Host` with no
+`Escalator` and no `Root`, and each privileged step runs in the process of the
+command. A person ran the command with sudo, so the process is root. The state
+of each managed file goes in the local state of `internal/provider/localstate`,
+under `/var/lib/osapi/state`, in place of the bucket in NATS. The content of
+each file and unit goes in the request, in place of an object of the object
+store. After the install, the agent sends each root operation through the
+broker.
 
 `behavior.Local()` marks the `install` behavior. The `internal` rule then
 accepts a behavior that no other behavior requires: a local command runs it. The
