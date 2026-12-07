@@ -528,10 +528,11 @@ time. When each chain stops, the recipe prints one line for each VM and client,
 and the time of the pass. It fails if one run fails. A background process
 ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each chain.
 
-The runs share one controller. The suite must not give a name on the controller
-to two targets. If it does, the cleanup of one run deletes an object that a
-different run uses. osapi-io/osapi#1950 gives each such fixture a suffix for its
-target. Until it merges, run one VM at a time for a clean result.
+The runs share one controller. Thus the suite gives each run its own names on
+the controller. Each object that a run uploads has a prefix of the run. A run
+finds its own failed job by a user name with the stamp of the run
+(osapi-io/osapi#1950). Thus the cleanup of one run does not delete what a
+different run uses.
 
 **Ansible, not a justfile of shell.** The first version was bash in the
 justfile. It had a render script for templates, an scp loop for the VMs and a
