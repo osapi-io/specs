@@ -10,9 +10,10 @@ osapi-io/osapi#1956. Nothing of it is built yet.
 
 ## Why a framework
 
-The controller runs about ten loops today, each one written by hand. Each loop
-starts from `newController` in `internal/controller/controller.go`. Each one has
-its own way to watch, to retry and to stop:
+The controller runs these seven loops that keep a state, each one written by
+hand. Each loop starts from `newController` in
+`internal/controller/controller.go`. Each one has its own way to watch, to retry
+and to stop:
 
 | Loop                  | Package                            | Watches                          |
 | --------------------- | ---------------------------------- | -------------------------------- |
@@ -90,11 +91,13 @@ The reconcilers talk only through NATS and the buckets. Thus they can move to an
 
 ## The reconciler DSL
 
-A reconciler is a fourth DSL, with each part of
+A reconciler is another DSL, with each part of
 [The parts that each DSL shares](dsls.md). Thus a person or an agent learns it
 from the binary, as for a behavior:
 
 - `osapi dsl reconciler list` shows each reconciler, its kind and its sources.
+- `osapi dsl reconciler get --name <name>` prints one reconciler: its kind, its
+  sources, its leader setting and its resync.
 - `osapi dsl reconciler spec get` prints each term of the DSL, from `guide.Spec`
   in `internal/reconciler/spec.go`.
 - `osapi dsl reconciler validate` checks each rule, from `guide.Checks`. A rule
@@ -103,7 +106,7 @@ from the binary, as for a behavior:
 - `osapi dsl reconciler create --name <name>` writes the scaffold: the
   definition, a test with the fake controller, and the registration.
 - The dev skill `build-a-reconciler` tells when a loop is a reconciler and when
-  it is a request handler, and sends an agent to `spec get` and `validate`.
+  it is a request handler. It sends an agent to `spec get` and `validate`.
 
 `osapi client reconciler list` and `get --name <name>` show the status of each
 reconciler from the state bucket. The UI shows the same status.
