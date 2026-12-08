@@ -283,8 +283,10 @@ WantedBy=timers.target
 - `ExecStart=` has its own syntax. `schedule` writes each `%` as `%%` and each
   `$` as `$$`. Thus systemd runs the characters of the command, not a specifier
   or a variable. It refuses a word that is only `;`, which starts a second
-  command, and a `\`. Quotes group words, as in a shell. The escape gives the
-  same unit for the same command, so a second `create` reports `changed: false`.
+  command, and a `\`. Quotes group words, as in a shell. A quote with no end is
+  refused, because systemd does not load such a unit, and the timer then starts
+  nothing. The escape gives the same unit for the same command, so a second
+  `create` reports `changed: false`.
 - `user` is the `User=` of the service unit, `root` when none is given.
 - An object of the content type `template` is rendered with the facts of the
   agent and `--vars key=value`. A var with a line break is refused, because it
