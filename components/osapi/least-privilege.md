@@ -159,6 +159,13 @@ of root, not from a capability, and starts the unit with its own bounding set.
 Thus the broker needs no capability. The lab confirms that systemd starts the
 transient units from a broker with the empty set.
 
+That sandbox is hygiene, not containment. The broker is root, and it can ask
+systemd for a transient unit with each setting. A root process that can do that
+can do what root can do. Thus the sandbox does not stop a broker that runs code
+of an attacker. The protection is in the checks before the broker asks systemd:
+the check of the peer, the declarations compiled into the binary, the exact
+match of each argument and each input, and the enabled list.
+
 ### The record of the broker
 
 The broker writes one journal entry for each request, except a ping. The entry
@@ -323,13 +330,6 @@ with a rename in `/etc`. `behavior.EtcBinds` gives the paths of a call.
 
 A step does not get the allowlist. A step runs the code of osapi, and the read
 steps of user and sshkey must read the shadow file and the host keys.
-
-That sandbox is hygiene, not containment. The broker is root, and it can ask
-systemd for a transient unit with each setting. A root process that can do that
-can do what root can do. Thus the sandbox does not stop a broker that runs code
-of an attacker. The protection is in the checks before the broker asks systemd:
-the check of the peer, the declarations compiled into the binary, the exact
-match of each argument and each input, and the enabled list.
 
 ### The SELinux module
 
