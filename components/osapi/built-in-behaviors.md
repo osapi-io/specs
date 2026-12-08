@@ -37,12 +37,12 @@ answered 404 for a key that the kernel has. Ansible, Salt and Puppet read the
 host as it is, and sysctl now does the same.
 
 A `delete` puts back the value that the kernel held before osapi set the key
-(osapi-io/osapi#1968). Before this change, a delete removed the conf file of
-osapi and ran `sysctl --system`. When no other file set the key, the kernel kept
-the value of osapi until a reboot. Now a new conf file keeps the earlier value
-on a `# Before:` line above the `key = value` line. sysctl reads that line as a
-comment. A later `create` or `update` keeps the line. The write step allows one
-`# Before:` line, with a value that the apply step allows.
+(osapi-io/osapi#1968). A removal of the conf file alone does not do this: when
+no other file sets the key, the kernel keeps the value of osapi until a reboot.
+Thus a new conf file keeps the earlier value on a `# Before:` line above the
+`key = value` line. sysctl reads that line as a comment. A later `create` or
+`update` keeps the line. The write step allows one `# Before:` line, with a
+value that the apply step allows.
 
 The delete sets the earlier value first. Then it removes the file and reloads.
 Thus a restore that fails leaves the file, and the next delete tries again. The
@@ -121,8 +121,7 @@ osapi deployed.
 
 `delete` removes a unit that systemd cannot load, such as a unit file with no
 line breaks (osapi-io/osapi#1995). `systemctl disable` fails on such a unit.
-Before this change, the delete stopped there and left the file on the host.
-`systemctl enable` fails on such a unit too, so it was never enabled. Now the
+`systemctl enable` fails on such a unit too, so it was never enabled. Thus the
 delete continues when the disable fails, if the unit has no link in a `.wants`,
 `.requires` or `.upholds` directory and systemd does not show it as active. A
 unit with a link, or a unit that runs, keeps its file, and the delete gives the
@@ -187,8 +186,7 @@ stale list of the controller reads the object from that record.
 `file` declines a host where `managedfile` has no provider, such as an agent
 with no file state. Its methods report `skipped` there. On an agent with no
 object store, a deploy of an object is refused, and a deploy of `content`
-operates (osapi-io/osapi#1802). Before this change, a method on such an agent
-called a nil provider, and the agent stopped with a panic.
+operates (osapi-io/osapi#1802).
 
 The upload, list, get and delete of objects stay with the file endpoints of the
 controller ([endpoints](endpoints.md)).
