@@ -5,8 +5,7 @@ root broker talks to systemd over D-Bus, not with `systemd-run` and `systemctl`.
 Second, it tells which root operations of osapi a system D-Bus service with
 polkit can do for the agent. Then no root process of osapi runs for them. The
 second part is research. Its result is that the broker stays for each operation.
-The owner decides one choice that the result leaves open:
-[The choice](#the-choice).
+[The decision](#the-decision) tells why.
 
 [Least privilege](least-privilege.md) describes the broker, the declared calls
 and the privileged steps. This page changes only how the broker starts a unit,
@@ -143,22 +142,15 @@ The condition of the owner is not met:
 Thus the broker stays for each operation. The broker talks to systemd over
 D-Bus, as the first part says.
 
-## The choice
+## The decision
 
-The result leaves one choice to the owner. The recommendation is A.
+The broker does each operation. The condition of osapi-io/osapi#1972 is not met
+for most operations, and a second path that authorizes the agent adds no
+protection.
 
-- **A. The broker does each operation.** One path, one matcher in Go, and the
-  same on each family and on macOS. No package to install, and no rule on the
-  host. This is [Least privilege](least-privilege.md) today.
-- **B. polkit for the four operations that fit.** `osapi install` installs
-  polkit where it is missing and writes one rule in `/etc/polkit-1/rules.d`. The
-  agent calls systemd1, login1 and timedate1 itself for those four. The broker
-  stays for the rest. Two paths authorize the agent, and a test of each rule
-  runs on each family.
-
-B gives no new protection. A taken-over agent can do the same things with A and
-with B. It removes the broker from four operations, and adds a package, a rule
-file and a second path to check.
+polkit for the four operations that fit was the other option. `osapi install`
+would install polkit where it is missing and write one rule. A taken-over agent
+could do the same things with either option.
 
 ## A broker on D-Bus, not on a socket
 
