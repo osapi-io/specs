@@ -228,13 +228,6 @@ name. After the response, the client makes two spans from these times.
 The agent and the broker run on the same host, so the times of the two use the
 same clock.
 
-That sandbox is hygiene, not containment. The broker is root, and it can ask
-systemd for a transient unit with each setting. A root process that can do that
-can do what root can do. Thus the sandbox does not stop a broker that runs code
-of an attacker. The protection is in the checks before the broker asks systemd:
-the check of the peer, the declarations compiled into the binary, the exact
-match of each argument and each input, and the enabled list.
-
 ### Who can reach the broker
 
 Only the agent's user reaches the broker. Two checks hold it:
@@ -330,6 +323,13 @@ with a rename in `/etc`. `behavior.EtcBinds` gives the paths of a call.
 
 A step does not get the allowlist. A step runs the code of osapi, and the read
 steps of user and sshkey must read the shadow file and the host keys.
+
+That sandbox is hygiene, not containment. The broker is root, and it can ask
+systemd for a transient unit with each setting. A root process that can do that
+can do what root can do. Thus the sandbox does not stop a broker that runs code
+of an attacker. The protection is in the checks before the broker asks systemd:
+the check of the peer, the declarations compiled into the binary, the exact
+match of each argument and each input, and the enabled list.
 
 ### The SELinux module
 
