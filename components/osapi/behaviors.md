@@ -1238,8 +1238,7 @@ looks at the path with `Lstat`, through `Exists` of the provider. It answers
 `unmanaged` when something is there, and `missing` when nothing is there. A path
 with no record is an answer, not an error. Thus a chain records the read as a
 step that operated correctly. `certificate`, `file`, `ntp`, `schedule` and
-`service` read through `status`. Before this change, they read through `get`,
-and their chains recorded `ErrNotManaged` as a failed step.
+`service` read through `status`.
 
 The record keeps two checksums. `sha256` is the SHA-256 of the file. `file get`
 compares the file on the host with it, and with the mode, the owner and the
