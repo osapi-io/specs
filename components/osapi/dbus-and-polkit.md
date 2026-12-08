@@ -69,7 +69,8 @@ polkit is not on each minimal install. The Minimal VM image of openSUSE does not
 have it. On Debian and Ubuntu its priority is `optional`, so a minimal
 `debootstrap` does not install it. The Cirrus images have it. On Fedora only
 `pcsc-lite` requires it. Each installed version reads rules in JavaScript, in
-`/etc/polkit-1/rules.d`. None reads the old `.pkla` files.
+`/etc/polkit-1/rules.d`. By default, none reads the old `.pkla` files. On
+Ubuntu, the optional package `polkitd-pkla` adds them.
 
 When polkit is not there, each systemd service accepts a change only from root.
 Thus on openSUSE today, no D-Bus path is open to a process that is not root.
@@ -81,35 +82,42 @@ the rule details, such as the unit name. A rule that cannot check the input
 grants the whole action. The table compares each rule with the call or the step
 that the broker runs today.
 
-| Operation                      | Today, in the broker                 | D-Bus service and polkit action                                 | Can a rule be as narrow?                     |
-| ------------------------------ | ------------------------------------ | --------------------------------------------------------------- | -------------------------------------------- |
-| a call or a step               | `systemd-run`, a transient unit      | systemd1 `StartTransientUnit`, `manage-units`                   | no                                           |
-| `service` start, stop, restart | `systemctl <verb> osapi-*`           | systemd1 `StartUnit` and others, `manage-units`                 | yes, from the details `unit` and `verb`      |
-| `service` enable, disable      | `systemctl enable osapi-*`           | systemd1 `EnableUnitFiles`, `manage-unit-files`                 | no                                           |
-| `service` daemon-reload        | `systemctl daemon-reload`            | systemd1 `Reload`, `reload-daemon`                              | yes, the action has no input                 |
-| `power`                        | step `shutdown`                      | login1 `ScheduleShutdown`, `reboot` and `power-off`             | yes, with no message                         |
-| `timezone`                     | `timedatectl set-timezone`           | timedate1 `SetTimezone`, `set-timezone`                         | yes, timedated checks the zone               |
-| `hostname`                     | step `set`, with `hostnamectl`       | hostname1 `SetStaticHostname`, `set-static-hostname`            | no, the rule cannot check the name           |
-| `ntp`                          | chrony files and `systemctl restart` | timedate1 `SetNTP`, `set-ntp`                                   | no, it only turns NTP on or off              |
-| `dns`                          | netplan files and `netplan apply`    | resolve1 `SetLinkDNS`, `set-dns-servers`                        | no, the change does not stay after a restart |
-| network, Debian family         | netplan files and `netplan apply`    | netplan `io.netplan.Netplan`, no polkit action                  | no, root only                                |
-| network, Fedora and openSUSE   | not built (osapi-io/osapi#2002)      | NetworkManager, `checkpoint-rollback`, `settings.modify.system` | Fedora only                                  |
-| `package`, `updates`           | `apt-get`, `dnf`, `zypper`           | PackageKit, `package-install`, `package-remove`                 | no, and the operation is root anyway         |
-| `user`, `group`, `password`    | steps with `useradd` and others      | none on a server                                                | no                                           |
-| files, `sysctl`, `certificate` | write and remove steps               | none                                                            | no                                           |
-| `docker`, `image`              | steps with `docker`                  | none; the Docker socket is root                                 | no                                           |
+| Operation                                             | Today, in the broker                 | D-Bus service and polkit action                                                                                      | Can a rule be as narrow?                     |
+| ----------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| a call or a step                                      | `systemd-run`, a transient unit      | systemd1 `StartTransientUnit`, `manage-units`                                                                        | no                                           |
+| `service` start, stop, restart                        | `systemctl <verb> osapi-*`           | systemd1 `StartUnit` and others, `manage-units`                                                                      | yes, from the details `unit` and `verb`      |
+| `service` enable, disable                             | `systemctl enable osapi-*`           | systemd1 `EnableUnitFiles`, `manage-unit-files`                                                                      | no                                           |
+| `service` daemon-reload                               | `systemctl daemon-reload`            | systemd1 `Reload`, `reload-daemon`                                                                                   | yes, the action has no input                 |
+| `power`                                               | step `shutdown`                      | login1 `ScheduleShutdown`, `reboot`, `power-off`, and the `-multiple-sessions` and `-ignore-inhibit` actions of each | yes, with all six actions and no message     |
+| `timezone`                                            | `timedatectl set-timezone`           | timedate1 `SetTimezone`, `set-timezone`                                                                              | yes, timedated checks the zone               |
+| `hostname`                                            | step `set`, with `hostnamectl`       | hostname1 `SetHostname` and `SetStaticHostname`, `set-hostname` and `set-static-hostname`                            | no, the rule cannot check the name           |
+| `ntp`                                                 | chrony files and `systemctl restart` | timedate1 `SetNTP`, `set-ntp`                                                                                        | no, it only turns NTP on or off              |
+| `dns`                                                 | netplan files and `netplan apply`    | resolve1 `SetLinkDNS`, `set-dns-servers`                                                                             | no, the change does not stay after a restart |
+| network, Debian family                                | netplan files and `netplan apply`    | netplan `io.netplan.Netplan`, no polkit action                                                                       | no, root only                                |
+| network, Fedora and openSUSE                          | not built (osapi-io/osapi#2002)      | NetworkManager, `checkpoint-rollback`, `settings.modify.system`                                                      | Fedora only                                  |
+| `package`, `updates`                                  | `apt-get`, `dnf`, `zypper`           | PackageKit, `package-install`, `package-remove`                                                                      | no, and the operation is root anyway         |
+| `user`, `group`, `password`                           | steps with `useradd` and others      | none on a server                                                                                                     | no                                           |
+| files, `directory`, `sysctl`, `certificate`, `sshkey` | write, remove and stat steps         | none                                                                                                                 | no                                           |
+| `process`                                             | step `signal`                        | none; systemd1 kills only units                                                                                      | no                                           |
+| `docker`, `image`                                     | steps with `docker`                  | none; the Docker socket is root                                                                                      | no                                           |
 
 The reasons for each **no**:
 
-- **A transient unit.** systemd gives polkit the name of the unit and the verb,
-  not the properties. A rule that allows the start of a transient unit allows
-  `User=root` and each `ExecStart=`. That is root. Thus the broker keeps the
-  transient units, and only the broker talks to systemd for them.
+- **A transient unit.** systemd 255 gives polkit no details for
+  `StartTransientUnit`. systemd 257 gives the name of the unit and the verb
+  `start`. Neither gives the properties. A rule that allows the start of a
+  transient unit allows `User=root` and each `ExecStart=`. That is root. Thus
+  the broker keeps the transient units, and only the broker talks to systemd for
+  them.
 - **enable and disable.** systemd gives no details to `manage-unit-files`. A
   rule for it allows the agent to enable, disable or mask each unit, such as
   `sshd`. Today the call allows only `osapi-*` units.
-- **hostname.** hostnamed gives no details to polkit. A rule allows each name.
-  The step checks the name as root today.
+- **hostname.** `hostnamectl set-hostname` calls both methods. hostnamed gives
+  no details to polkit for either. A rule allows each name. The step checks the
+  name as root today.
+- **power.** login1 also asks for `<action>-multiple-sessions` when a different
+  user has a session, and `<action>-ignore-inhibit` when an inhibitor blocks. A
+  rule that covers only `reboot` and `power-off` fails on such a host.
 - **ntp.** `SetNTP` turns the NTP service on or off. It does not set the
   servers. The chrony files stay steps of the broker.
 - **dns.** `SetLinkDNS` changes the state of systemd-resolved at run time. A
@@ -122,12 +130,14 @@ The reasons for each **no**:
   NetworkManager accepts only root there.
 - **PackageKit.** Only the Ubuntu image has it. A package runs its scripts as
   root, so a rule gives the agent root. `RootEquivalent()` already says so.
-- **Users, files and docker.** No system D-Bus service does them on a server.
-  AccountsService is a service of the desktop.
+- **Users, files, keys, processes and docker.** No system D-Bus service does
+  them on a server. AccountsService is a service of the desktop. systemd1 sends
+  a signal only to the processes of a unit.
 
 The details of each action come from the source of systemd 255 and 257
-(`src/core/dbus-unit.c`, `src/core/dbus-manager.c`, `src/hostname/hostnamed.c`).
-The lab did not run a rule to show them, because that needs a rule on a VM.
+(`src/core/dbus-unit.c`, `src/core/dbus-manager.c`, `src/core/dbus.c`,
+`src/hostname/hostnamed.c`, `src/login/logind-dbus.c`). The lab did not run a
+rule to show them, because that needs a rule on a VM.
 
 ### The result
 
