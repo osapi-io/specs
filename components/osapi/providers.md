@@ -134,7 +134,7 @@ example. Nothing else is between them. The provider must handle its own
 arguments.
 
 **A provider that gives file writes to the file deployer.** It gets change
-tracking, idempotency and template rendering from the deployer. `cron`,
+tracking, idempotency and template rendering from the deployer. `schedule`,
 `service`, `certificate` and `user` work this way. If a provider writes a file
 and does not use the deployer, it must have a reason.
 
