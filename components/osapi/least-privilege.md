@@ -318,8 +318,9 @@ root, not through the broker, and declares it with `RunsIfPresent`: a host with
 no SELinux has no `semodule`. `osapi agent policy get` prints the module, and
 `osapi agent policy status` tells the mode of SELinux and whether the module is
 loaded. A new release changes the module when a behavior changes the allowlist,
-and the next `osapi install` loads it again. Debian and Ubuntu need no rule: the
-AppArmor of these hosts does not confine systemd or the agent.
+and the next `osapi install` loads it again. Debian and Ubuntu need no such
+rule: the default AppArmor of these hosts does not confine systemd. The profile
+of the agent is in [the policy of the agent](#the-policy-of-the-agent).
 
 ### The policy of the agent
 
@@ -343,7 +344,7 @@ platforms of its family. The model comes from these declarations:
 | `Method.Runs` of each behavior                                     | run a program       |
 | The files of the agent in the install: its config and its state    | read, write         |
 | The socket of the broker, `/run/osapi/privileged.sock`             | connect             |
-| The NATS server in the config of the agent                         | network             |
+| The NATS server and the interfaces of the host: tcp, udp, netlink  | network             |
 
 The calls of the broker are not in the model, because they do not run in the
 agent. The [sandbox of a call](#the-sandbox-of-a-call) and the module above
@@ -369,10 +370,13 @@ the agent start on a host that did not load the policy. `osapi install` writes
 the profile to `/etc/apparmor.d/osapi-agent` and loads it with
 `apparmor_parser -r`. It runs `apparmor_parser` as root in its own process, and
 declares it with `RunsIfPresent`, as it does `semodule`. `osapi uninstall` runs
-`apparmor_parser -R` and removes the file. `osapi agent policy get` prints the
-two policies. `osapi agent policy status` also tells whether AppArmor is
-enabled, from `/sys/module/apparmor`, and whether the kernel has the profile,
-from `/sys/kernel/security/apparmor/profiles`.
+`apparmor_parser -R` and removes the file. `osapi install` loads each policy
+that the host has enabled, not by the family of the host. The model leaves out
+`/etc/shadow` and `/etc/gshadow`, which only root can read.
+`osapi agent policy get --kind selinux` prints the module, and `--kind apparmor`
+prints the profile. `osapi agent policy status` also tells whether AppArmor is
+enabled and whether the kernel has the profile. osapi reads both, and the
+modules of SELinux, through the `apparmor` and `selinux` collectors of gohai.
 
 The lab finds what the declarations do not have. After `just int` on each VM,
 `ausearch -m avc` shows the records of `osapi_agent_t` on fedora-1 and
