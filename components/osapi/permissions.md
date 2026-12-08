@@ -136,7 +136,7 @@ that needs it is marked `AdminOnly()`:
 | `docker:exec`                                  | its verb: docker exec runs any command in a container                                 |
 | `docker:write`                                 | `AdminOnly()` on docker create and delete: a container with a bind mount reaches root |
 | `user:write`                                   | an account or an SSH key reaches root                                                 |
-| `schedule:write`                               | a cron entry runs a command as any user                                               |
+| `schedule:write`                               | a schedule runs a command as any user                                                 |
 | `admission:write`, `agent:write`, `audit:read` | `AdminOnly()` on the endpoint groups                                                  |
 | `secret:reveal`                                | `AdminOnly()` on secret reveal: the value of a secret                                 |
 

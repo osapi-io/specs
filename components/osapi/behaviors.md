@@ -171,11 +171,11 @@ gave the same routes and permissions that the hand-written API served.
 
 The name of a behavior is the thing that it manages, not the tool that does the
 work. The NTP behavior is `ntp`, and chrony does its work. The behavior that
-runs jobs on a schedule is `schedule`, and cron does its work. If the name is
-the tool, the name becomes incorrect when a different tool does the work. Then
-the route, the permission and the command change together, and a change to the
-route breaks each caller. Do not use an abbreviation as a name: the behavior is
-`memory`, not `mem`.
+runs jobs on a schedule is `schedule`, and systemd timers do its work. If the
+name is the tool, the name becomes incorrect when a different tool does the
+work. Then the route, the permission and the command change together, and a
+change to the route breaks each caller. Do not use an abbreviation as a name:
+the behavior is `memory`, not `mem`.
 
 One question decides if the tool is in the route: does the caller select the
 tool, or does the host?
@@ -549,7 +549,7 @@ Inside, the same conventions apply:
   managed files. The file endpoints of the controller read them from there. A
   write of a file changes when the content, the mode or the owner changes. It
   also changes when osapi deployed the path with other metadata: then only the
-  record changes, as for a cron entry with a new schedule and the same content
+  record changes, as for a schedule with a new calendar and the same content
   (osapi-io/osapi#1106). A write of a path that osapi does not manage, with no
   record or an undeployed record, writes the record before the file, with the
   `Unapplied` mark. The record after the file removes the mark. Thus a write
@@ -893,7 +893,7 @@ platform of the example, but an example on `PlatformLinux` runs as the RHEL
 family. A real agent's platform is the family that gohai detects, never `linux`,
 and gohai reads a family that it does not know as unsupported. `h.Facts` returns
 the facts that the agent collected last, for a template that a person uploaded,
-such as the object of a cron entry. A value that the provider uses itself comes
+such as the object of a schedule. A value that the provider uses itself comes
 from gohai. Thus a behavior that uses these services gets its tests with no fake
 of its own. `behavior spec get` has a term for each service, under "The host a
 provider gets", with what it is, how the tests replace it, and when to use it. A
