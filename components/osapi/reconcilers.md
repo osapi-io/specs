@@ -10,7 +10,7 @@ osapi-io/osapi#1956. Nothing of it is built yet.
 
 ## Why a framework
 
-The controller runs these seven loops that keep a state, each one written by
+The controller runs these eight loops that keep a state, each one written by
 hand. Each loop starts from `newController` in
 `internal/controller/controller.go`. Each one has its own way to watch, to retry
 and to stop:
@@ -24,15 +24,17 @@ and to stop:
 | NATS certificate      | `internal/controller/certrotation` | a timer of 10 seconds            |
 | Pending confirm       | `internal/job/client`              | `responses.>` in the jobs bucket |
 | Hostname follow       | `internal/job/client`              | `agents.>` in the registry       |
+| Enrollment watcher    | `internal/controller/admission`    | the enrollment bucket            |
 
 These faults are common to them:
 
 - `background` logs the error of a loop that stops, and starts nothing again.
   The pending confirm and the hostname follow do not watch again when the watch
   closes.
-- No loop has a lock. Each loop runs in each controller process. Two controllers
-  do the same work two times. Only the audit of a rolled-back job has a guard: a
-  key that only one controller can make.
+- No loop has a leader. Each loop runs in each controller process, and two
+  controllers do the same work two times. Only a few writes have a guard: the
+  audit of a rolled-back job, and the state of the NATS certificate, which
+  `KVCreate` makes one time.
 - A person cannot see a loop. No command lists the loops or tells what each one
   did last.
 
@@ -52,16 +54,40 @@ behavior. A definition has these parts:
 - **Reconcile.** A function that gets one key. It reads the desired state and
   the observed state again, and fixes the difference. It returns done, a requeue
   after a time, or an error.
-- **Leader.** Whether only one controller runs it. The default is yes.
+- **Mode.** `leader`: only the controller that holds the lease runs it. This is
+  the default. `each`: each controller runs it, for a cache that each process
+  keeps in memory.
+- **Workers.** The number of keys that it reconciles at the same time. The
+  default is 1.
 
 Reconcile is level-triggered, as in Kubernetes. It does not act on the content
 of an event. It reads the current state each time. Thus a lost event, a second
 event or a restart does not give a wrong result. The next reconcile of the key
 fixes it.
 
-A fix that changes a host is a job. Reconcile calls `dispatch.Run` with a
-behavior, as the API does. Thus each fix has the checks of its behavior, its
-chain record and its audit entry.
+A fix that changes a host is a job. Reconcile calls `reconciler.Fix` with a
+behavior, a method, a target and an input. `dispatch.Run` alone is not
+sufficient. The API adds the permission check, the input validation and the
+audit entry in its route and its middleware, not in `Run`. Thus `Fix` does these
+three steps itself:
+
+- It validates the input with the `validate` tags of the behavior.
+- It checks the permission of the reconciler. Each reconciler has its own
+  service principal, `reconciler:<name>`, with only the permissions that its
+  definition declares.
+- It writes an audit entry with that principal, the target and the result, as
+  the middleware does for a person.
+
+`Fix` sorts the errors of `Run`. `ErrInvalid`, `ErrNotFound` and `ErrNotManaged`
+end the key, with the error in its status. The key runs again when its desired
+state changes. `endpoint.Internal`, `job.ErrStoreFull` and a timeout requeue the
+key with the backoff. A `pending` result is a change that the agent confirms
+later. The key requeues until the pending confirm finishes, and is done only
+then.
+
+A job waits for the answer of the agent, up to the job timeout. Thus a slow
+agent holds one worker of the reconciler. A reconciler with many keys, such as
+Cluster, declares more workers.
 
 ## The framework
 
@@ -75,14 +101,25 @@ process.
   minutes. A requeue after a time requeues it at that time. A resync puts each
   key in the queue again at an interval that the reconciler declares, such as 10
   minutes. Thus a missed event does not stay missed.
-- **The lock.** A reconciler with a leader runs only in the controller that
-  holds its lease. The lease is a key in the state bucket, which the holder
-  updates each 5 seconds and which expires after 15. Another controller takes
-  the lease when it expires.
+- **The lease.** A reconciler in `leader` mode runs only in the controller that
+  holds its lease. The lease is a key with the ID of the holder and a count. The
+  holder adds one to the count each 5 seconds, with `KVUpdate` at the revision
+  that it read. Another controller watches the key. When the value does not
+  change for 15 seconds of its own monotonic clock, it takes the lease with
+  `KVUpdate` at that revision. This is the method of a Kubernetes `Lease`. It
+  needs no TTL on the key, and it does not compare the clocks of two hosts. A
+  holder that cannot renew stops its reconciles at once.
+- **Two holders.** A holder that stalls for more than 15 seconds can run for a
+  short time beside the next holder. Thus each fix must be safe to run two
+  times. A behavior is: its check finds that the change is done, and makes no
+  change.
 - **Status.** After each reconcile, the framework writes the result of the key:
   the time, done or the error, and the count of retries. It writes the status of
-  the reconciler in the state bucket: the leader, the queue length and the last
-  error.
+  the reconciler: the leader, the queue length and the last error.
+- **The bucket.** The leases and the status go in a new bucket, `reconcile`,
+  that only the controller role can write. They do not go in the state bucket,
+  because each agent can write that bucket. An agent that can write a lease can
+  stop each reconciler.
 - **Stop.** The framework stops each reconciler when the context of the
   controller ends, and waits for the reconcile that runs.
 
@@ -108,8 +145,18 @@ from the binary, as for a behavior:
 - The dev skill `build-a-reconciler` tells when a loop is a reconciler and when
   it is a request handler. It sends an agent to `spec get` and `validate`.
 
-`osapi client reconciler list` and `get --name <name>` show the status of each
-reconciler from the state bucket. The UI shows the same status.
+A person manages the reconcilers that run with `osapi client reconciler`:
+
+- `list` and `get --name <name>` show the status of each reconciler: its leader,
+  its queue, its last error, and the result of each key.
+- `pause --name <name>` and `resume --name <name>` stop and start one reconciler
+  in each controller. A paused reconciler keeps its queue. Use it to fix a host
+  by hand while the reconciler does not change it back.
+- `run --name <name> [--key <key>]` puts one key, or each key, in the queue now.
+  It does not wait for the resync.
+
+Each command has a permission, as the other commands of `osapi client` have. The
+UI has a Reconcilers page with the same status and the same three actions.
 
 ## Cluster, the first new reconciler
 
@@ -119,13 +166,27 @@ file names each host, its roles (`nats`, `controller` and `agent`), its labels,
 the version of osapi, and the behaviors of its enabled list. The format is part
 of osapi-io/osapi#1955.
 
-The reconcile of a host reads what the agent of the host reports. It runs the
-`install` behavior on the agent for a missing role. It runs the `uninstall`
-behavior for a removed host, and an upgrade for a binary of a different version.
-The controller sends the credentials of NATS to a new controller host. It seals
-them to the key of the agent of that host, as it seals the secrets of a job
+Cluster works only through an agent. A host with no agent has no path for a job,
+and no key for a sealed secret. Thus a new host gets its first agent from
+outside the controller: `sudo osapi install --agent` with the agent join, which
+a person runs, or which `osapi cluster apply` runs over SSH
+(osapi-io/osapi#1955).
+
+After that, the reconcile of a host reads what its agent reports, and fixes each
+role that is missing. Today the `install` behavior is `behavior.Local`: it has
+no route and no job, and runs as root in the process of a command. The agent is
+not root. Thus osapi-io/osapi#1954 makes the role steps of `install` a served
+behavior that the agent runs through the privileged broker, as the other root
+steps run. The controller sends the credentials of NATS to a new controller
+host. It seals them to the key of its agent, as it seals the secrets of a job
 ([Secrets](secrets.md)). This is the install on two hosts of
 osapi-io/osapi#1991.
+
+An upgrade of the agent restarts the agent that runs the job, so the result of
+the job can be lost. The reconcile does not depend on that result. The upgrade
+job replaces the binary and starts the restart after it answers. The next
+reconcile of the host reads the version that the new agent reports, and finds
+the difference fixed or not.
 
 `osapi install` is the Cluster reconciler too. On the first host no controller
 runs. Thus `sudo osapi install` runs the reconcile of its own host one time, in
@@ -139,15 +200,16 @@ it after that.
 
 Each loop moves in its own change, after the framework and Cluster:
 
-| Loop                  | Becomes                                                      |
-| --------------------- | ------------------------------------------------------------ |
-| Condition watcher     | a reconciler of each agent's conditions                      |
-| Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline |
-| NATS user revocation  | a reconciler of the revocation list                          |
-| Controller key        | a reconciler of the key state, with a resync of 10 seconds   |
-| NATS certificate      | a reconciler of the certificate state, with the same resync  |
-| Pending confirm       | a reconciler of each pending response                        |
-| Hostname follow       | a reconciler of each agent's registration                    |
+| Loop                  | Becomes                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Condition watcher     | a reconciler of each agent's conditions. The time of the last notification goes in the status, not in memory, so a new leader does not send each notification again |
+| Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline. It runs only when `pki.delete_after` is above zero, as today                                          |
+| NATS user revocation  | a reconciler of the revocation list                                                                                                                                 |
+| Controller key        | a reconciler of the key state, with a resync of 10 seconds                                                                                                          |
+| NATS certificate      | a reconciler of the certificate state, with the same resync                                                                                                         |
+| Pending confirm       | a reconciler of each pending response. The request path puts the key in the queue and does not confirm it itself, so one controller confirms each response          |
+| Hostname follow       | a reconciler of each agent's registration                                                                                                                           |
+| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`)                                                            |
 
 Some loops stay as they are, because they answer a request and keep no desired
 state. These are the handlers of the enrollment request, the join, the renew,
