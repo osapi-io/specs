@@ -49,9 +49,10 @@ For each operation that needs privilege, use the first that works:
 
 osapi uses no sudo rule, no D-Bus request of the agent and no polkit rule. sudo
 rules are text that a different file on the host can widen, and their globs
-match a space. polkit is not on each distribution, and has two rule formats. The
-broker is one path, on each host, with one matcher in Go that the tests also
-run.
+match a space. polkit is not on each minimal install, and most of its actions
+give a rule no way to check the input. [D-Bus and polkit](dbus-and-polkit.md)
+has the findings for each operation. The broker is one path, on each host, with
+one matcher in Go that the tests also run.
 
 ## The root broker
 
