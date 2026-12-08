@@ -36,6 +36,9 @@ osapi-controller  GET /api/...                        otelecho, the root
 │           ├─ kv.get, kv.put                         the job, the status, the answer
 │           ├─ behavior.<name>.<method>               a behavior only
 │           ├─ exec <program>                         each command
+│           ├─ privileged call | step                 each request to the broker
+│           │  └─ privileged serve                    from the times of the broker
+│           │     └─ privileged unit                  the transient unit
 │           └─ file.write                             each file that changes
 ├─ job.collect                                        the wait for the answers
 │  └─ kv.watch                                        nats-client
