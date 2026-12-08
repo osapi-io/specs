@@ -37,7 +37,7 @@ answered 404 for a key that the kernel has. Ansible, Salt and Puppet read the
 host as it is, and sysctl now does the same.
 
 A `delete` puts back the value that the kernel held before osapi set the key
-(osapi-io/osapi#1968). A removal of the conf file alone does not do this: when
+(osapi-io/osapi#1968). A removal of the conf file alone does not do this. When
 no other file sets the key, the kernel keeps the value of osapi until a reboot.
 Thus a new conf file keeps the earlier value on a `# Before:` line above the
 `key = value` line. sysctl reads that line as a comment. A later `create` or
