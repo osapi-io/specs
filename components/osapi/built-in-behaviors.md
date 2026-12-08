@@ -141,10 +141,22 @@ gohai reads the service units, the socket units and the timer units, with
 `osapi-app.service` and `osapi-app.socket` are two entries with the name `app`.
 `get` of `app.socket` gives the socket.
 
-The record of each unit has an owner: `service`, or the behavior that deployed
-the unit through `service`, such as `schedule`. A record with no owner is
-`service`. A write or an action of `service` refuses a unit of a different
-owner, as for a unit that osapi did not deploy.
+The key `behavior` of the metadata of a unit's record is the behavior that
+deployed the unit. It is `service`, or a behavior that deploys units through
+`service`, such as `schedule`. A record with no key is `service`, so a record
+from before the key reads as before. `Record.Owner` is a different field: the
+user that owns the file. Another behavior gets a provider of `service` for its
+own name and metadata from `service.For`, as `managedfile.Through` does for the
+steps. A write or an action of `service` refuses a unit of a different behavior
+with `ErrNotManaged`, a 409. Each entry of `list` and `get` has the field
+`behavior`. `managed` is true only for a unit of `service`. Thus `service get`
+of a unit of a schedule shows `behavior: schedule` and `managed: false`.
+
+The state of a timer is `waiting` between its times, and the state of a oneshot
+service that ended is `dead`. `list` has each timer of the host, such as
+`fstrim.timer`, as it has each service. The `kind` of the API and of the UI
+takes `timer`. `split` in `reader.go` takes the suffix `.timer`, and `unitPaths`
+and `unitArg` of `service` take `osapi-*.timer`.
 
 An action reports `changed: true` only when systemd says that the service moved.
 An `enable` of a unit with no `[Install]` section, which systemd calls static,
@@ -257,33 +269,59 @@ WantedBy=timers.target
 ```
 
 - `schedule` is a calendar in the format of systemd `OnCalendar`, such as
-  `*-*-* 02:00:00`, `Mon..Fri 08:00` or `daily`. The API refuses a line break
-  and a character that a calendar does not have. Then the agent checks the
-  calendar with `systemd-analyze calendar` before it writes a unit.
+  `*-*-* 02:00:00`, `Mon..Fri 08:00` or `daily`. The validator `calendar`
+  replaces `cron_schedule`. It refuses a line break, a character that a calendar
+  does not have, and a first character `-`. Then the agent runs
+  `systemd-analyze calendar -- <calendar>` before it writes a unit, and refuses
+  a calendar that systemd refuses. `schedule` declares
+  `Runs("systemd-analyze")`, so the security policies permit it.
 - The object is one command line, the `ExecStart=` of the service unit. The
-  first word is an absolute path. systemd does not run the command through a
-  shell. A command that needs a shell starts with `/bin/sh -c`. A script is a
-  file that a person deploys with `file`, and the schedule runs it.
+  first word is an absolute path, so a prefix of systemd, such as `-` or `+`, is
+  refused. systemd does not run the command through a shell. A command that
+  needs a shell starts with `/bin/sh -c`. A script is a file that a person
+  deploys with `file`, and the schedule runs it.
+- `ExecStart=` has its own syntax. `schedule` writes each `%` as `%%` and each
+  `$` as `$$`. Thus systemd runs the characters of the command, not a specifier
+  or a variable. It refuses a word that is only `;`, which starts a second
+  command, and a `\`. Quotes group words, as in a shell. The escape gives the
+  same unit for the same command, so a second `create` reports `changed: false`.
 - `user` is the `User=` of the service unit, `root` when none is given.
 - An object of the content type `template` is rendered with the facts of the
   agent and `--vars key=value`. A var with a line break is refused, because it
   can add a line to the unit.
 - `Persistent=true` runs a missed time when the host starts again.
 
-`create` and `update` enable and start the timer. `delete` stops and disables
-the timer, and removes the two units. A unit file that has the content does not
-change, so a second `create` reports `changed: false`.
+`create` writes the service unit, then the timer unit, then reloads systemd one
+time, and enables and starts the timer. A `create` that stops after the first
+write continues at the next `create`, because the first unit has the content and
+does not change. `update` writes the units again, reloads systemd, and restarts
+the timer when a unit changed, so the timer uses the new calendar. `delete`
+stops and disables the timer and removes its unit. Then it stops the service,
+which can run a job now, removes its unit, and reloads systemd. A unit file that
+has the content does not change, so a second `create` reports `changed: false`.
 
 The two units are units of the `service` behavior, with the kind `timer` for the
-timer ([Services](#services)). Their records have the owner `schedule`. Thus the
-writes and the actions of `service` refuse them, and the writes of `schedule`
-refuse a unit that `service` deployed. A schedule and a service with the same
-name cannot change the units of the other.
+timer ([Services](#services)). Their records have `behavior: schedule` in their
+metadata, with the object, the calendar and the user. The writes and the actions
+of `service` refuse them, and the writes of `schedule` refuse a unit that
+`service` deployed, with `ErrNotManaged`, a 409. This is a check in the agent,
+not a boundary. The broker permits a step on the paths `osapi-*.service` and
+`osapi-*.timer`, not on a behavior. Thus an agent that a person takes over, with
+`schedule` enabled, can write each `osapi-` unit. The cron paths gave the same
+power, and the writes stay `AdminOnly()`.
 
-`list` and `get` read the records of `managedfile` that have the owner
-`schedule`: the name, the object, the calendar and the user. Thus they show only
-the schedules that osapi deployed. The state of the timer, such as its next
-time, is a read of `service`.
+`schedule` calls the provider of `service`. Thus it names the steps and the
+calls of `service` that it uses, with `UsesSteps` and `UsesCalls`
+([least privilege](least-privilege.md)). These are the `write` and `remove`
+steps of the units, `daemon-reload`, `disable --now` and the actions. It has no
+steps of its own on the cron paths now. The broker accepts a request only from a
+behavior of the enabled list. Thus an admin enables `schedule`, and an enabled
+`service` does not give it.
+
+`list` and `get` read the records of `managedfile` that have
+`behavior: schedule`: the name, the object, the calendar and the user. Thus they
+show only the schedules that osapi deployed. The state of the timer, such as its
+next time, is a read of `service`.
 
 `schedule` declines an agent in a container, and an agent with no object store
 or no file state. Its methods report `skipped` there (osapi-io/osapi#1802). The

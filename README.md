@@ -31,7 +31,7 @@ the design and the docs become different.
 
 [osapi-io] makes a Linux host operate like an appliance. One binary and a config
 file give you a REST API, a CLI, a Go SDK and an embedded dashboard. They manage
-hostname, DNS, disk, memory, load, packages, services, users, sysctl, cron,
+hostname, DNS, disk, memory, load, packages, services, users, sysctl, schedules,
 certificates, containers, files and command execution. They do this on a fleet,
 not on one machine.
 
