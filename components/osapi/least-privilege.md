@@ -258,12 +258,13 @@ that, not the identity of the process.
 
 ### The sandbox of a call
 
-Each call and each step runs in a transient unit that the broker starts with
-`systemd-run --wait --collect --quiet`, as root. The name of the unit is
-`osapi-privileged-<behavior>-<pid>-<n>.service`: the behavior, the process ID of
-the broker, and a count in that broker. Thus `systemctl` and the journal show
-which behavior a unit runs, and two units never have the same name. The name has
-no job ID, because the request does not carry one.
+Each call and each step runs in a transient unit that the broker starts over the
+D-Bus API of systemd, as root. [The unit over D-Bus](#the-unit-over-d-bus) tells
+how. The name of the unit is `osapi-privileged-<behavior>-<pid>-<n>.service`:
+the behavior, the process ID of the broker, and a count in that broker. Thus
+`systemctl` and the journal show which behavior a unit runs, and two units never
+have the same name. The name has no job ID, because the request does not carry
+one.
 
 The unit reads its standard input from a file and writes its standard output and
 error to files, in the runtime directory of the broker,
@@ -272,7 +273,7 @@ error to files, in the runtime directory of the broker,
 broker reads the output, at most 1 MiB, and removes the files. The broker does
 not pass its own streams with `--pipe`. On openSUSE, systemd 257 closes the
 connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
-from using a descriptor of the broker. Then `systemd-run` fails with "Connection
+from using a descriptor of the broker. Then the start fails with "Connection
 reset by peer". The lab found this on 5 December 2026, on each call and each
 step on those hosts. The input is a file, not `StandardInputData=`, because each
 user of the host can read the properties of a unit, and the input can hold a
@@ -280,12 +281,47 @@ secret.
 
 `/run` is memory. While the unit runs, the broker checks the size of its two
 output files every 100 ms. When they hold more than 1 MiB together, it stops the
-unit, and the output is truncated, as a step reports it. When `systemctl stop`
-fails, the broker kills each process of the unit with SIGKILL. A unit that
-systemd does not have ended already, and the stop and the kill take it as
-stopped: a tick just after the end of a unit does not fail a good run. The unit
-has no `LimitFSIZE=`, because that limit applies to each file that the program
-writes, such as a package that apt downloads.
+unit, and the output is truncated, as a step reports it. When the stop fails,
+the broker kills each process of the unit with SIGKILL. A unit that systemd does
+not have ended already, and the stop and the kill take it as stopped: a tick
+just after the end of a unit does not fail a good run. The unit has no
+`LimitFSIZE=`, because that limit applies to each file that the program writes,
+such as a package that apt downloads.
+
+#### The unit over D-Bus
+
+The broker connects to the private socket of systemd, `/run/systemd/private`, as
+`systemd-run` and `systemctl` do for root. It does not use the system bus. The
+broker is root, so systemd does not ask polkit. The code is in
+`internal/privileged/systemd.go`, on `github.com/godbus/dbus/v5`.
+
+| Step    | Method or property of systemd                                                                   |
+| ------- | ----------------------------------------------------------------------------------------------- |
+| start   | `StartTransientUnit`, mode `fail`, with `AddRef=yes` and `CollectMode=inactive-or-failed`       |
+| wait    | `ActiveState` and `Job`, every 100 ms, until the unit is inactive or failed with no job         |
+| exit    | `ExecMainCode`, `ExecMainStatus` and `Result`                                                   |
+| release | `Unit.Unref`, then systemd removes the unit                                                     |
+| stop    | `StopUnit`, mode `replace`, then a wait until the unit ended, for at most the grace of the stop |
+| kill    | `KillUnit`, all processes, signal 9                                                             |
+| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`, which the stop and the kill take as done |
+
+`AddRef=yes` is the reference that `systemd-run --wait` also holds. Without it,
+systemd can remove a short unit before the broker reads its exit. The exit is
+`ExecMainStatus` when the process exited. Else it is 255, as `systemd-run`
+gives, and the standard error names the `Result`, such as `signal`.
+
+The broker does not start a unit when the agent cancelled the call already. A
+cancel does not stop the start call. Thus when the start returns, systemd has
+the unit, and the stop after the cancel finds it. With `systemd-run`, a cancel
+before systemd had the unit stopped nothing, and the unit ran until its
+`RuntimeMaxSec=` (osapi-io/osapi#1971).
+
+The broker still builds each unit as a command line of `systemd-run`, with
+`--unit=`, `--service-type=exec`, a `--property=` for each setting, and the
+command. `UnitProperties` converts each setting to its D-Bus type, as
+`systemd-run` does, and refuses a setting that it does not know. A test converts
+the unit of each call and each step of each registered behavior. Thus a new
+setting fails in the tests, not on a host.
 
 The unit gets these properties:
 
