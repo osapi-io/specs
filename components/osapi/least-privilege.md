@@ -119,14 +119,8 @@ The broker trusts nothing that the `osapi` user can change:
   that unit has only what the call or the step declares.
   [The sandbox of a call](#the-sandbox-of-a-call) has the properties.
 - It writes one entry for each request to the journal, as root, with the
-  identifier `osapi-privileged`. The entry has these fields: `OSAPI_BEHAVIOR`,
-  the requester; `OSAPI_RUN`, the program and its arguments, or the owner and
-  the name of the step; `OSAPI_INPUT`, the decoded input of a step, or the
-  length of the standard input of a call; and `OSAPI_RESULT`, `ok`, the exit
-  status or the error. The journal adds the time. The entry has no job ID,
-  because the request does not carry one. A field marked `.Secret()` shows its
-  name and its length, never its value. The agent does not write the entry, so a
-  taken-over agent cannot remove it.
+  identifier `osapi-privileged`.
+  [The record of the broker](#the-record-of-the-broker) has its fields.
 
 The request carries the hash of the declarations of the agent's binary. The
 broker starts from the binary on disk at each connection, so after an upgrade it
@@ -165,17 +159,81 @@ of root, not from a capability, and starts the unit with its own bounding set.
 Thus the broker needs no capability. The lab confirms that systemd starts the
 transient units from a broker with the empty set.
 
-The client of the broker in the agent opens a span for each request:
-`privileged ping`, `privileged call` or `privileged step`. The span has the
-requester, the owner, the step or the index of the call, the program and the
-exit code. It has no argument and no input.
-
 That sandbox is hygiene, not containment. The broker is root, and it can ask
 systemd for a transient unit with each setting. A root process that can do that
 can do what root can do. Thus the sandbox does not stop a broker that runs code
 of an attacker. The protection is in the checks before the broker asks systemd:
 the check of the peer, the declarations compiled into the binary, the exact
 match of each argument and each input, and the enabled list.
+
+### The record of the broker
+
+The broker writes one journal entry for each request, except a ping. The entry
+joins a root action on the host to the job and the person that asked for it.
+These fields come from what the broker knows itself:
+
+| Field               | Value                                                                      |
+| ------------------- | -------------------------------------------------------------------------- |
+| `OSAPI_BEHAVIOR`    | the requester                                                              |
+| `OSAPI_RUN`         | the program and its arguments, or the owner and the name of the step       |
+| `OSAPI_INPUT`       | the decoded input of a step, or the length of the standard input of a call |
+| `OSAPI_RESULT`      | `ok`, the exit status or the error                                         |
+| `OSAPI_PEER_UID`    | the user ID of the peer, from `SO_PEERCRED`                                |
+| `OSAPI_UNIT`        | the name of the transient unit, when the request ran one                   |
+| `OSAPI_DURATION_MS` | the time from the read of the request to the response                      |
+
+These fields come from the request. The agent states them, and the broker cannot
+check them:
+
+| Field                | Value                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `OSAPI_JOB_ID`       | the ID of the job whose method sent the request                                                                                |
+| `OSAPI_REQUESTED_BY` | the subject of the token of the API request that made the job, such as `ops@example.com`, or empty for a job of the controller |
+| `OSAPI_TRACE_ID`     | the trace ID of the `traceparent` of the request                                                                               |
+
+The request carries `job_id`, `requested_by` and `traceparent`. The broker
+refuses a request with a bad value in one of them. A `job_id` must be a UUID. A
+`requested_by` has at most 256 bytes and no control character. A `traceparent`
+must be W3C Trace Context. Each of the three can be empty: a ping or a step
+outside a job has none. The controller puts `requested_by` in the job, from the
+token of the request. The agent copies it from the job to each request to the
+broker. The journal adds the time. A field marked `.Secret()` shows its name and
+its length, never its value. The agent does not write the entry, so a taken-over
+agent cannot remove it. A taken-over agent can state a false job, a false user
+or a false trace. The peer user ID, the unit and the run are always true.
+
+The audit log of the controller has the user, the job ID and the trace ID of
+each request ([Audit](audit.md)). Thus one query joins the three records of a
+change. These are the audit entry, the job with its chain, and the journal entry
+on the host:
+
+```sh
+journalctl SYSLOG_IDENTIFIER=osapi-privileged OSAPI_JOB_ID=<job-id>
+journalctl SYSLOG_IDENTIFIER=osapi-privileged OSAPI_TRACE_ID=<trace-id>
+```
+
+### The spans of the broker
+
+The client of the broker in the agent opens a span for each request:
+`privileged ping`, `privileged call` or `privileged step`. The span has the
+requester, the owner, the step or the index of the call, the program and the
+exit code. It has no argument and no input. The client sends the context of the
+span to the broker as `traceparent`.
+
+The broker reads no config, so it has no exporter, and it sends no span. It
+gives its times in the response instead. `received` is when it read the request.
+`run_start` and `run_end` are the run of the transient unit, and `unit` is its
+name. After the response, the client makes two spans from these times.
+`respspan` does the same for the controller ([Observability](observability.md)):
+
+- `privileged serve`, a child of the client span, from `received` to the
+  response. It has the unit and the peer user ID.
+- `privileged unit`, a child of `privileged serve`, from `run_start` to
+  `run_end`. It has the unit. A request that the broker refused has no unit and
+  no `privileged unit` span.
+
+The agent and the broker run on the same host, so the times of the two use the
+same clock.
 
 ### Who can reach the broker
 
