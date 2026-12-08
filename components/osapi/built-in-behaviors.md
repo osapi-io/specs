@@ -229,9 +229,7 @@ components. Each method is a step of root, through the root broker:
 
 `schedule` runs a command at the times of a calendar, with a systemd timer
 (osapi-io/osapi#2004). It operates on each Linux family, because each family has
-systemd. Before this change, it wrote cron files, and only the Debian family had
-a cron daemon. The cron files and the `interval` field are gone, with no
-compatibility.
+systemd.
 
 A schedule `backup` is two units, which `create` deploys through the `service`
 behavior:
