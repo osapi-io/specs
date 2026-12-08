@@ -16,14 +16,13 @@ findings about D-Bus and polkit.
 This part is built. The broker starts, waits for and stops its units over the
 D-Bus API of systemd, not with `systemd-run` and `systemctl`.
 [The unit over D-Bus](least-privilege.md#the-unit-over-d-bus) tells how. The
-build closed the races of osapi-io/osapi#1962 and osapi-io/osapi#1971.
+broker knows when the unit exists and when it ended. Thus the races of
+osapi-io/osapi#1962 and osapi-io/osapi#1971 cannot occur.
 
-The design named `github.com/coreos/go-systemd/v22/dbus` on the system bus. The
-build uses `github.com/godbus/dbus/v5` on the private socket of systemd. The
-design was wrong when it was written: go-systemd has no `Unit.Unref`, and the
-broker releases each unit with it. The build found this. osapi already had
-godbus, as a dependency of a dependency. The private socket is the path that
-`systemd-run` used for root, so the policy of the broker did not change.
+The broker uses `github.com/godbus/dbus/v5` on the private socket of systemd,
+not `coreos/go-systemd` on the system bus. go-systemd has no `Unit.Unref`, and
+the broker releases each unit with it. The private socket is the path that
+`systemctl` uses for root, so the policy of the broker allows it.
 
 ## The research
 
