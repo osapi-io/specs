@@ -10,6 +10,8 @@ chain of the behaviors that osapi has: `group`, `user`, `directory`, `file`,
 ```bash
 sudo osapi install --url <url>                       # NATS, the controller and the agent
 sudo osapi install --agent --join - < join.txt       # only an agent, which joins a controller
+sudo osapi install --nats --url <host>               # only NATS, and print a NATS join string
+sudo osapi install --controller --url <url> --nats-join - < nats.txt  # only the controller
 sudo osapi install --url <url> --dry-run             # what the install changes, and no change
 sudo osapi install --url <url> --restart             # also restart each component
 sudo osapi uninstall                                 # stop and remove each component
@@ -80,6 +82,58 @@ config, also of a config that the host had before it, so the purge removes that
 config too. It does not remove the users and the groups. A file that a user owns
 can stay on the host, and a new user with the same ID would get it.
 
+## NATS and the controller on different hosts
+
+`--nats` installs only NATS, and `--controller` only the controller. The two
+hosts then do not share the files that NATS makes. Thus NATS gives the
+controller its files over NATS, one time.
+
+`sudo osapi install --nats --url <host>` does steps 01 to 05 for NATS. `--url`
+is the host where the controller and the agents reach NATS, such as
+`nats.example.com`. It is the host of the NATS certificate, and the URL of NATS
+in the join string. Then the command makes a handoff and prints a NATS join
+string:
+
+```text
+osapi-nats://nats.example.com:4222?fp=SHA256:<hex>&creds=<base64>&token=<token>
+```
+
+- `fp` is the fingerprint of the CA of NATS. The controller pins it, as an agent
+  pins the controller.
+- `creds` is a bootstrap user, signed with the account key. Its JWT expires in
+  10 minutes. It can publish only the handoff request,
+  `<namespace>.install.handoff`, and subscribe only to its own inbox.
+- `token` is 32 random bytes. NATS keeps only its SHA-256 and the time it
+  expires, in `nats-auth/handoff`, which only `osapi-nats` reads.
+
+The NATS process answers the handoff request. It compares the SHA-256 of the
+token with `nats-auth/handoff`, and before the reply it removes the file. Thus a
+second request, and a request after 10 minutes, gets a refusal. The reply has
+the files of
+[What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats),
+and the CA of NATS. The reply is sealed with AES-256-GCM and a key that HKDF
+makes from the token. NATS sends a reply to an inbox, so a client that can read
+other inboxes sees only the sealed reply. A host that runs NATS with static
+users, or with a `resolver_file` of its own, has no handoff: the install of NATS
+refuses `--nats` there, and the admin gives the controller its auth in its
+config.
+
+`sudo osapi install --controller --url <url> --nats-join -` reads the NATS join
+string from standard input, as `--join` does. It connects to NATS with the
+bootstrap user, pins the CA, sends the token and opens the reply. It writes the
+files into `/var/lib/osapi/controller/nats-auth`, with the owner, the group and
+the mode of the copy on one host, and writes the CA as the NATS CA of the
+controller. The new config of the controller gets the URL of NATS as
+`nats.server.url`. Then it does steps 07 and 08, and prints the join string of
+the agent. An agent host then runs `osapi install --agent --join -`. A
+controller host with the files of the controller refuses `--nats-join`, and
+names the directory. To join again, run `osapi uninstall --purge` first.
+
+The controller rotates the certificate of NATS by a write in the directory of
+NATS on the same host. On a different host it cannot. Thus a controller with no
+NATS on its host refuses `osapi client pki nats rotate`, and says why. Rotation
+over NATS is osapi-io/osapi#2105.
+
 ## In the process, with no broker
 
 Each command refuses a user that is not root. At install time no NATS,
@@ -144,5 +198,5 @@ keeps its launchd agents.
 - Each file, unit and sandbox that the install writes:
   [Least privilege](least-privilege.md).
 - The join of an agent: [Agent join](agent-join.md).
-- An install on a host that runs NATS on a different host: the install of the
-  controller reads files that NATS makes on the same host.
+- NATS on a host that osapi did not install: the admin gives the controller its
+  auth in its config.
