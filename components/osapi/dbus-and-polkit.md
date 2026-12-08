@@ -133,8 +133,8 @@ The lab did not run a rule to show them, because that needs a rule on a VM.
 
 The condition of the owner is not met:
 
-- Four operations of about twenty have a rule as narrow as the broker: the
-  start, stop and restart of `osapi-*` units, the daemon-reload, `power` and
+- Four operations of about twenty have a rule as narrow as the broker. These are
+  the start, stop and restart of `osapi-*` units, the daemon-reload, `power` and
   `timezone`.
 - polkit is not on the minimal image of openSUSE, and it is `optional` on Debian
   and Ubuntu.
