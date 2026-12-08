@@ -312,9 +312,8 @@ gives, and the standard error names the `Result`, such as `signal`.
 
 The broker does not start a unit when the agent cancelled the call already. A
 cancel does not stop the start call. Thus when the start returns, systemd has
-the unit, and the stop after the cancel finds it. With `systemd-run`, a cancel
-before systemd had the unit stopped nothing, and the unit ran until its
-`RuntimeMaxSec=` (osapi-io/osapi#1971).
+the unit, and the stop after the cancel finds it. Thus a cancel does not leave a
+unit that runs until its `RuntimeMaxSec=` (osapi-io/osapi#1971).
 
 The broker still builds each unit as a command line of `systemd-run`, with
 `--unit=`, `--service-type=exec`, a `--property=` for each setting, and the
