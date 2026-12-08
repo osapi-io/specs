@@ -143,14 +143,14 @@ gohai reads the service units, the socket units and the timer units, with
 
 The key `behavior` of the metadata of a unit's record is the behavior that
 deployed the unit. It is `service`, or a behavior that deploys units through
-`service`, such as `schedule`. A record with no key is `service`, so a record
-from before the key reads as before. `Record.Owner` is a different field: the
-user that owns the file. Another behavior gets a provider of `service` for its
-own name and metadata from `service.For`, as `managedfile.Through` does for the
-steps. A write or an action of `service` refuses a unit of a different behavior
-with `ErrNotManaged`, a 409. Each entry of `list` and `get` has the field
-`behavior`. `managed` is true only for a unit of `service`. Thus `service get`
-of a unit of a schedule shows `behavior: schedule` and `managed: false`.
+`service`, such as `schedule`. A record with no key is `service`. `Record.Owner`
+is a different field: the user that owns the file. Another behavior gets a
+provider of `service` for its own name and metadata from `service.For`, as
+`managedfile.Through` does for the steps. A write or an action of `service`
+refuses a unit of a different behavior with `ErrNotManaged`, a 409. Each entry
+of `list` and `get` has the field `behavior`. `managed` is true only for a unit
+of `service`. Thus `service get` of a unit of a schedule shows
+`behavior: schedule` and `managed: false`.
 
 The state of a timer is `waiting` between its times, and the state of a oneshot
 service that ended is `dead`. `list` has each timer of the host, such as
@@ -269,9 +269,9 @@ WantedBy=timers.target
 ```
 
 - `schedule` is a calendar in the format of systemd `OnCalendar`, such as
-  `*-*-* 02:00:00`, `Mon..Fri 08:00` or `daily`. The validator `calendar`
-  replaces `cron_schedule`. It refuses a line break, a character that a calendar
-  does not have, and a first character `-`. Then the agent runs
+  `*-*-* 02:00:00`, `Mon..Fri 08:00` or `daily`. The validator `calendar` checks
+  it. It refuses a line break, a character that a calendar does not have, and a
+  first character `-`. Then the agent runs
   `systemd-analyze calendar -- <calendar>` before it writes a unit, and refuses
   a calendar that systemd refuses. `schedule` declares
   `Runs("systemd-analyze")`, so the security policies permit it.
@@ -291,14 +291,15 @@ WantedBy=timers.target
   can add a line to the unit.
 - `Persistent=true` runs a missed time when the host starts again.
 
-`create` writes the service unit, then the timer unit, then reloads systemd one
-time, and enables and starts the timer. A `create` that stops after the first
-write continues at the next `create`, because the first unit has the content and
-does not change. `update` writes the units again, reloads systemd, and restarts
-the timer when a unit changed, so the timer uses the new calendar. `delete`
-stops and disables the timer and removes its unit. Then it stops the service,
-which can run a job now, removes its unit, and reloads systemd. A unit file that
-has the content does not change, so a second `create` reports `changed: false`.
+`create` writes the service unit, then the timer unit, and `service` reloads
+systemd after each unit that changed. Then `create` enables and starts the
+timer. A `create` that stops after the first write continues at the next
+`create`, because the first unit has the content and does not change. `update`
+writes the units again, reloads systemd, and restarts the timer when a unit
+changed, so the timer uses the new calendar. `delete` stops and disables the
+timer and removes its unit. Then it stops the service, which can run a job now,
+removes its unit, and reloads systemd. A unit file that has the content does not
+change, so a second `create` reports `changed: false`.
 
 The two units are units of the `service` behavior, with the kind `timer` for the
 timer ([Services](#services)). Their records have `behavior: schedule` in their
@@ -307,16 +308,16 @@ of `service` refuse them, and the writes of `schedule` refuse a unit that
 `service` deployed, with `ErrNotManaged`, a 409. This is a check in the agent,
 not a boundary. The broker permits a step on the paths `osapi-*.service` and
 `osapi-*.timer`, not on a behavior. Thus an agent that a person takes over, with
-`schedule` enabled, can write each `osapi-` unit. The cron paths gave the same
-power, and the writes stay `AdminOnly()`.
+`schedule` enabled, can write each `osapi-` unit. The writes are `AdminOnly()`
+for this reason.
 
 `schedule` calls the provider of `service`. Thus it names the steps and the
 calls of `service` that it uses, with `UsesSteps` and `UsesCalls`
 ([least privilege](least-privilege.md)). These are the `write` and `remove`
 steps of the units, `daemon-reload`, `disable --now` and the actions. It has no
-steps of its own on the cron paths now. The broker accepts a request only from a
-behavior of the enabled list. Thus an admin enables `schedule`, and an enabled
-`service` does not give it.
+steps of its own. The broker accepts a request only from a behavior of the
+enabled list. Thus an admin enables `schedule`, and an enabled `service` does
+not give it.
 
 `list` and `get` read the records of `managedfile` that have
 `behavior: schedule`: the name, the object, the calendar and the user. Thus they
