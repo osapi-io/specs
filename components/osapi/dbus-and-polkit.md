@@ -1,48 +1,28 @@
 # D-Bus and polkit
 
-A design, not built. It answers osapi-io/osapi#1972 in two parts. First, the
-root broker talks to systemd over D-Bus, not with `systemd-run` and `systemctl`.
+It answers osapi-io/osapi#1972 in two parts. First, the root broker talks to
+systemd over D-Bus, not with `systemd-run` and `systemctl`. That part is built.
 Second, it tells which root operations of osapi a system D-Bus service with
 polkit can do for the agent. Then no root process of osapi runs for them. The
 second part is research. Its result is that the broker stays for each operation.
 [The decision](#the-decision) tells why.
 
 [Least privilege](least-privilege.md) describes the broker, the declared calls
-and the privileged steps. This page changes only how the broker starts a unit,
-and adds the findings about D-Bus and polkit.
+and the privileged steps, and how the broker starts a unit. This page has the
+findings about D-Bus and polkit.
 
 ## The broker talks to systemd over D-Bus
 
-Today the broker starts each call and each step with
-`systemd-run --wait --collect --quiet`, and stops it with `systemctl stop`. It
-reads exit codes and text, and finds the end of a unit from the end of a
-process. The races of osapi-io/osapi#1962 and osapi-io/osapi#1971 come from
-this.
+The broker starts, waits for and stops its units over the D-Bus API of systemd,
+not with `systemd-run` and `systemctl`.
+[The unit over D-Bus](least-privilege.md#the-unit-over-d-bus) tells how, and how
+the broker handles a cancel and a unit that systemd does not have
+(osapi-io/osapi#1962, osapi-io/osapi#1971).
 
-The broker uses `github.com/coreos/go-systemd/v22/dbus` instead, as root, on the
-system bus:
-
-| Today                   | Over D-Bus                                                        |
-| ----------------------- | ----------------------------------------------------------------- |
-| `systemd-run` with `-p` | `StartTransientUnitContext`, with the same properties             |
-| `systemctl stop`        | `StopUnitContext`                                                 |
-| the kill with SIGKILL   | `KillUnitWithTarget`, all processes, `SIGKILL`                    |
-| exit 5, "not loaded"    | the typed D-Bus error `org.freedesktop.systemd1.NoSuchUnit`       |
-| the end of the process  | the job result, then `ActiveState`, `Result` and `ExecMainStatus` |
-
-The broker is root, so systemd does not ask polkit. The broker knows when the
-unit exists, from the job result, and when it ended, from its properties. Thus
-the two races cannot occur.
-
-These stay as they are:
-
-- The protocol between the agent and the broker, the declarations, the enabled
-  list and the security model.
-- The properties of each unit. The `TestCallUnit` rows still check them.
-- The files for the input and the output, in the runtime directory of the
-  broker. A pipe failed under systemd 257 on openSUSE and under SELinux on
-  Fedora, and D-Bus gives no simpler path.
-- launchd on macOS.
+The broker uses `github.com/godbus/dbus/v5` on the private socket of systemd,
+not `coreos/go-systemd` on the system bus. godbus is already a module of osapi,
+and go-systemd adds a module. The private socket is the path that `systemctl`
+uses for root, so the policy of the broker allows it.
 
 ## The research
 
@@ -84,7 +64,7 @@ that the broker runs today.
 
 | Operation                                             | Today, in the broker                 | D-Bus service and polkit action                                                                                      | Can a rule be as narrow?                     |
 | ----------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| a call or a step                                      | `systemd-run`, a transient unit      | systemd1 `StartTransientUnit`, `manage-units`                                                                        | no                                           |
+| a call or a step                                      | a transient unit, over D-Bus         | systemd1 `StartTransientUnit`, `manage-units`                                                                        | no                                           |
 | `service` start, stop, restart                        | `systemctl <verb> osapi-*`           | systemd1 `StartUnit` and others, `manage-units`                                                                      | yes, from the details `unit` and `verb`      |
 | `service` enable, disable                             | `systemctl enable osapi-*`           | systemd1 `EnableUnitFiles`, `manage-unit-files`                                                                      | no                                           |
 | `service` daemon-reload                               | `systemctl daemon-reload`            | systemd1 `Reload`, `reload-daemon`                                                                                   | yes, the action has no input                 |

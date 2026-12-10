@@ -274,8 +274,8 @@ both templates.
 The netplan behavior also runs `netplan generate` and `netplan apply` as root,
 with no other argument. Its declared calls name exactly those arguments.
 
-The agent never asks for `systemd-run` with a command of its own. Only the
-broker runs it, with the program and the properties of the declaration. The
+The agent never asks for a unit with a command of its own. Only the broker
+starts one, with the program and the properties of the declaration. The
 hardening page of osapi and `osapi dsl behavior privileges get --name netplan`
 print the three calls. A confirm stops a unit that still waits. A rescue that
 runs from the unit does not stop it, because the unit is the process that runs
