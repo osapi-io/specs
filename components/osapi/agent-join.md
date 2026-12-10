@@ -414,11 +414,12 @@ account of its resolver file again. Thus the `revocation`
 [reconciler](reconcilers.md) sends the account again each minute while a
 revocation is left. It has one key, `tick`, because one send has the whole list.
 It runs in each controller, because only a controller with `account_jwt_file`
-can send. Each send has a `revocation.send` span. It writes no audit entry,
-because it writes no stored state. The admission change that revokes the user
-writes the audit entry. The controller removes a revocation that is older than
-`controller.join.agent_ttl`, because each JWT that it refuses has expired. With
-an empty `agent_ttl`, it keeps each one.
+can send. Each send has a `revocation.send` span. The admission change that
+revokes the user writes the audit entry, and a send that repeats the account
+writes none. The controller removes a revocation that is older than
+`controller.join.agent_ttl`, because each JWT that it refuses has expired. The
+removal writes no audit entry (osapi-io/osapi#2133). With an empty `agent_ttl`,
+it keeps each one.
 
 A revocation names one user key. A machine that joins again gets a new user key,
 so the revocation does not stop it. The machine needs a new token, or a new
