@@ -38,8 +38,11 @@ The loop merges a pull request when each of these is true:
 - It has both `standards-reviewed` and `code-reviewed`.
 - It is not a draft.
 - `mergeable_state` is `clean`.
-- Each check run of its head commit is `completed`, with no `failure`,
-  `cancelled` or `timed_out`, and it has at least one check run. While CI has a
+- The newest check run of each check of its head commit is `completed`, with
+  no `failure`, `cancelled` or `timed_out`, and it has at least one check run.
+  A run that a newer run of the same workflow cancelled does not count: a label
+  change starts a new run, and the concurrency of the workflow cancels the
+  older run. While CI has a
   backlog, a "Local gate: passed (head <sha8>)" comment for the current head
   can replace the checks that are still in the queue. A failed check always
   stops the merge.
