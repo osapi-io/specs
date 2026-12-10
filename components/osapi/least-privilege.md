@@ -142,9 +142,9 @@ take longer: the install and remove calls of packages, the refresh calls of
 updatepackages, the `pull` step of image, and the `create` step of docker, which
 pulls an image that the host does not have. The transient unit gets
 `RuntimeMaxSec=` of that runtime, so systemd stops it. The broker waits the
-runtime and 10 seconds more. Then it stops the unit with `systemctl stop`, and
-gives the agent an error that says why. The runtime is in the hash of the
-declarations.
+runtime and 10 seconds more. Then it stops the unit, as
+[The unit over D-Bus](#the-unit-over-d-bus) tells, and gives the agent an error
+that says why. The runtime is in the hash of the declarations.
 
 The broker watches the connection while the call or the step runs. When the
 agent closes the connection, for example because its job was cancelled, the
@@ -271,7 +271,7 @@ error to files, in the runtime directory of the broker,
 `/run/osapi/privileged/<instance>`, with mode 0700. The broker unit sets
 `RuntimeDirectory=osapi/privileged/%i`. systemd opens each file itself, and the
 broker reads the output, at most 1 MiB, and removes the files. The broker does
-not pass its own streams with `--pipe`. On openSUSE, systemd 257 closes the
+not pass its own streams as descriptors. On openSUSE, systemd 257 closes the
 connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
 from using a descriptor of the broker. Then the start fails with "Connection
 reset by peer". The lab found this on 5 December 2026, on each call and each

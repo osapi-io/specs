@@ -13,8 +13,8 @@ findings about D-Bus and polkit.
 
 ## The broker talks to systemd over D-Bus
 
-This part is built. The broker starts, waits for and stops its units over the
-D-Bus API of systemd, not with `systemd-run` and `systemctl`.
+The broker starts, waits for and stops its units over the D-Bus API of systemd,
+not with `systemd-run` and `systemctl`.
 [The unit over D-Bus](least-privilege.md#the-unit-over-d-bus) tells how. The
 broker knows when the unit exists and when it ended. Thus the races of
 osapi-io/osapi#1962 and osapi-io/osapi#1971 cannot occur.
