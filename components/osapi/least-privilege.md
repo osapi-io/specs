@@ -303,7 +303,7 @@ on `github.com/godbus/dbus/v5`.
 | release | `ResetFailedUnit`, then `StopUnit`, then systemd removes the unit                                                                               |
 | stop    | `StopUnit`, mode `replace`, then a wait until the unit ended, for at most the grace of the stop, then the release                               |
 | kill    | `KillUnit`, all processes, signal 9, then the stop, which waits for the end and releases the unit                                               |
-| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`, which the stop and the kill take as done                                                 |
+| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`. The stop and the kill take it as done. The wait ends the run with exit 255 and no error  |
 
 `RemainAfterExit=yes` keeps the unit after its process ended. Thus systemd
 cannot remove a short unit before the broker reads its exit.
