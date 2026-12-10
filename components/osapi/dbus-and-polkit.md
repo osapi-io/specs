@@ -15,9 +15,9 @@ findings about D-Bus and polkit.
 
 The broker starts, waits for and stops its units over the D-Bus API of systemd,
 not with `systemd-run` and `systemctl`.
-[The unit over D-Bus](least-privilege.md#the-unit-over-d-bus) tells how. The
-broker knows when the unit exists and when it ended. Thus the races of
-osapi-io/osapi#1962 and osapi-io/osapi#1971 cannot occur.
+[The unit over D-Bus](least-privilege.md#the-unit-over-d-bus) tells how, and how
+the broker handles a cancel and a unit that systemd does not have
+(osapi-io/osapi#1962, osapi-io/osapi#1971).
 
 The broker uses `github.com/godbus/dbus/v5` on the private socket of systemd,
 not `coreos/go-systemd` on the system bus. godbus is already a module of osapi,

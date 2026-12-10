@@ -291,42 +291,51 @@ such as a package that apt downloads.
 #### The unit over D-Bus
 
 The broker connects to the private socket of systemd, `/run/systemd/private`, as
-`systemd-run` and `systemctl` do for root. It does not use the system bus. The
-broker is root, so systemd does not ask polkit. The code is in
-`internal/privileged/systemd.go`, on `github.com/godbus/dbus/v5`.
+`systemctl` does for root. It does not use the system bus. The broker is root,
+so systemd does not ask polkit. The code is in `internal/privileged/systemd.go`,
+on `github.com/godbus/dbus/v5`.
 
-| Step    | Method or property of systemd                                                                                                |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| start   | `StartTransientUnit`, mode `fail`, with `RemainAfterExit=yes`                                                                |
-| wait    | `ActiveState`, `SubState` and `Job`, every 100 ms, until the unit has no job and is inactive, failed, or active and `exited` |
-| exit    | `ExecMainCode`, `ExecMainStatus` and `Result`                                                                                |
-| release | `ResetFailedUnit`, then `StopUnit`, then systemd removes the unit                                                            |
-| stop    | `StopUnit`, mode `replace`, then a wait until the unit ended, for at most the grace of the stop, then the release            |
-| kill    | `KillUnit`, all processes, signal 9                                                                                          |
-| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`, which the stop and the kill take as done                              |
+| Step    | Method or property of systemd                                                                                                                   |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| start   | `StartTransientUnit`, mode `fail`, with `RemainAfterExit=yes`                                                                                   |
+| wait    | one `GetAll` of the unit every 100 ms, until it has no `Job`, and its `ActiveState` is inactive, failed, or active with the `SubState` `exited` |
+| exit    | one `GetAll` of the service: `ExecMainCode`, `ExecMainStatus` and `Result`                                                                      |
+| release | `ResetFailedUnit`, then `StopUnit`, then systemd removes the unit                                                                               |
+| stop    | `StopUnit`, mode `replace`, then a wait until the unit ended, for at most the grace of the stop, then the release                               |
+| kill    | `KillUnit`, all processes, signal 9, then the stop, which waits for the end and releases the unit                                               |
+| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`, which the stop and the kill take as done                                                 |
 
 `RemainAfterExit=yes` keeps the unit after its process ended. Thus systemd
 cannot remove a short unit before the broker reads its exit.
-`systemd-run --wait` holds a reference with `AddRef` for this, but systemd
-refuses `AddRef` on the private socket. The exit is `ExecMainStatus` when the
-process exited. Else it is 255, as `systemd-run` gives, and the standard error
-names the `Result`, such as `signal`.
+`systemd-run --wait` holds a reference with `AddRef` for this, on the system
+bus. systemd refuses `AddRef` on the private socket. The exit is
+`ExecMainStatus` when the process exited. Else it is 255, as `systemd-run`
+gives, and the standard error names the `Result`, such as `signal`.
 
-When the broker cannot read the state of a unit, the run fails and the broker
-releases the unit. Without the release, the unit stays until the host restarts.
-Each call to systemd ends after 10 seconds, the grace of the stop. Thus a
-systemd that does not answer does not hold a call of the agent.
+The wait reads the state of the unit in one `GetAll`. With two reads, a start
+job can end between them, and then a unit that runs looks inactive with no job.
+
+Each call to systemd takes the context of its caller, and ends after 10 seconds
+at most, the grace of the stop. Thus a systemd that does not answer does not
+hold a call of the agent. When the broker cannot read the state of a unit, the
+run fails and the broker releases the unit. Without the release, the unit stays
+until the host restarts.
 
 The broker does not start a unit when the agent cancelled the call already. A
-cancel does not stop the start call. Thus when the start returns, systemd has
-the unit, and the stop after the cancel finds it. Thus a cancel does not leave a
-unit that runs until its `RuntimeMaxSec=` (osapi-io/osapi#1971).
+cancel does not stop the start call, so the stop after the cancel finds the
+unit. A start call can fail when systemd does not answer in 10 seconds, and
+systemd can start the unit after that. Thus the broker releases the unit when
+the start fails. The release goes over the same connection after the start, so
+systemd removes the unit. Thus a cancel or a slow systemd does not leave a unit
+that runs until its `RuntimeMaxSec=` (osapi-io/osapi#1971).
 
 The broker still builds each unit as a command line of `systemd-run`, with
 `--unit=`, `--service-type=exec`, a `--property=` for each setting, and the
 command. `UnitProperties` converts each setting to its D-Bus type, as
-`systemd-run` does, and refuses a setting that it does not know. A test converts
-the unit of each call and each step of each registered behavior. The integration
+`systemd-run` does, and refuses a setting that it does not know. It writes each
+`$` of the argv as `$$`, because systemd expands `$` in the argv of `ExecStart`.
+Thus the process gets the argv that the broker approved. A test converts the
+unit of each call and each step of each registered behavior. The integration
 suite starts each of these units on a real systemd, as root. Thus a new setting
 fails in the tests, not on a host.
 
