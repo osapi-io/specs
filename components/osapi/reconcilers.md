@@ -200,16 +200,16 @@ it after that.
 
 Each loop moves in its own change, after the framework and Cluster:
 
-| Loop                  | Becomes                                                                                                                                                                                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Condition watcher     | a reconciler of each agent's conditions. The time of the last notification goes in the status, not in memory, so a new leader does not send each notification again                                                                                   |
-| Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline. It runs only when `pki.delete_after` is above zero, as today                                                                                                                            |
-| NATS user revocation  | a reconciler of the revocation list in `each` mode, with one key, `tick`, each minute. Only a controller with the account JWT file can send, so a leader could send nothing. One send has the whole list, so the server gets it again after a restart |
-| Controller key        | a reconciler of the key state, with a resync of 10 seconds                                                                                                                                                                                            |
-| NATS certificate      | a reconciler of the certificate state, with the same resync                                                                                                                                                                                           |
-| Pending confirm       | a reconciler of each pending response. The request path puts the key in the queue and does not confirm it itself, so one controller confirms each response                                                                                            |
-| Hostname follow       | a reconciler of each agent's registration                                                                                                                                                                                                             |
-| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`)                                                                                                                                              |
+| Loop                  | Becomes                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Condition watcher     | a reconciler of each agent's conditions. The time of the last notification goes in the status, not in memory, so a new leader does not send each notification again |
+| Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline. It runs only when `pki.delete_after` is above zero, as today                                          |
+| NATS user revocation  | built: the `revocation` reconciler, in [Revocation](agent-join.md#revocation)                                                                                       |
+| Controller key        | a reconciler of the key state, with a resync of 10 seconds                                                                                                          |
+| NATS certificate      | a reconciler of the certificate state, with the same resync                                                                                                         |
+| Pending confirm       | a reconciler of each pending response. The request path puts the key in the queue and does not confirm it itself, so one controller confirms each response          |
+| Hostname follow       | a reconciler of each agent's registration                                                                                                                           |
+| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`)                                                            |
 
 Some loops stay as they are, because they answer a request and keep no desired
 state. These are the handlers of the enrollment request, the join, the renew,
