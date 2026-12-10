@@ -20,9 +20,9 @@ broker knows when the unit exists and when it ended. Thus the races of
 osapi-io/osapi#1962 and osapi-io/osapi#1971 cannot occur.
 
 The broker uses `github.com/godbus/dbus/v5` on the private socket of systemd,
-not `coreos/go-systemd` on the system bus. go-systemd has no `Unit.Unref`, and
-the broker releases each unit with it. The private socket is the path that
-`systemctl` uses for root, so the policy of the broker allows it.
+not `coreos/go-systemd` on the system bus. godbus is already a module of osapi,
+and go-systemd adds a module. The private socket is the path that `systemctl`
+uses for root, so the policy of the broker allows it.
 
 ## The research
 

@@ -295,20 +295,27 @@ The broker connects to the private socket of systemd, `/run/systemd/private`, as
 broker is root, so systemd does not ask polkit. The code is in
 `internal/privileged/systemd.go`, on `github.com/godbus/dbus/v5`.
 
-| Step    | Method or property of systemd                                                                   |
-| ------- | ----------------------------------------------------------------------------------------------- |
-| start   | `StartTransientUnit`, mode `fail`, with `AddRef=yes` and `CollectMode=inactive-or-failed`       |
-| wait    | `ActiveState` and `Job`, every 100 ms, until the unit is inactive or failed with no job         |
-| exit    | `ExecMainCode`, `ExecMainStatus` and `Result`                                                   |
-| release | `Unit.Unref`, then systemd removes the unit                                                     |
-| stop    | `StopUnit`, mode `replace`, then a wait until the unit ended, for at most the grace of the stop |
-| kill    | `KillUnit`, all processes, signal 9                                                             |
-| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`, which the stop and the kill take as done |
+| Step    | Method or property of systemd                                                                                                |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| start   | `StartTransientUnit`, mode `fail`, with `RemainAfterExit=yes`                                                                |
+| wait    | `ActiveState`, `SubState` and `Job`, every 100 ms, until the unit has no job and is inactive, failed, or active and `exited` |
+| exit    | `ExecMainCode`, `ExecMainStatus` and `Result`                                                                                |
+| release | `ResetFailedUnit`, then `StopUnit`, then systemd removes the unit                                                            |
+| stop    | `StopUnit`, mode `replace`, then a wait until the unit ended, for at most the grace of the stop, then the release            |
+| kill    | `KillUnit`, all processes, signal 9                                                                                          |
+| no unit | the D-Bus error `org.freedesktop.systemd1.NoSuchUnit`, which the stop and the kill take as done                              |
 
-`AddRef=yes` is the reference that `systemd-run --wait` also holds. Without it,
-systemd can remove a short unit before the broker reads its exit. The exit is
-`ExecMainStatus` when the process exited. Else it is 255, as `systemd-run`
-gives, and the standard error names the `Result`, such as `signal`.
+`RemainAfterExit=yes` keeps the unit after its process ended. Thus systemd
+cannot remove a short unit before the broker reads its exit.
+`systemd-run --wait` holds a reference with `AddRef` for this, but systemd
+refuses `AddRef` on the private socket. The exit is `ExecMainStatus` when the
+process exited. Else it is 255, as `systemd-run` gives, and the standard error
+names the `Result`, such as `signal`.
+
+When the broker cannot read the state of a unit, the run fails and the broker
+releases the unit. Without the release, the unit stays until the host restarts.
+Each call to systemd ends after 10 seconds, the grace of the stop. Thus a
+systemd that does not answer does not hold a call of the agent.
 
 The broker does not start a unit when the agent cancelled the call already. A
 cancel does not stop the start call. Thus when the start returns, systemd has
@@ -319,8 +326,9 @@ The broker still builds each unit as a command line of `systemd-run`, with
 `--unit=`, `--service-type=exec`, a `--property=` for each setting, and the
 command. `UnitProperties` converts each setting to its D-Bus type, as
 `systemd-run` does, and refuses a setting that it does not know. A test converts
-the unit of each call and each step of each registered behavior. Thus a new
-setting fails in the tests, not on a host.
+the unit of each call and each step of each registered behavior. The integration
+suite starts each of these units on a real systemd, as root. Thus a new setting
+fails in the tests, not on a host.
 
 The unit gets these properties:
 
