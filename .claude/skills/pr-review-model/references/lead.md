@@ -38,13 +38,25 @@ The loop merges a pull request when each of these is true:
 - It has both `standards-reviewed` and `code-reviewed`.
 - It is not a draft.
 - `mergeable_state` is `clean`.
-- The newest run of each check of its head commit is `completed`, with no
-  `failure`, `cancelled` or `timed_out`. The head commit has at least one check
-  run. Only the newest run of a check counts. A label change starts a new run,
-  and the concurrency of the workflow cancels the older run. While CI has a
-  backlog, a "Local gate: passed (head <sha8>)" comment for the current head
-  can replace the checks that are still in the queue. A failed check always
-  stops the merge.
+- Each check run of its head commit is `completed`, with no `failure`,
+  `cancelled` or `timed_out`. The head commit has at least one check run. A
+  `cancelled` run does not stop the merge when a newer run of its workflow
+  replaced it. A label change starts a new run, and the concurrency of the
+  workflow cancels the older run. This command counts the check runs that stop
+  the merge:
+
+  ```bash
+  old=$(gh api "repos/osapi-io/$r/actions/runs?head_sha=$sha&per_page=100" \
+    -q '[.workflow_runs | group_by(.workflow_id)[] | sort_by(.created_at) | .[:-1][] | .check_suite_id] | map(tostring) | join(",")')
+  gh api "repos/osapi-io/$r/commits/$sha/check-runs?per_page=100" \
+    -q "[.check_runs[] | select((.check_suite.id | IN(${old:-0})) and .conclusion == \"cancelled\" | not)
+        | select(.status != \"completed\" or (.conclusion | IN(\"failure\", \"cancelled\", \"timed_out\")))
+        | .name] | length"
+  ```
+
+  While CI has a backlog, a "Local gate: passed (head <sha8>)" comment for the
+  current head can replace the checks that are still in the queue. A failed
+  check always stops the merge.
 - Each pass label is current: the newest "Standards review: approved (head
   <sha8>)" and "Code review: approved (head <sha8>)" comments name the
   current head commit.
