@@ -43,9 +43,11 @@ The loop merges a pull request when each of these is true:
   `cancelled` run does not stop the merge when a newer run of its workflow
   replaced it. A label change starts a new run, and the concurrency of the
   workflow cancels the older run. This command counts the check runs that stop
-  the merge:
+  the merge. It needs the full SHA of the head, because the lookup of the
+  workflow runs finds no run for a short SHA:
 
   ```bash
+  sha=$(gh api "repos/osapi-io/$r/pulls/$n" -q .head.sha)
   old=$(gh api "repos/osapi-io/$r/actions/runs?head_sha=$sha&per_page=100" \
     -q '[.workflow_runs | group_by(.workflow_id)[] | sort_by(.created_at) | .[:-1][] | .check_suite_id] | map(tostring) | join(",")')
   gh api "repos/osapi-io/$r/commits/$sha/check-runs?per_page=100" \
