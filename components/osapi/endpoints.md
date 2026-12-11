@@ -568,8 +568,10 @@ Then each group moves in its own pull request, from the easiest:
    file. In the CLI, the flag of a `[]byte` field is the path of a local file,
    and the command sends a multipart body. `endpoint.Forbidden` maps a write to
    an osapi file to 403. With no Object Store, each file endpoint answers 503,
-   and `file stale list` answers 503 with no state bucket. `file list --stale`
-   is now `file stale list`, one command for each operation
+   and `file stale list` answers 503 with no state bucket. The file group gets
+   the agent registry as `Agents`, to name the host of each stale deploy, and a
+   registry that it cannot read is a 500. `file list --stale` is now
+   `file stale list`, one command for each operation
 7. health: no auth, and the probes depend on it. It went before file, because
    file needed a multipart body, which the DSL did not have then. It is served
    from its definition. The readiness probe answers 503 with its own body, which

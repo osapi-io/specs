@@ -495,14 +495,14 @@ integration test skipped them on Fedora and openSUSE, and nobody saw that
 with a reason now are the writes of the network behaviors (osapi-io/osapi#2002).
 
 The builder gets a `host.Host` from `internal/behavior/host`: the platform, the
-filesystem, the command runner, the file state store, the hostname, the facts,
-the clock and the settings of the behavior. A provider gets the time from
-`h.Time()`, not from `time.Now`. Thus the fake host can give an example a fixed
-time, and an output that the time changes, such as the uptime, is the same each
-run. If a behavior has no provider on the platform, or its builder returns
-`behavior.ErrUnsupported`, its methods report `skipped`. The agent logs which
-providers it built. The built providers go into the registry of the agent. A
-provider reads the facts of the agent from `h.Facts`.
+filesystem, the command runner, the file state store, the hostname, the machine
+ID, the facts, the clock and the settings of the behavior. A provider gets the
+time from `h.Time()`, not from `time.Now`. Thus the fake host can give an
+example a fixed time, and an output that the time changes, such as the uptime,
+is the same each run. If a behavior has no provider on the platform, or its
+builder returns `behavior.ErrUnsupported`, its methods report `skipped`. The
+agent logs which providers it built. The built providers go into the registry of
+the agent. A provider reads the facts of the agent from `h.Facts`.
 
 **The CLI.** The commands of a behavior come from its endpoint group, as the
 commands of an endpoint do. `internal/controller/endpoint/gen/commandgen`, the
@@ -551,7 +551,10 @@ Inside, the same conventions apply:
   test fails on an exported error with no entry there.
 - The file-state record, `managedfile.State`, and its key,
   `managedfile.StateKey`, belong to `managedfile`, the behavior that owns
-  managed files. The file endpoints of the controller read them from there. A
+  managed files. The file endpoints of the controller read them from there. The
+  key is the machine ID of the host and the SHA-256 of the path. A rename does
+  not change the machine ID, so the records stay with the host
+  (osapi-io/osapi#2173). The agent settles a pending change with the same key. A
   write of a file changes when the content, the mode or the owner changes. It
   also changes when osapi deployed the path with other metadata: then only the
   record changes, as for a schedule with a new calendar and the same content
@@ -890,18 +893,22 @@ the behavior in its own initializer.
 
 A builder gets a `host.Host`, and the provider uses only its services: `h.FS`
 for files, `h.Exec` for programs, `h.Sources()` for gohai, `h.Objects`,
-`h.FileState`, `h.Facts`, `h.Time()`, `h.Name()`, the settings and the required
-providers. `h.Hostname` is a `func() string` that gives the hostname of the
-agent now, and `h.Name()` calls it. A rename changes the hostname and does not
-restart the agent. Thus a provider reads `h.Name()` in each job, not in its
-builder.
+`h.FileState`, `h.Facts`, `h.Time()`, `h.Name()`, `h.ID()`, the settings and the
+required providers. `h.Hostname` is a `func() string` that gives the hostname of
+the agent now, and `h.Name()` calls it. A rename changes the hostname and does
+not restart the agent. Thus a provider reads `h.Name()` in each job, not in its
+builder. `h.MachineID` is a `func() string` that gives the machine ID of the
+agent, and `h.ID()` calls it. A rename does not change the machine ID. Thus a
+record that stays with the host, such as the record of a managed file, has the
+machine ID in its key. The agent reads its machine ID after it builds the
+providers, so a provider also reads `h.ID()` in each job.
 
 The fake host of `behaviortest` replaces each one. It gives an in-memory
 filesystem, a generated mock of the command runner, an in-memory store and the
-objects of `Stored`. It gives no facts, a fixed clock and the hostname
-`behaviortest.Hostname`. The platform of the fake host is the platform of the
-example, but an example on `PlatformLinux` runs as the RHEL family. A real
-agent's platform is the family that gohai detects, never `linux`, and gohai
+objects of `Stored`. It gives no facts, no machine ID, a fixed clock and the
+hostname `behaviortest.Hostname`. The platform of the fake host is the platform
+of the example, but an example on `PlatformLinux` runs as the RHEL family. A
+real agent's platform is the family that gohai detects, never `linux`, and gohai
 reads a family that it does not know as unsupported. `h.Facts` returns the facts
 that the agent collected last, for a template that a person uploaded, such as
 the object of a schedule. A value that the provider uses itself comes from
