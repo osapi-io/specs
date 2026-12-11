@@ -1089,14 +1089,19 @@ fails with that text. The API test checks that a refusal whose input breaks a
 Each rule of each input field needs a refusal that breaks it, such as a key with
 a slash for `sysctl_key`. `behavior validate` names a rule that has none. The
 validator reports the field and the rule that an input breaks, so the check is
-exact. A behavior's `required` needs none, because the API test leaves the field
-out. An endpoint's needs one, because endpoints have no such test. A `min` of 1
-on a string that is required, optional or in the path needs none, because its
-only bad value is empty. A `required` on a struct value, such as an `in:"body"`
-struct, needs none. The validator does not examine it, and the rules of the
-fields of the struct refuse an empty body. The author writes each bad value. A
-generator cannot make one for a custom rule. The endpoint DSL has the same
-check, with `.Fails(doc, input)`.
+exact. A rule between `keys` and `endkeys` needs a refusal of its own, apart
+from the same rule on the values of the map. For a key rule with none,
+`behavior validate` prints `no .Fails input breaks keys:no_linebreak on Vars`
+(osapi-io/osapi#2189). The validator gives a broken key and a broken value the
+same field and rule, so `validation.Breaks` runs the key rules on the key
+itself. A behavior's `required` needs none, because the API test leaves the
+field out. An endpoint's needs one, because endpoints have no such test. A `min`
+of 1 on a string that is required, optional or in the path needs none, because
+its only bad value is empty. A `required` on a struct value, such as an
+`in:"body"` struct, needs none. The validator does not examine it, and the rules
+of the fields of the struct refuse an empty body. The author writes each bad
+value. A generator cannot make one for a custom rule. The endpoint DSL has the
+same check, with `.Fails(doc, input)`.
 
 On the fake host, each filesystem, command and store call fails in turn. Each
 store read also returns a damaged record in turn: not JSON, empty JSON, and a
