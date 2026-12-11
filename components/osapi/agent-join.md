@@ -112,7 +112,8 @@ with no auth. `join token create` never writes `creds` and `user` together.
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
 connects as the bootstrap user, so a string that it prints has a user that
-connects.
+connects. The NATS string names the host and the port of `controller.join.url`,
+or port 4222 when the URL has none (osapi-io/osapi#2204).
 
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
 sends them. The default, `/var/lib/osapi/agent/pki`, needs no setting. It is
