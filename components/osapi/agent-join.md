@@ -105,6 +105,10 @@ has. The two transports send the same signed request and get the same answer.
   osapi's data.
 - `ns` is the namespace of osapi's subjects.
 
+The agent connects with `creds` when the string has them, else as `user`, else
+with the token, for a server whose auth callout checks the token or a server
+with no auth. `join token create` never writes `creds` and `user` together.
+
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
 connects as the bootstrap user, so a string that it prints has a user that
@@ -175,7 +179,9 @@ signature shows that the request holds those keys.
 Each join writes an audit entry: the actor is `join-token:<id>`, the operation
 is `agent.join`, the response code is 200 or 403, and the summary is the machine
 ID and the hostname. The agent's join has an `agent.join` span, and the
-controller's has `admission.join`. None of them holds the token or a password.
+controller's has `admission.join`. A join over NATS sends its request through
+nats-client, so the request is a `nats.request` span under `agent.join`, with
+the subject (osapi-io/osapi#2183). None of them holds the token or a password.
 
 The controller checks the signature before it takes a use of the token. Thus a
 request that does not hold its key spends nothing. The signature covers each
