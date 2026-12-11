@@ -407,6 +407,41 @@ for r in */; do
 done
 ```
 
+### Each pull request passes its checks before it merges
+
+Branch protection on `main` requires the checks of each pull request. The
+`.github/repos.json` of the repository names them in
+`branch_protection.required_status_checks.contexts`, and
+`gh reposync --apply --repo <name>` sets them. After a change to `repos.json`
+merges, run it. `gh reposync --check` shows a difference.
+
+GitHub requires only the checks that the list names. With no list, it requires
+nothing, and `strict: true` alone blocks no merge.
+
+A required check must report on each pull request:
+
+- **A workflow that gives a required check runs on each pull request.** It has
+  no `paths:` filter on `pull_request`. A workflow that does not start gives no
+  check, and branch protection waits for that check with no end.
+- **To skip work, skip the jobs, not the workflow.** A `changes` job finds
+  whether the pull request changes the files that the jobs test, and each job
+  runs only when it does. A pull request of docs does not run `go test`.
+- **Require a gate job, not the jobs that it skips.** Branch protection counts a
+  skipped job as passed. A failed job skips each job after it, so those jobs
+  pass too. Thus a workflow that skips jobs has one job, such as `go-ok`, that
+  runs each time. It passes when each job passed, or when none had to run and
+  each was skipped. The list names that job.
+- **Each required name is one job.** Two jobs with the same name, such as `lint`
+  in two workflows, make the name unclear.
+- **A job that a pull request must pass is in the list in the same change.** A
+  new job that is not in the list does not block a merge. A renamed job that is
+  in the list blocks each merge until the list changes.
+
+On 10 Dec 2026, `main` of each repository required no check. `repos.json` had
+`strict: true` and no list, and `gh reposync` always sent an empty list. With
+auto-merge, osapi-io/osapi#2163 merged 12 seconds after its last push, before
+its checks ran (retr0h/gh-reposync#6, osapi-io/nats-client#286).
+
 ### A Go package is one thing
 
 These rules apply to each Go repository:
