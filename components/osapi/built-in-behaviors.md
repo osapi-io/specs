@@ -49,7 +49,9 @@ Thus a restore that fails leaves the file, and the next delete tries again. The
 delete puts back a value only for a file that osapi records as deployed. It puts
 back nothing for a file with no record, or with an undeployed record. It also
 puts back nothing when a different file that `sysctl --system` reads sets the
-key, with the same value or not. The reload sets the value of that file.
+key, with the same value or not. The reload sets the value of that file. A file
+with no `# Before:` line puts back nothing too, and the parameter keeps its
+value until the next reboot.
 
 A `create` or an `update` of a conf file that has the content and no record
 records the file and applies it (osapi-io/osapi#1808).
@@ -559,17 +561,20 @@ CSV. Thus each host returned no servers.
 The writes go through `managedfile`, so the file-state bucket records the file.
 The file and the command that applies it depend on the family:
 
-| Family             | File                                      | Applies it with             |
-| ------------------ | ----------------------------------------- | --------------------------- |
-| Debian             | `/etc/chrony/sources.d/osapi-ntp.sources` | `chronyc reload sources`    |
-| SUSE, Fedora, RHEL | `/etc/chrony.d/osapi-ntp.conf`            | `systemctl restart chronyd` |
+| Family             | File                                      | Applies it with                                                    |
+| ------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
+| Debian             | `/etc/chrony/sources.d/osapi-ntp.sources` | `chronyc reload sources`                                           |
+| SUSE, Fedora, RHEL | `/etc/chrony.d/osapi-ntp.conf`            | `systemctl reset-failed chronyd`, then `systemctl restart chronyd` |
 
 Only the stock config of the Debian family has a `sourcedir` line, and
 `chronyc reload sources` reads only such a directory. The stock config of
 openSUSE has `confdir /etc/chrony.d`, but chrony reads a `confdir` only when it
-starts. Thus a change on SUSE and the RHEL family restarts chronyd. A failure of
-the reload or the restart is a warning: the file is written, and chrony reads it
-at its next start.
+starts. Thus a change on SUSE and the RHEL family restarts chronyd. Before the
+restart, `systemctl reset-failed chronyd` clears the start limit of chronyd, 5
+starts in 10 seconds by default. Without it, a few changes in a row reach the
+limit, and chronyd stays stopped. A failure of the reload, the reset or the
+restart is a warning: the file is written, and chrony reads it at its next
+start.
 
 The stock `/etc/chrony.conf` of Fedora and RHEL reads no directory. Thus, on
 SUSE and the RHEL family, a `create` or an `update` first finds the config that

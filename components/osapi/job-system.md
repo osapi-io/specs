@@ -333,7 +333,11 @@ When a write of a job's record gets `maximum bytes exceeded`, the job client
 2. It removes the oldest finished jobs: a third of the jobs in the bucket, and
    at least one. A third takes a full bucket below the 80% at which health
    status warns. A finished job is completed, failed, partly failed or skipped
-   on each host. A job that is submitted or processing stays.
+   on each host. A job that is submitted or processing stays. A finished job
+   with a status event younger than the timeout of the job client stays too. Its
+   status counts only the hosts that wrote an event, so a host of a broadcast
+   that did not acknowledge it yet can still read it. The time of an event is
+   the last token of its key, so the client reads nothing more.
 3. It writes again.
 
 To remove a job, the client purges its record, its status events and its

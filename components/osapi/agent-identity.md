@@ -194,7 +194,13 @@ is not the hostname of the record, the controller does these steps:
 A read of the agents, such as `osapi client agent list`, does not change a
 record. Until the record moves, the registration with the new hostname is not
 verified (osapi#1799). A completed `hostname update` of osapi also moves the
-record, from its answer, so that the later answers of the agent verify.
+record, so that the later answers of the agent verify. It moves the record only
+when the registration of the agent, `agents.<machine ID>`, has the new hostname.
+An agent that follows the hostname of its host registers the new hostname before
+it answers, so its record moves at once. An agent whose config pins
+`agent.hostname` keeps its hostname, and thus its record. A registration that
+the controller cannot read moves nothing, and the watch of the registry follows
+the next registration.
 
 An answer shows under the hostname of the record. A request to the new hostname
 right after a rename finds the host: an agent that renames its host registers

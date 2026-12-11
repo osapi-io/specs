@@ -976,12 +976,15 @@ It can also tell what the call changes, with `Wrote`, `MadeDir`, `Removed` and
 path with that mode: the permission bits and the setgid bit, in octal.
 
 `NotLive("why")` keeps a write example off the live host of the integration
-test. The test skips the example and shows why. The provider tests still run it
-on the fake host. Use it only for a write whose starting state the methods of
-the behavior cannot make on a real host. `After` can call only those methods.
-The signal of the process behavior is the example: no method of process starts a
-process for the signal to stop (osapi-io/osapi#1112). The lab tests it by hand:
-start `sleep 300` over ssh, then signal it.
+test. The test skips the example and shows why. `osapi dsl behavior method get`
+and the reference page of the behavior show the reason in a Not live column of
+the examples. The CLI page of the method shows it in the table of the refusals.
+The provider tests still run it on the fake host. Use it only for a write whose
+starting state the methods of the behavior cannot make on a real host. `After`
+can call only those methods. The signal of the process behavior is the example:
+no method of process starts a process for the signal to stop
+(osapi-io/osapi#1112). The lab tests it by hand: start `sleep 300` over ssh,
+then signal it.
 
 `PrintsAfter` is for state that a program keeps, not a file. A package query
 prints "not installed" until the install runs, and "installed" after it. The
@@ -1033,8 +1036,9 @@ harness runs from the test of the behavior, which is one line that
 have their own tests. Thus each file with code has one, as the rule of the
 repository requires.
 
-The harness also probes each string input field of each example, one at a time,
-with three values:
+The harness also probes each string of the input of each example, one at a time:
+each string field, each element of a list of strings, and each key and each
+value of a map of strings. It uses three values:
 
 - a path that goes out of its directory
 - a value that starts a new line
@@ -1048,6 +1052,10 @@ change. It fails when it:
 - puts its line in a file next to other content
 - gets to a command as an option with no `--` before it
 - gets to a `sh -c` script
+
+An option is permitted in a command line whose program comes from the input, as
+with `command exec`. The caller writes that whole line. A string of the input
+names the program when a run with that string changed runs a different program.
 
 Declared refusals cover only the inputs that an author thought of. The probes
 cover the three most common ways that a string becomes an injection, for each

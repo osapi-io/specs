@@ -41,10 +41,11 @@ The loop merges a pull request when each of these is true:
 - Each check run of its head commit is `completed`, with no `failure`,
   `cancelled` or `timed_out`. The head commit has at least one check run. A
   `cancelled` run does not stop the merge when a newer run of its workflow
-  replaced it. A label change starts a new run, and the concurrency of the
-  workflow cancels the older run. This command counts the check runs that stop
-  the merge. It needs the full SHA of the head, because the lookup of the
-  workflow runs finds no run for a short SHA:
+  replaced it. In osapi, the `integration` label starts a new run of
+  `go-int.yml`, and the concurrency of the workflow cancels the older run. A
+  different label runs no job of it, and cancels nothing. This command counts
+  the check runs that stop the merge. It needs the full SHA of the head, because
+  the lookup of the workflow runs finds no run for a short SHA:
 
   ```bash
   sha=$(gh api "repos/osapi-io/$r/pulls/$n" -q .head.sha)
