@@ -244,6 +244,10 @@ certificate works. A certificate that renews, such as a Let's Encrypt
 certificate every 90 days, makes the join strings made before it not match. A
 join token is short-lived, so this is a small cost.
 
+An `osapi://` join admits the agent, and gives it no NATS settings. `joinNATS`
+leaves the config of such an agent as it is. Thus the agent has its NATS server,
+its TLS and its auth in its own config.
+
 ## The config of the agent
 
 The controller holds each agent's config in the state bucket, at
@@ -259,9 +263,9 @@ HTTP, and applies at once. Nothing needs a restart. The config has a version,
 one more at each change. `osapi client agent get` and the UI show the version
 that the agent runs, and `behind` when the agent does not have the newest one.
 
-The config has no NATS settings. The join gives the agent its NATS server, its
-TLS and its user, and the renewal gives it new credentials. The agent reads its
-config over that NATS connection. Thus a config that changed the NATS server
+The config has no NATS settings. A NATS join gives the agent its NATS server,
+its TLS and its user, and the renewal gives it new credentials. The agent reads
+its config over that NATS connection. Thus a config that changed the NATS server
 would have to come over the connection that it replaces. If the new settings did
 not operate, the agent would lose the controller and could not get a correction.
 osapi-io/osapi#1524 decided this: the controller does not push NATS settings. A
