@@ -1285,7 +1285,9 @@ gives it nothing new. It already decides which certificate each agent trusts.
 at its first start, and the controller writes it on each rotation
 (`internal/controller/certrotation`). `config.TrustLocal` gives it as the
 `ca_file` to a client on the same host that has no `ca_file`: the controller,
-and an agent with no join.
+and an agent with no join. An agent with no join cannot read `tls`, so the
+install refuses a config of the agent that gets this `ca_file`
+([A second run](install.md#a-second-run)).
 
 The controller opens each file in `tls` with no link-following. A rotation that
 NATS does itself, when it reads the signed record, removes this grant

@@ -121,14 +121,46 @@ systemd starts its service at the times of its calendar. The `schedule` behavior
 deploys timers ([Schedules](#schedules)). `delete`, `start`, `stop`, `restart`,
 `enable` and `disable` are actions on a unit that osapi deployed.
 
-`delete` removes a unit that systemd cannot load, such as a unit file with no
-line breaks (osapi-io/osapi#1995). `systemctl disable` fails on such a unit.
-`systemctl enable` fails on such a unit too, so it was never enabled. Thus the
-delete continues when the disable fails, if the unit has no link in a `.wants`,
-`.requires` or `.upholds` directory and systemd does not show it as active. A
-unit with a link, or a unit that runs, keeps its file, and the delete gives the
-error. A directory of units that the agent cannot read, or a read of the state
-that fails, counts as a link or as a unit that runs.
+`delete` disables and stops a unit before it removes the file of the unit. For a
+unit that is not a template, it runs `systemctl disable --now`. It runs it only
+when the unit has a link that `systemctl enable` makes, or systemd shows the
+unit as active. These are the links:
+
+- a link with the name of the unit in a `.wants`, `.requires` or `.upholds`
+  directory
+- the link of an enabled instance of a template unit in such a directory, which
+  points to the file of the template
+- an `Alias=` link next to the file of the unit
+
+A template, such as `osapi-app@.service`, runs only as its instances. On systemd
+253 and older, `systemctl disable --now` of a template fails on the stop, and
+stops no instance. Thus for a template, `delete` runs `systemctl disable` with
+no `--now`, only when the template has a link. Then it runs `systemctl stop` for
+each instance that runs, with a link or not. When the read of the instances
+fails and gives no list, the delete gives that error.
+
+The stop of an instance is a root call of its own, `stop-instance`, which is
+`RootEquivalent()`. It runs `systemctl stop` with one argument of this shape:
+
+```text
+osapi-[a-zA-Z0-9_.-]{1,239}@[a-zA-Z0-9_.:-]{1,239}.service
+```
+
+The class of the instance also takes `:`. systemd names the instance of an
+`Accept=yes` TCP socket after its connection, such as
+`osapi-app@3-192.0.2.1:8080-192.0.2.2:5555.service`. The class of `action`,
+`[a-zA-Z0-9_@.-]`, has no `:`, so the root broker refuses that stop under
+`action`. `stop-instance` takes only a `.service` unit. The name of its template
+has no `@`, and the instance is not empty.
+
+A unit with no link that does not run has nothing to disable or stop, so no
+disable runs. Thus `delete` removes a unit that systemd cannot load, such as a
+unit file with no line breaks (osapi-io/osapi#1995). `systemctl disable` fails
+on such a unit, and `systemctl enable` fails on it too, so it was never enabled.
+When a disable or a stop fails, a unit with a link or a unit that runs keeps its
+file. The delete gives the error. A directory or a link that the agent cannot
+read counts as a link. A read of the state that fails counts as a unit that
+runs.
 
 On an agent with no file state, `service` reads the services and refuses each
 write, as in a container. On an agent with no object store, it refuses a deploy

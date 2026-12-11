@@ -117,7 +117,13 @@ process.
   attributes `osapi.reconciler.name` and `osapi.reconciler.key`. A watch, a
   timer or a resync starts a reconcile, not a request, so no span is its parent.
   The span ends with the error of the reconcile. The spans of its reads, its
-  writes and its jobs are its children.
+  writes and its jobs are its children. Each control method of the manager has
+  its own span under the span of the request: `reconciler.list`,
+  `reconciler.get`, `reconciler.pause` and `reconciler.run`. The last three have
+  the attribute `osapi.reconciler.name`. `pause` adds `osapi.reconciler.paused`,
+  and `run` adds `osapi.reconciler.key`. A resume is a `reconciler.pause` span
+  with `osapi.reconciler.paused` false. Each span ends with the error of its
+  method.
 - **Status.** After each reconcile, the framework writes the result of the key:
   the time, done or the error, and the count of retries. It writes the status of
   the reconciler: the leader, the queue length and the last error. A runner also
