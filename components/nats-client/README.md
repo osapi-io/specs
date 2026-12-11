@@ -18,7 +18,7 @@ c := client.New(logger, &client.Options{
     Name: "osapi-controller",
     Auth: client.AuthOptions{AuthType: client.NKeyAuth, NKeyFile: "/etc/osapi/seed.nk"},
 })
-if err := c.Connect(); err != nil {
+if err := c.Connect(ctx); err != nil {
     return err
 }
 defer c.Close()
