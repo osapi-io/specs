@@ -372,9 +372,10 @@ has no input and no output type. It writes log lines, which `.Logs` puts on its
 page. The DSL declares it with `command.Process("start").Setup(fn)`, and the
 generated command calls `command.Serve`, in `internal/cli/command/process.go`.
 
-One context goes through each command. `cmd.Execute` makes it, cancels it on the
-first `SIGINT` or `SIGTERM`, and gives it to cobra. A command reads it as
-`cmd.Context()`. A process uses it in three steps:
+One context goes through each command. `cli.Execute` in `internal/cli/root.go`
+makes it with `signal.NotifyContext` and gives it to cobra. The first `SIGINT`
+or `SIGTERM` cancels it. A command reads it as `cmd.Context()`. A process uses
+it in three steps:
 
 1. **Setup.** `fn` gets the context and the deps, and returns `command.Running`:
    the components, each with `Start()` and `Stop(ctx)`, and a `Cleanup`. `fn`
