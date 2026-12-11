@@ -191,10 +191,9 @@ of one label replaces the filter of the other.
 default. NATS removes a consumer that has no fetch for that time. An agent that
 starts again in that time continues with the same consumers.
 
-Before osapi-io/osapi#1154 the consumers had no threshold. Thus a host that got
-a new machine ID, such as a rebuilt VM, kept its old consumers in `osapi-JOBS`.
-In the lab, 125 old machine IDs filled the limit of 1000 consumers, and no agent
-could make its consumers.
+Without a threshold, a host that gets a new machine ID, such as a rebuilt VM,
+keeps its old consumers in `osapi-JOBS`. The old consumers can fill the maximum
+number of consumers of the stream, and then no agent can make its consumers.
 
 The agent makes each consumer with `CreateOrUpdate` each time it starts. Thus a
 consumer that had no threshold gets it at the next start of its agent. An old
@@ -236,9 +235,7 @@ The scheduling state stays `Ready`. The state is the drain state that an
 operator sets, and the controller reads it to decide which agents must answer a
 broadcast. The condition is the signal that the agent is not ready. A broadcast
 still waits for the agent and shows a `timeout` row when it does not answer, so
-the result does not lose the host without a signal. Before osapi-io/osapi#1154
-the agent logged the error and reported nothing, and each job failed with
-`500 the job could not be sent`.
+the result does not lose the host without a signal.
 
 ## Three limits, bounding different things
 
@@ -322,9 +319,8 @@ to a job.
 
 `nats.kv.max_bytes` limits `job-queue`. The default is 512 MiB. A KV bucket that
 is full refuses each new write. It does not remove old messages to make room.
-Thus, before osapi-io/osapi#1714, a full bucket refused each job until the TTL
-removed old jobs. In the lab on 27 November 2026, the integration runs of one
-day filled 100 MiB, and each job failed with a 500.
+Without the steps below, a full bucket refuses each job until the TTL removes
+old jobs.
 
 When a write of a job's record gets `maximum bytes exceeded`, the job client
 (`putJob` in `internal/job/client/store.go`) does these steps:
