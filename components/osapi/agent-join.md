@@ -210,8 +210,11 @@ controller's key has:
 
 Two changes make the switch work with no restart:
 
-- Each server of osapi reads its certificate files again when they change, at
-  its next handshake. This is also true for a `cert_file` of the operator.
+- Each server of osapi reads its certificate files at each handshake. When their
+  content changes, it serves the new pair at that handshake. This is also true
+  for a `cert_file` of the operator. The server keeps no cache of the files. A
+  cache can serve the old certificate to a client whose `ca_file` has only the
+  new one.
 - A NATS client with a `ca_file` reads the file again at each handshake. Thus an
   agent that connects again after the switch trusts the certificate that its
   file got after it first connected.

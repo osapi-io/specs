@@ -288,6 +288,9 @@ describes it. `validate` gives the constraints. The standard tags map directly:
 - `enum` to the values of the field's type, a closed set with `Values()` and
   `Valid()`, and `oneof` to its values on a field with no such type
 - `ip`, `url`, `email`, `hostname`, `uuid` and `cidr` to formats
+- the rules after `dive` to the `items` of an array or the
+  `additionalProperties` of a map
+- the rules between `keys` and `endkeys` to the `propertyNames` of a map
 
 A custom validator is a Go function, and nothing can read a schema from it. Thus
 each custom tag is registered with the schema that it means. A behavior declares
@@ -306,11 +309,13 @@ more than one behavior uses, such as `interface_name`, is in
 uses `sysctl_key`, so it is a `behavior.Validator` of sysctl.
 
 The behavior DSL and the endpoint DSL read a validate tag through the same
-package, `internal/validation/rule`. Thus they give the same constraints, and
-each fails on a tag that is not standard and not registered. A spec that loses a
-constraint without a signal validates less than the server does, and nothing
-reports it. A rule that the spec cannot show, such as `valid_target`, registers
-`rule.None`.
+package, `internal/validation/rule`. Thus each fails on a tag that is not
+standard and not registered. They give the same constraints, but not on the keys
+of a map. The behavior JSON Schema has the key rules as `propertyNames`. The API
+spec is OpenAPI 3.0, which has no `propertyNames`, so it carries the key rules
+only in `x-oapi-codegen-extra-tags`. A spec that loses a constraint without a
+signal validates less than the server does, and nothing reports it. A rule that
+the spec cannot show, such as `valid_target`, registers `rule.None`.
 
 `validation.Struct` and `validation.Var` take the request's context, and
 `server.Valid` gives it from the echo context. `valid_target` reads the agent
@@ -352,7 +357,7 @@ makes, and `behavior validate` asks that layer. It does not keep a copy:
 | The types a flag holds                            | CLI            | `command.Flaggable`, which its generator builds |
 | The `render` values an output knows               | CLI            | `command.TagProblems`                           |
 | An optional body field is `omitempty` in `json`   | endpoint       | `endpoint.SentEmpty`, the `optional` rule       |
-| `dive`, `secret`, `pattern` in the spec           | rule, endpoint | the spec builder that ships the spec            |
+| `dive`, `keys`, `secret`, `pattern` in the spec   | rule, endpoint | the spec builder that ships the spec            |
 | A requirement is registered, with no cycle        | chain          | `behavior.ChainChecks`, the `requires` rule     |
 | An internal behavior has a behavior that needs it | chain          | `behavior.ChainChecks`, the `internal` rule     |
 
@@ -885,19 +890,29 @@ the behavior in its own initializer.
 
 A builder gets a `host.Host`, and the provider uses only its services: `h.FS`
 for files, `h.Exec` for programs, `h.Sources()` for gohai, `h.Objects`,
-`h.FileState`, `h.Facts`, `h.Time()`, the settings and the required providers.
-The fake host of `behaviortest` replaces each one: an in-memory filesystem, a
-generated mock of the command runner, an in-memory store, the objects of
-`Stored`, no facts, and a fixed clock. The platform of the fake host is the
-platform of the example, but an example on `PlatformLinux` runs as the RHEL
-family. A real agent's platform is the family that gohai detects, never `linux`,
-and gohai reads a family that it does not know as unsupported. `h.Facts` returns
-the facts that the agent collected last, for a template that a person uploaded,
-such as the object of a schedule. A value that the provider uses itself comes
-from gohai. Thus a behavior that uses these services gets its tests with no fake
-of its own. `behavior spec get` has a term for each service, under "The host a
-provider gets", with what it is, how the tests replace it, and when to use it. A
-test fails when a field of `host.Host` has no term.
+`h.FileState`, `h.Facts`, `h.Time()`, `h.Name()`, the settings and the required
+providers. `h.Hostname` is a `func() string` that gives the hostname of the
+agent now, and `h.Name()` calls it. A rename changes the hostname and does not
+restart the agent. Thus a provider reads `h.Name()` in each job, not in its
+builder.
+
+The fake host of `behaviortest` replaces each one. It gives an in-memory
+filesystem, a generated mock of the command runner, an in-memory store and the
+objects of `Stored`. It gives no facts, a fixed clock and the hostname
+`behaviortest.Hostname`. The platform of the fake host is the platform of the
+example, but an example on `PlatformLinux` runs as the RHEL family. A real
+agent's platform is the family that gohai detects, never `linux`, and gohai
+reads a family that it does not know as unsupported. `h.Facts` returns the facts
+that the agent collected last, for a template that a person uploaded, such as
+the object of a schedule. A value that the provider uses itself comes from
+gohai. Thus a behavior that uses these services gets its tests with no fake of
+its own. `osapi dsl behavior spec get` has a term for each service, under "The
+host a provider gets". Each term tells what the service is, how the tests
+replace it, and when to use it. The term names each field and each method with
+its Go type, such as `h.FS avfs.VFS` and `h.Hostname func() string`. Thus an
+author with only the binary learns the types. `TestSpecHasEveryHostService`
+reads each field and each method of `host.Host` with its type, and fails when no
+term has it.
 
 A read of a fact of the host goes through gohai: a collector with `h.Sources()`,
 such as `services.NewWith(h.Sources())`. gohai's runner marks the context of
@@ -1388,7 +1403,7 @@ osapi-orchestrator workflow. This is the current rule, from the decision on
 osapi-io/osapi#1063. Extensions (osapi-io/osapi#1064) can change it.
 
 The chain rules are `behavior.ChainChecks`. Two hold when the behaviors are
-built, and `behavior validate` checks them too. Two need a run of the examples,
+built, and `behavior validate` checks them too. Four need a run of the examples,
 and `go test` checks them through `behaviortest.Run`:
 
 | Rule       | Requires                                                       | Checked by                            |
@@ -1397,12 +1412,20 @@ and `go test` checks them through `behaviortest.Run`:
 | `internal` | an internal behavior has a behavior that requires it           | `behavior validate`, `chain validate` |
 | `called`   | a provider calls only the behaviors that its behavior requires | `go test`, `chain validate`           |
 | `used`     | an example calls each behavior that a behavior requires        | `go test`, `chain validate`           |
+| `secret`   | a call gives a secret only to a `secret.Value` field           | `go test`, `chain validate`           |
+| `answer`   | no call fails in an example that succeeds                      | `go test`, `chain validate`           |
 
-`behavior validate --help` lists `called` and `used` after the rules that
-`go test` checks, because `go test` checks them for each behavior. Thus a reader
-of the help sees each rule that a test can fail on. `called` holds because the
-agent builds the provider of a required behavior, and of no other. `used` finds
-a requirement that no example tests, or that the behavior does not need.
+`behavior validate --help` lists each rule that needs a run: `called`, `used`,
+`secret` and `answer`. It lists them after the rules that `go test` checks,
+because `go test` checks them for each behavior. Thus a reader of the help sees
+each rule that a test can fail on. `called` holds because the agent builds the
+provider of a required behavior, and of no other. `used` finds a requirement
+that no example tests, or that the behavior does not need. `answer` keeps a
+normal answer out of the failed steps of the chain of a job. A caller that asks
+whether the host has an item reads a list, such as `user list`, not a `get` that
+fails with not found. A method gives an answer as its output, as
+`managedfile status` gives the state of a path. A call fails only when a read or
+a write fails.
 
 There is no chain DSL. The glue between two steps is logic, not a field that
 goes from one output to the next input. dns reads the current resolvers and the

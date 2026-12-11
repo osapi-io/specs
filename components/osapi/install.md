@@ -125,6 +125,23 @@ the process list shows it to each user. It also refuses a vault reference,
 because the host has no vault before the install. To join again, remove the
 config, or run `osapi uninstall --purge` first.
 
+The install also refuses a config of the agent with no `agent.join` that makes
+the agent use a file of the NATS server. The install reads the config over the
+default of each key, as the agent does. `config.TrustLocal` gives these files to
+an agent whose NATS host is `localhost` or a loopback address:
+
+- `nats-auth/agent.creds`, when the agent has no auth of its own, and
+  `nats.server.auth` is operator mode with no `resolver_file`
+- `tls/nats.crt` as its `ca_file`, when the TLS of the agent is on with no
+  `ca_file`, and `nats.server.tls.cert_file` is empty
+
+The agent runs as `osapi`, and it cannot read `nats-auth` or `tls`
+([The files of each component](least-privilege.md#the-files-of-each-component)).
+Thus such an agent cannot connect. The refusal tells the admin to add
+`agent.join`, a join string of `osapi controller join token create`. The install
+never writes such a config, because it needs a join string for a new config of
+the agent.
+
 `--dry-run` calls the `get` method of the behavior. It reads each step that
 `update` takes, in the same order: the enabled list of the broker, the copies of
 the NATS credentials, the rescue units, the socket of the broker, each unit, the
