@@ -31,10 +31,8 @@ Linux family (osapi-io/osapi#964).
 reads any key. Each entry tells if osapi manages it. `update` sets a parameter
 and manages it, also when osapi did not manage it before.
 
-A test of the first version on real hosts found that `list` and `get` read only
-the parameters that osapi wrote. Thus a new host listed nothing, and `get`
-answered 404 for a key that the kernel has. Ansible, Salt and Puppet read the
-host as it is, and sysctl now does the same.
+Thus sysctl reads the host as it is, as Ansible, Salt and Puppet do, and not
+only the parameters that osapi wrote.
 
 A `delete` puts back the value that the kernel held before osapi set the key
 (osapi-io/osapi#1968). A removal of the conf file alone does not do this. When
@@ -49,7 +47,9 @@ Thus a restore that fails leaves the file, and the next delete tries again. The
 delete puts back a value only for a file that osapi records as deployed. It puts
 back nothing for a file with no record, or with an undeployed record. It also
 puts back nothing when a different file that `sysctl --system` reads sets the
-key, with the same value or not. The reload sets the value of that file.
+key, with the same value or not. The reload sets the value of that file. A file
+with no `# Before:` line puts back nothing too, and the parameter keeps its
+value until the next reboot.
 
 A `create` or an `update` of a conf file that has the content and no record
 records the file and applies it (osapi-io/osapi#1808).
@@ -159,8 +159,7 @@ and `unitArg` of `service` take `osapi-*.timer`.
 
 An action reports `changed: true` only when systemd says that the service moved.
 An `enable` of a unit with no `[Install]` section, which systemd calls static,
-runs and changes nothing. On the lab, the hand-written domain reported a change
-on each such `enable`.
+runs and changes nothing.
 
 The behavior does not have the main process of a service, because gohai does not
 read it on Linux. gohai reads the unit files too, with
@@ -381,8 +380,7 @@ the list of `netplan status`.
 write on the Debian family goes only under the own definition of the interface.
 The behavior refuses an interface that a match defines, such as the `all` of
 cloud-init. A static address under `all` changes each interface that the match
-takes, now and later. On the lab that match took one interface, so a check that
-counted the interfaces let the write through.
+takes, now and later.
 
 `create` and `update` take `--type`: `ethernet`, the default, or `dummy`. An
 `ethernet` is an interface that the host has, and its config goes in the netplan
@@ -430,9 +428,7 @@ heartbeat of the agent after the steps. The agent finds its missing programs
 again on each heartbeat (osapi-io/osapi#1290), so `TestPrograms` sees chrony. At
 the end, the suite puts back what it changed: the old value of the parameter,
 and no `osapi0`. It does not remove chrony. The CI job has only the steps of the
-toolchain and `just go-unit-int`. Before, the job set the parameter, installed
-chrony, made `osapi0` and emptied `/etc/skel` with shell steps, and the lab VMs
-did not have `osapi0` (osapi-io/osapi-lab#52). The job wait of the suite is 2m
+toolchain and `just go-unit-int`. The job wait of the suite is 2m
 (osapi-io/osapi#1272), which is longer than the copy of the large `/etc/skel` of
 the runner for a new home.
 
@@ -552,24 +548,27 @@ osapi-io/osapi#1258 (osapi-io/osapi#1115).
 
 `ntp` reads with `chronyc tracking` and `chronyc -c sources`, with `.NotAFact`
 (osapi-io/osapi#1104). The sync status is the live state of chrony, not a fact
-of the host, so it does not go through gohai. The lab found that the
-hand-written domain ran `chronyc sources -c`, which prints the table and not
-CSV. Thus each host returned no servers.
+of the host, so it does not go through gohai. The `-c` goes before `sources`.
+`chronyc sources -c` prints the table, not CSV, and the parse then finds no
+server.
 
 The writes go through `managedfile`, so the file-state bucket records the file.
 The file and the command that applies it depend on the family:
 
-| Family             | File                                      | Applies it with             |
-| ------------------ | ----------------------------------------- | --------------------------- |
-| Debian             | `/etc/chrony/sources.d/osapi-ntp.sources` | `chronyc reload sources`    |
-| SUSE, Fedora, RHEL | `/etc/chrony.d/osapi-ntp.conf`            | `systemctl restart chronyd` |
+| Family             | File                                      | Applies it with                                                    |
+| ------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
+| Debian             | `/etc/chrony/sources.d/osapi-ntp.sources` | `chronyc reload sources`                                           |
+| SUSE, Fedora, RHEL | `/etc/chrony.d/osapi-ntp.conf`            | `systemctl reset-failed chronyd`, then `systemctl restart chronyd` |
 
 Only the stock config of the Debian family has a `sourcedir` line, and
 `chronyc reload sources` reads only such a directory. The stock config of
 openSUSE has `confdir /etc/chrony.d`, but chrony reads a `confdir` only when it
-starts. Thus a change on SUSE and the RHEL family restarts chronyd. A failure of
-the reload or the restart is a warning: the file is written, and chrony reads it
-at its next start.
+starts. Thus a change on SUSE and the RHEL family restarts chronyd. Before the
+restart, `systemctl reset-failed chronyd` clears the start limit of chronyd, 5
+starts in 10 seconds by default. Without it, a few changes in a row reach the
+limit, and chronyd stays stopped. A failure of the reload, the reset or the
+restart is a warning: the file is written, and chrony reads it at its next
+start.
 
 The stock `/etc/chrony.conf` of Fedora and RHEL reads no directory. Thus, on
 SUSE and the RHEL family, a `create` or an `update` first finds the config that

@@ -269,15 +269,22 @@ one.
 The unit reads its standard input from a file and writes its standard output and
 error to files, in the runtime directory of the broker,
 `/run/osapi/privileged/<instance>`, with mode 0700. The broker unit sets
-`RuntimeDirectory=osapi/privileged/%i`. systemd opens each file itself, and the
-broker reads the output, at most 1 MiB, and removes the files. The broker does
-not pass its own streams as descriptors. On openSUSE, systemd 257 closes the
-connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
-from using a descriptor of the broker. Then the start fails with "Connection
-reset by peer". The lab found this on 5 December 2026, on each call and each
-step on those hosts. The input is a file, not `StandardInputData=`, because each
-user of the host can read the properties of a unit, and the input can hold a
-secret.
+`RuntimeDirectory=osapi/privileged/%i`. The broker writes the input file and
+makes the two output files empty. systemd opens each file itself, with `file:`.
+The broker reads the output, at most 1 MiB, and removes the files. The broker
+does not pass its own streams as descriptors. On openSUSE, systemd 257 closes
+the connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
+from using a descriptor of the broker. On those hosts, a descriptor of the
+broker makes the start of each call and each step fail with "Connection reset by
+peer". The input is a file, not `StandardInputData=`, because each user of the
+host can read the properties of a unit, and the input can hold a secret.
+
+The broker needs systemd 239 or later, the systemd of RHEL 8, so each property
+of the unit has a form that 239 takes. systemd added `truncate:` in version 248.
+Thus the broker empties the output files, and `file:` writes from the start of
+each file. systemd added `ProtectClock=` in version 245. In its place, the unit
+of a call or a step has no `CAP_SYS_TIME` and no `CAP_WAKE_ALARM`. A filter
+fails each system call that sets a clock, with `EPERM`.
 
 `/run` is memory. While the unit runs, the broker checks the size of its two
 output files every 100 ms. When they hold more than 1 MiB together, it stops the
@@ -341,22 +348,24 @@ fails in the tests, not on a host.
 
 The unit gets these properties:
 
-| Property                         | Value                                                                                                                                                                                 |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RuntimeMaxSec=`                 | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                                                                                                   |
-| `ProtectSystem=`                 | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
-| `ReadWritePaths=-<dir>`          | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
-| `CapabilityBoundingSet=`         | only the capabilities in the `Needs` of the call or the step, else empty                                                                                                              |
-| `NoNewPrivileges=yes`            | unless a `RootEquivalent()` declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                    |
-| `ProtectHome=`, `ProtectKernel*` | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                             |
-| `PrivateTmp=yes`                 | always                                                                                                                                                                                |
-| `PrivateDevices=yes`             | unless the behavior relaxes it                                                                                                                                                        |
-| `RestrictAddressFamilies=`       | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                 |
-| `Environment=`                   | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
-| `TemporaryFileSystem=/etc:ro`    | for a call that is not `RootEquivalent()` and does not open `/etc`: an empty, read-only `/etc`                                                                                        |
-| `BindReadOnlyPaths=`             | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |
-| `BindPaths=`                     | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
-| `InaccessiblePaths=`             | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
+| Property                                                  | Value                                                                                                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RuntimeMaxSec=`                                          | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                                                                                                   |
+| `ProtectSystem=`                                          | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
+| `ReadWritePaths=-<dir>`                                   | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
+| `CapabilityBoundingSet=`                                  | only the capabilities in the `Needs` of the call or the step, else empty. Never `CAP_SYS_TIME` or `CAP_WAKE_ALARM`, unless the behavior, the call or the step relaxes `ProtectClock`  |
+| `NoNewPrivileges=yes`                                     | unless a `RootEquivalent()` declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                    |
+| `ProtectHome=`, `ProtectKernel*`                          | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                             |
+| `PrivateTmp=yes`                                          | always                                                                                                                                                                                |
+| `PrivateDevices=yes`                                      | unless the behavior relaxes it                                                                                                                                                        |
+| `ProtectControlGroups=yes`                                | always                                                                                                                                                                                |
+| `RestrictAddressFamilies=`                                | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                 |
+| `SystemCallFilter=~@clock`, `SystemCallErrorNumber=EPERM` | unless the behavior, the call or the step relaxes `ProtectClock`. A system call that sets a clock then fails with `EPERM`, and the process continues                                  |
+| `Environment=`                                            | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
+| `TemporaryFileSystem=/etc:ro`                             | for a call that is not `RootEquivalent()` and does not open `/etc`: an empty, read-only `/etc`                                                                                        |
+| `BindReadOnlyPaths=`                                      | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |
+| `BindPaths=`                                              | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
+| `InaccessiblePaths=`                                      | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
 
 The unit of a call runs as uid 0 with a small bounding set. uid 0 still reads
 each file that root owns and that has the read bit of its owner, with no
@@ -392,8 +401,7 @@ file of some types, such as `net_conf_t` (`/etc/hosts`, `/etc/resolv.conf`),
 `ld_so_cache_t`, `hostname_etc_t`, `machineid_t`, a `cert_t` directory and the
 `selinux_config_t` directory. The policy does not audit the refusal, so
 `ausearch` shows nothing. The unit fails with 226/NAMESPACE, and the journal has
-`Failed to create destination mount point node`. The lab showed this on fedora-1
-and opensuse-1 on 7 December 2026.
+`Failed to create destination mount point node`.
 
 Thus osapi loads its own SELinux module. The default policy of the host stays
 on, and the agent keeps its domain, `unconfined_service_t`.
@@ -507,23 +515,23 @@ A sandbox setting applies to one call or one step, for its run only. The cost of
 a relaxed setting thus falls on one program that the behavior declares, not on
 each process of the agent while the behavior is enabled. The costs:
 
-| What a unit adds or relaxes          | A behavior that needs it        | What that call or step can then do                            |
-| ------------------------------------ | ------------------------------- | ------------------------------------------------------------- |
-| `ReadWritePaths=-<dir>`              | each call or step with `Writes` | write `<dir>`, which `ProtectSystem=strict` keeps read-only   |
-| `ProtectSystem=no`                   | package, file                   | write each file of the host. Only on a root-equivalent call   |
-| `ProtectKernelTunables=no`           | sysctl, netplan                 | write each file under `/proc/sys` and `/sys`                  |
-| `ProtectHome=no`                     | sshkey, user                    | read and write the home of each user                          |
-| `ProtectKernelModules=no`            | a step that loads a module      | load and remove a kernel module, which is root in the kernel  |
-| `ProtectClock=no`                    | ntp, when it steps the clock    | set the clock of the host, which breaks certificates and logs |
-| `PrivateDevices=no`                  | sysctl reload, a block device   | read and write each device node, each disk included           |
-| `RestrictAddressFamilies=` with more | interface, route                | open a socket of that family, such as `AF_PACKET`             |
-| `CAP_CHOWN`, `CAP_FOWNER`            | each step that writes a file    | change the owner and the mode of each file that it can write  |
-| `CAP_DAC_OVERRIDE`                   | each step that writes a file    | write a file that its mode does not let root write            |
-| `CAP_DAC_READ_SEARCH`                | a read step of a private file   | read each file and list each directory that it can see        |
-| `CAP_AUDIT_WRITE`                    | user                            | write a record to the audit log of the kernel                 |
-| `CAP_KILL`                           | process                         | signal each process of the host                               |
-| `CAP_NET_ADMIN`                      | interface, route, dns, netplan  | change each interface, route and firewall rule                |
-| `CAP_SYS_ADMIN`                      | a step that mounts              | most of root: mount, namespaces and many ioctls               |
+| What a unit adds or relaxes                | A behavior that needs it                       | What that call or step can then do                                                |
+| ------------------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------- |
+| `ReadWritePaths=-<dir>`                    | each call or step with `Writes`                | write `<dir>`, which `ProtectSystem=strict` keeps read-only                       |
+| `ProtectSystem=no`                         | package, file                                  | write each file of the host. Only on a root-equivalent call                       |
+| `ProtectKernelTunables=no`                 | sysctl, netplan                                | write each file under `/proc/sys` and `/sys`                                      |
+| `ProtectHome=no`                           | sshkey, user                                   | read and write the home of each user                                              |
+| `ProtectKernelModules=no`                  | a step that loads a module                     | load and remove a kernel module, which is root in the kernel                      |
+| `ProtectClock` relaxed: no `@clock` filter | none: chronyd sets the clock from its own unit | set the clock of the host with `CAP_SYS_TIME`, which breaks certificates and logs |
+| `PrivateDevices=no`                        | sysctl reload, a block device                  | read and write each device node, each disk included                               |
+| `RestrictAddressFamilies=` with more       | interface, route                               | open a socket of that family, such as `AF_PACKET`                                 |
+| `CAP_CHOWN`, `CAP_FOWNER`                  | each step that writes a file                   | change the owner and the mode of each file that it can write                      |
+| `CAP_DAC_OVERRIDE`                         | each step that writes a file                   | write a file that its mode does not let root write                                |
+| `CAP_DAC_READ_SEARCH`                      | a read step of a private file                  | read each file and list each directory that it can see                            |
+| `CAP_AUDIT_WRITE`                          | user                                           | write a record to the audit log of the kernel                                     |
+| `CAP_KILL`                                 | process                                        | signal each process of the host                                                   |
+| `CAP_NET_ADMIN`                            | interface, route, dns, netplan                 | change each interface, route and firewall rule                                    |
+| `CAP_SYS_ADMIN`                            | a step that mounts                             | most of root: mount, namespaces and many ioctls                                   |
 
 A declared call names the files that its program writes itself, and the
 capabilities that it needs, with `.Writes(...)` and `.Needs(...)`, such as
@@ -555,9 +563,9 @@ of its writes.
 A step can relax a setting for its own unit only, with `.Relaxes(...)` on the
 step. The `reload` step of sysctl relaxes `PrivateDevices`. That setting removes
 `CAP_SYS_RAWIO` from the bounding set of the unit, and `sysctl --system` needs
-`CAP_SYS_RAWIO` to set `vm.mmap_min_addr`. The lab showed the refusal on 5
-December 2026. The other steps of sysctl keep a private `/dev`. A step that
-relaxes `ProtectSystem` or `NoNewPrivileges` must be `RootEquivalent()`.
+`CAP_SYS_RAWIO` to set `vm.mmap_min_addr`. The other steps of sysctl keep a
+private `/dev`. A step that relaxes `ProtectSystem` or `NoNewPrivileges` must be
+`RootEquivalent()`.
 
 A call can relax a setting for its own unit too, with `.Relaxes(...)` on the
 call. On Fedora and openSUSE, SELinux moves a program such as `docker` to its
@@ -737,7 +745,9 @@ build-a-behavior skill and this page link to that command, and copy no text.
   absolute path on each platform.
 - Give each argument a shape. A call without a shape is refused.
 - Write a variable part as a bracket class with a length, or as `OneOf`. The
-  class never holds a space or a control character, and is never negated.
+  class never holds a space, a control character or `$`, and is never negated.
+  systemd expands `$` in a command line. The broker writes each `$` as `$$`, and
+  a class with no `$` is a second guard.
 - A variable argument never starts with `-`. Thus its first segment is a literal
   that does not start with `-`, or a class that does not hold `-`.
 - Never declare a shell, an interpreter, an editor or a pager, a container
@@ -966,14 +976,16 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectClock=yes
+SystemCallFilter=~@clock syslog
+SystemCallErrorNumber=EPERM
+InaccessiblePaths=-/proc/kmsg -/dev/kmsg
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 StateDirectory=osapi/agent
 StateDirectoryMode=0711
 ConfigurationDirectory=osapi
 UMask=0077
+Environment=HOME=/var/lib/osapi/agent
 SELinuxContext=-system_u:system_r:osapi_agent_t:s0
 AppArmorProfile=-osapi-agent
 ```
@@ -985,6 +997,21 @@ behavior, because the agent never runs a program as root. `SELinuxContext=` and
 bounding set stops each capability. Thus a taken-over agent has one path to
 root: a request that the broker accepts. `Wants=` and `After=` start the socket
 of the broker before the agent, so the first request of the agent finds it.
+
+`SystemCallFilter=`, `SystemCallErrorNumber=` and `InaccessiblePaths=` do what
+`ProtectClock=yes` and `ProtectKernelLogs=yes` do, in a form that systemd 239
+takes. Those two settings need systemd 245 and 244, and 239 ignores them in a
+unit file. A system call that sets a clock or reads the kernel log fails with
+`EPERM`, and the unit hides `/proc/kmsg` and `/dev/kmsg`. Without
+`SystemCallErrorNumber=`, such a call kills the process with `SIGSYS`. The units
+of NATS and the controller have the same lines. systemd added
+`RestrictSUIDSGID=` in version 242, and the 239 of RHEL 8 has it too. A host
+with an older systemd ignores it.
+
+`Environment=HOME=` gives each program that the agent runs a home that it can
+write, the state directory of the agent. dnf5 on Fedora writes its state under
+`$HOME/.local/state`. The `osapi` user has no home, and `ProtectHome=yes` hides
+`/home`.
 
 A behavior that reads through a group, such as `Groups("systemd-journal")` for
 the logs, adds the group to the unit, as `SupplementaryGroups=`, when the admin
@@ -1253,6 +1280,12 @@ group `osapi-nats`, and the key has mode 0640, so NATS reads a key that the
 controller wrote. The controller can then read and replace the key of NATS. That
 gives it nothing new. It already decides which certificate each agent trusts.
 `nats-auth` is not in `tls`, so the controller cannot rename it.
+
+`nats.crt` has mode 0644, as the certificate of each server has. NATS writes it
+at its first start, and the controller writes it on each rotation
+(`internal/controller/certrotation`). `config.TrustLocal` gives it as the
+`ca_file` to a client on the same host that has no `ca_file`: the controller,
+and an agent with no join.
 
 The controller opens each file in `tls` with no link-following. A rotation that
 NATS does itself, when it reads the signed record, removes this grant

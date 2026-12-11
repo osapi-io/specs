@@ -5,32 +5,32 @@ equal to a desired state. It reads the two and finds each difference. It fixes a
 difference with ordinary work: a write to a bucket, or a job that runs a
 behavior on an agent. osapi has the same pattern as the controllers of
 Kubernetes. The controller is the operator of osapi, as
-`kube-controller-manager` is of Kubernetes. This page is the design of
-osapi-io/osapi#1956. Nothing of it is built yet.
+`kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
+
+The framework, the reconciler DSL, `osapi client reconciler` and two
+reconcilers, `hostname` and `revocation`, are built. Cluster, the Reconcilers
+page of the UI and the move of the other six loops are not.
 
 ## Why a framework
 
-The controller runs these eight loops that keep a state, each one written by
-hand. Each loop starts from `newController` in
-`internal/controller/controller.go`. Each one has its own way to watch, to retry
-and to stop:
+The controller has eight loops that keep a state. Two are reconcilers: the
+hostname follow and the NATS user revocation. The controller starts each of the
+other six with `background`, in `internal/controller`. Each one is written by
+hand, and has its own way to watch, to retry and to stop:
 
 | Loop                  | Package                            | Watches                          |
 | --------------------- | ---------------------------------- | -------------------------------- |
 | Condition watcher     | `internal/controller/notify`       | the registry bucket              |
 | Stale machine cleanup | `internal/controller/admission`    | a timer of 1 minute              |
-| NATS user revocation  | `internal/natsrevoke`              | a timer, and `natsrevoked.>`     |
 | Controller key        | `internal/controller/keyrotation`  | a timer of 10 seconds            |
 | NATS certificate      | `internal/controller/certrotation` | a timer of 10 seconds            |
 | Pending confirm       | `internal/job/client`              | `responses.>` in the jobs bucket |
-| Hostname follow       | `internal/job/client`              | `agents.>` in the registry       |
 | Enrollment watcher    | `internal/controller/admission`    | the enrollment bucket            |
 
 These faults are common to them:
 
 - `background` logs the error of a loop that stops, and starts nothing again.
-  The pending confirm and the hostname follow do not watch again when the watch
-  closes.
+  The pending confirm does not watch again when the watch closes.
 - No loop has a leader. Each loop runs in each controller process, and two
   controllers do the same work two times. Only a few writes have a guard: the
   audit of a rolled-back job, and the state of the NATS certificate, which
@@ -113,9 +113,24 @@ process.
   short time beside the next holder. Thus each fix must be safe to run two
   times. A behavior is: its check finds that the change is done, and makes no
   change.
+- **The span.** Each reconcile is a root span, `reconciler.reconcile`, with the
+  attributes `osapi.reconciler.name` and `osapi.reconciler.key`. A watch, a
+  timer or a resync starts a reconcile, not a request, so no span is its parent.
+  The span ends with the error of the reconcile. The spans of its reads, its
+  writes and its jobs are its children.
 - **Status.** After each reconcile, the framework writes the result of the key:
   the time, done or the error, and the count of retries. It writes the status of
-  the reconciler: the leader, the queue length and the last error.
+  the reconciler: the leader, the queue length and the last error. A runner also
+  writes its status at each renew of a lease, every 5 seconds.
+- **Status in mode `each`.** Each controller writes its own status and results,
+  under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
+  one names the controller. `reconciler list` merges the status of each
+  controller: the sum of the queues, the most keys, the last run and the first
+  error, with its host. `reconciler get` shows each controller, and the result
+  of each key in each controller. A status that the NATS server stored more than
+  15 seconds before the newest one is of a controller that stopped. The two
+  commands leave it out. The commands use the times of the server, so they do
+  not compare the clocks of two hosts.
 - **The bucket.** The leases and the status go in a new bucket, `reconcile`,
   that only the controller role can write. They do not go in the state bucket,
   because each agent can write that bucket. An agent that can write a lease can
@@ -155,8 +170,9 @@ A person manages the reconcilers that run with `osapi client reconciler`:
 - `run --name <name> [--key <key>]` puts one key, or each key, in the queue now.
   It does not wait for the resync.
 
-Each command has a permission, as the other commands of `osapi client` have. The
-UI has a Reconcilers page with the same status and the same three actions.
+Each command has a permission, as the other commands of `osapi client` have. A
+Reconcilers page of the UI, with the same status and the same three actions, is
+osapi-io/osapi#2109.
 
 ## Cluster, the first new reconciler
 
@@ -198,18 +214,18 @@ it after that.
 
 ## Which loops move
 
-Each loop moves in its own change, after the framework and Cluster:
+Each loop moves in its own change:
 
-| Loop                  | Becomes                                                                                                                                                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Condition watcher     | a reconciler of each agent's conditions. The time of the last notification goes in the status, not in memory, so a new leader does not send each notification again |
-| Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline. It runs only when `pki.delete_after` is above zero, as today                                          |
-| NATS user revocation  | built: the `revocation` reconciler, in [Revocation](agent-join.md#revocation)                                                                                       |
-| Controller key        | a reconciler of the key state, with a resync of 10 seconds                                                                                                          |
-| NATS certificate      | a reconciler of the certificate state, with the same resync                                                                                                         |
-| Pending confirm       | a reconciler of each pending response. The request path puts the key in the queue and does not confirm it itself, so one controller confirms each response          |
-| Hostname follow       | a reconciler of each agent's registration                                                                                                                           |
-| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`)                                                            |
+| Loop                  | Becomes                                                                                                                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Condition watcher     | a reconciler of each agent's conditions. The time of the last notification goes in the status, not in memory, so a new leader does not send each notification again (osapi-io/osapi#2119) |
+| Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline. It runs only when `pki.delete_after` is above zero, as today (osapi-io/osapi#2120)                                          |
+| NATS user revocation  | built: the `revocation` reconciler, in [Revocation](agent-join.md#revocation)                                                                                                             |
+| Controller key        | a reconciler of the key state, with a resync of 10 seconds (osapi-io/osapi#2122)                                                                                                          |
+| NATS certificate      | a reconciler of the certificate state, with the same resync (osapi-io/osapi#2123)                                                                                                         |
+| Pending confirm       | a reconciler of each pending response. The request path puts the key in the queue and does not confirm it itself, so one controller confirms each response (osapi-io/osapi#2124)          |
+| Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                            |
+| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`) (osapi-io/osapi#2125)                                                            |
 
 Some loops stay as they are, because they answer a request and keep no desired
 state. These are the handlers of the enrollment request, the join, the renew,

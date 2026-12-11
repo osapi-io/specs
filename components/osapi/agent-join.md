@@ -417,9 +417,12 @@ It runs in each controller, because only a controller with `account_jwt_file`
 can send. Each send has a `revocation.send` span. The admission change that
 revokes the user writes the audit entry, and a send that repeats the account
 writes none. The controller removes a revocation that is older than
-`controller.join.agent_ttl`, because each JWT that it refuses has expired. The
-removal writes no audit entry (osapi-io/osapi#2133). With an empty `agent_ttl`,
-it keeps each one.
+`controller.join.agent_ttl`, because each JWT that it refuses has expired. Each
+removal writes a system audit entry, `nats.revocation.remove`, with the user
+`agent_ttl`. Its target is the public key of the NATS user, and it has the time
+of the revocation. Two controllers can remove the same revocation at the same
+time, and then each one writes an entry. With an empty `agent_ttl`, the
+controller keeps each revocation.
 
 A revocation names one user key. A machine that joins again gets a new user key,
 so the revocation does not stop it. The machine needs a new token, or a new
