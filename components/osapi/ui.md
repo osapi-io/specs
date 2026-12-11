@@ -5,6 +5,13 @@ is no separate deployment, no second process and no additional port. The build
 puts the assets into the Go binary through `//go:embed`. The controller serves
 them from the same host and port as the REST API.
 
+`ui/embed.go` embeds `dist*`: `ui/dist`, the build of the UI, and
+`ui/dist.keep`, an empty file in git. Thus `go build` and `go test` operate in a
+new checkout with no build of the UI (osapi-io/osapi#2180). `ui/dist.keep` is
+next to `ui/dist`, not in it, because Vite empties `ui/dist` at each build. A
+binary with no build of the UI answers each path of the UI with 404 and a page
+that says that the build has no UI and to run `just build`.
+
 ```yaml
 controller:
   ui:

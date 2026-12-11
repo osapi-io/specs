@@ -161,11 +161,12 @@ osapi-justfiles has their recipes:
 installs Node.js and Bun (input `js`), because some checks run Prettier through
 Bun. CI does not bundle the UI. Only the job of the UI checks installs its
 packages (input `ui`), and `go_quick_checks` lints and type-checks it with
-`react-lint` and `react-typecheck` (`tsc -b`, no emit). Each job puts a
-placeholder in `ui/dist`: the embed needs a file there, and no Go test reads the
-built UI. The unit shards also skip Node.js and Bun. A release bundles the UI in
-the `before` hook of goreleaser. The bundle took most of the 87 seconds of setup
-in each shard (osapi-io/osapi#1353).
+`react-lint` and `react-typecheck` (`tsc -b`, no emit). No job needs a file in
+`ui/dist`: the Go code builds with no built UI
+([The embedded UI](components/osapi/ui.md)), and no Go test reads it
+(osapi-io/osapi#2180). The unit shards also skip Node.js and Bun. A release
+bundles the UI in the `before` hook of goreleaser. The bundle took most of the
+87 seconds of setup in each shard (osapi-io/osapi#1353).
 
 The five repositories have the same jobs so that they stay the same, not for
 speed. Each job starts a runner, checks out the code and restores the caches
