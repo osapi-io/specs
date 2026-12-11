@@ -60,9 +60,12 @@ usually find these overlaps first.
 
 ## Before the pull request
 
-1. Build the working branch and the last release, and run each on the real hosts
-   of the lab. Compare the output. Each difference must come from an issue of
-   the round. An unexpected difference is a bug: file it.
+1. Run the working branch and its base, `origin/main`, on the real hosts of the
+   lab, and compare the results. Each difference must come from an issue of the
+   round. An unexpected difference is a bug: file it. Do not compare with the
+   last release. A release can be weeks older than `main`, and the lab refuses
+   an old build. On 10 December 2026 the last release, v0.3.0, was two weeks
+   older than the base of round 4.
 2. Update each specs page that the round made incorrect, in one specs pull
    request.
 3. When the owner asks for a last review, give it the bar of
