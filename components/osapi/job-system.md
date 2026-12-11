@@ -216,9 +216,10 @@ jobs that came while it was away.
 
 NATS does not change the deliver policy of a consumer that exists. When
 `CreateOrUpdateConsumer` fails, the job client looks at the consumer that
-exists. If its deliver policy is different, such as a consumer that an earlier
-build made with `DeliverAll`, the client removes the consumer, makes it again
-and logs a warning. Thus an upgraded agent gets its consumers with no person.
+exists, with `ConsumerInfo` of nats-client. If its deliver policy is different,
+such as a consumer that an earlier build made with `DeliverAll`, the client
+removes the consumer with `ConsumerDelete`, makes it again and logs a warning
+(osapi-io/osapi#2181). Thus an upgraded agent gets its consumers with no person.
 
 A drained agent does not fetch. Thus a drain that is longer than the threshold
 removes the consumers of the agent, and the undrain makes them again.
