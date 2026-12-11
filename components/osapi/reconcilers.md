@@ -128,7 +128,7 @@ process.
   controller: the sum of the queues, the most keys, the last run and the first
   error, with its host. `reconciler get` shows each controller, and the result
   of each key in each controller. A status that the NATS server stored more than
-  15 seconds before the newest one is of a controller that stopped, and the two
+  15 seconds before the newest one is of a controller that stopped. The two
   commands leave it out. The commands use the times of the server, so they do
   not compare the clocks of two hosts.
 - **The bucket.** The leases and the status go in a new bucket, `reconcile`,

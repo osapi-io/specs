@@ -1036,9 +1036,9 @@ harness runs from the test of the behavior, which is one line that
 have their own tests. Thus each file with code has one, as the rule of the
 repository requires.
 
-The harness also probes each string of the input of each example, one at a time:
-each string field, each element of a list of strings, and each key and each
-value of a map of strings. It uses three values:
+The harness also probes each string of the input of each example, one at a time.
+A string is a string field, an element of a list of strings, or a key or a value
+of a map of strings. It uses three values:
 
 - a path that goes out of its directory
 - a value that starts a new line
@@ -1055,7 +1055,8 @@ change. It fails when it:
 
 An option is permitted in a command line whose program comes from the input, as
 with `command exec`. The caller writes that whole line. A string of the input
-names the program when a run with that string changed runs a different program.
+names the program when a run with that string changed runs the new value as its
+program.
 
 Declared refusals cover only the inputs that an author thought of. The probes
 cover the three most common ways that a string becomes an injection, for each

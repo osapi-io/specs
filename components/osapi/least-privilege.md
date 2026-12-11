@@ -274,10 +274,10 @@ makes the two output files empty. systemd opens each file itself, with `file:`.
 The broker reads the output, at most 1 MiB, and removes the files. The broker
 does not pass its own streams as descriptors. On openSUSE, systemd 257 closes
 the connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
-from using a descriptor of the broker. On those hosts, the start of each call
-and each step fails with "Connection reset by peer". The input is a file, not
-`StandardInputData=`, because each user of the host can read the properties of a
-unit, and the input can hold a secret.
+from using a descriptor of the broker. On those hosts, a descriptor of the
+broker makes the start of each call and each step fail with "Connection reset by
+peer". The input is a file, not `StandardInputData=`, because each user of the
+host can read the properties of a unit, and the input can hold a secret.
 
 The broker needs systemd 239 or later, the systemd of RHEL 8, so each property
 of the unit has a form that 239 takes. systemd added `truncate:` in version 248.
@@ -353,14 +353,14 @@ The unit gets these properties:
 | `RuntimeMaxSec=`                                          | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                                                                                                   |
 | `ProtectSystem=`                                          | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
 | `ReadWritePaths=-<dir>`                                   | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
-| `CapabilityBoundingSet=`                                  | only the capabilities in the `Needs` of the call or the step, else empty. Never `CAP_SYS_TIME` or `CAP_WAKE_ALARM`, unless the behavior or the step relaxes `ProtectClock`            |
+| `CapabilityBoundingSet=`                                  | only the capabilities in the `Needs` of the call or the step, else empty. Never `CAP_SYS_TIME` or `CAP_WAKE_ALARM`, unless the behavior, the call or the step relaxes `ProtectClock`  |
 | `NoNewPrivileges=yes`                                     | unless a `RootEquivalent()` declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                    |
 | `ProtectHome=`, `ProtectKernel*`                          | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                             |
 | `PrivateTmp=yes`                                          | always                                                                                                                                                                                |
 | `PrivateDevices=yes`                                      | unless the behavior relaxes it                                                                                                                                                        |
 | `ProtectControlGroups=yes`                                | always                                                                                                                                                                                |
 | `RestrictAddressFamilies=`                                | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                 |
-| `SystemCallFilter=~@clock`, `SystemCallErrorNumber=EPERM` | unless the behavior or the step relaxes `ProtectClock`. A system call that sets a clock then fails with `EPERM`, and the process continues                                            |
+| `SystemCallFilter=~@clock`, `SystemCallErrorNumber=EPERM` | unless the behavior, the call or the step relaxes `ProtectClock`. A system call that sets a clock then fails with `EPERM`, and the process continues                                  |
 | `Environment=`                                            | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
 | `TemporaryFileSystem=/etc:ro`                             | for a call that is not `RootEquivalent()` and does not open `/etc`: an empty, read-only `/etc`                                                                                        |
 | `BindReadOnlyPaths=`                                      | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |

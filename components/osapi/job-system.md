@@ -192,8 +192,9 @@ default. NATS removes a consumer that has no fetch for that time. An agent that
 starts again in that time continues with the same consumers.
 
 Without a threshold, a host that gets a new machine ID, such as a rebuilt VM,
-keeps its old consumers in `osapi-JOBS`. The old consumers can fill the maximum
-number of consumers of the stream, and then no agent can make its consumers.
+keeps its old consumers in `osapi-JOBS` with no end. They can reach a consumer
+limit that the server or the account sets, and then no agent can make its
+consumers.
 
 The agent makes each consumer with `CreateOrUpdate` each time it starts. Thus a
 consumer that had no threshold gets it at the next start of its agent. An old
@@ -331,7 +332,7 @@ When a write of a job's record gets `maximum bytes exceeded`, the job client
    status warns. A finished job is completed, failed, partly failed or skipped
    on each host. A job that is submitted or processing stays. A finished job
    with a status event younger than the timeout of the job client stays too. Its
-   status counts only the hosts that wrote an event, so a host of a broadcast
+   status counts only the hosts that wrote an event. Thus a host of a broadcast
    that did not acknowledge it yet can still read it. The time of an event is
    the last token of its key, so the client reads nothing more.
 3. It writes again.
