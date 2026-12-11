@@ -18,7 +18,7 @@ c := client.New(logger, &client.Options{
     Name: "osapi-controller",
     Auth: client.AuthOptions{AuthType: client.NKeyAuth, NKeyFile: "/etc/osapi/seed.nk"},
 })
-if err := c.Connect(); err != nil {
+if err := c.Connect(ctx); err != nil {
     return err
 }
 defer c.Close()
@@ -28,7 +28,7 @@ The NATS documentation does not tell what the wrapper adds to the upstream
 library. It adds these things:
 
 - One `Client` keeps the connection and the JetStream context together.
-- Authentication has four declared modes.
+- Authentication has five declared modes.
 - Streams, consumers, key-value buckets and object stores get create-or-update
   helpers.
 - Each call to NATS is a method of `Client`. The method takes `ctx` first, and
@@ -87,37 +87,45 @@ objectstore.go       object stores and their objects
 stream.go            streams, durable consumers, and reads of a stream
 messaging.go         publish, subscribe and consume, with handlers that get ctx
 telemetry.go         spans, the metric, and MessageContext
+carrier.go           the trace context in the headers of a message
 mocks/               generated
 ```
 
 `NATSConnector` is the only interface that the package declares. With it, a test
 can replace the connection. A test cannot replace other parts.
 
-The repository has six examples that you can run: one for each authentication
+The repository has seven examples that you can run: one for each authentication
 mode, one for a key-value bucket, and one for a work queue. They are the
 documentation in a form that runs. They are not a separate thing to keep
 current.
 
 ## Authentication
 
-There are four modes. Each needs a different thing from a consumer.
+There are five modes. Each needs a different thing from a consumer.
 
-| Mode           | Needs                                                    |
-| -------------- | -------------------------------------------------------- |
-| `NoAuth`       | nothing                                                  |
-| `UserPassAuth` | `Username` and `Password`                                |
-| `NKeyAuth`     | `NKeyFile`, the path to an Ed25519 private seed file     |
-| `CredsAuth`    | `CredsFile`, a credentials file: a user JWT and its seed |
+| Mode           | Needs                                                                    |
+| -------------- | ------------------------------------------------------------------------ |
+| `NoAuth`       | nothing                                                                  |
+| `UserPassAuth` | `Username` and `Password`                                                |
+| `NKeyAuth`     | `NKeyFile`, the path to an Ed25519 private seed file                     |
+| `CredsAuth`    | `CredsFile`, a credentials file, or `Creds`, its content: a JWT and seed |
+| `TokenAuth`    | `Token`, such as a token that the auth callout of the server checks      |
 
 `AuthType` and `AuthOptions` in `types.go` declare them. If a mode needs a field
 and does not get it, it fails at connect time, not at construction.
 
 `CredsAuth` connects a client to a NATS server in operator mode (decentralized
 JWT). In that mode, the JWT of each user has its permissions and expiry, and a
-new user needs no change on the server. `nats.UserCredentials` reads the file on
-each connect. Thus `Connect` first checks that the file exists. It reports a
-missing file as `failed to read creds file`, not as the authorization error of
-the server.
+new user needs no change on the server. `Creds` is for credentials that the
+consumer keeps in memory and does not write to a file, such as the bootstrap
+credentials of an osapi join. `Connect` refuses a `CredsAuth` with `CredsFile`
+and `Creds` together. `nats.UserCredentials` reads the file on each connect.
+Thus `Connect` first checks that the file exists. It reports a missing file as
+`failed to read creds file`, not as the authorization error of the server.
+
+The log of `Connect` names the address, the mode and the name of the client. It
+never has a password, a seed, a JWT or a token. A test checks the debug log for
+the token, the JWT and the seed.
 
 ## TLS
 
@@ -156,10 +164,11 @@ limit, and a subject can name a host.
 work of a handler is a child of the publish. The headers use the global text map
 propagator, and the consumer sets it.
 
-A key, an object or a message that is not there is the answer of a read, not a
-failure. A key that exists, or a revision that is not the last one, is the
-answer of `KVCreate` or `KVUpdate`: it is the compare that the caller asked for.
-These answers do not mark the span as an error (osapi-io/nats-client#232).
+A key, an object, a message or a consumer that is not there is the answer of a
+read, not a failure. A key that exists, or a revision that is not the last one,
+is the answer of `KVCreate` or `KVUpdate`: it is the compare that the caller
+asked for. These answers do not mark the span as an error
+(osapi-io/nats-client#232).
 
 ## What happens when the connection drops
 
@@ -180,7 +189,8 @@ and try again in the background. It is off by default. Then `Connect` returns
 the error of the first try, which a command that runs one time wants.
 
 `nats.UserCredentials` reads the credentials file at each connect. Thus a
-renewed file is used at the next reconnect.
+renewed file is used at the next reconnect. `Creds` in memory is read again at
+each reconnect too, so the consumer keeps the slice and does not change it.
 
 `Close` forgets the handles of the buckets and the streams. A handle that the
 server says is gone is also forgotten. A call to JetStream before `Connect`, or
@@ -190,7 +200,7 @@ after `Close`, returns `ErrNotConnected`, and a second `Connect` returns
 ## The contract
 
 The contract is the exported API of `pkg/client`: the constructor `New`,
-`MessageContext`, 30 `Client` methods and 10 exported types.
+`MessageContext`, 36 `Client` methods and 10 exported types.
 
 An empty bucket is an empty list from `KVKeys` and from `ObjectList`, not an
 error. The two methods agree, and a consumer needs no special case. Everything
@@ -205,7 +215,7 @@ The contract does not promise these things:
 
 ## How big it is
 
-There are ten files that are not tests in `pkg/client`, and 30 methods on
+There are 11 files that are not tests in `pkg/client`, and 36 methods on
 `Client`.
 
 ## Not covered here
@@ -213,7 +223,7 @@ There are ten files that are not tests in `pkg/client`, and 30 methods on
 How NATS works. Streams, consumers, key-value and object stores are upstream
 concepts. This page tells what the wrapper does with them.
 
-What each of the 30 methods does. They are the contract. The seven documentation
+What each of the 36 methods does. They are the contract. The seven documentation
 pages under `docs/client/` describe how they operate.
 
 The generated mocks.
