@@ -48,12 +48,14 @@ mode, where crypto/tls negotiates only approved suites and groups.
 ## How a test holds `only_mode` true
 
 An approved algorithm can still fail in FIPS 140-3 only mode. The cause is code
-that calls the module in a way that the mode refuses. Two uses do this now:
+that calls the module in a way that the mode refuses. One use does this now:
 
-| Use                 | Why it fails in only mode                   | Issue               |
-| ------------------- | ------------------------------------------- | ------------------- |
-| NATS JWTs           | nkeys makes a key from a seed with a reader | osapi-io/osapi#1527 |
-| The JetStream store | nats-server picks its own GCM nonce         | osapi-io/osapi#1549 |
+| Use                 | Why it fails in only mode           | Issue               |
+| ------------------- | ----------------------------------- | ------------------- |
+| The JetStream store | nats-server picks its own GCM nonce | osapi-io/osapi#1549 |
+
+NATS JWTs failed until nkeys v0.4.18, which makes a key from a seed in a way
+that only mode accepts (osapi-io/osapi#1527).
 
 The `fips140=only` CI job runs the tests of `go_fips_packages`. It holds each
 claim:
@@ -61,9 +63,9 @@ claim:
 - A use that claims to work in only mode is in a package that the job tests. A
   unit test reads `go_fips_packages` from the justfile and fails when the
   package is not there.
-- For each use that fails, the job runs the same call that nkeys or nats-server
-  makes, and expects it to fail. When a fix upstream makes the call work, the
-  test fails until the use says that it works.
+- For each use that fails, the job runs the same call that the library makes,
+  and expects it to fail. When a fix upstream makes the call work, the test
+  fails until the use says that it works.
 
 ## Not covered
 
