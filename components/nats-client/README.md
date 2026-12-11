@@ -87,6 +87,7 @@ objectstore.go       object stores and their objects
 stream.go            streams, durable consumers, and reads of a stream
 messaging.go         publish, subscribe and consume, with handlers that get ctx
 telemetry.go         spans, the metric, and MessageContext
+carrier.go           the trace context in the headers of a message
 mocks/               generated
 ```
 
@@ -190,7 +191,7 @@ after `Close`, returns `ErrNotConnected`, and a second `Connect` returns
 ## The contract
 
 The contract is the exported API of `pkg/client`: the constructor `New`,
-`MessageContext`, 30 `Client` methods and 10 exported types.
+`MessageContext`, 34 `Client` methods and 10 exported types.
 
 An empty bucket is an empty list from `KVKeys` and from `ObjectList`, not an
 error. The two methods agree, and a consumer needs no special case. Everything
@@ -205,7 +206,7 @@ The contract does not promise these things:
 
 ## How big it is
 
-There are ten files that are not tests in `pkg/client`, and 30 methods on
+There are 11 files that are not tests in `pkg/client`, and 34 methods on
 `Client`.
 
 ## Not covered here
@@ -213,7 +214,7 @@ There are ten files that are not tests in `pkg/client`, and 30 methods on
 How NATS works. Streams, consumers, key-value and object stores are upstream
 concepts. This page tells what the wrapper does with them.
 
-What each of the 30 methods does. They are the contract. The seven documentation
+What each of the 34 methods does. They are the contract. The seven documentation
 pages under `docs/client/` describe how they operate.
 
 The generated mocks.
