@@ -82,17 +82,18 @@ osapi pki key get --name agent  # on the machine: the keys, the fingerprint, the
 osapi client admission admit --machine-id <id> --fingerprint SHA256:...
 ```
 
-`osapi pki key get --name agent` reads the keys in `agent.pki.key_dir`, and
-shows the fingerprint that covers the two keys, with the command that admits the
+`osapi pki key get --name agent` reads the keys in `agent.pki.key_dir`. It shows
+the fingerprint that covers the two keys, with the command that admits the
 machine. It makes no key: the agent makes its keys at its first start, and
 `osapi pki key create --name agent` makes them before then.
 `osapi pki key get --name agent-encryption` shows the public encryption key, in
-the nkeys form that starts with `X`. When the two fingerprints are the same, the
-request came from the machine that the operator looked at, not from a different
-publisher on the bus. The controller calculates the fingerprint of the request
-from its two public keys. It does not use the fingerprint that the request
-states. Each record of the API has the public encryption key as
-`encryption_key`.
+the nkeys form that starts with `X`.
+
+When the two fingerprints are the same, the request came from the machine that
+the operator looked at. It did not come from a different publisher on the bus.
+The controller calculates the fingerprint of the request from its two public
+keys. It does not use the fingerprint that the request states. Each record of
+the API has the public encryption key as `encryption_key`.
 
 A pending agent writes the same instruction to its log, with its machine ID and
 fingerprint, when it starts.
@@ -139,8 +140,8 @@ When `delete_after` is not above zero, the reconciler deletes nothing.
 When the registry or the last reports do not read, the controller deletes
 nothing. A machine that the controller cannot see is not a machine that is gone,
 and an outage of the bus must not delete the fleet. A machine that was offline
-for less than `delete_after` keeps its key, because its last report stays in the
-state bucket while the registry entry expires.
+for less than `delete_after` keeps its key. The reason is that its last report
+stays in the state bucket while the registry entry expires.
 
 ## Online and last seen
 
