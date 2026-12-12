@@ -1,15 +1,16 @@
 # Endpoints
 
-A plan, partly built. Each group of the controller is served, and its CLI
-commands are made, from its definition: its spec, routes, decoders and commands
-are generated, and its handlers are typed functions. The part that is not built
-is [behaviors on endpoints](#behaviors-on-endpoints), osapi#826. An endpoint is
-one HTTP operation of the controller itself, such as `GET /api/agent` or
-`POST /api/job/{id}/retry`. Its definition is Go. The route, the part of the
-OpenAPI spec, the CLI command, its page, the permission and the HTTP tests come
-from that definition, as they come from the definition of a
-[behavior](behaviors.md). Thus no part of the API uses a spec that a person
-writes.
+A plan, partly built. Each group of the controller is served from its
+definition, and its CLI commands are made from it. Its spec, routes, decoders
+and commands are generated. Its handlers are typed functions. The part that is
+not built is [behaviors on endpoints](#behaviors-on-endpoints), osapi#826.
+
+An endpoint is one HTTP operation of the controller itself, such as
+`GET /api/agent` or `POST /api/job/{id}/retry`. Its definition is Go. The route,
+the part of the OpenAPI spec, the CLI command, its page, the permission and the
+HTTP tests come from that definition. They come from it as they come from the
+definition of a [behavior](behaviors.md). Thus no part of the API uses a spec
+that a person writes.
 
 The issue is osapi#744.
 
@@ -17,9 +18,10 @@ The issue is osapi#744.
 
 The controller has 46 operations, in ten groups. Before osapi#744, a person
 wrote each one four times: the spec, the handler, the service of the SDK and the
-CLI command. Each one comes from a definition now: admission (6), agent (8),
-audit (3), catalog (1), file (6), health (3), job (5), pki (6), secret (7) and
-telemetry (1). `osapi dsl endpoint list` gives the groups and their methods.
+CLI command. Each one comes from a definition now. The groups are admission (6),
+agent (8), audit (3), catalog (1), file (6), health (3), job (5), pki (6),
+secret (7) and telemetry (1). `osapi dsl endpoint list` gives the groups and
+their methods.
 
 A new operation of the controller had no generator. Behaviors cover the work on
 a host, and nothing covered the work on the controller.
@@ -137,21 +139,26 @@ var Group = endpoint.Register(endpoint.Define(
   `.Key("vault")`. A method with one key field can leave out `.Key`. The last
   field names what the method acts on, as the CLI line of a method with no body
   says, such as `[ok] registry-token deleted`. Under the rule `key`,
-  `endpoint validate` refuses a field that `.Key` names and the input does not
-  have in the path, a field that it names twice, a `secret.Value` field, and a
-  path field that neither `.Key` nor the prefix names. `dsl endpoint method get`
-  shows the key as `Keys`, the scaffold writes `.Key`, and the build-an-endpoint
-  skill tells when to use it.
+  `endpoint validate` refuses these:
 
-- **`Location` and `Example[T]`** name a field by its json name.
-  `endpoint validate` checks the names, under the rule `field`: each field that
-  `Location` names is a json field of the output, and the field that
-  `Example[T]` names is a json field of `T`. `Location` takes one field or more.
-  The header is the path of the group, then the value of each field, joined by
-  `/` and escaped, such as `/api/secret/default/registry-token` for
-  `.Location("vault", "key")`. Before the rule, a misspelled name gave the
-  header `Location: .../<nil>`, or dropped the example from the spec, with no
-  error.
+  - a field that `.Key` names and the input does not have in the path
+  - a field that `.Key` names twice
+  - a `secret.Value` field
+  - a path field that neither `.Key` nor the prefix names
+
+  `dsl endpoint method get` shows the key as `Keys`, the scaffold writes `.Key`,
+  and the build-an-endpoint skill tells when to use it.
+
+- **`Location` and `Example[T]`** name a field by its json name. Under the rule
+  `field`, `endpoint validate` checks the names. Each field that `Location`
+  names is a json field of the output. The field that `Example[T]` names is a
+  json field of `T`.
+
+  `Location` takes one field or more. The header is the path of the group, then
+  the value of each field, joined by `/` and escaped, such as
+  `/api/secret/default/registry-token` for `.Location("vault", "key")`. Before
+  the rule, a misspelled name gave the header `Location: .../<nil>`, or dropped
+  the example from the spec, with no error.
 
 - **An example** names the flags of the method's command. Under the rule
   `example`, `endpoint validate` refuses a flag that the command does not have.
@@ -169,23 +176,27 @@ var Group = endpoint.Register(endpoint.Define(
   components, with its name. A struct with no name, such as `Message`, is in
   place. A field is required when its json tag has no `omitempty`. `time.Time`
   is a `date-time`. A `float64` is a `number` of format `double`, and a
-  `float32` a `number` with no format, as oapi-codegen maps them back. A
-  `pattern:"..."` tag gives a string a regular expression, and the route answers
-  400 for a value that does not match. The controller compiles each expression
-  one time, when it makes the route. An expression that does not compile stops
-  the controller before it serves (osapi#1795). A closed set gives an enum. In
-  the input, a field is required when it is tagged `validate:"required"`. Each
-  input field has a validate tag, and the spec carries the whole tag in
+  `float32` a `number` with no format, as oapi-codegen maps them back.
+
+  A `pattern:"..."` tag gives a string a regular expression, and the route
+  answers 400 for a value that does not match. The controller compiles each
+  expression one time, when it makes the route. An expression that does not
+  compile stops the controller before it serves (osapi#1795). A closed set gives
+  an enum.
+
+  In the input, a field is required when it is tagged `validate:"required"`.
+  Each input field has a validate tag, and the spec carries the whole tag in
   `x-oapi-codegen-extra-tags`. The rules are the behavior DSL's, from
   `internal/validation/rule`; [behaviors](behaviors.md) has them. Each rule of
   each input field has a `.Fails(doc, input)` that breaks it, as a behavior's
-  refusals do, and `dsl endpoint validate` names a rule that has none.
+  refusals do. `dsl endpoint validate` names a rule that has none.
 
-- An optional field of a write's body, with `omitempty` in its validate tag, has
-  `omitempty` in its `json` tag too, also inside the type that `in:"body"`
-  names. Otherwise a client sends `""` or `0`, and the field's other rules
-  refuse it. The `optional` rule fails it, and the behavior DSL asks the same
-  check of its writes. admission's `reason` was the one field that broke it.
+- An optional field of a write's body has `omitempty` in its validate tag. That
+  field has `omitempty` in its `json` tag too, also inside the type that
+  `in:"body"` names. Otherwise a client sends `""` or `0`, and the field's other
+  rules refuse it. The `optional` rule fails it, and the behavior DSL asks the
+  same check of its writes. admission's `reason` was the one field that broke
+  it.
 
 - The rules after `dive` are each item's: `max=10,dive,max=255` is at most 10
   items of at most 255 characters, in the server and in the spec. On a map, the
@@ -203,7 +214,7 @@ var Group = endpoint.Register(endpoint.Define(
   - `keys` that is not immediately after `dive` on a map
   - `endkeys` with no `keys` before it
   - `min`, `max` or `len` on a type that is not a string, a number, a slice, an
-    array or a map, such as a bool, an interface or a struct
+    array or a map. Such types are a bool, an interface and a struct
     (osapi-io/osapi#2196)
 
   A `secret.Value` field is write-only, with the password format, in the spec.
@@ -303,15 +314,19 @@ var Group = endpoint.Register(endpoint.Define(
 
 `go generate ./internal/controller/endpoints/all` runs the generator,
 `internal/controller/endpoint/gen`. It is in Go, with jen, as the generator of
-behaviors is. For each group that Uses a type, it writes `gen/api.yaml` from
-kin-openapi, `gen/api.go` with the routes, `gen/decode.go` with one decoder for
-each method, and `gen/cli.go` with one cobra command for each method under
-`osapi client <group>`. `internal/controller/endpoints/all/gen` registers the
-routes and the commands of each group. The controller imports it. Each generated
-route calls `Serve` of `internal/controller/endpoint/server`: it decodes and
-validates the input, runs the handler, and writes the output, or the error with
-the status that `Errors` maps it to. Auth is the same `ScopeMiddleware` as each
-route has.
+behaviors is. For each group that Uses a type, it writes four files:
+
+- `gen/api.yaml`, from kin-openapi
+- `gen/api.go`, with the routes
+- `gen/decode.go`, with one decoder for each method
+- `gen/cli.go`, with one cobra command for each method under
+  `osapi client <group>`
+
+`internal/controller/endpoints/all/gen` registers the routes and the commands of
+each group. The controller imports it. Each generated route calls `Serve` of
+`internal/controller/endpoint/server`. `Serve` decodes and validates the input,
+runs the handler and writes the output, or the error with the status that
+`Errors` maps it to. Auth is the same `ScopeMiddleware` as each route has.
 
 It writes these:
 
@@ -409,19 +424,19 @@ behavior. The area goes from the definition to these outputs:
 
 - **The spec.** Each operation and each tag has `x-osapi-area`, and the full
   spec has `x-osapi-areas` ([the full spec](#the-full-spec)). The full spec puts
-  the tags in the order of `area.All`, and `x-tagGroups` has a group for each
-  area that has a tag, with the label of the area.
+  the tags in the order of `area.All`. `x-tagGroups` has a group for each area
+  that has a tag, with the label of the area.
 - **The API reference.** The OpenAPI plugin of the docs site groups the pages by
   `x-tagGroups`. Thus the API sidebar has the areas of the UI and the SDK pages
   ([the docs site](docs-site.md#the-api-reference)).
 - **The UI.** The catalog endpoint serves `area.All` as `areas`. The Behaviors
-  page has a section for each area that has a behavior, and the list of steps of
-  the Plans page has the same areas ([the UI](ui.md#the-catalog)).
-- **The SDK pages.** `internal/sdk/gen` reads the areas from the spec, and puts
+  page has a section for each area that has a behavior. The list of steps of the
+  Plans page has the same areas ([the UI](ui.md#the-catalog)).
+- **The SDK pages.** `internal/sdk/gen` reads the areas from the spec. It puts
   the page of each service in the folder of its area ([the Go SDK](sdk.md)).
 - **The reference pages.** The page of each behavior, each chain and each
-  endpoint group is in the folder of its area, with a `_category_.json` from
-  `area.All` ([the docs site](docs-site.md)).
+  endpoint group is in the folder of its area. Each folder has a
+  `_category_.json` from `area.All` ([the docs site](docs-site.md)).
 - **The navbar.** The SDK dropdown and the Behaviors dropdown have a section for
   each folder of an area ([the docs site](docs-site.md)).
 - **The feature pages.** The feature pages are in a folder for each area, with a
@@ -458,17 +473,17 @@ osapi dsl endpoint create --name x --description "..."  # a new group that passe
 `spec` and `validate --help` come from the tables of the `internal/guide`
 package, as the commands of behaviors do: `endpoint.Spec` and `endpoint.Checks`.
 A test fails on an exported option of the DSL that has no term in
-`endpoint.Spec`, and on a rule of `Validate` that has no check. Thus the help
-cannot fall behind the code. `spec` also lists what is not built yet, so an
-agent stops there.
+`endpoint.Spec`. It also fails on a rule of `Validate` that has no check. Thus
+the help cannot fall behind the code. `spec` also lists what is not built yet,
+so an agent stops there.
 
 `new` writes a group with a list and a get, an empty `Deps`, its types and the
-tests of its methods, and registers it, as `osapi dsl behavior create` does for
-a behavior. An empty `Deps` needs no wiring in the controller, so the group
-works once it is generated. Its first field makes the controller give it, in
-`internal/controller/handlers.go`. `just endpoint-scaffold-check` writes a group
-in a copy of the checkout, generates it, and runs its tests and the
-controller's.
+tests of its methods. It also registers the group, as
+`osapi dsl behavior create` does for a behavior. An empty `Deps` needs no wiring
+in the controller, so the group works once it is generated. Its first field
+makes the controller give it, in `internal/controller/handlers.go`.
+`just endpoint-scaffold-check` writes a group in a copy of the checkout,
+generates it, and runs its tests and the controller's.
 
 ## How we know that the output is correct
 
@@ -478,47 +493,70 @@ hand-written specs stay, and keep serving the API, until then.
 1. **The spec first, and nothing served.** Built for the agent group. The group
    has its types and IDs, and no methods that run. The controller does not serve
    its spec.
+
 2. **A parity test for the contract.** Built. `TestEndpointParity`, in
    `internal/controller/endpoints/all`, has one row for each group that moves.
    It reduces the two specs to their contract with `internal/apicontract`, and
    compares them. The contract has one line for each tag, each operation and
-   each schema property: the path, the verb, the operationId, the tags, the
-   auth, each parameter, the request body and each response with its schema. A
-   difference fails the test, unless the row accepts it with its reason.
+   each schema property. It records these:
+
+   - the path
+   - the verb
+   - the operationId
+   - the tags
+   - the auth
+   - each parameter
+   - the request body
+   - each response with its schema
+
+   A difference fails the test, unless the row accepts it with its reason.
+
 3. **The prose.** `osapi dsl endpoint openapi get --name agent` prints the
    generated spec, to read next to the hand-written spec. A person reads the
    descriptions and the examples. The test does not compare them.
+
 4. **The CLI.** Built for the agent group. The help of each generated command,
    as JSON (`--help --json`), was compared with the help of the hand-written
-   command: the same flags, the same types and the same required flags. The flag
-   help has the words of the input field's `doc`. `agent list --pending` called
-   two methods; it is now `agent pending list`, a resource and a verb, which
-   `.Use("list")` names apart from the group's own `list`. The CLI pages gained
-   the permission of each command.
+   command. The two have the same flags, the same types and the same required
+   flags. The flag help has the words of the input field's `doc`.
+
+   `agent list --pending` called two methods. It is now `agent pending list`, a
+   resource and a verb, which `.Use("list")` names apart from the group's own
+   `list`. The CLI pages gained the permission of each command.
+
 5. **Golden files.** The generated files of the first group have golden copies,
    as the files of `osapi dsl behavior create` have. A change to the generator
    shows as a diff of what it writes.
+
 6. **The handlers last.** Built for the agent group. The methods are written.
-   Each case of the hand-written handler tests moved into a test of the method,
-   on mocks of `Deps`, or into an HTTP test through the generated routes, for
-   auth, 400 and each status. Then the controller serves the generated routes,
-   and the hand-written spec and handler of the group are deleted. The commands
-   come from the definition too.
+   Each case of the hand-written handler tests moved into one of two places:
+
+   - a test of the method, on mocks of `Deps`
+   - an HTTP test through the generated routes, for auth, 400 and each status
+
+   Then the controller serves the generated routes, and the hand-written spec
+   and handler of the group are deleted. The commands come from the definition
+   too.
+
 7. **The whole spec, at each step.** Built.
    `internal/apicontract/testdata/joined.golden` is the contract of the full
    spec, and a test holds the full spec to it. Each pull request that moves a
    group must leave the full spec equal to that file. Thus a difference that
    falls between the groups also fails, such as a shared schema that changes
-   shape. A change to the API that is wanted, such as a new endpoint, writes the
-   file again in the same pull request (`-update`), so the diff shows it. When
-   the last group moves, the file stays as the contract of the API.
+   shape.
+
+   A change to the API that is wanted, such as a new endpoint, writes the file
+   again in the same pull request (`-update`). Thus the diff shows it. When the
+   last group moves, the file stays as the contract of the API.
 
 The agent group agrees with its hand-written spec on each line. The first run
-found two that did not: drain and undrain listed no 500, because their handlers
-answered 409 when the controller failed, and 409 says that the agent is already
-in that state. They answer 500 now (osapi#788). A row of the parity test can
-accept a line that differs on purpose, with its reason. The agent row accepts
-none, and it went when the hand-written agent spec was deleted.
+found two that did not: drain and undrain. They listed no 500, because their
+handlers answered 409 when the controller failed. A 409 says that the agent is
+already in that state.
+
+They answer 500 now (osapi#788). A row of the parity test can accept a line that
+differs on purpose, with its reason. The agent row accepts none, and it went
+when the hand-written agent spec was deleted.
 
 When the agent group switched, `TestJoinedSpec` passed without `-update`: the
 contract of the API did not change. The Go SDK made from the full spec is the
@@ -533,12 +571,13 @@ group, "Agent Management API".
 ## The order
 
 The agent group is served from its definition. It was first because its eight
-operations have most of the hard cases: a key, a fixed sub-path beside the key,
-actions, query parameters and 409. The DSL gets its shape there.
+operations have most of the hard cases. These are a key, a fixed sub-path beside
+the key, actions, query parameters and 409. The DSL gets its shape there.
 
 Then each group moves in its own pull request, from the easiest:
 
 1. agent
+
 2. telemetry: one GET, a permission with a different name, and 503. Moved. On 24
    November 2026 the group became `trace`, and its command
    `osapi client trace get` (osapi-io/osapi#1257). On 25 November it became
@@ -547,40 +586,50 @@ Then each group moves in its own pull request, from the easiest:
    (osapi-io/osapi#1386). `--all` is the query parameter `all`, and a backend
    that fails is `endpoint.Internal`, so the caller does not get the backend's
    error.
+
 3. audit: pagination and an export. It is served from its definition. Its CLI
-   paths stay `audit list`, `audit get` and `audit export`; `export`'s
-   `--output` and `--type` are `.StringFlag`s, and an input field's `default`
-   tag is its flag's value too. With no `nats.audit.stream`, each audit endpoint
-   answers 503, where the controller had no route before. The DSL gained
-   `Example[T]` for an example with a double quote, because the formatters drop
-   the backslash of a quote in a struct tag
+   paths stay `audit list`, `audit get` and `audit export`. `export`'s
+   `--output` and `--type` are `.StringFlag`s. An input field's `default` tag is
+   its flag's value too.
+
+   With no `nats.audit.stream`, each audit endpoint answers 503, where the
+   controller had no route before. The DSL gained `Example[T]` for an example
+   with a double quote, because the formatters drop the backslash of a quote in
+   a struct tag
+
 4. job: a filter, 204, and a JSON body with 201. It is served from its
    definition. `job list --json` prints the API's answer, as each generated
    command does. A field of an `in:"body"` struct is a flag, and the `flag` and
    `short` tags keep retry's `-T/--target`. `endpoint.Invalid` maps an error to
    400, for a retry of a job with no operation data
+
 5. facts: a permission of a different group. It is served from its definition.
    On 24 November 2026 it moved into the agent group, as
-   `osapi client agent facts list`: the method is `facts`, with `.Sub("facts")`
+   `osapi client agent facts list`. The method is `facts`, with `.Sub("facts")`
    and `.Use("list")`, as `file stale list` is (osapi-io/osapi#1257)
+
 6. file: a multipart upload. It is served from its definition. A field tagged
    `in:"form"` makes the body `multipart/form-data`, and a `[]byte` field is the
    file. In the CLI, the flag of a `[]byte` field is the path of a local file,
    and the command sends a multipart body. `endpoint.Forbidden` maps a write to
-   an osapi file to 403. With no Object Store, each file endpoint answers 503,
-   and `file stale list` answers 503 with no state bucket. The file group gets
-   the agent registry as `Agents`, to name the host of each stale deploy, and a
-   registry that it cannot read is a 500. `file list --stale` is now
-   `file stale list`, one command for each operation
+   an osapi file to 403.
+
+   With no Object Store, each file endpoint answers 503, and `file stale list`
+   answers 503 with no state bucket. The file group gets the agent registry as
+   `Agents`, to name the host of each stale deploy. A registry that it cannot
+   read is a 500. `file list --stale` is now `file stale list`, one command for
+   each operation
+
 7. health: no auth, and the probes depend on it. It went before file, because
    file needed a multipart body, which the DSL did not have then. It is served
    from its definition. The readiness probe answers 503 with its own body, which
-   `.Answers(code, doc)` declares and `endpoint.Answer(code)` sends; the CLI
-   prints that body, as the SDK's `APIError` keeps it. `health status` answers
-   200 with the overall status `degraded`: it is a report, not a probe, so a
-   non-2xx answer means only a failed request, as at each other endpoint. The
-   checker, the metrics and the status builder are the controller's, in
-   `internal/controller/health`
+   `.Answers(code, doc)` declares and `endpoint.Answer(code)` sends. The CLI
+   prints that body, as the SDK's `APIError` keeps it.
+
+   `health status` answers 200 with the overall status `degraded`. It is a
+   report, not a probe. Thus a non-2xx answer means only a failed request, as at
+   each other endpoint. The checker, the metrics and the status builder are the
+   controller's, in `internal/controller/health`
 
 No cutover of a behavior (osapi#731) occurs before the DSL is settled.
 
@@ -620,17 +669,19 @@ jobs.
 
 - A group prefix with path fields, such as `Prefix("next/node/{hostname}")`. The
   rule of one path field becomes one key, besides the fields of the prefix.
-- A shared path parameter: a path field tagged `param:"Hostname"` is a reference
-  to that parameter in the components of the spec, not a parameter in place.
+- A shared path parameter is a path field tagged `param:"Hostname"`. The field
+  is a reference to that parameter in the components of the spec, not a
+  parameter in place.
 
-A behavior that needs more than these, or a part of the endpoint DSL that knows
-about a host, is a sign that the design is wrong. Stop and decide it again.
+A behavior that needs more than these is a sign that the design is wrong. A part
+of the endpoint DSL that knows about a host is also a sign that the design is
+wrong. Stop and decide it again.
 
 ### What the behavior layer loses
 
 The spec writer (`internal/behavior/openapi`), the server runtime
 (`internal/behavior/server`) and most of the command runtime
-(`internal/behavior/command`). The behavior generator stays, and writes the
+(`internal/behavior/command`). The behavior generator stays. It writes the
 definition of the endpoint group, the generated HTTP tests on the fake job
 client, and the pages of each behavior. The result table for each host stays:
 the behavior runtime prints it through `command.PrintsGroups`, the one printer
@@ -647,9 +698,13 @@ the old spec is not the test. It would make the endpoint layer copy the wording
 that the change removes.
 
 The generated HTTP tests of sysctl must pass with no change, against the
-endpoint routes. `osapi client next node sysctl ... --help`, as sysctl was
-before its cutover, and the pages of the commands must not change, but for one
-line: `--target` is a flag of each command, not a global flag of `next node`.
+endpoint routes. These must not change, except for one line:
+
+- `osapi client next node sysctl ... --help`, as sysctl was before its cutover
+- the pages of the commands
+
+The line is `--target`: it is a flag of each command, not a global flag of
+`next node`.
 
 ### The order
 
@@ -658,14 +713,18 @@ Each step is one pull request, with its own specs change.
 1. The spec. The endpoint builder makes the spec of each behavior, and
    `internal/behavior/openapi` goes. The endpoint DSL gains the prefix and the
    shared parameter.
+
 2. The routes. The endpoint server serves each behavior, and
    `internal/behavior/server` goes. The generic handler of a behavior,
    `internal/behavior/dispatch`, replaces it. Built: the route and decoder
    writer of the endpoint generator moved to
    `internal/controller/endpoint/gen/routegen`, which the behavior generator
-   uses too. A write with only a key, such as a delete, has no body in its spec,
-   and its route reads none, so its generated tests have no case for a body that
-   is not JSON.
+   uses too.
+
+   A write with only a key, such as a delete, has no body in its spec. Its route
+   reads no body. Thus its generated tests have no case for a body that is not
+   JSON.
+
 3. The commands. The endpoint command runtime makes the behavior commands, with
    the result table as a renderer, and the rest of `internal/behavior/command`
    goes. Built: the endpoint generator's command writer is
@@ -673,14 +732,15 @@ Each step is one pull request, with its own specs change.
    shared helpers in `gen/genutil`. The behavior generator writes each group's
    `gen/cli.go` with it. The endpoint DSL gained an example's doc,
    `CommandNotes` and the command path of a prefix. The endpoint command runtime
-   gives a renderer the trace ID of its call. The two generators also share
-   their file writer, `gen/genfile`, which cleans, writes, groups imports,
-   formats and writes the registry of blank imports, and their spec writer,
-   `gen/specgen`, with one encoding and one reference to the shared
-   `ErrorResponse`. A `genfile.Writer` changes nothing on disk until the run
-   calls `Flush` at its end. Thus a run that fails or panics part way leaves the
-   files of the last run. Before, a panic in jennifer left a `gen/` directory
-   empty, and a commit removed its files (osapi#1070).
+   gives a renderer the trace ID of its call.
+
+   The two generators also share their file writer, `gen/genfile`. It cleans,
+   writes, groups imports, formats and writes the registry of blank imports.
+   They also share their spec writer, `gen/specgen`, with one encoding and one
+   reference to the shared `ErrorResponse`. A `genfile.Writer` changes nothing
+   on disk until the run calls `Flush` at its end. Thus a run that fails or
+   panics part way leaves the files of the last run. Before, a panic in jennifer
+   left a `gen/` directory empty, and a commit removed its files (osapi#1070).
 
 After step 3, a node domain that moves to a behavior (osapi#731, osapi#838) is
 an endpoint group too.
