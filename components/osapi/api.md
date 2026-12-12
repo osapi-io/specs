@@ -46,9 +46,9 @@ Thus each node operation answers 200, for each verb:
   has `changed`.
 - A delete is not 204. Each result tells whether the host changed.
 
-A request to one host for an item that the host does not have answers 404, such
-as `user get` for a user that does not exist. The error names the item. A
-request to many hosts answers 200, and the result of each host that does not
+A request to one host for an item that the host does not have answers 404. An
+example is `user get` for a user that does not exist. The error names the item.
+A request to many hosts answers 200, and the result of each host that does not
 have the item says so. [Providers](providers.md#the-not-found-rule) tells how a
 provider reports an absent item.
 
@@ -83,13 +83,15 @@ route returns. Without it, echo writes `{"message": "..."}`.
 
 A 500 does not give the cause to the caller. The text of an error that no rule
 maps can name a bucket or a URL of NATS. Thus a route that returns such an error
-answers a fixed message:
+answers a fixed message. The message is
 `the controller failed: its log has the cause, under the X-Request-Id of the response`.
 The log has the error, with the `request_id` of the request. The response gives
-the same ID in `X-Request-Id`. A handler that returns `endpoint.Internal(msg)`
-gives the caller its `msg`, and the log gets the cause (osapi#1858). A 500 that
-the error handler of the API server writes, such as a panic that the audit
-middleware recovers, gives only its status text, `Internal Server Error`.
+the same ID in `X-Request-Id`.
+
+A handler that returns `endpoint.Internal(msg)` gives the caller its `msg`, and
+the log gets the cause (osapi#1858). A 500 that the error handler of the API
+server writes gives only its status text, `Internal Server Error`. An example is
+a panic that the audit middleware recovers.
 
 ### The exception: the readiness probe
 
@@ -135,7 +137,7 @@ body. `GET /api/node/{hostname}/file/status?path=...` was a POST with a body.
 - **operationId** is Pascal case, such as `GetJobs` or `DeleteAgent`. The UI
   client gets its function names from it. The Go SDK gets its names from the
   `x-osapi-method` extension. The endpoint DSL makes this name when a method
-  does not set one, and `osapi dsl endpoint validate` refuses a name that starts
+  does not set one. `osapi dsl endpoint validate` refuses a name that starts
   with a small letter.
 - **Response schemas of a node operation** use the names that the behavior DSL
   gives: `...CollectionResponse` for a list, `...GetResponse`,
