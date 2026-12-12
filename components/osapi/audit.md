@@ -70,6 +70,11 @@ group, by name. A `secret://` reference in a redacted field stays, so the entry
 shows which secret the request used. [Secrets](dsls.md#secrets) describes this.
 The fixed list is for the hand-written domains.
 
+The arguments of command exec and shell can hold any text, also a secret. A
+design, not built, keeps only their length and SHA-256, with the tag
+`audit:"digest"`, which the summary finds by the operation of the request
+([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
+
 **osapi stores a field that is not on the list as it came.** If a domain adds
 `api_key`, `passphrase`, `credentials` or `bearer` as a `string`, osapi redacts
 none of them, and nothing in the build tells you. Give a field with a secret the
@@ -77,16 +82,20 @@ type `secret.Value`. The other direction has a guard: `TestSecretsAreTyped` in
 `internal/dslcheck` fails on a `string` input field of a DSL with a name on the
 list, unless its allowlist gives a reason.
 
-**Nothing leaks now.** The list covers each field with a secret in the request
-body of each domain:
+**Nothing leaks now, except the arguments of command exec and shell.** The list
+covers each field with a secret in the request body of each domain:
 
 - `password` is on the list.
 - `content` is on the list.
 - The `key` of `node/user` is an SSH *public* key.
 - The `data` of `job` never gets to redaction. `Summarize` sees only a request
   body, and that field is in a response.
+- The `args` of command exec and the `command` of command shell are kept as they
+  came. A caller can put a secret in them, and the design above keeps only their
+  length and SHA-256.
 
-Thus this is a risk, not a defect. osapi-io/osapi#551 records it.
+Thus, for each other field, this is a risk, not a defect. osapi-io/osapi#551
+records it.
 
 The match uses only the field name. osapi stores a secret in a field with the
 name `value`. It also stores a secret that is joined into a string with a safe
