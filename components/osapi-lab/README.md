@@ -714,6 +714,12 @@ then starts nothing and tests the hub's controller and that VM's agent. With
 `OSAPI_INTEGRATION_WRITE_BEHAVIORS=1`, the write examples run on the VM, and the
 VM gets its state back after each one.
 
+`just int` also sets `OSAPI_INTEGRATION_HOST_SHELL` to the `ssh` command of the
+VM, as `just ssh` uses it. Through it, the report of verify reads the records of
+the policy of the agent on the VM as root.
+[Verify one behavior on a host](../osapi/least-privilege.md#verify-one-behavior-on-a-host)
+has the report. Without it, the report says that it could not read them.
+
 The suite prepares the VM through osapi, the same as it prepares the CI runner:
 the ping parameter, chrony, and the dummy interface `osapi0`. Thus the image
 does not make `osapi0`, and CI and the lab run the same suite with no setup
