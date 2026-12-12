@@ -827,9 +827,9 @@ does it.
 
 `just deploy -e lab_nats=cluster` puts the lab on three NATS servers
 (osapi-io/osapi-lab#166). One server stays the default. Each `deploy`, `bump`
-and `rebuild` puts the lab in the mode that it names. `bump` of osapi-mcp names
-none, so it puts the lab back on one server. Thus `just int` prints the NATS
-that the suite ran against.
+and `rebuild` puts the lab in the mode that it names. A run that names none goes
+back to one server, also the `bump` of osapi-mcp, and prints one line that says
+so. `just int` prints the NATS of the lab at its start and in its result.
 
 The `nats_cluster` role does what osapi asks of
 [an admin with a cluster](../osapi/transport.md#a-nats-cluster-that-an-admin-runs).
@@ -861,6 +861,8 @@ different server. It does not show that a cluster survives the loss of a host.
 `cluster apply` knows only the NATS of osapi. Thus a run that must apply goes
 back to one server first, and then to the cluster again. The agents do not join
 again for this, because the CA of the cluster stays in `/var/lib/osapi-lab/tls`.
+A VM that the run cloned is the exception. `cluster apply` joins it to the one
+server, so it joins the cluster in the same run.
 
 The way back stops and removes the three units and `nats-server`, and puts the
 config of the controller back. The forward and the `sshd` of `hub-1` then have
@@ -868,7 +870,10 @@ only port 4222 for NATS. The stores and the CA stay.
 
 Each mode has its own JetStream store. The first run of a mode starts with no
 job history, no audit log and an empty vault. No change of the mode deletes the
-store of the other mode.
+store of the other mode. A clone deletes the old machine only from the store of
+the mode that runs. In the other store it stays admitted, until the controller
+of that mode finds that it did not report for a day
+(`controller.pki.delete_after`).
 
 #### The certificates
 
