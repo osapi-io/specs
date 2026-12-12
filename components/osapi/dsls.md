@@ -32,11 +32,17 @@ the docs page `development/dsl/new-dsl.md` points to the skill, and
 ## The shared commands
 
 Each DSL registers once in `internal/dsl`, from a `dsl.go` in its package. The
-registry holds the name of the DSL, the command of its group, its skill, its
-docs page, and, for a DSL whose definitions serve the API, its permissions and
-its operations. `Without` names a shared command that does not apply, with the
-reason. `TestEveryDSLHasTheSharedParts` in `internal/cli/commands/all` fails
-when a DSL does not have a shared command, its skill or its page, and when a
+registry holds:
+
+- the name of the DSL
+- the command of its group
+- its skill
+- its docs page
+- for a DSL whose definitions serve the API, its permissions and its operations
+
+`Without` names a shared command that does not apply, with the reason.
+`TestEveryDSLHasTheSharedParts` in `internal/cli/commands/all` fails when a DSL
+does not have a shared command, its skill or its page. It also fails when a
 `Without` entry has no reason. Thus a command that one DSL gets, each DSL gets,
 or the change says why not.
 
@@ -76,10 +82,12 @@ does not refuse a misspelled value: `behavior.Platform("debain", ...)` compiles.
 Each typed value also has a validate rule that refuses a value outside its set,
 such as `KnownPlatforms()` and `KnownParents()`. The sweeps of
 osapi-io/osapi#1062 and osapi-io/osapi#1072 gave the DSLs these types.
-`internal/dslcheck` has two guards (osapi-io/osapi#1078): a test that fails on a
-new bare `string` in the exported API of a DSL that its allowlist does not give
-a reason for, and a test that fails on a string literal where a typed value
-goes.
+
+`internal/dslcheck` has two guards (osapi-io/osapi#1078):
+
+- a test that fails on a new bare `string` in the exported API of a DSL that its
+  allowlist does not give a reason for
+- a test that fails on a string literal where a typed value goes
 
 Go reads a struct tag only by its exact key. Thus a misspelled key does nothing,
 and no compiler reports it. The three DSLs use one list, `command.KnownTags`.
@@ -150,8 +158,8 @@ the behaviors come before those of the endpoint groups.
 `genfile.Writer` records each change, and `Flush` makes the changes at the end
 of a run that succeeds. Thus a generator that fails or panics part way changes
 nothing on disk. Before this, a generator that panicked left a `gen/` directory
-empty, and a commit removed its files (osapi-io/osapi#1070). jennifer's `Lit`
-panics on a named type, so a generator writes `jen.Lit(string(v))`.
+empty. A commit then removed its files (osapi-io/osapi#1070). The `Lit` of
+jennifer panics on a named type. Thus a generator writes `jen.Lit(string(v))`.
 
 ## What this page does not cover
 
@@ -162,5 +170,5 @@ panics on a named type, so a generator writes `jen.Lit(string(v))`.
   `behavior.Record`. A real job that records its calls is planned in
   osapi-io/osapi#1076.
 - Extensions. A DSL that extensions use must let a definition register without a
-  recompile, and its registry must not depend on code that osapi generates.
+  recompile. Its registry must not depend on code that osapi generates.
   osapi-io/osapi#1064 has the design questions.
