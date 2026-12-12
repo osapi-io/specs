@@ -22,9 +22,15 @@ out, err := e.RunPrivilegedCmd(ctx, "sysctl", "-w", key+"="+value)
 `RunCmd`, `RunPrivilegedCmd` and `RunPrivilegedCmdWithStdin` call `RunCmdImpl`,
 which is not an entry point. The others have their own run.
 
-"Privileged" means sudo, when sudo is on. The command becomes an argument to
-`sudo`. When sudo is off, the command runs as the user of the agent. Thus a
-provider does not get root only because it asks for root.
+`internal/exec` has no sudo. `RunPrivilegedCmd` runs the command as the user of
+the process. In the agent, the host of each behavior sends each privileged call
+to the root broker. `rootExec` in `internal/behavior/host/host.go` does it. The
+broker runs the command as root only when it matches a root call that the
+behavior declares, and the admin enabled that behavior. Thus a provider does not
+get root only because it asks for root.
+
+A privileged step runs as root in the broker, so its commands run directly.
+[Least privilege](least-privilege.md) has the broker.
 
 ## Ten minutes is a ceiling, not a fallback
 

@@ -1,21 +1,25 @@
 # The audit trail
 
 osapi records each request to an authenticated endpoint. It records who made the
-request, what the request asked for, what came back, and which job it made.
+request, what the request asked for, what came back, and which job it made. It
+also records each change that no request makes, such as a first start.
 `audit:read` is an admin-only [permission](permissions.md). Only `admin` and
 `auditor` have it. Thus these two roles can see these records, and the other
 roles cannot.
 
 ## What an entry holds
 
-An entry has fifteen fields. The table below has fourteen rows, because `method`
-and `path` describe one thing.
+An entry has eighteen fields. The table below has seventeen rows, because
+`method` and `path` describe one thing.
 
 | Field             | Is                                                     |
 | ----------------- | ------------------------------------------------------ |
 | `id`              | the entry's own identifier                             |
 | `timestamp`       | when the request was processed                         |
 | `user`            | the authenticated subject, from the JWT `sub` claim    |
+| `actor`           | the kind of who made a change that no request made     |
+| `action`          | what that change did, such as `cert.create`            |
+| `target`          | what that change changed                               |
 | `roles`           | the roles the token carried                            |
 | `targets`         | the target scope of the token, if it has one           |
 | `method`, `path`  | the request                                            |
@@ -35,6 +39,56 @@ answer "who asked for this" and "what happened to it" together.
 the method made on each host. The API also answers `chain`, the same steps on
 one line for each host, which `osapi client audit get` prints. The store does
 not keep `chain`. The endpoint makes it from `steps` with `client.FormatSteps`.
+
+## Changes with no request
+
+A change of state that no request makes has an entry too. Its `actor` is the
+kind of who made it:
+
+- `system`: a process on its own
+- `agent`: an agent
+- `join-token`: a join token
+- `local`: a command on the host
+
+Its `user` is the name of the actor, such as `nats` or `controller`. Its
+`action` and `target` tell what changed.
+
+No entry has a key or a credential, and a test checks it. `audittest.Leaks`
+finds each piece of 16 characters of each line of a key in an entry or in a
+span.
+
+A first start makes files with no request: the operator and the credentials of
+NATS, the certificates, and the JetStream key. Each write has one entry of the
+actor `system`:
+
+| Process        | User         | Action                               | Target                           |
+| -------------- | ------------ | ------------------------------------ | -------------------------------- |
+| NATS           | `nats`       | `natsauth.create`, `natsauth.update` | the directory of the credentials |
+| NATS           | `nats`       | `cert.create`, `key.create`          | the certificate, or `jetstream`  |
+| the controller | `controller` | `cert.create`                        | `api`, or `controller-metrics`   |
+
+The target of `cert.create` is the name that `osapi pki cert list` shows. The
+summary names the file. An agent host keeps no audit log, so the metrics
+certificate of an agent has its span and no entry
+([Observability](observability.md#tracing-carries-across-the-queue)).
+
+The audit stream does not exist at the first start of NATS. Thus the process
+keeps each entry in `audit.pending` before it writes the file, in
+`nats.server.store_dir` for NATS and in `controller.pki.key_dir` for the
+controller. It sends the entries when the stream exists. A stop between the
+write and the send loses no entry. A start that fails after the write sends its
+entry at the next start.
+
+An entry whose write did not make its file is not sent. A file that does not
+parse goes to `audit.pending.bad`, with a warning in the log. `audit.Pending` in
+`internal/audit` does this for each process (osapi-io/osapi#2219, #2238).
+
+The switch of the controller to its next key writes `key.rotate`, of the actor
+`system`, the user `controller` and the target `controller`. The summary has the
+fingerprints of the previous key and the new key. The switch writes it after it
+writes its record, and an entry that does not write is logged: the switch stays
+done. The request that starts the rotation has its own entry, so the start
+writes none (osapi-io/osapi#2224).
 
 ## A read is recorded and not summarised
 

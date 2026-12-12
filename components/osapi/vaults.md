@@ -388,9 +388,9 @@ The UI has a Secrets page in the Admin menu, at `/admin/secrets`
   [Job system](job-system.md#a-secret-in-the-definition-is-sealed) has it.
   [Configuration](configuration.md#a-secret-can-be-a-reference-to-a-vault) has
   the references in the config, which `Set.Resolve` resolves.
-- JetStream encryption at rest, with its own key and `osapi nats key create`.
-  That key protects each stream and bucket on the disk. It does not protect
-  against a NATS user, which is why the vault encrypts each value too.
+- JetStream encryption at rest, with its own key, which NATS makes. That key
+  protects each stream and bucket on the disk. It does not protect against a
+  NATS user, which is why the vault encrypts each value too.
 - A key from a KMS or a TPM. It can come through the same setting later.
 
 ______________________________________________________________________

@@ -432,13 +432,13 @@ entry of their own either:
 - A reader that refuses a record with a lower serial changes nothing. It logs a
   warning, and writes no entry.
 
-NATS keeps each entry in `audit.pending` before its write. osapi-io/osapi#2219
-adds that file for the first-start writes of NATS, and osapi-io/osapi#2238 moves
-it into `internal/audit`. It sends the entry after the write, and the next start
-sends an entry that it did not send. A first-start entry is keyed by its file. A
-rotation writes the same files again, so its entry is keyed by the file and the
-fingerprint that the file has after the write. The start sends it only when the
-file has that fingerprint.
+NATS keeps each entry in `audit.pending` before its write, as `audit.Pending` in
+`internal/audit` does for the first-start writes
+([Changes with no request](audit.md#changes-with-no-request)). It sends the
+entry after the write, and the next start sends an entry that it did not send. A
+first-start entry is keyed by its file. A rotation writes the same files again,
+so its entry is keyed by the file and the fingerprint that the file has after
+the write. The start sends it only when the file has that fingerprint.
 
 | Operation                          | Span                                                       |
 | ---------------------------------- | ---------------------------------------------------------- |
@@ -460,9 +460,6 @@ reads the command from `osapi help --json`, as before.
 
 #### What this design does not cover
 
-- The first-start certificates of the controller and of the metrics of each
-  process (osapi-io/osapi#2238). They use the same `audit.pending` in
-  `internal/audit`.
 - A cluster of NATS servers (osapi-io/osapi#1673), each with its own
   certificate.
 

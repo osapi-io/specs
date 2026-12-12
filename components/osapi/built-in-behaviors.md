@@ -194,9 +194,11 @@ An `enable` of a unit with no `[Install]` section, which systemd calls static,
 runs and changes nothing.
 
 The behavior does not have the main process of a service, because gohai does not
-read it on Linux. gohai reads the unit files too, with
-`systemctl list-unit-files`, so a service that is stopped and disabled is in the
-list, with the state `dead` (osapi-io/gohai#321).
+read it on Linux. The unit files come from `systemctl list-unit-files`, so a
+service that is stopped and disabled is in the list, with the state `dead`
+(osapi-io/gohai#321). The description of such a unit comes from `systemctl show`
+(osapi-io/gohai#840, osapi-io/osapi#1994). When that read fails, gohai returns
+the error with the list, and the reader returns both.
 
 ## Files
 
