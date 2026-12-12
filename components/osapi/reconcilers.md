@@ -8,23 +8,16 @@ controllers of Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
 The framework, the reconciler DSL, `osapi client reconciler`,
-[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and seven
+[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and eight
 reconcilers are built. The reconcilers are `hostname`, `revocation`,
-`conditions`, `stale-machine`, `controller-key`, `pending-confirm` and
-`nats-cert`. Cluster and the move of the enrollment watcher are not.
+`conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`
+and `keycache`. Cluster is not built.
 
 ## Why a framework
 
-The controller has eight loops that keep a state. Seven are reconcilers. The
-controller starts the other one with `background`, in `internal/controller`. It
-is written by hand, and has its own way to watch, to retry and to stop:
-
-| Loop | Package | Watches |
-| ---- | ------- | ------- |
-
-| Enrollment watcher | `internal/controller/admission` | the enrollment bucket |
-
-It has these faults:
+Each loop of the controller that keeps a state is a reconciler. A loop that is
+written by hand, and that the controller starts with `background`, has its own
+way to watch, to retry and to stop. It has these faults:
 
 - `background` logs the error of a loop that stops, and starts nothing again.
 - It has no leader. It runs in each controller process, and two controllers do
@@ -541,7 +534,13 @@ Each loop moves in its own change:
 | NATS certificate      | built: the `nats-cert` reconciler, in mode `each`, because the certificate is a file on the host of a controller. Its one key, `tick`, comes from an `Every(10s)` source. Each step is a span `nats_cert.step` with `osapi.nats_cert.switched` ([The rotation](agent-join.md#a-rotation-of-the-nats-servers-certificate), osapi-io/osapi#2123) |
 | Pending confirm       | built: the `pending-confirm` reconciler of the marker of each pending change, which the agent writes. It runs in the leader only, with 32 workers ([Pending changes](pending-changes.md#audit-and-spans), osapi-io/osapi#2124)                                                                                                                 |
 | Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                                                                                                                                                                                 |
-| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`) (osapi-io/osapi#2125)                                                                                                                                                                                                                 |
+| Key cache             | built: the `keycache` reconciler, in mode `each`, because each controller keeps the records of the admitted machines in memory. It watches `accepted.>` in the enrollment bucket, and drops the cached record of each machine whose record changes or goes. The next lookup reads the bucket again (osapi-io/osapi#2125)                       |
+
+A drop of a record that the cache had writes the audit entry `agent.key.forget`,
+with the user `reconciler:keycache` and the machine ID as the target. It is in a
+span `keycache.forget`, under the span of the reconcile. The cache is empty at
+the start of a controller. Thus the first pass of the watch has nothing to drop,
+and the start does not wait for it. The owner decided this on 12 December 2026.
 
 The conditions reconciler sends a notification when a condition of a component
 starts or ends, and when its heartbeat expires or comes back. Its record is
