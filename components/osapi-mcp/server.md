@@ -97,6 +97,20 @@ gets 403. The server writes the caller into the request in the header
 `X-Osapi-Mcp-Caller`, and first deletes the header that the client sent. Thus a
 caller cannot give itself a different name.
 
+Before it names the caller, the server reads the `Host` of the request. It
+answers only when the `Host` is an IP address, `localhost`, or the tailnet name
+of its machine, in full or without the tailnet. Each other `Host` gets 403.
+
+A web page can point a name of its own at an address of the server. The browser
+then lets the page call the tools as the machine that it runs on, but the `Host`
+stays the name of the page.
+
+The check has two limits. The server reads its name from Tailscale one time,
+when it starts. Thus, after you give the machine a different name, start the
+server again. A person who controls the DNS of the network can answer for the
+tailnet name, and the `Host` is then correct. Only TLS stops that, and the
+server has none.
+
 Each process of the user on the driver can call on loopback. Thus for a tool
 that acts, the audit log is the only record of who called it. A tool that
 changes the lab tells that in its description.
