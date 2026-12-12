@@ -36,9 +36,13 @@ which the proxy ignores. Thus both served pseudo-versions, but looked released.
 An empty proxy list on a repository that has tags means the tags are not valid
 Go versions. Go requires three parts: `v1.0` is not a version, `v1.0.0` is.
 
-Not each repository gets a tag. Consumers get osapi-justfiles with `curl` from
-`refs/heads/main`, and specs is documentation. Neither has release tooling, and
-neither must get a tag.
+Not each repository gets a tag. specs is documentation, and consumers get the
+recipes of osapi-justfiles with `curl` from `main`. A tag such as `vX.Y.Z` is
+wrong in the two repositories.
+
+osapi-justfiles has one Go module in a subdirectory, `go/testshape`, and that
+module gets a tag. Go wants the path of the directory in front of the version:
+`go/testshape/vX.Y.Z`. Section 4 has its commands.
 
 ## 2. Pick the number
 
@@ -106,7 +110,30 @@ gh run watch -R "osapi-io/$r" "$(gh run list -R "osapi-io/$r" \
   --workflow=release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
+### A module in a subdirectory
+
+`go/testshape` of osapi-justfiles has no release workflow, so you make the
+GitHub release yourself. Read its tags, its commits and its versions with its
+path:
+
+```bash
+m=go/testshape
+gh api "repos/osapi-io/osapi-justfiles/git/matching-refs/tags/$m/" --jq '.[].ref'
+git log --oneline "$(git describe --tags --abbrev=0 --match "$m/v*")"..origin/main -- "$m"
+curl -s "https://proxy.golang.org/github.com/osapi-io/osapi-justfiles/$m/@v/list"
+```
+
+The first release has no earlier tag, so `git describe` fails then. Push the
+tag, make the release, and confirm the version:
+
+```bash
+git tag "$m/vX.Y.Z" origin/main && git push origin "$m/vX.Y.Z"
+gh release create "$m/vX.Y.Z" -R osapi-io/osapi-justfiles --verify-tag --generate-notes
+curl -s "https://proxy.golang.org/github.com/osapi-io/osapi-justfiles/$m/@v/vX.Y.Z.info"
+```
+
 ## 5. Confirm it reached the proxy
+
 
 The GitHub release is for people. This is the one consumers use.
 
