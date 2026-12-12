@@ -502,12 +502,17 @@ firewall and Tailscale.
 The lab installs each component as
 [Least privilege](../osapi/least-privilege.md#a-user-for-each-component) and the
 docs of osapi say: each component as its own system user, with only its own
-files. The agent of each VM runs this way, in osapi-io/osapi-lab#115. The hub
-part waits for osapi-io/osapi-lab#116, which waits for the users of
-osapi-io/osapi#1945. Until then, NATS and the controller run as the user of the
-hub. The lab follows the pages of osapi. When it needs a rule that they do not
-have, the rule goes into osapi's docs first. The lab has no mode with a root
-agent: osapi has no root agent.
+files. The agent of each VM runs this way, in osapi-io/osapi-lab#115. NATS and
+the controller do not: they run as the user of the hub.
+
+osapi-io/osapi-lab#116 had the work for the hub, and it is closed as not
+planned. The owner decides in osapi-io/osapi-lab#159 if NATS and the controller
+move to a Linux VM. Thus their two rows of the table, and
+[On the hub](#on-the-hub), are a design that is not built.
+
+The lab follows the pages of osapi. When it needs a rule that they do not have,
+the rule goes into osapi's docs first. The lab has no mode with a root agent:
+osapi has no root agent.
 
 | Component   | Where   | User                | Runs as                                                       |
 | ----------- | ------- | ------------------- | ------------------------------------------------------------- |
@@ -588,7 +593,7 @@ person or an agent runs them by hand in the lab session, on each VM:
 
 ### On the hub
 
-**Build now**, in osapi-io/osapi-lab#116, after osapi-io/osapi#1945.
+This is a design that is not built. The start of this section tells why.
 
 NATS and the controller are launch daemons in `/Library/LaunchDaemons`, each
 with `UserName` and `GroupName` set to its own account. `hub_host` creates each
