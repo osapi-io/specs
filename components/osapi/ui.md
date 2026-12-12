@@ -648,12 +648,25 @@ Courier.
 The dashboard shows what needs attention first. Its four tiles are:
 
 - the agents that are ready
-- the failed jobs
+
+- the failed jobs, with the `not_found` jobs counted apart
+
 - the dead letters (the jobs that used up their retries)
+
 - the uptime and version of the controller
 
-A count of zero is gray and a count of failures is red. The NATS version and its
-URL are a line of the NATS card. The consumer count is on the line of the stream
+A count of zero is gray and a count of failures is red. The tile of the failed
+jobs counts only `failed`. Its detail counts the `not_found` jobs apart, in
+amber, and links them to `/admin/jobs?status=not_found`. A read that found no
+item is an answer, not a failure
+([The status not_found](job-system.md#the-status-not_found)). The link of a tile
+covers the tile under its text, so the count in the detail is a link of its own.
+
+The NATS version and its URL are a line of the NATS card. The controller card
+has a NATS line too. It gives the name and the address of the NATS server that
+the controller is on, from `nats` of its registry entry. Its tooltip has the
+configured URLs, the ID of the server, the other servers that it announced and
+the time of the last reconnect. The consumer count is on the line of the stream
 in Storage.
 
 The controller card is at the left. The NATS card and Storage are at the right,
@@ -669,12 +682,15 @@ agents in no fixed order. Thus `use-agents.ts` sorts them by hostname. Without
 the sort, two cards changed places on each poll (osapi-io/osapi#823).
 
 A card lists its fields in the order of `osapi client agent list`: the
-conditions, the labels, the age, the load and the OS. The machine ID and the
-fingerprint are in an `Identity` disclosure below the health checks, because
-nobody scans them. The card shows the version of the agent only when it is not
-the version of the controller, in amber. The metrics row always has two columns,
-the age and the load. A value that the agent does not report is `-`. Thus the
-cards align when a host, such as Fedora, does not report the load.
+conditions, the labels, the age, the load and the OS. Under the OS, a NATS line
+gives the NATS server that the agent is on, from `agent.nats`, with the tooltip
+of the controller card. `NATSServer` in `components/domain/nats-server.tsx`
+makes the two lines. The machine ID and the fingerprint are in an `Identity`
+disclosure below the health checks, because nobody scans them. The card shows
+the version of the agent only when it is not the version of the controller, in
+amber. The metrics row always has two columns, the age and the load. A value
+that the agent does not report is `-`. Thus the cards align when a host, such as
+Fedora, does not report the load.
 
 The age is `up` and the time from `started_at`, as `FormatAge` of the CLI prints
 it. The uptime of the system is in the tooltip. The memory line is
@@ -693,8 +709,7 @@ until the next heartbeat and poll, and a failure was silent.
 ## The Reconcilers page
 
 The Reconcilers page shows the [reconcilers](reconcilers.md) of the controller,
-with the status and the three actions of `osapi client reconciler`. It is not
-built. osapi-io/osapi#2109 builds it.
+with the status and the three actions of `osapi client reconciler`.
 
 The page is at `/admin/reconcilers`. Its link in the Admin menu shows under
 `canCall("GetReconcilers")`. The page reads `GET /api/reconciler` through
@@ -822,22 +837,21 @@ owns, such as `agents.web-01`.
 ### What a user learns without the source
 
 The page adds no command, no endpoint and no SDK service. The `osapi-operations`
-skill names `osapi client reconciler` in its `references/fleet.md`. The build
-adds a `### Reconcilers (/admin/reconcilers)` section to the page of the UI in
-the docs, `docs/docs/sidebar/architecture/ui.md`. It also adds Reconcilers to
-the list of the Admin menu on that page. That list has Secrets, and the page has
-a section for it (osapi-io/osapi#2213).
+skill names `osapi client reconciler` in its `references/fleet.md`. The page of
+the UI in the docs, `docs/docs/sidebar/architecture/ui.md`, has a
+`### Reconcilers (/admin/reconcilers)` section. Its list of the Admin menu has
+Reconcilers.
 
 ### Files and tests
 
 - `ui/src/pages/reconcilers.tsx`: the page, its two polls and its actions.
 - `ui/src/components/domain/reconciler-detail.tsx`: the controllers and the
   results of one reconciler. It gets the handler of each action from the page,
-  as `AdmissionCard` gets `canWrite`. Thus `bun test` checks it with no catalog.
-  The table of the controllers shows only with its data. No Run shows without
-  its handler.
+  as `AdmissionCard` gets `canWrite`. Thus `reconciler-detail.test.tsx` renders
+  it with no page, under `WithCatalog`, which gives the colors of the status
+  words. The table of the controllers shows only with its data. No Run shows
+  without its handler.
 - The route in `App.tsx`, and the link in `navbar.tsx`.
-- The five operations in `ui/src/test/catalog.ts`.
 
 A click-through in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the
 page, its actions, its roles, and the audit entries and the spans of its calls.
