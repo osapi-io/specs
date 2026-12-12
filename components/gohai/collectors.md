@@ -82,17 +82,19 @@ its description, and whether it starts at boot. "Enabled" is the state of the
 unit file, not whether the unit runs now. The list has each installed unit, also
 one that systemd has not loaded, such as a stopped and disabled unit. Such a
 unit comes from `systemctl list-unit-files`, with the state `dead`, and its
-`unit_file_state` says why it does not start: `disabled`, `static` or `masked`.
-The list has the socket units and the timer units too. A socket, such as
-`ssh.socket`, starts its service when a connection comes, and osapi manages the
-socket of its broker. A timer, such as `fstrim.timer`, starts its service at the
-times of its calendar, and the `schedule` behavior of osapi deploys timers. Thus
-each item has a `kind`, `service`, `socket` or `timer`, and a service, its
-socket and its timer have the same name. On macOS, the services are the launchd
-daemons of the system domain, from `launchctl print system`. Each user can read
-that domain, so the agent reads it without sudo. There, "enabled" is the
-override that launchd keeps for the label. A daemon that launchd has not loaded,
-and that has an override, is in the list with the state `dead`.
+description comes from one `systemctl show`. When that read fails, the collector
+returns the error with the list. Its `unit_file_state` says why it does not
+start: `disabled`, `static` or `masked`. The list has the socket units and the
+timer units too. A socket, such as `ssh.socket`, starts its service when a
+connection comes, and osapi manages the socket of its broker. A timer, such as
+`fstrim.timer`, starts its service at the times of its calendar, and the
+`schedule` behavior of osapi deploys timers. Thus each item has a `kind`,
+`service`, `socket` or `timer`, and a service, its socket and its timer have the
+same name. On macOS, the services are the launchd daemons of the system domain,
+from `launchctl print system`. Each user can read that domain, so the agent
+reads it without sudo. There, "enabled" is the override that launchd keeps for
+the label. A daemon that launchd has not loaded, and that has an override, is in
+the list with the state `dead`.
 
 The live state of a service that osapi manages is not a fact. Examples are the
 sync status of chrony, and the package updates that the repository index has.
