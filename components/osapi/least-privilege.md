@@ -1314,9 +1314,9 @@ and an agent with no NATS join string (`nats://` or `tls://`). An agent with an
 config of the agent that gets this `ca_file`
 ([A second run](install.md#a-second-run)).
 
-The controller opens each file in `tls` with no link-following. A rotation that
-NATS does itself, when it reads the signed record, removes this grant
-(osapi-io/osapi#1984).
+The controller opens each file in `tls` with no link-following.
+[NATS makes its own next certificate](agent-join.md#nats-makes-its-own-next-certificate)
+is the design that removes this grant (osapi-io/osapi#1984).
 
 ### The rules for each component
 
