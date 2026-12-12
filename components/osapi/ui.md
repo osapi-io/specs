@@ -132,8 +132,9 @@ keys with the columns of `osapi client secret list`: the key, the version, when
 it changed and who changed it. A form writes a value to a new key or to a key of
 the table, under `canCall("PutSecret")`. Its value field is a password field,
 and it is empty again after each write. Each row has a delete button under
-`canCall("DeleteSecret")`. No API answer has a value, so the page has no value
-to show.
+`canCall("DeleteSecret")`. The page calls no method that answers a value. Only
+`osapi client secret reveal`, with `secret:reveal`, gives one. Thus the page has
+no value to show.
 
 Thus:
 
@@ -261,7 +262,8 @@ Each method has:
   the query or the body), its kind, its doc, whether it is required, the values
   of its enum, from a closed set or a `oneof` rule, and whether it is a secret.
 - the fields of the rows that it answers, as the CLI's output reads them: the
-  label, the `render` tag, and the fields of an object or of a list of objects.
+  label, the `render` tag, the `prefix`, the `none` text, the `decimals` of a
+  float, and the fields of an object or of a list of objects.
 - its calls: the calls that its examples make to other behaviors, under the call
   that made them, each one time. `behaviortest.Chains` runs each example on a
   fake host and records the calls, as `osapi dsl chain get` does. It takes
@@ -443,18 +445,24 @@ and ping had no entry, so a role that cannot run a command saw both enabled.
 The result of a method groups its rows by host and shows each field of the
 output by its label (`GenericRowsResult` in `result-card.tsx`). It formats a
 value by its `render` tag, as the CLI does: bytes as a size, such as 1.9 GB, a
-time in the one format, and a flag as yes or no. An object is one line, such as
-`total 1.9 GB, free 843.7 MB, used 253.2 MB`. A list of objects, such as the
-disks of a host, is one line for each item under the row. A host whose one row
-is only a list counts the items: `4 disks`. No behavior has a card of its own.
-Thus a new method gets its step, and a changed input or output changes its step,
-with no change to the UI. Before osapi-io/osapi#1027 the blocks of disk, memory
-and status had hand-written cards. Before osapi-io/osapi#1007 each behavior
-block had a hand-written form, call and card. The cards of packages and services
-read the nested lists of the hand-written domains after those became behaviors,
-and showed "0 packages" on each row (osapi-io/osapi#972, #1018). A click-through
-in the lab found them, which a type check of the UI does not
-([AGENTS.md](../../AGENTS.md#use-the-lab)).
+time in the one format, an age such as `3d`, and a flag as yes or no. An object
+is one line, such as `total 1.9 GB, free 843.7 MB, used 253.2 MB`. A list of
+objects, such as the disks of a host, is one line for each item under the row. A
+host whose one row is only a list counts the items: `4 disks`. No behavior has a
+card of its own. Thus a new method gets its step, and a changed input or output
+changes its step, with no change to the UI. Before osapi-io/osapi#1027 the
+blocks of disk, memory and status had hand-written cards. Before
+osapi-io/osapi#1007 each behavior block had a hand-written form, call and card.
+The cards of packages and services read the nested lists of the hand-written
+domains after those became behaviors, and showed "0 packages" on each row
+(osapi-io/osapi#972, #1018). A click-through in the lab found them, which a type
+check of the UI does not ([AGENTS.md](../../AGENTS.md#use-the-lab)).
+
+A float has the `decimals` of its column, such as `0.00` for a packet loss. The
+`prefix` of the column goes in front of a value. A field with no value shows the
+`none` text of its column. No value is an absent field, null, an empty string or
+list, or the zero `time.Time`. A row that has only `none` texts is a row. A
+skipped host shows why, as the CLI does under Details.
 
 Some behavior of a request is not clear from the code:
 
@@ -665,8 +673,9 @@ backoff. `requeue` has no tone, so it is gray, because a reconciler asks for it
 in normal work, such as a wait for a deadline. The `Outcome` field of
 `KeyResult` has the tag `render:"status"`, so `osapi client reconciler get`
 prints the outcome in the same color. Only the reconcile outcomes use the words
-`done` and `ended`, so no other status changes color. osapi-io/osapi#2226 adds
-the two words and the tag.
+`done` and `ended`, so no other status changes color. The catalog serves
+`StatusTones` as `status_tones`, so `useStatus` gives the same colors with no
+change to `ui/` (osapi-io/osapi#2226).
 
 ### The actions
 
@@ -733,8 +742,8 @@ The page adds no command, no endpoint and no SDK service. The `osapi-operations`
 skill names `osapi client reconciler` in its `references/fleet.md`. The build
 adds a `### Reconcilers (/admin/reconcilers)` section to the page of the UI in
 the docs, `docs/docs/sidebar/architecture/ui.md`. It also adds Reconcilers to
-the list of the Admin menu on that page. That list does not have Secrets
-(osapi-io/osapi#2213).
+the list of the Admin menu on that page. That list has Secrets, and the page has
+a section for it (osapi-io/osapi#2213).
 
 ### Files and tests
 
@@ -767,6 +776,21 @@ The tests cover the logic of the pages, the shared hooks and the shared
 components. They do not render a whole page against the API. Thus a
 click-through in the lab is still necessary
 ([AGENTS.md](../../AGENTS.md#use-the-lab)).
+
+One test compares the result rows with the CLI's. `ui/gen` renders the fleet
+response of each example of each served method through the row printer of the
+CLI, `command.Table`. It fixes the clock, uses UTC and no color, and writes the
+responses and the rows to `ui/src/test/gen/cli-rows.json`. `go generate` runs
+it, so `go-generate-check` fails a file that is not current. The test renders
+`GenericRowsResult` from the same response and the same catalog columns. It
+compares each host and each row with the CLI's: the hosts, the status, the
+message of a skipped host, `changed` and each cell.
+
+A value, or a list of values, is the text of the CLI's cell. An object and a
+list of objects are a layout, not data. Thus each word of the CLI's cell is in
+the field or the row of the UI, in order. `ui/gen` also writes `cells`, a
+behavior that no host runs. It has an age, a prefix, a zero time and a row with
+only a `none` text.
 
 A page reads the API through `usePolling` (`ui/src/hooks/use-polling.ts`): it
 calls at once and then at each interval, while `enabled`, and it drops an answer
