@@ -95,10 +95,10 @@ has. The two transports send the same signed request and get the same answer.
 
 ## The join string
 
-| Transport | Join string                                                                             |
-| --------- | --------------------------------------------------------------------------------------- |
-| NATS      | `tls://<host>:<port>?token=<token>&fp=SHA256:<hex>&user=<user>&pass=<password>&ns=<ns>` |
-| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                   |
+| Transport | Join string                                                                                                |
+| --------- | ---------------------------------------------------------------------------------------------------------- |
+| NATS      | `tls://<host>:<port>[,<host>:<port>...]?token=<token>&fp=SHA256:<hex>&user=<user>&pass=<password>&ns=<ns>` |
+| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                                      |
 
 - `token` is the join token. It admits the agent.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
@@ -122,9 +122,10 @@ The agent connects with one of these, in order:
 
 `join token create` never writes `creds` and `user` together.
 
-osapi-io/osapi#1673 designs a string with a host for each server of a cluster.
-When the controller trusts NATS by a CA, the string has `ca` and `sn` in place
-of `fp`. It is not built yet.
+The NATS string has a host for each server of `controller.join.urls`, with a
+comma between them (osapi-io/osapi#2256). When the controller trusts NATS by a
+CA, the string gets `ca` and `sn` in place of `fp`. That part is not built
+(osapi-io/osapi#2258).
 [A NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)
 has the design.
 
