@@ -56,15 +56,17 @@ sets it: a flag, an environment variable with the prefix `OSAPI_MCP_`, the file
 that `--config` (`-f`) names, and the default. `--debug` and `--config` are
 flags of each command. The other flags are flags of `serve`.
 
-| Key             | Flag             | Default                 | Is                                         |
-| --------------- | ---------------- | ----------------------- | ------------------------------------------ |
-| `debug`         | `--debug` (`-d`) | `false`                 | log at the debug level                     |
-| `lab.dir`       | `--lab-dir`      | `.`                     | the checkout of osapi-lab, with its `.lab` |
-| `lab.hub_state` | `--hub-state`    | `.osapi-lab`            | the state directory of the lab on the hub  |
-| `server.port`   | `--port`         | `8765`                  | the port on each address                   |
-| `github.owner`  | `--github-owner` | `osapi-io`              | the owner whose pull requests it reads     |
-| `audit.path`    | `--audit`        | `.lab/mcp/audit.log`    | the audit log, from `lab.dir`              |
-| `feedback.path` | `--feedback`     | `.lab/mcp/feedback.log` | the notes of `feedback`, from `lab.dir`    |
+| Key                               | Flag              | Default                 | Is                                                                   |
+| --------------------------------- | ----------------- | ----------------------- | -------------------------------------------------------------------- |
+| `debug`                           | `--debug` (`-d`)  | `false`                 | log at the debug level                                               |
+| `lab.dir`                         | `--lab-dir`       | `.`                     | the checkout of osapi-lab, with its `.lab`                           |
+| `lab.hub_state`                   | `--hub-state`     | `.osapi-lab`            | the state directory of the lab on the hub                            |
+| `server.port`                     | `--port`          | `8765`                  | the port on each address                                             |
+| `github.owner`                    | `--github-owner`  | `osapi-io`              | the owner whose pull requests it reads                               |
+| `audit.path`                      | `--audit`         | `.lab/mcp/audit.log`    | the audit log, from `lab.dir`                                        |
+| `feedback.path`                   | `--feedback`      | `.lab/mcp/feedback.log` | the notes of `feedback`, from `lab.dir`                              |
+| `telemetry.tracing.otlp_endpoint` | `--otlp-endpoint` | none                    | the OTLP gRPC endpoint that gets the spans, such as `localhost:4317` |
+| `telemetry.tracing.tls.enabled`   | `--otlp-tls`      | `false`                 | connect to that endpoint with TLS                                    |
 
 The environment variable of a key has the key in upper case, with `_` for each
 `.`: `OSAPI_MCP_SERVER_PORT`. A path that is not absolute is from `lab.dir`.
@@ -114,6 +116,43 @@ the line. The line must tell what the call acted on. The input schema permits
 only letters, digits and `._/:+-` in it, and 200 characters at most. Thus a text
 with a space or a quote cannot get into the line as a name. One word can, such
 as a token that has the shape of a name. A caller must not write a secret there.
+
+## The spans
+
+Each call of a tool is a trace. The server sends its spans to an OTLP endpoint
+when the config has one, as osapi does
+([Observability](../osapi/observability.md)). Without an endpoint it makes no
+span. The service name is `osapi-mcp`.
+
+```text
+tool.<name>                      each call of a tool, kind server
+├─ exec <program>                each command: ssh, gh, the osapi client
+├─ feedback.add, feedback.list   the notes
+└─ audit.write                   the audit line
+```
+
+A command has `process.executable.name` and `process.exit.code`, as in osapi. A
+span that failed has the error status and `error.type`, the type of the
+innermost error, as in nats-client.
+
+No span has an argument, a command line, an output or the text of an error,
+because each can have a secret in it. This is stricter than osapi, which puts
+the text of an error in the status. An error of this server can repeat an
+argument or the output of `ssh`. The audit line has the text and the `trace_id`
+of the call, so a person goes from a failed span to its error.
+
+A call of a tool that the server does not have is `tool.unknown`, because the
+caller made its name up. The server starts each trace, and does not continue the
+trace of a client. A client can write anything in its `tracestate`, and the
+spans would carry it.
+
+A command outside a call has no span. The server runs `lsof` for each request on
+loopback, also for a request that calls no tool. A trace for each would hide the
+traces of the tools. A read of a file of the checkout, such as the log of a
+test, has no span of its own. The span of the call has its time.
+
+When the server stops, it gives the last spans 5 seconds. An endpoint that does
+not answer does not stop a call.
 
 ## The tools
 
