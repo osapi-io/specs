@@ -396,7 +396,9 @@ An agent can be `Ready`, and the integration suite can pass, on a VM with a
 fault. The `vm_check` role finds such a fault. `lab.yml` runs it on each VM of
 the run after the agents are `Ready`. `just int` runs it on each VM that it
 tested, after the last suite. It changes nothing. A fault fails the run, and the
-output names the VM and the line that shows the fault.
+output names the VM and the line that shows the fault. The check of `just int`
+also fails when it does not reach a VM of the run, so it never passes with
+nothing checked.
 
 On Ubuntu and Debian, netplan writes the files of `systemd-networkd`. The role
 fails when one of these is true:
@@ -502,12 +504,17 @@ firewall and Tailscale.
 The lab installs each component as
 [Least privilege](../osapi/least-privilege.md#a-user-for-each-component) and the
 docs of osapi say: each component as its own system user, with only its own
-files. The agent of each VM runs this way, in osapi-io/osapi-lab#115. The hub
-part waits for osapi-io/osapi-lab#116, which waits for the users of
-osapi-io/osapi#1945. Until then, NATS and the controller run as the user of the
-hub. The lab follows the pages of osapi. When it needs a rule that they do not
-have, the rule goes into osapi's docs first. The lab has no mode with a root
-agent: osapi has no root agent.
+files. The agent of each VM runs this way, in osapi-io/osapi-lab#115. NATS and
+the controller do not: they run as the user of the hub.
+
+osapi-io/osapi-lab#116 had the work for the hub, and it is closed as not
+planned. The owner decides in osapi-io/osapi-lab#159 if NATS and the controller
+move to a Linux VM. Thus their two rows of the table, and
+[On the hub](#on-the-hub), are a design that is not built.
+
+The lab follows the pages of osapi. When it needs a rule that they do not have,
+the rule goes into osapi's docs first. The lab has no mode with a root agent:
+osapi has no root agent.
 
 | Component   | Where   | User                | Runs as                                                       |
 | ----------- | ------- | ------------------- | ------------------------------------------------------------- |
@@ -530,9 +537,19 @@ the units.
 ### On each VM
 
 The image bakes the binary and the lab's agent config, and no unit of osapi.
-`lab_agent` installs the agent on each VM that a run updates or clones, in
-`deploy`, `rebuild` and `bump`. `vm_inventory` puts a VM that the run clones in
-the group `vms_install`, and the role runs there too. The role:
+`lab_agent` installs the agent. A `bump` installs on each VM of the run. A
+`deploy` also installs each time on a VM that upgrades in place.
+
+In a `deploy` or a `rebuild`, `vm_inventory` puts each VM of the run in the
+group `vms_install`. This includes a VM that the run does not clone again. The
+role runs there too. It installs when one of these files does not exist:
+
+- `/var/lib/osapi/osapi.sha256`. The install writes it last. Thus the next
+  `deploy` finishes a first install that stopped (osapi-io/osapi-lab#163).
+- `/etc/systemd/system/osapi-agent.service`. `osapi uninstall` removes it, and
+  with no `--purge` it keeps the first file.
+
+The role does these steps. The first three are only for an install:
 
 1. Reads the behaviors from `osapi dsl behavior list`.
 2. Runs `osapi install --agent --privileged <each behavior>`. The image has the
@@ -578,7 +595,7 @@ person or an agent runs them by hand in the lab session, on each VM:
 
 ### On the hub
 
-**Build now**, in osapi-io/osapi-lab#116, after osapi-io/osapi#1945.
+This is a design that is not built. The start of this section tells why.
 
 NATS and the controller are launch daemons in `/Library/LaunchDaemons`, each
 with `UserName` and `GroupName` set to its own account. `hub_host` creates each
