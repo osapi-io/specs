@@ -1,9 +1,10 @@
 # The network config of a host
 
 This page is the design of osapi-io/osapi#2002. osapi-io/osapi#2229 built
-`netconfig` with its netplan provider. The rest is not built:
-osapi-io/osapi#2233, then osapi-io/osapi#2234. In parallel, it is
-osapi-io/gohai#846, then osapi-io/osapi#2235.
+`netconfig` with its netplan provider. osapi-io/osapi#2233 built the rescue with
+a checkpoint of NetworkManager. The rest is not built: the NetworkManager
+provider (osapi-io/osapi#2234). In parallel, it is osapi-io/gohai#846, then
+osapi-io/osapi#2235.
 
 `netconfig` is an internal behavior. It writes the network config of an
 interface and applies it, with one provider for each family of Linux. The
@@ -103,10 +104,14 @@ type Entry struct {
 ```
 
 `Config`, `DNS` and `Route` have the fields of the inputs of interface, dns and
-route, with no `rescue_after`. The route behavior reads the routes part with
-`get`, changes one route, and writes the list with `update`. Thus the route
-behavior no longer parses netplan YAML. The interface behavior reads the config
-part with `get` to tell `create` from `update`. The chain of a DNS write is
+route, with no `rescue_after`. The rule of `rescue_after` is a duration from 15
+s to 10 min. The `netconfig` behavior declares it, and the three behaviors
+require it. Thus the API refuses a bad value with 400, and sends no job
+(osapi-io/osapi#2273). `rescue.ValidDelay` is the check, and `rescue.Delay` uses
+it too. The route behavior reads the routes part with `get`, changes one route,
+and writes the list with `update`. Thus the route behavior no longer parses
+netplan YAML. The interface behavior reads the config part with `get` to tell
+`create` from `update`. The chain of a DNS write is
 `dns → netconfig → managedfile` on each family.
 
 The rescue delay is not in the input. The provider reads the job from the
@@ -298,7 +303,8 @@ dummy with the profile.
 
 The rescue takes its commands from the provider of the host. It finds the
 provider from `family.Detect`, as the agent does. It does not read the provider
-from the snapshot.
+from the snapshot. `internal/networkmanager` is the client of the checkpoints,
+over D-Bus.
 
 ### A rescue unit that starts again
 
@@ -430,6 +436,12 @@ The design depends on these facts. Each one needs a write on `fedora-1` or
   `/etc/NetworkManager/system-connections`, whose type is
   `NetworkManager_etc_rw_t`. `ausearch -m avc` on `fedora-1` shows no denial.
 - `ethernet.mtu` sets the MTU of a dummy.
+
+osapi-io/osapi#2233 measured the checkpoint on a lab VM of Fedora 42, with
+NetworkManager 1.52 and a dummy. `CheckpointRollback` put back the address of
+the device, the profile and its keyfile, and returned 0 for the device. A second
+rollback, and a destroy of the same checkpoint, fail with `InvalidArguments`
+"does not exist". An interface with no device gives `UnknownDevice`.
 
 ## What this page does not cover
 
