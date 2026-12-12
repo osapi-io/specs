@@ -1,8 +1,9 @@
 # The network config of a host
 
-This page is the design of osapi-io/osapi#2002. It is not built yet. The build
-is osapi-io/osapi#2229, then osapi-io/osapi#2233, then osapi-io/osapi#2234. In
-parallel, it is osapi-io/gohai#846, then osapi-io/osapi#2235.
+This page is the design of osapi-io/osapi#2002. osapi-io/osapi#2229 built
+`netconfig` with its netplan provider. The rest is not built:
+osapi-io/osapi#2233, then osapi-io/osapi#2234. In parallel, it is
+osapi-io/gohai#846, then osapi-io/osapi#2235.
 
 `netconfig` is an internal behavior. It writes the network config of an
 interface and applies it, with one provider for each family of Linux. The
@@ -17,17 +18,18 @@ that can cut a host off is confirmed or rolled back.
 
 ## Why one internal behavior
 
-Today dns, interface and route each have a provider for the Debian family that
-writes netplan YAML, and a provider for `linux` that only reads. Their eight
-write methods have `.On(behavior.PlatformDebian)` and `.Limited(...)`, which
-names this issue. Thus on `fedora-1` and `opensuse-1` the agent reports
-`skipped` for each of them.
+Each of dns, interface and route gives a typed part to `netconfig`, and the
+provider of the host makes the files of its program. Thus each of the three has
+one provider, which calls `netconfig`, for `debian` and `linux`. The route
+behavior reads its routes with `netconfig get`, so it parses no netplan YAML.
 
-With `netconfig`, each of the three behaviors gives a typed part to `netconfig`,
-and the provider of the host makes the files of its program. Thus dns, interface
-and route each have one provider, for `linux`. Their write methods have no `.On`
-and no `.Limited`. Thus the rule `linux` of `behavior validate` holds. The
-integration suite runs the writes on each VM of the lab.
+`netconfig` has a provider for the Debian family only, until the NetworkManager
+provider (osapi-io/osapi#2234). Until then, the eight write methods of the three
+behaviors keep `.On(behavior.PlatformDebian)` and `.Limited(netconfig.Limited)`.
+Thus on `fedora-1` and `opensuse-1` the agent reports `skipped` for each of
+them. With that provider, the write methods lose `.On` and `.Limited`, and the
+rule `linux` of `behavior validate` holds. The integration suite then runs the
+writes on each VM.
 
 The owner decided on 6 December 2026 that the family selects the program. The
 `family.Detect` of gohai already gives the family, so the selection needs no new
@@ -79,7 +81,9 @@ type UpdateInput struct {
 	Name   string   // the interface
 	Config *Config  // from interface
 	DNS    *DNS     // from dns
-	Routes *[]Route // from route: each route of the interface that osapi wrote
+		Routes []Route  // from route: each route of the interface that osapi keeps
+	// Metadata is what the caller keeps in the record of the file of the part.
+	Metadata map[string]string
 }
 
 // DeleteInput removes one part: config, dns or routes.
@@ -131,9 +135,9 @@ does when `dhcp6` is false.
 
 ## The netplan provider
 
-The code of the `netplan` behavior moves into the provider for `debian`, with no
-change to what it does. The YAML of dns, interface and route moves with it. It
-writes three files for each interface, `osapi-<name>.yaml`,
+The provider for `debian` has the code of the old `netplan` behavior, with no
+change to what a host sees. The YAML of dns, interface and route moves with it.
+It writes three files for each interface, `osapi-<name>.yaml`,
 `osapi-dns-<name>.yaml` and `osapi-<name>-routes.yaml`, under the netplan ID
 that `netplan status` gives. It refuses an interface that a match defines, and
 puts a dummy in `dummy-devices`. After the delete of a dummy, it runs
@@ -141,10 +145,12 @@ puts a dummy in `dummy-devices`. After the delete of a dummy, it runs
 `netplan apply`.
 
 Its pending change uses the check unit and the rescue unit of
-[pending changes](pending-changes.md). netconfig also has a provider for
-`linux`. Thus the root calls `generate`, `apply`, `check` and `ip link delete`
-become `RootOnPlatform(behavior.PlatformDebian, ...)`. The calls `rescue-start`
-and `rescue-stop` serve each provider.
+[pending changes](pending-changes.md). The root calls `generate`, `apply`,
+`check` and `ip link delete` are `RootOnPlatform(behavior.PlatformDebian, ...)`,
+because the provider for `linux` comes with osapi-io/osapi#2234. The calls
+`rescue-start` and `rescue-stop` serve each provider. The rescue keys its
+rescuer by the platform of the provider, which it takes from the family of the
+host.
 
 ## The NetworkManager provider
 
