@@ -134,8 +134,11 @@ does not have, the line has no tool and no input.
 A free text, such as a note of `feedback`, is not in the line, because a caller
 can write a secret in it. The line has `withheld`, the names of the arguments
 that it leaves out, and `record`, which names what keeps their text. For
-`feedback`, the record is the time of the note. The record can have all that the
-caller typed, so its file has the mode 0600, in a directory of the mode 0700.
+`feedback`, the record is the time of the note. For `vm_exec`, it is the ID of a
+record in `.lab/runs/`, which `run_status` reads.
+
+The record can have all that the caller typed, so its file has the mode 0600, in
+a directory of the mode 0700.
 
 An argument that names a thing, such as a VM, a repository or a run, stays in
 the line. The line must tell what the call acted on. The input schema permits
@@ -167,7 +170,7 @@ span. The service name is `osapi-mcp`.
 tool.<name>                      each call of a tool, kind server
 ├─ exec <program>                each command: ssh, gh, git, the osapi client
 ├─ feedback.add, feedback.list   the notes
-├─ run.put, run.get              the record of a run
+├─ run.put, run.get              the record of a run, or of a command of vm_exec
 ├─ audit.write                   the audit line
 └─ run.bump, run.int             the run in the background
    ├─ exec mise                  each recipe, which mise runs with just
@@ -177,7 +180,9 @@ tool.<name>                      each call of a tool, kind server
 The span of a run is under the call that started it, and ends after it. Thus a
 trace shows how long the run took, and each recipe in it. The audit line of the
 end of the run is in the same trace. `lab_session` has an `exec mise` for the
-lock playbook and an `exec ssh` for each read of the lock.
+lock playbook and an `exec ssh` for each read of the lock. `vm_exec` has an
+`exec ssh` between two `run.put`. Its exit code is the one of the command, and
+no span has the command or the VM.
 
 A command has `process.executable.name` and `process.exit.code`, as in osapi. A
 span that failed has the error status and `error.type`, the type of the
@@ -216,12 +221,11 @@ not answer does not stop a call.
 | `bump`          | session, targets, worktree of osapi      | the run, with its ID                                                                                     |
 | `int`           | session, VMs, clients, worktree of osapi | the run, with its ID                                                                                     |
 | `run_status`    | run ID                                   | the status of the run, its times, and the last 20 lines of its output                                    |
+| `vm_exec`       | VM, command                              | the exit code, the first 64 KiB of the output, and the ID of the record of the command                   |
 
-`lab_session`, `bump` and `int` change the lab. `feedback` adds a note to its
-file and changes nothing else. Each other tool only reads.
-
-`vm_exec` comes next (osapi-io/osapi-mcp#4). It runs one command on a VM, and
-gives its output.
+`lab_session`, `bump` and `int` change the lab. `vm_exec` runs a command on a
+VM, and the server handles it as a tool that changes the lab. `feedback` adds a
+note to its file and changes nothing else. Each other tool only reads.
 
 No tool runs `teardown` or changes a security setting of the lab, such as the
 firewall or the sudo rules. The tools for those come later
@@ -330,6 +334,102 @@ the osapi checkout beside osapi-lab. A refusal does not name the worktrees that
 are in that list, because a name can tell of a fix that is not public. With no
 checkout, `bump` builds the checkout of the inventory, and `int` uses
 `../osapi`.
+
+## A command on a VM
+
+An agent looks at a VM with `vm_exec`, also while the suite runs. The tool does
+not need the lock of the lab. It runs one shell command in a unit of systemd:
+
+```bash
+ssh -F .lab/ssh/config <vm> \
+  'exec sudo -n systemd-run --quiet --collect --pipe --wait --working-directory=/ \
+    -p DynamicUser=yes -p NoNewPrivileges=yes -p PrivateIPC=yes \
+    -p RestrictNamespaces=yes -p RestrictAddressFamilies=AF_NETLINK \
+    -p SystemCallArchitectures=native \
+    -p "SystemCallFilter=~io_uring_setup io_uring_enter io_uring_register socketpair" \
+    -p SystemCallErrorNumber=EPERM \
+    -p "InaccessiblePaths=/dev/shm /run/dbus -/run/osapi" \
+    -p MemoryMax=128M -p MemorySwapMax=0 -p TasksMax=64 -p CPUQuota=25% \
+    -p KillSignal=SIGKILL -p RuntimeMaxSec=70 timeout -k 5 60 sh -s'
+```
+
+### What the command cannot do
+
+The user of `ssh` has sudo with no password. A command with that user could
+change the firewall or the sudo rules of the VM, and no tool does that. A filter
+on the text of the command does not stop it, because a shell has many ways to
+write one command. Thus the command runs as a user that exists only for its
+unit.
+
+- **No root.** The unit has no new privileges, so the kernel ignores the setuid
+  bit of `sudo` and `su`. The sudoers of openSUSE permits each user to run each
+  command with the password of the target user. The password of each account is
+  locked, so no password opens it. If somebody sets one, only the flag stops
+  `sudo` there.
+- **No capabilities.** The command cannot make a namespace. In one of its own it
+  would have each capability, and could reach parts of the kernel that a user
+  with no rights cannot.
+- **No help from a daemon.** The command cannot open a Unix socket. Thus it
+  cannot ask systemd, logind or the broker of osapi to start a process for it.
+  With the system bus, a command could turn on linger for its user. logind then
+  starts a user manager, whose processes have no flag and no time limit.
+- **No network.** The command cannot open an IP socket, also not to the VM
+  itself. Thus it reaches no port of the VM, the hub or the internet, and looks
+  up no name. No argument of the tool changes that.
+- **No way around the two.** `io_uring`, `socketpair` and a program of a
+  different architecture get a socket past the rule of the address families. The
+  unit permits none of them. With `socketpair`, a command could write lines into
+  the journal.
+- **Nothing that stays.** The file system is read-only. The command has a `/tmp`
+  of its own, which systemd removes. `/dev/shm` is not there, and the IPC
+  objects are its own.
+- **No effect on a different command.** Each command has its own user, so it
+  cannot stop a second command or read its memory.
+- **Little effect on a suite.** Each command has 128 MiB of memory, 64 processes
+  and a quarter of one CPU. The server has no limit for the commands at the same
+  time, so many of them can slow a suite.
+
+The command stops after 60 seconds, with the exit code 124. A command that
+ignores the stop signal ends 5 seconds later, with 137. A process that it left
+in the background stops when the command ends, because systemd then kills each
+process of the unit. `timeout` alone does not do that.
+
+### What the command can do
+
+The command reads what each user of the VM can read. That is the processes with
+their arguments, the sockets, the addresses, the routes, the disks, and the
+files that are readable for all. `ps`, `ss`, `ip`, `df` and `free` work.
+`systemctl`, `journalctl`, `ping`, `curl` and a name lookup do not.
+
+Of osapi, it can read the list of the enabled behaviors and the checksum of the
+binary. It cannot read the config, a key, a credential, the state, the journal,
+or the environment of a process of a different user. A secret in the arguments
+of a process is open to the command, as to each user of that VM. A secret in a
+file that is readable for all is open too.
+
+A command that needs root, the journal or the network waits for the approval of
+an owner (osapi-io/osapi-mcp#5).
+
+### The text of the command
+
+The server sends the command on stdin and not as an argument. Thus its text is
+not in the list of processes or in the log of sudo. A program that the command
+starts is in that list with its arguments, and each user of the VM can read
+them. Thus a caller writes no secret in a command.
+
+The audit line has the VM and the ID of a record, and not the command. The
+server writes the command to `.lab/runs/<id>/run.json` before it runs, and adds
+the exit code after. The record does not have the output.
+
+`run_status` gives the command only to the caller that sent it. For a tailnet
+caller, that is the same login, node and tags. For a loopback caller, it is the
+same process, so an agent that restarts does not get the text again. Each other
+caller gets the VM, the times and the exit code. The ID has a random part, so a
+caller cannot guess it. The user of the server on the driver can read the file.
+
+The command has no stdin. An exit code that is not zero is a result, not an
+error of the tool. `ssh` gives 255 when it cannot reach the VM, and the output
+then has its message. The tool gives the first 64 KiB of the output.
 
 ## Not covered here
 

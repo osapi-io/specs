@@ -21,8 +21,13 @@ Two attackers, and the design makes a different promise to each.
 
 **A job sender** holds an API token or NATS credentials. The sender can only
 queue jobs. The agent validates each job before it acts, so the sender can do
-what the enabled behaviors allow and nothing more. Today the sender gets more:
-command exec and docker exec run what the job says, as root.
+what the enabled behaviors allow and nothing more.
+
+Today the sender can get more, when `agent.command.enabled` is true. Command
+exec then runs what the job says, as the user of the agent, `osapi`. Docker exec
+runs `docker exec` as root, through a privileged step that is
+`RootEquivalent()`. The setting is off by default, as
+[Command exec and docker exec](#command-exec-and-docker-exec) tells.
 
 **A taken-over agent** is code that runs as the `osapi` user, for example
 through a bug in the agent. It skips the agent's validation and sends its own
@@ -1268,6 +1273,7 @@ writes the key.
 | `/var/lib/osapi/nats/pki`               | `osapi-nats:osapi-nats`             | 0711 | `nats.server.key_dir`                                    |
 | `/var/lib/osapi/nats/pki/nats-auth`     | `osapi-nats:osapi-nats`             | 0700 | the operator, the account and the credentials            |
 | `/var/lib/osapi/nats/pki/tls`           | `osapi-nats:osapi-nats`             | 2770 | the certificate of NATS, which the controller rotates    |
+| `/var/lib/osapi/nats/pki/jetstream`     | `osapi-nats:osapi-admin`            | 2750 | the key of the JetStream store, which NATS makes         |
 | `/var/lib/osapi/controller`             | `osapi-controller:osapi-admin`      | 2711 | the state of the controller; the admin passes through it |
 | `/var/lib/osapi/controller/pki`         | `osapi-controller:osapi-admin`      | 2750 | `controller.pki.key_dir`                                 |
 | `/var/lib/osapi/controller/secrets.key` | `osapi-controller:osapi-admin`      | 0640 | the key of the `default` vault                           |
@@ -1337,10 +1343,10 @@ is the design that removes this grant (osapi-io/osapi#1984).
   before the admin joined the group does not have the group. The admin logs in
   again. `sg osapi-admin -c "<command>"` also works.
 - The keys of NATS in its `nats-auth`, such as `operator.nk` and `account.nk`,
-  stay 0600 with `osapi-nats`, because no admin command reads them.
-  `osapi pki key create` writes the JetStream key with mode 0640. Which path,
-  owner and directory let both NATS and `osapi-admin` read that key is a
-  decision (osapi-io/osapi#2068).
+  stay 0600 with `osapi-nats`, because no admin command reads them. NATS makes
+  the JetStream key at its first start, with mode 0640, in `jetstream`. The
+  set-group-ID bit of that directory gives the key the group `osapi-admin`, so
+  `osapi pki key get --name jetstream` runs with no root (osapi-io/osapi#2068).
 - The private key of the agent is the exception to the 0640 rule. It stays 0600,
   because no admin command needs its private part. Its public files are 0640
   with `osapi-admin`, so `osapi pki key list` and `get` read them.

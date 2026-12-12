@@ -38,8 +38,8 @@ below.
 **Retry.** Put `Retry` on a step. The consumer does not need a loop.
 
 **Results from many hosts.** One step that targets twenty machines returns
-twenty results. Each one succeeded, failed, changed or was skipped
-independently.
+twenty results. Each one succeeded, failed, changed, was skipped or found no
+item, independently.
 
 ## Guards ask what happened; predicates ask what a host is
 
@@ -62,10 +62,29 @@ OnlyIfAnyHostChanged   OnlyIfAllHostsChanged
 The variants for each host exist because a step on twenty machines has twenty
 results. "Any host failed" and "all hosts failed" need different next steps.
 
-A host failed when its `Status` is `failed`. It also failed when it has an
-`Error` and its `Status` is not `skipped` (`HostFailed` in
-`internal/engine/bridge.go`). A skipped host with an error is not a failure.
-Thus `OnlyIfAnyHostFailed` does not start for it.
+A host failed when its `Status` is `failed` or `timeout`. It also failed when it
+has an `Error` and its `Status` is not `skipped` or `not_found` (`HostFailed` in
+`internal/engine/bridge.go`). A skipped host with an error is not a failure. A
+`not_found` host is not a failure either: it is a read that found no item on the
+host. Thus `OnlyIfAnyHostFailed` does not start for them. A host that timed out
+did not answer, so nobody knows if the operation ran there.
+
+Only a read gives `not_found`, as in the job list of osapi
+([The status not_found](../osapi/job-system.md#the-status-not_found)). Each host
+step tells its kind when `pkg/orchestrator/ops.go` makes it:
+
+- `reads(target)`: a get or a list
+- `writes`: a write that the runner can retry
+- `unsafeWrite`: a write that the runner retries only with `RetryUnsafe`
+
+osapi answers a read of one host that finds no item with a 404 of the reason
+`not_found`, a `client.NotFoundError` of the SDK. The step makes it one host
+result `not_found`. The target is its host, and the message of the 404 is its
+error. The step does not fail.
+
+A write or an action keeps that 404 as the error of the step, because it did not
+make the change. A 404 of a different reason is an error of each step. The
+renderer prints `not found:` and the error, in the color of `skipped`.
 
 A broadcast step fails when one or more of its hosts fail. The step keeps the
 result of each host, so that a guard on a later step can examine them. The error
