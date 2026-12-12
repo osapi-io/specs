@@ -19,7 +19,7 @@ It ships nothing. Its content is:
             Mac (hub)                        your machine on the tailnet
    ┌──────────────────────────┐           ┌──────────────────────────────┐
    │ osapi nats server :4222  │◄──────────│ uv run ansible-playbook      │
-   │ osapi controller  :8080  │ Tailscale │ osapi client, agent (macos)  │
+   │ osapi controller  :8080  │ Tailscale │ osapi client                 │
    │ jaeger     :4317, :16686 │           └──────────────────────────────┘
    └────────────▲─────────────┘
                 │ vmnet, the subnet's .1
@@ -38,8 +38,9 @@ systemd as the user `osapi`, with the root broker of osapi
 `osapi install --agent` on each VM that a run reaches, and the install writes
 the units of the agent, of the broker and of the rescue of a pending change
 (osapi-io/osapi#1707). Agents connect out to NATS. Thus nothing needs a route
-into a VM. A VM gets to the hub at the `.1` address of its vmnet subnet. A
-remote machine gets to the hub by its tailnet name.
+into a VM. A VM gets to the hub at the `.1` address of its vmnet subnet. Your
+machine gets to the hub by its tailnet name. It is not an agent, because the
+agent of osapi does not start on macOS.
 
 Today the NATS server and the controller run as the user of the hub.
 [Each component as its own user](#each-component-as-its-own-user) has the design
@@ -49,7 +50,6 @@ Each process sends its traces to Jaeger on the hub, over OTLP gRPC on 4317:
 
 - the controller to `127.0.0.1`
 - the agent of a VM to the `.1` address of the subnet
-- a remote agent to the tailnet name
 
 There is one collector, because one trace goes from the controller through NATS
 to an agent. The UI has no authentication, and a trace can hold request data.
@@ -274,7 +274,7 @@ this order:
   and builds an image again when the image is missing or the fingerprint is
   different. Before a build, the role makes a join token for the VM, which
   admits one agent, because the join string goes into the image. The token
-  expires in `lab_join_expires_hours`, 24. A VM that boots from an image spends
+  expires in `lab_join_expires`, 24 hours. A VM that boots from an image spends
   its token. So when the record `vms/<vm>.source` names an image and that VM no
   longer exists, the image is spent, and the role bakes it again before it
   clones the VM. `just rebuild <vm>` also bakes a new one. Each image gets its
@@ -593,9 +593,7 @@ The tradeoff, on the hub:
 Jaeger stays a launchd agent of the user of the hub. It is not part of osapi,
 and the docs of osapi make no rule for it. Its UI listens only on the tailnet
 address. Each VM also stays a launchd agent, because Tart needs the `HOME` of
-the user ([One launchd agent for each VM](#why-it-is-built-this-way)). The
-remote agent of `just agent` runs on the machine of a person, and this section
-does not change it.
+the user ([One launchd agent for each VM](#why-it-is-built-this-way)).
 
 ## Why it is built this way
 
@@ -605,7 +603,6 @@ what its examples say. It cannot show what an operator sees:
 
 - many agents that answer one broadcast
 - a distribution that osapi does not support
-- a Mac agent that skips almost everything
 - a restart under systemd
 
 The lab shows those.
@@ -808,19 +805,13 @@ these files for auth from before osapi-io/osapi#1523.
 | setup      | the server's own setup and heartbeat          | `nats/setup.creds` on the hub      |
 | controller | the controller, and the `nats` CLI of the lab | `nats/controller.creds` on the hub |
 | revocation | the controller, to cut a removed agent        | `nats/system.creds` on the hub     |
-| each agent | the agent of one VM, or the remote agent      | minted by the controller at a join |
+| each agent | the agent of one VM                           | minted by the controller at a join |
 
 A VM joins as a host of an operator does. `lab_images` makes a join token for
 each image with `osapi controller join token create --uses 1`, and the image
 bakes only its join string, in `agent.join`. The agent joins at its first boot:
 the token admits it, and the controller mints its NATS user. `auto_admit` is
-off, so a request with no token waits for a person. The remote agent,
-`just agent`, joins with a token of its own, whose join string dials the tailnet
-name. Until it joins, the `client` role keeps the config that holds the token
-while the token has an hour left, rather than make a new one-use token on each
-run (osapi-io/osapi-lab#90). A run with the controller down, such as
-`just stop controller` or `just ssh` after it, makes no token. It writes the
-remote agent's config at the next run with the controller up.
+off, so a request with no token waits for a person.
 
 The join string of a VM dials the gateway of tart's network, `192.168.64.1`. The
 certificate of the hub names its tailnet name, and a CA that the VM trusts
