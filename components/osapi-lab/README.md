@@ -373,6 +373,20 @@ it, `lock_session_ttl` hours (2) after its last run, not after its first. The
 lock reads the time with BSD `date` or GNU `date`. It keeps a session whose time
 it cannot read, and does not break it.
 
+A Mac that sleeps stops the run, and the run keeps the lock. On 12 December 2026
+a session held the lab for more than an hour in this way, for some minutes of
+work (osapi-io/osapi-lab#171). Thus each recipe with a mode, `int`, `lock` and
+`lab-session` hold the Mac awake with `caffeinate -i -s`. The hold ends with the
+shell of the recipe, also when somebody kills it. `lab-session` starts the hold
+before it asks for the lock, so the hold covers the wait, the command and the
+unlock.
+
+`-s` operates only on AC power. On battery, `-i` still stops the sleep of an
+idle Mac, but not each other sleep, such as when somebody closes the lid. The
+hold does not cover the time between `just lock` and `just unlock`, because the
+shell of `just lock` ends when it has the lock. A machine with no `caffeinate`
+gets no hold.
+
 The lock play refuses a run whose inventory has no hub: it would hold nothing
 (osapi-io/osapi-lab#93).
 
@@ -414,6 +428,25 @@ tools, `apparmor-utils` or `policycoreutils`. The work on the root broker found
 two failures that only SELinux shows: it refused the mounts over the shadow
 files, and it denied `ping` the files of the broker
 ([osapi#1943](https://github.com/osapi-io/osapi/pull/1943)).
+
+On a VM with SELinux, the role also fails when a file of a local file system has
+the type `unlabeled_t`. The kernel gives this type to a file with no label, or
+with a label that the policy does not know. The policy of the agent must not
+allow it. In complain mode, each read of such a file makes a record. When the
+policy enforces, the read fails.
+
+Two base images ship such a file, and the bake repairs each one:
+
+- openSUSE ships `/var/tmp/zypp.tmp`, the temp directory of zypper. The bake
+  removes it before zypper runs, and zypper makes it again with a label. zypper
+  downloads into that directory and moves each file to `/var/cache/zypp`, and a
+  move keeps the label. Thus each new index was `unlabeled_t` too
+  (osapi-io/osapi-lab#167). `restorecon` cannot repair the directory, because
+  the policy has no default label for it.
+- Fedora ships `/boot/lost+found`. The bake repairs it with `restorecon`.
+
+This repairs the images of the lab only. A host that a person installs from the
+same openSUSE image still has the directory.
 
 ## The MCP server
 

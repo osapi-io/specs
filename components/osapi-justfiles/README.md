@@ -1,11 +1,11 @@
 # osapi-justfiles
 
-`osapi-justfiles` is a library of shared `just` recipes. It has no Go, no tool
-and no service. It runs only recipes and the shell that they call. It exists so
-that a convention for more than one repository is written one time, not nine
-times.
+`osapi-justfiles` is a library of shared `just` recipes. It has no service. It
+has recipes, the shell that they call, and one Go module, the check of the shape
+of the tests. It exists so that a convention for more than one repository is
+written one time, not nine times.
 
-It has six modules, 50 recipes and 32 override variables.
+It has six modules, 51 recipes and 32 override variables.
 
 | Module       | What it is for                                                          |
 | ------------ | ----------------------------------------------------------------------- |
@@ -114,19 +114,19 @@ block for each tool. The prefix is the name of the module, except for
 `docusaurus`, whose recipes are `docs-*`. The group tells what the recipes are
 for, not which tool runs them.
 
-| Module       | Group     | Recipes |                                                                                                                                                                                                                                                                                                                                           |
-| ------------ | --------- | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ansible`    | `ansible` |       6 | `ansible-deps`, `ansible-fmt`, `ansible-fmt-check`, `ansible-lint`, `ansible-run`, `ansible-test`                                                                                                                                                                                                                                         |
-| `docusaurus` | `docs`    |      10 | `docs-build`, `-bump`, `-clean`, `-deploy`, `-deps`, `-fmt`, `-fmt-check`, `-generate`, `-serve`, `-start`                                                                                                                                                                                                                                |
-| `go`         | `go`      |      22 | `go-ci-checks`, `go-cover-merge`, `go-dead-check`, `go-deps`, `go-fmt`, `go-fmt-check`, `go-generate`, `go-mod`, `go-mod-bump`, `go-mod-check`, `go-run`, `go-test`, `go-test-name-check`, `go-unit`, `go-unit-cov`, `go-unit-cov-check`, `go-unit-cov-gaps`, `go-unit-cov-map`, `go-unit-int`, `go-unit-plan`, `go-unit-shard`, `go-vet` |
-| `just`       | `just`    |       2 | `just-fmt`, `just-fmt-check`                                                                                                                                                                                                                                                                                                              |
-| `md`         | `md`      |       2 | `md-fmt`, `md-fmt-check`                                                                                                                                                                                                                                                                                                                  |
-| `react`      | `react`   |       8 | `react-build`, `react-deps`, `react-dev`, `react-fmt`, `react-fmt-check`, `react-generate`, `react-lint`, `react-test`                                                                                                                                                                                                                    |
+| Module       | Group     | Recipes |                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | --------- | ------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ansible`    | `ansible` |       6 | `ansible-deps`, `ansible-fmt`, `ansible-fmt-check`, `ansible-lint`, `ansible-run`, `ansible-test`                                                                                                                                                                                                                                                                |
+| `docusaurus` | `docs`    |      10 | `docs-build`, `-bump`, `-clean`, `-deploy`, `-deps`, `-fmt`, `-fmt-check`, `-generate`, `-serve`, `-start`                                                                                                                                                                                                                                                       |
+| `go`         | `go`      |      23 | `go-ci-checks`, `go-cover-merge`, `go-dead-check`, `go-deps`, `go-fmt`, `go-fmt-check`, `go-generate`, `go-mod`, `go-mod-bump`, `go-mod-check`, `go-run`, `go-test`, `go-test-name-check`, `go-test-shape-check`, `go-unit`, `go-unit-cov`, `go-unit-cov-check`, `go-unit-cov-gaps`, `go-unit-cov-map`, `go-unit-int`, `go-unit-plan`, `go-unit-shard`, `go-vet` |
+| `just`       | `just`    |       2 | `just-fmt`, `just-fmt-check`                                                                                                                                                                                                                                                                                                                                     |
+| `md`         | `md`      |       2 | `md-fmt`, `md-fmt-check`                                                                                                                                                                                                                                                                                                                                         |
+| `react`      | `react`   |       8 | `react-build`, `react-deps`, `react-dev`, `react-fmt`, `react-fmt-check`, `react-generate`, `react-lint`, `react-test`                                                                                                                                                                                                                                           |
 
 Four recipes take arguments, and the name does not tell you. `docs-bump` needs a
 `version`. `go-run` takes any number of arguments and gives them to `go run`.
 `go-unit-shard` needs a `shard` and its `packages`. `ansible-run` needs a
-`playbook`, and gives more arguments to `ansible-playbook`. The other 46 take
+`playbook`, and gives more arguments to `ansible-playbook`. The other 47 take
 none.
 
 Until all repositories change, the old names, `docusaurus-*` and `run`, still
@@ -197,7 +197,7 @@ An empty default and a missing default look the same in a table that prints
 neither. But they are opposite facts. The first means that a consumer need not
 act. The second means that the consumer must act. The header block of each
 module declares thirty-one variables. `go_packages` is declared at
-`go/go.just:219`, next to the recipe that uses it.
+`go/go.just:228`, next to the recipe that uses it.
 
 `go-test-name-check` fails on a test file that has no production file of the
 same name in its directory. Each entry of `go_test_name_skip` is a directory or
@@ -209,13 +209,14 @@ reader and a writer.
 
 ## What a consumer may depend on
 
-Consumers depend on 50 recipe names and 32 variable names, and nothing in the
+Consumers depend on 51 recipe names and 32 variable names, and nothing in the
 repository declares them.
 
-**The contract is the content of `main`.** There is no release, no tag, no
-version number and no deprecation path. If somebody renames a recipe on `main`,
-each consumer gets the new name at its next `just fetch`. Thus you can depend on
-the names above as `main` has them today, and on nothing about tomorrow.
+**The contract of the recipes is the content of `main`.** They have no release,
+no tag, no version number and no deprecation path. If somebody renames a recipe
+on `main`, each consumer gets the new name at its next `just fetch`. Thus you
+can depend on the names above as `main` has them today, and on nothing about
+tomorrow.
 
 Each module pins the tools that it calls, but nothing pins the module. `md` pins
 mdformat 1.0.0, mdformat-gfm 1.0.0 and Python 3.13. `go` pins a coverage target
@@ -251,9 +252,60 @@ A consumer of `go` does these things:
 A consumer that does not enable a formatter gets no check of that formatter, and
 no error. The check passes.
 
+## The check of the shape of the tests
+
+`go/testshape` is the only Go module of the repository. It is a command that
+reads the test files of a repository. It fails on two breaks of the Test file
+conventions, which the `CONTRIBUTING.md` of each Go repository has:
+
+- a second test method for one function, such as `TestGetWithALabel` beside
+  `Get`, when no function has the full name
+- a testify assertion with a custom message, or its `f` form
+
+The check reads the syntax tree of Go, so it is a program and not a recipe. It
+is a Go module of its own, so that a consumer gets no other dependency from this
+repository.
+
+A consumer takes it in two steps. It records the command in its `go.mod`:
+
+```sh
+go get -tool github.com/osapi-io/osapi-justfiles/go/testshape@latest
+```
+
+Then it adds the recipe to its own quick checks, which `just test` and CI run:
+
+```
+go_extra_quick_checks := "go-test-shape-check"
+```
+
+The recipe is not in `go_shared_quick_checks`. Each consumer gets the recipes
+from `main`, but the command from its own `go.mod`. Thus a shared check fails in
+each consumer that did not record the command.
+
+A consumer that has breaks when it takes the check lists them in
+`.testshape-known.txt` at its root. A line is `message <file> <count>` or
+`method <file> <name>`. The check fails for a line that no longer matches, so a
+fix also changes the list. A consumer with no breaks has no such file. A test
+file states an exception with `//testshape:allow <rule> <reason>`, where the
+rule is `method` or `message`.
+
+`just testshape-test` checks the module. It fails when the module is not tidy,
+not formatted, or breaks its own rules, when `go vet` or a test fails, and when
+the coverage is less than 100%. `just test` runs it, and so does the workflow
+`go.yml`. CI installs the Go version that the `go.mod` of the module names. A
+consumer cannot have a lower Go version than that. Thus the `go.mod` names the
+first release of a Go minor, such as `1.27.0`, and not the patch release that
+the repositories build with.
+
+The module has a release, and the recipes do not. Go finds a module in a
+subdirectory by a tag that starts with the path of that directory, such as
+`go/testshape/v0.1.0`. A tag such as `v0.1.0` gives it no version. A change to
+the check gets to a consumer only when its `go.mod` names the new version.
+
 ## How big it is
 
-There are six modules, 50 recipes and 32 override variables.
+There are six modules, 51 recipes and 32 override variables, and one Go module
+of about 870 lines, without its tests.
 
 ## Known limitations
 
@@ -277,7 +329,7 @@ about their shell becomes incorrect.
 The content of the six module READMEs. Each one documents the interface of the
 file next to it.
 
-The contributor conventions of the repository, its `Dockerfile` and its five
+The contributor conventions of the repository, its `Dockerfile` and its six
 GitHub workflows.
 
 If each recipe is correct. This page describes the contract, not if a recipe

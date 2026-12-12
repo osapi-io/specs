@@ -99,8 +99,8 @@ the install, the agent sends each root operation through the broker.
 
 `behavior.Local()` marks the `install` behavior. The `internal` rule then
 accepts a behavior that no other behavior requires: a local command runs it. The
-API does not serve it. A later change can serve it, to install and upgrade the
-agents of a fleet (osapi-io/osapi#1954).
+API does not serve it yet. [Through the controller](#through-the-controller) is
+the design that serves it.
 
 ## A second run
 
@@ -156,6 +156,86 @@ prints, with `ErrJoinNotNATS` (osapi-io/osapi#2199).
 the NATS credentials, the rescue units, the socket of the broker, each unit, the
 restarts, and the owner and the mode of each file (osapi-io/osapi#2044). It
 prints each step that the install would change. It changes nothing.
+
+## Through the controller
+
+osapi-io/osapi#1954 builds this. It is not built. The controller runs the
+install as a job, on a host that has an agent. The owner decided on 8 December
+2026 that it comes before the Cluster reconciler, as the base of the install on
+two hosts (osapi-io/osapi#1991).
+
+- `install` becomes a served behavior. It loses `behavior.Local`, and gets a
+  route and the commands `osapi client node install get`, `update` and `delete`
+  with `--target`. Each write stays `.AdminOnly()`.
+- The agent runs it as it runs each behavior. Each root operation of the chain
+  goes through the broker. It is a privileged step or a declared call of
+  `group`, `user`, `directory`, `file`, `service` or `sysctl`. `semodule` and
+  `apparmor_parser` run in the process of the command today, through
+  `RunsIfPresent`. They become declared calls.
+- It adds a role, `nats` or `controller`, to a host that runs an agent, and it
+  upgrades the components of a host. It cannot put the first agent on a host,
+  because a host with no agent has no path for a job. That agent comes from
+  `sudo osapi install --agent`, or from
+  [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) over SSH.
+- A new controller host gets the NATS credentials and the keys that it needs in
+  the request. The controller seals them to the key of the agent of the host, as
+  it seals the secrets of a job ([Secrets](secrets.md)). osapi-io/osapi#1991
+  builds that part.
+
+A topology file that osapi-orchestrator runs is not part of the design. The
+owner decided on 8 December 2026 that the Cluster reconciler places NATS and the
+controller (osapi-io/osapi#1991), so the Cluster spec is the topology.
+
+### The binary of an upgrade
+
+The install runs the binary at `binary`, and today a person puts it there.
+Through the controller, the binary comes from the object store.
+`osapi client file upload` stores it, and the request names the object and its
+SHA-256. The agent reads the object over NATS, because an agent reaches NATS and
+nothing else ([Agent join](agent-join.md#why-nats-is-the-transport)).
+
+The agent writes the binary under its own state directory. Then a privileged
+step opens that file through the guard, checks its SHA-256 as root, and copies
+it to `binary` from the same descriptor. Thus the agent cannot change the file
+between the check and the copy. The binary does not go in the input of the step:
+the content field of a step of managedfile holds at most 48 KiB.
+
+An upgrade of the agent restarts the agent that runs the job. Thus the agent
+writes the result of the job first, and then asks the broker to restart its own
+unit. The next `install get`, or the next reconcile of the host, reads the
+version that the new agent reports.
+
+### The trust
+
+Each step of the install writes a unit, a config or a binary of a service that
+root starts. Thus the behavior is `RootEquivalent()`, and its docs page says so.
+A host takes part in the install through the controller only when it enables the
+behavior, with `sudo osapi agent privileged enable --name install`. The broker
+then runs the steps that `install` declares or names with `UsesSteps`
+([Enabled behaviors](least-privilege.md#enabled-behaviors)). A taken-over agent
+on such a host has root. A host that does not enable it keeps the limits of its
+enabled list.
+
+### Audit and spans
+
+The route writes the audit entry of each request. The join string and the sealed
+credentials are `secret.Value` inputs, so the entry has them replaced. The job
+has its chain, with each root step of the broker
+([Root steps in the chain record](least-privilege.md#root-steps-in-the-chain-record)).
+The spans are those of a job, of each call of a behavior, and of each request to
+the broker
+([The spans of the broker](least-privilege.md#the-spans-of-the-broker)). The
+design adds no span of its own.
+
+### What a user learns without the source
+
+`osapi client node install get`, `update` and `delete` come from the definition,
+as the commands of each served behavior do. Their CLI pages and their API pages
+come from the same definition ([Behaviors](behaviors.md)). The `osapi` skill
+names the commands in `references/behaviors.md`, with their `--json` use and a
+link to the docs page of the behavior. That page says that the behavior is
+`RootEquivalent()`, and that a host enables it with
+`osapi agent privileged enable --name install`.
 
 ## Platforms
 

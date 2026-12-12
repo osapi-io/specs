@@ -56,7 +56,7 @@ operating system.
 
 | Subject                                           | What it answers                                                                                                                                                                                   |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [The message bus](transport.md)                   | What NATS carries, its namespaces, the three things that osapi cannot control, and the server that each process is on                                                                             |
+| [The message bus](transport.md)                   | What NATS carries, its namespaces, the three things that osapi cannot control, the server that each process is on, and a cluster that an admin runs                                               |
 | [The job system](job-system.md)                   | How work gets to a host, what is guaranteed, the three limits, the five statuses, and one request from start to end                                                                               |
 | [Providers](providers.md)                         | How the work occurs on the machine, the idempotency rule, the four patterns                                                                                                                       |
 | [Behaviors](behaviors.md)                         | A typed definition that the routes, permissions, CLI commands and schemas come from, and the rules that `behavior validate` checks                                                                |

@@ -103,7 +103,9 @@ Each repository gets `osapi-justfiles` through a justfile recipe, at the commit
 that `main` is at when the recipe runs. The recipe writes that commit to
 `.just/remote/VERSION`, and prints it. No repository asks for a different
 commit, so a merge gets to each repository at its next `fetch`. Each repository
-ignores `.just/` in git.
+ignores `.just/` in git. The exception is the Go module `go/testshape`, the
+[check of the shape of the tests](components/osapi-justfiles/README.md#the-check-of-the-shape-of-the-tests).
+A Go repository records its version in `go.mod`.
 
 `md` goes to all nine consumers, `just` to eight, `go` to six, and `react`,
 `docusaurus` and `ansible` to one each. Thus **a change to `md.just` has the
@@ -215,9 +217,9 @@ incoming Go connection and no outgoing connection. gohai will have one outgoing
 connection, to osapi, as the next paragraph tells.
 
 **The effect of a change does not follow the size of the repository.**
-`osapi-justfiles` has no Go code, and it goes to nine repositories.
-`nats-server` has twelve Go files, and it forces a logging decision on the
-largest repository.
+`osapi-justfiles` has one small Go module, and its recipes go to nine
+repositories. `nats-server` has few Go files, and it forces a logging decision
+on the largest repository.
 
 **Two repositories wrap the two ends of the same upstream library.** The
 reconnection policy and the logging that a consumer needs are decided in the
