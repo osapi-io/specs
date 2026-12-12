@@ -371,16 +371,22 @@ one again and makes no other. For each other record, such as a request or a
 switch of an earlier rotation, NATS logs a warning and does nothing.
 
 Each reader takes the records of a rotation in the order of their serials, so
-that an older signed record has no effect:
+that an older signed record has no effect. This part is built, for the rotation
+of today:
 
-- Each agent keeps the highest serial of `pki.cert.nats` that it took, in a file
-  beside the CA file of its join. It refuses a signed record with a lower
-  serial. It writes its CA file only when `current` or `next` of the record is a
-  certificate that it trusts now.
-- The controller keeps the highest serial that it wrote, in the `reconcile`
-  bucket. No agent can write that bucket when NATS has users or an operator.
-  With `auth.type` `none`, the handshake of step 3 is the check. The controller
-  refuses a record with a lower serial.
+- Each agent keeps the serial of the last record of `pki.cert.nats` that it
+  took, in `nats-cert-serial` beside the CA file of its join. It refuses a
+  signed record with a lower serial. It writes its CA file only when `current`
+  or `next` of the record is a certificate that the file holds now. An agent
+  that trusts the `nats.crt` of the server itself checks the serial too, before
+  it reports `next`.
+- The controller keeps the highest serial that it wrote, in the key
+  `certserial.nats` of the `reconcile` bucket. No agent can write that bucket
+  when NATS has users or an operator. With `auth.type` `none`, the handshake of
+  step 3 is the check. The controller reads a record with a lower serial as no
+  record. At its start, it then writes a record with a serial above it. Each
+  write of a record writes its serial there, unless a different controller wrote
+  a higher one.
 
 NATS keeps the public key of the controller as `controller.pub` in
 `nats.server.key_dir`, with mode 0644. On one host, `osapi install` copies it
