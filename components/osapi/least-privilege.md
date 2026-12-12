@@ -1857,6 +1857,11 @@ exec. Thus one opt-in permits each command that a caller names. An admin who
 enables `docker` to start and stop containers does not also permit a root shell.
 The refusal is `host.ErrCommandDisabled`, as for command exec.
 
+The command of docker exec and of docker create has the tag `audit:"digest"`
+too. The audit entry of the request, and the answers of `job get` and
+`job list`, keep only the length and the SHA-256 of its JSON, as the journal of
+the broker does.
+
 #### The records of a command
 
 | Record                          | Where          | What it has                                                                                                                                                   |
