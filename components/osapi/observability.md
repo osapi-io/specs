@@ -13,7 +13,11 @@ question.
 ## Tracing carries across the queue
 
 `InitTracer` configures OpenTelemetry with an OTLP exporter. For development, it
-uses a stdout exporter.
+uses a stdout exporter. The controller, the agents and the NATS server each
+start a tracer from `telemetry.tracing`, as the services `osapi-controller`,
+`osapi-agent` and `osapi-nats`. NATS stops its tracer after its components, and
+also when they cannot start, so the spans of a start that fails are sent
+(osapi-io/osapi#2218).
 
 Propagation is the important part. `ExtractTraceContext` and
 `ExtractTraceContextFromHeader` get a trace context from an incoming request.
@@ -158,20 +162,52 @@ These choices are deliberate:
   job, so a span looks up nothing. The resource of a span has only
   `service.name` and `service.version`. A tracer resource detector would look up
   the host again, and on a controller the host does not tell anything.
+
 - **A skipped host is not an error.** Its `job.process` has `job.status`
-  `skipped` and a `job.skipped` event. A failed job has the error status. A
-  timed-out agent is an event on `job.collect`, and is not an error of the
-  request.
+  `skipped` and a `job.skipped` event. A timed-out agent is an event on
+  `job.collect`, and is not an error of the request. Another failed job has the
+  error status.
+
+- **A read that finds nothing is not an error.** Its `job.process` has
+  `job.status` `failed`, a `job.not_found` event with the message, and no error
+  status. Its `behavior.<name>.<method>` span has `osapi.behavior.outcome`
+  `error`, a `behavior.not_found` event with the message in
+  `osapi.behavior.error`, and no error status. The answer is that the item is
+  not on the host. A write or an action on an item that is not there has the
+  error status on both spans. The change did not happen
+  ([The status not_found](job-system.md#the-status-not_found),
+  osapi-io/osapi#2209).
+
 - **A command span has no arguments.** An argument can hold a secret. The span
   has the program in `process.executable.name` and the exit code in
   `process.exit.code`.
+
 - **Each call to NATS is a span, from nats-client.** osapi calls NATS only
   through nats-client, which makes a span for each call inside a trace. A call
   outside a trace, such as a heartbeat, makes no span.
   [The transport](../../ARCHITECTURE.md#the-transport) has the rule.
+
+- **A first-start write has a root span and an audit entry.** A start of NATS,
+  of the controller or of an agent makes certificates, keys and credentials. No
+  request starts it, so no trace holds the work. Each write runs in a root span
+  that names the file, and it writes one audit entry
+  ([Changes with no request](audit.md#changes-with-no-request)):
+
+  | Span                                                | Process            | Write                                                     |
+  | --------------------------------------------------- | ------------------ | --------------------------------------------------------- |
+  | `nats.operator.create`, `nats.operator.update`      | `osapi-nats`       | the operator and the credentials, or the revocation files |
+  | `nats.tls_cert.create`, `nats.jetstream_key.create` | `osapi-nats`       | the certificate and the JetStream key                     |
+  | `controller.api_cert.create`                        | `osapi-controller` | the self-signed certificate of the API                    |
+  | `metrics.cert.create`                               | each process       | the certificate of a metrics server                       |
+  | `audit.pending`                                     | NATS, controller   | the entries that wait, sent when the audit stream exists  |
+
+  A span has `osapi.path`, and `audit.pending` has `osapi.audit.count`. No span
+  has a key or a credential, and a test checks it.
+
 - **A file write has no content.** `file.write`, from `internal/atomicfile`, has
   `file.path`, `file.mode` and `file.size`. A caller writes only a file whose
   content differs, so the span is a change.
+
 - **The health endpoints and the files of the UI have no spans.** A probe and
   the UI call them each few seconds, and their traces hide the traces of the
   jobs.

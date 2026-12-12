@@ -125,11 +125,16 @@ trust that nobody uses. `controller.pki.delete_after` deletes an admitted
 machine that has not reported for that long, such as `720h`. It is empty by
 default, and empty is never.
 
-The controller looks once a minute (`RunStaleCleanup` in
-`internal/controller/admission/delete.go`). A machine is stale when it is not in
-the registry, and its last report is older than `delete_after`. A machine that
-never reported uses the time of its admission. Only admitted machines are
+The `stalemachine` [reconciler](reconcilers.md) does the work, in the leader
+only, so one controller deletes a machine and audits it one time. It watches the
+record of each admitted machine, `accepted.<machine ID>`, and runs a machine
+again at its deadline. The deadline is the last report of the machine, or its
+admission when it never reported, plus `delete_after`. `DeleteStale` in
+`internal/controller/admission/delete.go` reads one machine and deletes it when
+it is not in the registry and its deadline is past. Only admitted machines are
 deleted. A pending, rejected or revoked record stays.
+
+When `delete_after` is not above zero, the reconciler deletes nothing.
 
 When the registry or the last reports do not read, the controller deletes
 nothing. A machine that the controller cannot see is not a machine that is gone,

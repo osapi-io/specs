@@ -394,7 +394,7 @@ nats:
   server:
     store_dir: /var/lib/osapi/nats
     jetstream:
-      key_file: /etc/osapi/nats/jetstream.key
+      key_file: /var/lib/osapi/nats/pki/jetstream/jetstream.key
 ```
 
 `server.New` reads the file and sets `JetStreamKey` in the options of the
@@ -407,14 +407,23 @@ removed, and each agent joins again. In FIPS 140-3 only mode the server still
 does not make an encrypted stream, because it makes the GCM with a nonce that it
 selects (osapi-io/osapi#1549). With no `key_file`, the server does not encrypt.
 
-`osapi nats key create` makes the key, on the NATS host. It reads `key_file`
-from the config, writes 32 random bytes as hex to it with mode `0600`, and makes
-its directory with mode `0700`. It refuses to write a file that exists, because
-a new key in place of the old key makes each stream unreadable.
+`key_file` has no default, so encryption is opt-in. NATS makes the key at its
+first start, in the span `nats.jetstream_key.create` (osapi-io/osapi#2068). It
+does so when `key_file` names a file that does not exist and the store has no
+stream. The file has mode 0640.
 
-```bash
-osapi nats key create -f /etc/osapi/osapi.yaml
-```
+The install makes its directory, `pki/jetstream`, with the owner `osapi-nats`,
+the group `osapi-admin` and mode 2750. Thus `osapi pki key get --name jetstream`
+runs with no root. The audit entry is `key.create`, of the actor `system`, the
+user `nats` and the target `jetstream`. Neither the entry nor the span has the
+key.
+
+When the file does not exist and the store has streams, the server does not
+start. A new key cannot read the streams, so osapi does not replace a lost key
+in silence. To encrypt a store that has streams, an admin stops NATS and writes
+a random key of 32 bytes as hex to the file. Then the admin starts NATS, which
+encrypts each stream and bucket of the plain store. `osapi pki key create`
+refuses the JetStream key.
 
 Four things can surprise you:
 

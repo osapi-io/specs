@@ -296,11 +296,11 @@ not know is still a cause. Show it. Do not hide it.
 ### The status not_found
 
 This is the design of osapi-io/osapi#2209. Nobody built the part of osapi yet.
-osapi-orchestrator builds its part in osapi-io/osapi-orchestrator#219. A read
-job ends in its own terminal status, `not_found`, when its provider answers that
-the host does not have the item. The job list, the dashboard and
-osapi-orchestrator do not count a `not_found` job as a failure, as they do not
-count a `skipped` job. The API still answers 404 for one host.
+osapi-orchestrator has its part (osapi-io/osapi-orchestrator#219). A read job
+ends in its own terminal status, `not_found`, when its provider answers that the
+host does not have the item. The job list, the dashboard and osapi-orchestrator
+do not count a `not_found` job as a failure, as they do not count a `skipped`
+job. The API still answers 404 for one host.
 
 Now such an answer is a failed job with the cause `not_found`, and it looks like
 a fault. On 12 December 2026, 774 of 921 failed jobs on the lab were reads that
@@ -458,8 +458,6 @@ each row reads the span and the metric of a read and of a write with the cause
    metrics, the skills, the docs pages and this page.
 2. osapi: the count of `not_found` in the health status and on the dashboard,
    after the first change merges.
-3. osapi-orchestrator: `HostFailed` and the 404 of one host. It does not wait
-   for osapi.
 
 ## Bucket lifetimes
 

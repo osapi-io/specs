@@ -189,10 +189,10 @@ keys to a new type and keeps the name.
 
 JetStream encryption at rest is built
 ([osapi #1242](https://github.com/osapi-io/osapi/issues/1242)).
-`nats.server.jetstream.key_file` turns it on, and `osapi nats key create` makes
-its key. That key protects each stream and bucket on the disk, not only the
-secrets. It does not protect against a NATS user, which is why the vault
-encrypts each value too.
+`nats.server.jetstream.key_file` turns it on, and NATS makes its key at its
+first start (osapi-io/osapi#2068). That key protects each stream and bucket on
+the disk, not only the secrets. It does not protect against a NATS user, which
+is why the vault encrypts each value too.
 [The message bus](transport.md#the-streams-are-encrypted-on-the-disk) has it.
 
 ## References in the config
@@ -238,8 +238,8 @@ Each part is an issue in osapi, in this order:
 02. Built: the `Vault` interface, the `nats` type, the `controller.secrets`
     config, and `osapi controller secret key create --vault default` and
     `rotate` ([Vaults](vaults.md)).
-03. JetStream encryption at rest, with its key in the config and
-    `osapi nats key create`. Built: osapi #1242.
+03. JetStream encryption at rest, with its key in the config, which NATS makes
+    at its first start. Built: osapi #1242 and #2068.
 04. Built: the `secret` endpoint group and its area, `secret:read`,
     `secret:write` and `secret:use`, and the Secrets page of the UI
     ([Vaults](vaults.md#the-secret-endpoint-group)).

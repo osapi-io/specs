@@ -339,7 +339,7 @@ The keys moved under `pki`, with no aliases (osapi-io/osapi#1477):
 | --------------------------------------------- | ------------------------------------ |
 | `agent key fingerprint`                       | `pki key get --name agent`           |
 | `controller key fingerprint`                  | `pki key get --name controller`      |
-| `nats key create`                             | `pki key create --name jetstream`    |
+| `nats key create`                             | none: NATS makes the key             |
 | `controller secret key create --vault <name>` | `pki key create --name vault:<name>` |
 | `controller secret key rotate --vault <name>` | `pki key rotate --name vault:<name>` |
 
