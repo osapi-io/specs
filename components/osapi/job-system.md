@@ -293,6 +293,182 @@ A failure has a **machine-readable cause** next to its message. Thus a caller
 uses the cause to decide, and does not parse prose. A cause that a reader does
 not know is still a cause. Show it. Do not hide it.
 
+### The status not_found
+
+This is the design of osapi-io/osapi#2209. Nobody built it yet. A read job ends
+in its own terminal status, `not_found`, when its provider answers that the host
+does not have the item. The job list, the dashboard and osapi-orchestrator do
+not count a `not_found` job as a failure, as they do not count a `skipped` job.
+The API still answers 404 for one host.
+
+Now such an answer is a failed job with the cause `not_found`, and it looks like
+a fault. On 12 December 2026, 774 of 921 failed jobs on the lab were reads that
+found nothing. This counts them again, with the CLI config of the lab:
+
+```sh
+total=$(osapi client job list --status failed --limit 1 --json | jq '.status_counts.failed')
+for o in $(seq 0 100 "$total"); do
+  osapi client job list --status failed --limit 100 --offset "$o" --json \
+    | jq '[.items[] | select((.operation.type // "") | test("\\.(get|list)$"))
+        | select((.error // "") | test("not found$|no pending change"))] | length'
+done | paste -sd+ - | bc
+```
+
+#### Which answers are not_found
+
+A job is `not_found` when its method is a read and the error of its provider
+wraps `provider.ErrNotFound`. `classifyProviderError` makes that error the cause
+`not_found` now. The owner decided this on 12 December 2026. A read that finds
+no item gives an answer. A write or an action that finds no item did not make
+the change that the caller asked for. Thus a workflow must stop on it.
+
+The agent finds the method of the job in the registry of its binary, by the
+operation of the job, and reads its verb. Only the verb `read` gives
+`not_found`. These reads end in `not_found`:
+
+- a get or a list of an item that the host does not have, such as a service, a
+  package or a sysctl entry
+- `pending get` of a job with no pending change
+
+These stay `failed`, with the cause `not_found` and the message:
+
+- a write or an action on an item that is not there, for example:
+  - the restart of a service that osapi did not deploy
+  - the update of an interface that the host does not have
+- the signal of a process that is gone. The integration tests that make such
+  jobs go with osapi-io/osapi#2210.
+
+A different cause, such as `not_managed` or `not_installed`, stays `failed`.
+Thus a step of the orchestrator that writes on an item that is not there still
+fails, and the step stops.
+
+#### The status at each layer
+
+This table is for a read. A write and an action do not change.
+
+| Layer                                  | Now                           | After                          |
+| -------------------------------------- | ----------------------------- | ------------------------------ |
+| the event of a host (`AgentJobStatus`) | `failed`, cause `not_found`   | `not_found`, cause `not_found` |
+| the row of a host (`RowStatus`)        | `failed`                      | `not_found`                    |
+| the job (`JobStatus`)                  | `failed` or `partial_failure` | the table below                |
+| the answer of the API for one host     | 404, reason `not_found`       | 404, reason `not_found`        |
+| the answer of the API for a broadcast  | 200, a `failed` row           | 200, a `not_found` row         |
+
+The agent writes the status event `status.<id>.not_found.<host>.<ts>`. Thus the
+job list and the dashboard count it from the names of the keys, with no read of
+a response, as for `skipped`. `job.StatusPriority` gives it 4, the rank of
+`failed` and `skipped`. The response keeps the cause `not_found` and the
+message.
+
+For one host, the job client makes a `not_found` response `job.ErrNotFound`, as
+it does now for a failed response with that cause. Thus `apierr.IsMissing` and
+`sentinelFor` do not change. The route still answers 404 for one host.
+
+`computeStatusFromEvents` and `computeStatusFromKeyNames` give the status of the
+job by one rule, as they do for `skipped`. The first row that matches the hosts
+gives the status:
+
+| The hosts                                                    | The job           |
+| ------------------------------------------------------------ | ----------------- |
+| no host has an event                                         | `submitted`       |
+| one or more `acknowledged` or `started`                      | `processing`      |
+| one or more `failed` or `refused`, and one or more completed | `partial_failure` |
+| one or more `pending`                                        | `processing`      |
+| one or more `failed` or `refused`, and no completed          | `failed`          |
+| one or more completed, and the rest `skipped` or `not_found` | `completed`       |
+| one or more `not_found`, and the rest `skipped`              | `not_found`       |
+| each `skipped`                                               | `skipped`         |
+
+`submitted` and `processing` are not final. A `pending` host can still change
+its result, by the confirm or by the rescue, so its job is `processing` until
+then. Now the two copies of the rule do not agree on a `pending` host
+(osapi-io/osapi#2278). `job list` gives `completed` for one host completed and
+one `pending`, and `job get` gives `submitted`.
+
+Thus a broadcast `sysctl get` on 20 hosts, of which 5 have the key, is
+`completed`, and its answer has 15 rows `not_found`. Now each of the two has its
+own copy of the rule. The build moves the rule into one function that the two
+call.
+
+`osapi client job list --status not_found` gives these jobs, and the counts of
+the list have `not_found`. A full job store removes a `not_found` job as a
+finished job. The timeline of a job says "Not found on `<host>`", with the
+message.
+
+#### The dashboard and the colors
+
+The `jobs` of `osapi client health status` gets `not_found`. The card Failed
+jobs of the dashboard counts only `failed`. Its detail adds the count of
+`not_found`, and the count links to `/admin/jobs?status=not_found`.
+`StatusTones` and `CountTones` give `not_found` the tone of `skipped`, amber.
+Thus the terminal and each page of the UI show it in the same color
+([The embedded UI](ui.md#color-one-palette-with-the-cli)).
+
+#### osapi-orchestrator
+
+`HostFailed` gives false for `not_found`, as for `skipped`. A `not_found` host
+comes only from a read.
+
+A read step of the orchestrator, a get or a list, can get a 404 of one host. The
+404 has the reason `not_found`, as a `client.NotFoundError` of the SDK. It
+becomes one host result with the status `not_found`, not an error of the step. A
+write or an action step keeps that 404 as a failure. osapi answers 404 for a
+write on an item that is not there too.
+
+Each step that reads says so when it is made, so the bridge knows the kind of
+the step. Thus the rule of the orchestrator and the rule of the job list are the
+same. The renderer prints `not found:` and the error. The change uses the string
+and the `Reason` of `APIError`, which SDK v0.3.0 has, so it does not wait for a
+release of osapi.
+
+#### The audit entry and the spans
+
+No audit entry changes. The request of one host has the response code 404 and
+its job ID, and the request of a broadcast has 200. The job keeps the status of
+each host, and the audit entry has its chain.
+
+| Span or metric                           | Now                                                                                   | After                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `job.process`                            | `job.status` `failed`, an event, no error status, after round 7 (osapi-io/osapi#1900) | for a read, `job.status` `not_found`, the event `job.not_found` with the message, no error status |
+| `behavior.<name>.<method>`               | the error status, and the outcome `error`                                             | for a read, the outcome `not_found`, an event, no error status                                    |
+| `osapi_behavior_calls_total`             | `osapi_behavior_outcome="error"`                                                      | for a read, `osapi_behavior_outcome="not_found"`                                                  |
+| `osapi_jobs_processed_total`             | `status="failed"`                                                                     | for a read, `status="not_found"`                                                                  |
+| the server span of the API, for one host | 404, status not set                                                                   | no change                                                                                         |
+
+The label `status` of `osapi_jobs_processed_total` becomes the status of the
+response: `completed`, `failed`, `skipped` or `not_found`. Now a skipped job
+counts as `completed`. echo-opentelemetry leaves the status of a server span
+unset for each 4xx, so the 404 of the API is not an error now.
+
+Round 7 keys on the cause, so it takes the error status from each failed job
+with the cause `not_found`. The build keys `recordOutcome` on the status
+`not_found` in its place. Thus a write or an action that fails with the cause
+`not_found` gets the error status again, as each other failure does. A test of
+each row reads the span and the metric of a read and of a write with the cause
+`not_found`.
+
+#### What a user learns without the source
+
+- The doc comments of `types.JobStatusNotFound`, `types.AgentJobStatusNotFound`
+  and `types.RowStatusNotFound` tell the status. `osapi sdk` prints them, and
+  the spec of the API has them in the enums of the rows and of the job list.
+- Rule 4 of the `osapi` skill and its `references/behaviors.md` say that a
+  `not_found` host is not a failure, as a `skipped` host is not. The `osapi-sdk`
+  skill says it where it lists the statuses of a row.
+- The docs pages `architecture/request-flow.md` and `concepts.md` list the
+  status. `operate/troubleshoot.md` gets a row for it.
+  `operate/observe/distributed-tracing.md` tells the spans.
+
+#### Order of work
+
+1. osapi: the status `not_found` of a read in the agent, the job client, the
+   rows, the SDK, the spec and the CLI. The same change has the spans, the
+   metrics, the skills, the docs pages and this page.
+2. osapi: the count of `not_found` in the health status and on the dashboard,
+   after the first change merges.
+3. osapi-orchestrator: `HostFailed` and the 404 of one host. It does not wait
+   for osapi.
+
 ## Bucket lifetimes
 
 One setting, `nats.kv.ttl`, goes to `job-queue` and to `job-responses`. Thus the
