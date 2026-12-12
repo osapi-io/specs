@@ -6,6 +6,9 @@
   description. Without it, an agent does not find the skill.
 - No page has an em dash, a requirement identifier (FR-001, SC-002, NFR-003),
   a user story, an acceptance scenario, or "MUST" outside quotes and code.
+- No sentence of a page under components/ has more than 25 words, the limit of
+  Simplified Technical English. Code, headings, tables and HTML are not
+  sentences, and the text of a link counts, not its target.
 
 templates/ holds files for other repositories, so their links are not checked.
 """
@@ -27,6 +30,11 @@ RULES = [
     (re.compile(r'(?<!")\bMUST\b(?!")'), "MUST"),
 ]
 EXEMPT = {"CODE_OF_CONDUCT.md", "AI_POLICY.md", "LICENSE"}
+WORDS = 25
+LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+ITEM = re.compile(r"([-*+]|\d+\.)\s+")
+HEADING = re.compile(r"#{1,6}(\s|$)")
+SPLIT = re.compile(r"(?<=[.?!])\s+(?=[A-Z`*\[(])")
 
 
 def pages():
@@ -68,6 +76,35 @@ def prose(text):
     return INLINE.sub("", CODE.sub("", text))
 
 
+def sentences(raw):
+    # A paragraph or a list item is one block. A block splits into sentences
+    # at an end mark that a capital, a code span, a link or a bracket follows.
+    out, block, fence = [], [], False
+
+    def flush():
+        if block:
+            out.extend(p for p in SPLIT.split(" ".join(block)) if p.strip())
+            block.clear()
+
+    for line in raw.splitlines():
+        st = line.strip()
+        if st.startswith("```"):
+            flush()
+            fence = not fence
+            continue
+        if fence:
+            continue
+        if not st or HEADING.match(st) or st.startswith(("|", "<", ">")):
+            flush()
+            continue
+        if ITEM.match(st):
+            flush()
+            st = ITEM.sub("", st, count=1)
+        block.append(st)
+    flush()
+    return out
+
+
 def main():
     problems = []
     for p in pages():
@@ -79,6 +116,10 @@ def main():
             for rx, what in RULES:
                 if rx.search(line):
                     problems.append(f"{rel}: {what}: {line.strip()[:100]}")
+        if rel.parts[0] == "components":
+            for sentence in sentences(raw):
+                if len(LINK.sub(r"\1", sentence).split()) > WORDS:
+                    problems.append(f"{rel}: over {WORDS} words: {sentence[:80]}")
         if rel.parts[0] == "templates":
             continue
         for target in re.findall(r"\]\(([^)\s]+)\)", text):
