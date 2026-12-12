@@ -91,7 +91,9 @@ later write changed, such as a certificate that rotates. A stop between the
 write and the send loses no entry. A start that fails after the write sends its
 entry at the next start. A stop can leave an entry between its write and its
 mark. The next start sends that entry when its file holds the content of the
-write, and drops it when not.
+write, and drops it when not. In one process, each write and each send of the
+pending entries runs alone. Thus a send never drops the entry of a write that is
+in progress.
 
 A file that does not parse goes to `audit.pending.bad`, with a warning in the
 log. `audit.Pending` in `internal/audit` does this for each process
