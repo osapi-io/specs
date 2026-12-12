@@ -230,6 +230,187 @@ adopts the host, and reconciles it as each other host. This is how
 split: `kubeadm init` makes the first control plane, and the controllers manage
 it after that.
 
+### The Cluster spec
+
+The Cluster spec is the desired state of each host. `osapi cluster apply` makes
+it from the cluster file, with no `ssh` block. A person can also write it with
+`osapi client cluster update`.
+
+```yaml
+url: https://ops.example.com
+version: v1.4.0
+binaries:
+  linux/arm64:
+    object: osapi-v1.4.0-linux-arm64
+    sha256: 9f2c4e7a1b8d3f6e0c5a9b2d7e4f1a8c3b6d9e2f5a8c1b4d7e0f3a6b9c2d5e8f
+hosts:
+  - address: 192.0.2.10
+    machine_id: eccbc87e4b5ce2fe28308fd9f2a7baf3
+    roles: [nats, controller, agent]
+  - address: 192.0.2.11
+    machine_id: d530664edc1c431eb5ef1e9dfd6617a5
+    roles: [agent]
+    labels: { group: web }
+    enabled: [package, service]
+config:
+  agent:
+    agent.max_jobs: 8
+  controller:
+    controller.api.job_timeout: 5m
+```
+
+- `url` is where a person reaches the controller.
+- `version` is the version of osapi on each host: the version of the binary of
+  `osapi cluster apply`.
+- `binaries` names the binary of each platform in the object store, with its
+  SHA-256. A platform with no entry gets no upgrade.
+- Each host has its address, its machine ID, its roles, its labels and its
+  enabled list. The machine ID connects the host to its agent.
+- `config` has the keys of each component that apply at a start.
+  [The config from the cluster](configuration.md#the-config-from-the-cluster)
+  tells how a file gets them.
+
+### The route
+
+The Cluster kind is an endpoint group, `cluster`, in
+`internal/controller/endpoints/cluster/`:
+
+| Route              | Permission      | Gives                                      |
+| ------------------ | --------------- | ------------------------------------------ |
+| `GET /api/cluster` | `cluster:read`  | the spec and its revision, or 404 for none |
+| `PUT /api/cluster` | `cluster:write` | the new revision; admin only, as `install` |
+
+The commands are `osapi client cluster get` and `osapi client cluster update`.
+The SDK has them as `client.Cluster.Get` and `client.Cluster.Update`.
+
+A `PUT` has the spec and the revision that the writer read: 0 when there is no
+spec. A different revision is 409. Thus two writers do not lose a change in
+silence. The answer is the new revision.
+
+The route validates the spec before the write, and answers 400 with each error:
+
+- `url` is an `http` or `https` URL.
+- `version` is a version of osapi, such as `v1.4.0`.
+- Each platform of `binaries` is `linux/amd64` or `linux/arm64`. Each entry has
+  an object name and a SHA-256 of 64 hex digits.
+- Each host has a unique address and a unique machine ID of 32 hex digits.
+- Each host has the role `agent`, because the reconciler works only through an
+  agent. The roles are `nats`, `controller` and `agent`.
+- One host has `controller`. Until osapi-io/osapi#1991, that host also has
+  `nats`, as the cluster file requires.
+- The labels obey the rules of the labels of an agent.
+- Each name of `enabled` is a behavior that a host can enable with
+  `osapi agent privileged enable`.
+- Each key of `config` is a key of its component, and its value obeys the
+  `validate` tag of the key. `osapi config validate` uses the same check.
+- A key with a secret, such as a password, holds only a reference,
+  `secret://<vault>/<key>`. Thus the spec has no secret, and `cluster:read` is
+  safe.
+- `config` has no key of the NATS connection of a component. The join wrote them
+  (osapi-io/osapi#1524).
+
+### The bucket
+
+The spec is the key `spec` of a new bucket, `cluster`. The config key
+`nats.cluster.bucket` names it. Only the controller role can write it, and the
+agent role cannot read it. The bucket keeps 10 revisions of the spec, so a
+person can read the spec before a change. `osapi nats setup` and the embedded
+server make it, as they make each bucket of osapi.
+
+### A reconcile of a host
+
+The Cluster reconciler is in `internal/reconcilers/cluster/`. Its fix is
+`install update` through the controller, which osapi-io/osapi#2264 builds. Its
+definition has these parts:
+
+- **Name and kind.** `cluster`, of the kind `Cluster`.
+- **Key.** The machine ID of a host of the spec.
+- **Sources.** A change of the key `spec` puts each machine ID of the spec in
+  the queue. A change of the registration of an agent puts its machine ID in the
+  queue. A resync runs each key each hour.
+- **Mode and workers.** `leader`, with 4 workers. A job holds a worker up to the
+  job timeout.
+- **Permissions.** The principal `reconciler:cluster` has `install:write`, and
+  nothing else.
+
+A reconcile of a key does these steps:
+
+1. It reads the spec. A machine ID that is not in the spec is done. The first
+   build removes no host.
+2. It finds the admitted agent with that machine ID in the registry. A host with
+   no admitted agent requeues after one minute, because `osapi cluster apply`
+   installs it.
+3. It calls `reconciler.Fix` with `install update` on the agent of the host. The
+   input has the roles, the version, the binary of the platform of the host, the
+   enabled list and the config of each component.
+4. It ends the key as `Fix` sorts the result. A host that did not enable
+   `install` refuses the job, and its result has the refusal.
+
+Each reconcile runs `install update`. The behavior compares the host with the
+input, and changes only what differs. Thus the reconciler keeps no copy of the
+observed state, and the next resync fixes a change by hand. A run that changes
+nothing is a job with `changed` false.
+
+`osapi client reconciler get --name cluster` shows the result of each host. No
+other route shows the state of a host.
+
+### Audit and spans
+
+- The middleware of the API writes the entry of each request: `GetCluster` and
+  `PutCluster`, with the user of the token. The entry of a `PUT` has the summary
+  of its body, as each write has. The spec has no secret, so the summary has
+  nothing to replace.
+- `Fix` writes the entry of each run of `install update`, with the principal
+  `reconciler:cluster` and the machine ID as the target.
+- The route opens the span `cluster.get` or `cluster.update` under the span of
+  the request. Each has `osapi.cluster.revision`, and `cluster.update` also has
+  `osapi.cluster.hosts`, the count of hosts.
+- Each reconcile is a root span, `reconciler.reconcile`, with the key. The job
+  of `install update` and its steps are its children.
+- No span has the value of a config key. A span names a count or a revision
+  only.
+
+### What a user learns about the Cluster kind
+
+`osapi client cluster get` and `update` come from the definition of the endpoint
+group. Their CLI pages and API pages come from the same definition. The SDK
+catalog, `osapi sdk`, lists the `Cluster` service.
+`osapi dsl reconciler get --name cluster` prints the sources and the permissions
+of the reconciler. The `osapi-operations` skill names the commands in
+`references/components.md`, with their `--json` use.
+
+### Choices for the owner
+
+No rule decides these. Each has a recommendation.
+
+1. **The store of the spec.** A new bucket `cluster`, or the key `spec` in the
+   bucket `reconcile`. Recommendation: the new bucket. The spec is desired
+   state, and `reconcile` holds the leases and the status of the runtime.
+2. **The identity of a host.** The machine ID, which `osapi cluster apply` reads
+   over SSH. Or the address, which the reconciler finds in the facts of an
+   agent. Recommendation: the machine ID. An address can change, and a host can
+   have more than one.
+3. **The trust of `install`.** `osapi cluster apply` enables `install` on each
+   host of the file, with `sudo osapi agent privileged enable --name install`.
+   Or a person does it. Recommendation: the command does it. A host in the file
+   is a host that the cluster manages.
+4. **The scope of `config`.** One set of keys for each component in the whole
+   cluster, or also a set for each host. Recommendation: one set for each
+   component first. The labels of a host are already in the spec.
+5. **A write with a revision.** A `PUT` with the revision that the writer read,
+   or a write that replaces each time. Recommendation: the revision, so that a
+   second writer gets 409.
+6. **A run that changes nothing.** Each reconcile runs `install update`, or the
+   reconciler compares a hash of the input with its last result first.
+   Recommendation: each reconcile runs it, with a resync of one hour. The audit
+   log then has an entry for each host each hour.
+7. **A host that leaves the spec.** The first build does nothing, or it runs
+   `install delete`. Recommendation: nothing in the first build. A removal that
+   the reconciler starts needs its own design.
+8. **Who reads the spec.** `cluster:read` goes to each role that has
+   `reconciler:read`, or only to admin. Recommendation: each role that has
+   `reconciler:read`. The spec has no secret.
+
 ### osapi cluster apply
 
 osapi-io/osapi#1955 builds this. It is not built. `osapi cluster apply` puts an
@@ -263,10 +444,16 @@ The command runs on the computer of a person, in this order:
 5. On each other host, it runs `sudo osapi install --agent --join -` with the
    labels of the host. The join string goes on the standard input of the
    session. It never goes in a file, an argument or a log.
-6. It writes the spec to the controller through the API of the Cluster kind,
-   with the admin token. The spec has no `ssh` block: the controller does not
-   connect to a host. This step waits for the Cluster reconciler.
-7. It prints the URL and the admin token.
+6. It reads the machine ID of each host over SSH, as its agent has it, with
+   `sudo osapi pki key get --name agent --json`. That command gets the field
+   `machine_id`, which its admit command already names.
+7. It uploads the binary of each platform of the hosts to the object store, with
+   the admin token. Each upgrade of the reconciler reads it there.
+8. It writes the spec with `PUT /api/cluster`, with the admin token
+   ([The route](#the-route)). First it reads the revision with
+   `GET /api/cluster`, or 0 when there is no spec. The spec has no `ssh` block:
+   the controller does not connect to a host.
+9. It prints the URL, the admin token and the revision of the spec.
 
 The computer of the person often has a different OS or CPU from the host. Thus
 the command takes the binary from a `binaries` map in the file, from
@@ -293,7 +480,9 @@ write of the spec goes through the API, with its audit entry.
 
 The command makes a span `cluster.apply`, with a child span for each command
 over SSH. The child span has the host, the words of the command and the exit
-code. No span has the standard input.
+code. No span has the standard input. The write of the spec is the child span
+`cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of the SDK
+is its child.
 
 #### What a user learns without the source
 
