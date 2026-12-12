@@ -6,19 +6,25 @@ one Go binary with a cobra CLI: `osapi-mcp serve` runs the server, and
 `osapi-mcp version` prints the build. It uses the official Go SDK of MCP, over
 streamable HTTP, at the path `/mcp`.
 
-Its tools read the lab: the lock, the controller and the agents, the result of
-the integration suite, the SELinux and AppArmor denials of the VMs, and the
-state of a pull request. Other tools take the lab for a session, and run
-`just bump` and `just int` in the background. Two tools keep the notes of agents
-about the tools that they need.
+Its tools read the lab:
+
+- the lock
+- the controller and the agents
+- the result of the integration suite
+- the SELinux and AppArmor denials of the VMs
+- the state of a pull request
+
+Other tools take the lab for a session, and run `just bump` and `just int` in
+the background. Two tools keep the notes of agents about the tools that they
+need.
 
 ## Where it sits
 
 osapi-mcp runs on the machine that runs `just` in osapi-lab, and reads the
 checkout of osapi-lab there. It depends on no other repository of the
 organization as a module. It runs the recipes of osapi-lab, the osapi client in
-`.lab/bin` of the lab, and `mise`, `git`, `ssh` and `gh` of the machine.
-osapi-lab installs it at a version with `just mcp`. The controller of osapi
+`.lab/bin` of the lab, and `mise`, `git`, `ssh` and `gh` of the machine. The
+osapi-lab recipe `just mcp` installs it at a version. The controller of osapi
 serves its own [MCP server](../osapi/mcp.md) for the API, a design
 (osapi-io/osapi#2019), and imports nothing from osapi-mcp.
 
