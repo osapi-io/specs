@@ -657,16 +657,13 @@ VM:
 
 This is a design that is not built (osapi-io/osapi-lab#159 and
 osapi-io/osapi-lab#126). It needs `osapi cluster apply` of osapi-io/osapi#2266,
-in round 8 of osapi. The lab needs four more parts of that command.
-osapi-io/osapi#2266 has the first two, on the branch `round/r8-cluster3`:
+in round 8 of osapi. The lab needs three more parts of that command:
 
-- a jump host
-- the behaviors and the tracing of a new agent
-
-The other two are not on a branch yet:
-
-- the update of a host that has an agent
-- an install on a host that has a config
+- The behaviors and the tracing of a new agent, with TLS for the collector. The
+  branch `round/r8-cluster3` has them, with no TLS (osapi-io/osapi#2266).
+- The update of a host that has an agent: its build, its labels, and on `hub-1`
+  the permissions of NATS. It is not on a branch yet.
+- An install on a host that has a config. It is not on a branch yet.
 
 `hub-1` is a VM of Ubuntu with the roles `nats`, `controller` and `agent`. It
 has `upgrade_in_place: true`, because it holds the NATS operator, the keys and
@@ -720,8 +717,12 @@ the Mac, and again for a new `hub-1`, because nobody can accept it under
 launchd. The line of the key is:
 
 ```
-restrict,port-forwarding,permitopen="127.0.0.1:4222",permitopen="127.0.0.1:8080",command="/usr/bin/false" <key>
+restrict,port-forwarding,permitopen="127.0.0.1:4222",permitopen="127.0.0.1:8080",permitlisten="127.0.0.1:1",command="/usr/bin/false" <key>
 ```
+
+`permitopen` does not limit a port that `hub-1` opens for the hub (`ssh -R`).
+`permitlisten` does. It has no value for none, so the line gives port 1, which
+only root can open.
 
 A test on 12 December 2026 ran the forward as a launchd agent with no root, on a
 spare port to `ubuntu-1`. Two VMs reached `ubuntu-1` through `192.168.64.1`, and
@@ -763,9 +764,9 @@ software ENABLED".
 
 #### A deploy
 
-One file, `.lab/cluster.yaml`, describes the stack. It has the URL and the hub
-as the jump host. Each VM is in it with its roles, labels, behaviors and
-tracing. The run writes it from `lab_vms`.
+One file, `.lab/cluster.yaml`, describes the stack. It has the URL and the
+tracing. Each VM is in it with its address, roles, labels and behaviors. The run
+writes it from `lab_vms`.
 
 1. Packer bakes each image with the osapi binary, and with no config of osapi.
 2. Tart clones and starts the VMs, as now. On each VM, the run writes the line
@@ -776,16 +777,20 @@ tracing. The run writes it from `lab_vms`.
 3. The run starts the forward. The install of the controller needs it, because
    it reads the certificate of NATS at the host of the URL.
 4. The run copies the certificate of the API to `hub-1`.
-5. Your machine runs `osapi cluster apply`, through the hub as the jump host.
-   Thus the key of the VMs stays on your machine. The command reads only
+5. Your machine opens a local forward to port 22 of each VM, with OpenSSH
+   through the hub, and runs `osapi cluster apply`. The address of each VM in
+   the file is `127.0.0.1:<port>`, so the file stays the same when a VM gets a
+   new address. The key of the VMs stays on your machine, and the login to the
+   hub is yours, also from an SSH agent. The command reads only
    `~/.ssh/known_hosts`. So the run sets `HOME` to a directory of `.lab`, and
-   writes a file there with the keys of the hub and of each VM.
+   writes a file there with each host key of each VM.
 6. The run reads the admin token from the `--json` output into
    `.lab/secrets/token`, with mode 0600, and never prints it.
 7. When `hub-1` got a new build, the run signs the permissions of NATS again
-   with `osapi nats auth operator update`, and restarts NATS. NATS does it by
-   itself only at its first start, and `cluster apply` does not
-   (osapi-io/osapi-lab#94).
+   with `osapi nats auth operator update`. Then
+   `osapi install --url <url> --restart` gives the new credentials to the
+   controller, and restarts NATS and the controller. This step goes when the
+   update of a host does it (osapi-io/osapi-lab#94).
 
 The run skips steps 5 to 7 when all of these are true:
 
@@ -794,10 +799,7 @@ The run skips steps 5 to 7 when all of these are true:
 - The token is good for more than two weeks.
 
 Thus a second `just deploy` changes nothing, and a new label of a VM starts an
-apply.
-
-The jump host needs a private key in a file with no passphrase. `cluster apply`
-does not ask an SSH agent.
+apply. The VM gets the label when the update of a host also sets the labels.
 
 `just bump` is steps 5 to 7 with a new build. So one call of
 `osapi cluster apply` installs and updates the stack, and no role of the lab
