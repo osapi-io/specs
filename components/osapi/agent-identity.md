@@ -272,7 +272,7 @@ admission of the agents. The state bucket holds a record of the rotation at
    signed registration reports the next key, as `controller_key_next`.
 
 3. The controller switches when each admitted agent that reported within the
-   grace period has the next key, or when the period ends. Its `controllerkey`
+   grace period has the next key, or when the period ends. Its `controller-key`
    [reconciler](reconcilers.md) examines the rotation each 10 seconds, in each
    controller, because the key files are on the host of each. The controller
    moves the next key in place and signs with it. It writes a record that the

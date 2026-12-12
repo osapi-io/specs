@@ -126,7 +126,7 @@ trust that nobody uses. `controller.pki.delete_after` deletes an admitted
 machine that has not reported for that long, such as `720h`. It is empty by
 default, and empty is never.
 
-The `stalemachine` [reconciler](reconcilers.md) does the work, in the leader
+The `stale-machine` [reconciler](reconcilers.md) does the work, in the leader
 only, so one controller deletes a machine and audits it one time. It watches the
 record of each admitted machine, `accepted.<machine ID>`, and runs a machine
 again at its deadline. The deadline is the last report of the machine, or its

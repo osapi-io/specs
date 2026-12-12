@@ -310,7 +310,7 @@ rules of [Who trusts whom](#who-trusts-whom).
    writes the offer: the serial of the record and the next certificate. The key
    of the certificate that NATS serves signs the offer.
 
-3. The `natscert` reconciler of the controller reads the offer, and reads the
+3. The `nats-cert` reconciler of the controller reads the offer, and reads the
    certificate that NATS serves with a handshake, as in step 1. It writes the
    record with `next` and `started_at` only when these are true:
 
@@ -333,7 +333,7 @@ rules of [Who trusts whom](#who-trusts-whom).
 6. The controller reads the certificate that NATS serves. When it is `next`, the
    controller writes the record of the switch, with the new certificate alone.
 
-The `natscert` reconciler replaces the loop of
+The `nats-cert` reconciler replaces the loop of
 `internal/controller/certrotation` (osapi-io/osapi#2123). It runs in `leader`
 mode, with the record and the offer as its sources, and a resync of 10 seconds
 for the grace period. Each step finds its work done when it runs two times, so
