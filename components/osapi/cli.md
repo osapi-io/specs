@@ -52,8 +52,11 @@ not run.
 The location of a command tells where it runs and what it touches. Thus a reader
 who knows the rule finds a command without a search. The owner approved these
 rules on 24 November 2026 (osapi-io/osapi#1239). Before that, the CLI had no
-rule: `token` and `init` were at the root, `endpoint` was under `controller`,
-and the commands that write the docs were under `cli`.
+rule:
+
+- `token` and `init` were at the root
+- `endpoint` was under `controller`
+- the commands that write the docs were under `cli`
 
 ### The rules
 
@@ -105,14 +108,16 @@ and the commands that write the docs were under `cli`.
    component.** One host often runs each component, from `osapi install`. Thus
    one command shows each certificate and its expiry, and one command rotates
    it. Before, the keys were in four groups, `controller key`, `agent key`,
-   `nats key` and `controller secret key`, and a certificate command for each
-   component made seven. A token, a join token and a role are grants of the
-   controller, not files of the host, so they stay under `controller`.
-   `nats auth` stays under `nats`, because it prepares a NATS server that
-   possibly does not run on this host. `pki cert` holds the certificates
-   (osapi-io/osapi#1461), `pki key` the keys, and `pki list` each key and
-   certificate (osapi-io/osapi#1477). Only a vault key rotates: `pki key rotate`
-   refuses each other key, with what to do instead.
+   `nats key` and `controller secret key`. A certificate command for each
+   component made seven.
+
+   A token, a join token and a role are grants of the controller, not files of
+   the host, so they stay under `controller`. `nats auth` stays under `nats`,
+   because it prepares a NATS server that possibly does not run on this host.
+   `pki cert` holds the certificates (osapi-io/osapi#1461), `pki key` the keys,
+   and `pki list` each key and certificate (osapi-io/osapi#1477). Only a vault
+   key rotates: `pki key rotate` refuses each other key, with what to do
+   instead.
 
 ### The root
 
@@ -161,44 +166,58 @@ osapi
 The tree is the plan. Three pull requests build it, in sequence, because each
 edits the same registration lists. The first builds the rules, the root and the
 local commands ([moved on 24 November 2026](#moved-on-24-november-2026)). The
-second moved the client groups (osapi-io/osapi#1257): `facts keys list` to
-`agent facts list` (`GET /api/agent/facts`), `telemetry trace get` to
-`trace get` (`GET /api/trace/{id}`), which osapi-io/osapi#1386 moved back to
-`telemetry trace get` (`GET /api/telemetry/trace/{id}`) when rule 6 became the
-general rule, and `controller status`, `nats status` and `agent status` to
-`health status --component controller|nats|agent`. The `facts`, `controller` and
-`nats` endpoint groups went. The third moved the node paths
-(osapi-io/osapi#1258): the behaviors without category words, the area help
-headings, `file get`, `package updates` and `user password update`
-([node paths](#node-paths-moved-on-24-november-2026)). The `secret`, `vault` and
-`nats key` commands come with secret management (osapi-io/osapi#1065), not with
-these moves.
+second moved the client groups (osapi-io/osapi#1257):
+
+- `facts keys list` to `agent facts list` (`GET /api/agent/facts`)
+- `telemetry trace get` to `trace get` (`GET /api/trace/{id}`). Later,
+  osapi-io/osapi#1386 moved it back to `telemetry trace get`
+  (`GET /api/telemetry/trace/{id}`) when rule 6 became the general rule.
+- `controller status`, `nats status` and `agent status` to
+  `health status --component controller|nats|agent`
+
+The `facts`, `controller` and `nats` endpoint groups went. The third moved the
+node paths (osapi-io/osapi#1258; see
+[node paths](#node-paths-moved-on-24-november-2026)):
+
+- the behaviors without category words
+- the area help headings
+- `file get`
+- `package updates`
+- `user password update`
+
+The `secret`, `vault` and `nats key` commands come with secret management
+(osapi-io/osapi#1065), not with these moves.
 
 ### Where the rules are
 
 The rules are in three locations, and each one agrees with this page:
 
 - This page has the rules, the root and the tree.
+
 - `command.RootGroups`, in `internal/cli/command/validate.go`, has each word of
   the root with its purpose. `command.DescribeRoot` gives each command of the
   root its purpose as its help. Thus `osapi --help` and the CLI page of the docs
-  site list each word with its purpose from that one list, and nobody writes the
+  site list each word with its purpose from that one list. Nobody writes the
   list by hand. `TestCommandShape` fails on a word of the root that is not in
   the list, and on a help that is not its purpose.
-- The command DSL checks a local group against the rules. `RuleRoot` refuses a
-  group whose first word is not a group of `command.RootGroups`, a local group
-  under `client`, and a command of the root that is not `install`, `uninstall`
-  or `version`. `osapi dsl command validate` reports it, and
-  `osapi dsl command spec get` states the rules under "Root(word) and
-  RootGroups". The `build-a-command` dev skill sends an author to them.
+
+- The command DSL checks a local group against the rules. `RuleRoot` refuses:
+
+  - a group whose first word is not a group of `command.RootGroups`
+  - a local group under `client`
+  - a command of the root that is not `install`, `uninstall` or `version`
+
+  `osapi dsl command validate` reports it, and `osapi dsl command spec get`
+  states the rules under "Root(word) and RootGroups". The `build-a-command` dev
+  skill sends an author to them.
 
 ## Command and flag names
 
 The same rules name each command and flag. Thus a reader who knows one domain
 can guess the next. The rules came from an audit of all 136 commands on 13
-November 2026. The audit found that the core was already consistent (`get` 23
-times, `list` 18, `update` 14, `delete` 13, `create` 11), with a small number of
-exceptions.
+November 2026. The audit found that the core was already consistent, with a
+small number of exceptions. The counts were `get` 23 times, `list` 18, `update`
+14, `delete` 13 and `create` 11.
 
 ### Verbs
 
@@ -212,21 +231,39 @@ There is one verb for each meaning:
 | `status`                     | the health of a running component |
 
 An action that is not one of those keeps the verb that tells what it does:
-`start` and `stop`, `enable` and `disable`, `drain` and `undrain`, `exec`,
-`shell`, `ping`, `reboot`, `shutdown`, `signal`, `pull`, `install` and
-`uninstall`, `retry`, `export`, `upload`, `accept` and `reject`, `validate`,
-`rotate` for a key, and `reveal` for the value of a secret, which `get` does not
-give. A paired action keeps its pair. An action of a behavior has the permission
+
+- `start` and `stop`
+- `enable` and `disable`
+- `drain` and `undrain`
+- `exec`
+- `shell`
+- `ping`
+- `reboot`
+- `shutdown`
+- `signal`
+- `pull`
+- `install` and `uninstall`
+- `retry`
+- `export`
+- `upload`
+- `accept` and `reject`
+- `validate`
+- `rotate` for a key
+- `reveal` for the value of a secret, which `get` does not give
+
+A paired action keeps its pair. An action of a behavior has the permission
 `<name>:execute`. Thus a change that must keep the `write` permission is
 `create`, `update` or `delete`, also when a different verb tells it better. The
-deploy of a file is `node file update`, and its undeploy is `node file delete`:
-a deploy writes each path as root, and `file:write` stays with `automation`.
+deploy of a file is `node file update`, and its undeploy is `node file delete`.
+A deploy writes each path as root, and `file:write` stays with `automation`.
 
 A command is `<resource> <verb>`. A noun that is used as a command becomes a
-filter on `list`, or a resource with its own verbs under it: `file stale list`,
-`package updates list`, `log source list`, `user password update`,
-`agent facts list`. Do not use synonyms. Use `delete`, never `remove` or `rm`.
-Use `create`, never `add` or `new`. Use `get`, never `describe` or `show`.
+filter on `list`, or a resource with its own verbs under it. Examples are
+`file stale list`, `package updates list`, `log source list`,
+`user password update` and `agent facts list`.
+
+Do not use synonyms. Use `delete`, never `remove` or `rm`. Use `create`, never
+`add` or `new`. Use `get`, never `describe` or `show`.
 
 A command directly under `osapi` that acts on the whole binary or host is not a
 resource and a verb. Each command line tool has these, as `kubectl version` is.
@@ -386,7 +423,7 @@ flag whose help says it.
 
 osapi generates the commands of a behavior from its method names.
 `osapi dsl behavior validate` refuses a method with a synonym as its name
-(`remove`, `add`, `describe`, `show`, `rm`, `ls`, `new`, `destroy`), and names
+(`remove`, `add`, `describe`, `show`, `rm`, `ls`, `new`, `destroy`). It names
 the verb to use. A read is `list`, `get` or `status`.
 
 ## `--json` and `--target`
@@ -475,11 +512,12 @@ These rules have no options:
   is true.
 - A field tagged `render:"body"` is the whole output, as it is, such as the text
   of a skill that `skill get` prints. The other fields are only in `--json`.
-- A list tagged `table:"blocks"` prints each item as a block, not a row: its
-  first field on a line, then each other field as a wrapped paragraph with its
-  label. A field tagged `label:"-"` is a paragraph with no label. It is for a
-  list of long text, such as the terms of a DSL, which the cells of a table cut.
-- A list tagged `table:"sections"` prints each item as a section: the value of
+- A list tagged `table:"blocks"` prints each item as a block, not a row. The
+  first field is on a line, then each other field is a wrapped paragraph with
+  its label. A field tagged `label:"-"` is a paragraph with no label. It is for
+  a list of long text, such as the terms of a DSL, which the cells of a table
+  cut.
+- A list tagged `table:"sections"` prints each item as a section. The value of
   its first field is the heading, and the rest of the item prints under it as an
   object does. A section that is only one list prints that list under the
   heading. `spec get` is a section for each kind of the DSL, with a block for
@@ -521,8 +559,8 @@ A field changes its own output with tags:
 `short=N` counts the columns of a terminal, not bytes. Thus a cut never splits a
 character, and a wide character, such as 日, counts as two columns. A
 `duration=ms` keeps its fraction, such as `1.5ms`. An `age` of a number of
-seconds prints whole seconds: 0.5 prints `0s`, not an empty value, and a value
-too large for a duration prints the largest age, `106751d 23h` (osapi#1797).
+seconds prints whole seconds. 0.5 prints `0s`, not an empty value. A value too
+large for a duration prints the largest age, `106751d 23h` (osapi#1797).
 
 A 204 says the past tense of the method, such as `admitted` for `admit`. A
 method whose result is a state, not a past tense, names it: `.Says("draining")`.
@@ -729,7 +767,7 @@ the block. Labels are full words in sentence case: `Service manager`,
 `Primary interface`, `Updated`. Not `Service Mgr` or `Updated At`.
 
 The help has one style too. The one line of a command, and the help of each
-flag, start with a capital letter and have no period at the end, as the lines of
+flag, start with a capital letter and have no period at the end. The lines of
 cobra have none. The long help is sentences. A test of each command holds this,
 for the commands that a person writes and the ones that a definition makes.
 
@@ -775,9 +813,13 @@ on one host and on forty.
   line shows the job ID as the first pair of its block.
 
 The generated docs page for each behavior method renders its example two times
-through the real renderer: one time for one host, and one time for three hosts
-with one skipped. Thus each page shows the shape for many hosts, and nobody
-learns it in production.
+through the real renderer:
+
+- one time for one host
+- one time for three hosts with one skipped
+
+Thus each page shows the shape for many hosts, and nobody learns it in
+production.
 
 ### Showing a behavior
 
@@ -831,15 +873,19 @@ Telemetry:
   cannot be different from what osapi records.
 
 `osapi dsl behavior method get --name <behavior> --method <method>` shows one
-method in full: its route, permission and command, each input field with its
-type, constraints and description, the fields of its output, and its examples as
-input and output pairs. It is a command of its own because it prints a different
-thing from `get`.
+method in full:
+
+- its route, permission and command
+- each input field with its type, constraints and description
+- the fields of its output
+- its examples as input and output pairs
+
+It is a command of its own because it prints a different thing from `get`.
 
 `--json` of `get` has the same content, with `uses` and `used_by` as lists of
 names, and the command, route and permission of each method. `--json` of
 `method get` adds the input and the output of the method as JSON Schema, with
-the Go type name of each, and its examples and refusals.
+the Go type name of each. It also adds its examples and refusals.
 
 ### Empty lists
 
@@ -851,7 +897,7 @@ under it is incorrect. A heading with nothing under it is also incorrect.
 
 - Times are local, `2026-11-12 18:15:13`. With `--json`, they are RFC 3339.
   `cli.FormatTime` prints a time that comes as text, and `cli.LocalTime` a
-  `time.Time`. A command does not call `Format` on a time of its own: the audit
+  `time.Time`. A command does not call `Format` on a time of its own. The audit
   list did, and printed the zone that the controller stored, not the local zone
   (osapi-io/osapi#864).
 - Durations are rounded to a useful precision: `6ms`, `1.2s`, `3m4s`.
@@ -874,8 +920,8 @@ each cell is two columns of `█`. A terminal cell is approximately two times as
 tall as it is wide. Thus two columns make the square cells that the SVG has.
 
 With `NO_COLOR` set, or when the output is not a terminal, all output prints
-with the same layout and no color, and the logo does not show. Renderers bind to
-the writer that they print to. Thus osapi examines stderr and stdout separately.
+with the same layout and no color. The logo does not show. Renderers bind to the
+writer that they print to. Thus osapi examines stderr and stdout separately.
 
 ### Kept from earlier versions
 
