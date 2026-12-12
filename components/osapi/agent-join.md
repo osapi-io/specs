@@ -408,8 +408,9 @@ option. NATS made that credential, but static users and `none` have no nkey.
 NATS authorization was the third option: a request in the `reconcile` bucket,
 which no agent can write. But with `auth.type` `none`, each client can write it.
 
-The process of NATS connects as the role `setup`. That role gets read and write
-of the state bucket, to read the two records and to write the offer.
+The process of NATS connects as the role `setup`. That role reads the state
+bucket, to read the two records. It writes nothing there yet. The write of the
+offer comes with osapi-io/osapi#2259.
 
 #### The grant goes
 
