@@ -93,10 +93,12 @@ process.
 - **The queue.** One queue for each reconciler, with each key one time. A key
   that is in the queue or that runs does not go in again. Thus a burst of events
   for one key is one reconcile.
+
 - **Retry.** An error requeues the key with a backoff, from 1 second to 5
   minutes. A requeue after a time requeues it at that time. A resync puts each
   key in the queue again at an interval that the reconciler declares, such as 10
   minutes. Thus a missed event does not stay missed.
+
 - **The lease.** A reconciler in `leader` mode runs only in the controller that
   holds its lease. The lease is a key with the ID of the holder and a count. The
   holder adds one to the count each 5 seconds, with `KVUpdate` at the revision
@@ -105,18 +107,23 @@ process.
   `KVUpdate` at that revision. This is the method of a Kubernetes `Lease`. It
   needs no TTL on the key, and it does not compare the clocks of two hosts. A
   holder that cannot renew stops its reconciles at once.
+
 - **A key whose TTL ended.** Such a key leaves no delete marker, so the watch
   keeps it. After a reconcile of a known key ends with no error, the manager
   reads the key in each watched bucket. When it is in none, the manager forgets
   the key and removes its result, so the resync does not run it again. A read
-  that fails keeps the key. The handler still runs for the key, and it can
-  answer a gone key with a requeue. The next reconcile of that key writes no
-  result while the key is gone. A key with a delete marker keeps its result, as
-  a tick does (osapi-io/osapi#2227).
+  that fails keeps the key.
+
+  The handler still runs for the key, and it can answer a gone key with a
+  requeue. The next reconcile of that key writes no result while the key is
+  gone. A key with a delete marker keeps its result, as a tick does
+  (osapi-io/osapi#2227).
+
 - **Two holders.** A holder that stalls for more than 15 seconds can run for a
   short time beside the next holder. Thus each fix must be safe to run two
   times. A behavior is: its check finds that the change is done, and makes no
   change.
+
 - **The span.** Each reconcile is a root span, `reconciler.reconcile`, with the
   attributes `osapi.reconciler.name` and `osapi.reconciler.key`. A watch, a
   timer or a resync starts a reconcile, not a request, so no span is its parent.
@@ -128,10 +135,12 @@ process.
   and `run` adds `osapi.reconciler.key`. A resume is a `reconciler.pause` span
   with `osapi.reconciler.paused` false. Each span ends with the error of its
   method.
+
 - **Status.** After each reconcile, the framework writes the result of the key:
   the time, done or the error, and the count of retries. It writes the status of
   the reconciler: the leader, the queue length and the last error. A runner also
   writes its status at each renew of a lease, every 5 seconds.
+
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
   one names the controller. `reconciler list` merges the status of each
@@ -141,10 +150,12 @@ process.
   15 seconds before the newest one is of a controller that stopped. The two
   commands leave it out. The commands use the times of the server, so they do
   not compare the clocks of two hosts.
+
 - **The bucket.** The leases and the status go in a new bucket, `reconcile`,
   that only the controller role can write. They do not go in the state bucket,
   because each agent can write that bucket. An agent that can write a lease can
   stop each reconciler.
+
 - **Stop.** The framework stops each reconciler when the context of the
   controller ends, and waits for the reconcile that runs.
 

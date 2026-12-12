@@ -43,9 +43,15 @@ not keep `chain`. The endpoint makes it from `steps` with `client.FormatSteps`.
 ## Changes with no request
 
 A change of state that no request makes has an entry too. Its `actor` is the
-kind of who made it: `system` for a process on its own, `agent`, `join-token` or
-`local` for a command on the host. Its `user` is the name of the actor, such as
-`nats` or `controller`. Its `action` and `target` tell what changed.
+kind of who made it:
+
+- `system`: a process on its own
+- `agent`: an agent
+- `join-token`: a join token
+- `local`: a command on the host
+
+Its `user` is the name of the actor, such as `nats` or `controller`. Its
+`action` and `target` tell what changed.
 
 No entry has a key or a credential, and a test checks it. `audittest.Leaks`
 finds each piece of 16 characters of each line of a key in an entry or in a

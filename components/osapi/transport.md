@@ -410,11 +410,13 @@ selects (osapi-io/osapi#1549). With no `key_file`, the server does not encrypt.
 `key_file` has no default, so encryption is opt-in. NATS makes the key at its
 first start, in the span `nats.jetstream_key.create` (osapi-io/osapi#2068). It
 does so when `key_file` names a file that does not exist and the store has no
-stream. The file has mode 0640. The install makes its directory,
-`pki/jetstream`, with the owner `osapi-nats`, the group `osapi-admin` and mode
-2750\. Thus `osapi pki key get --name jetstream` runs with no root. The audit
-entry is `key.create`, of the actor `system`, the user `nats` and the target
-`jetstream`. Neither the entry nor the span has the key.
+stream. The file has mode 0640.
+
+The install makes its directory, `pki/jetstream`, with the owner `osapi-nats`,
+the group `osapi-admin` and mode 2750. Thus `osapi pki key get --name jetstream`
+runs with no root. The audit entry is `key.create`, of the actor `system`, the
+user `nats` and the target `jetstream`. Neither the entry nor the span has the
+key.
 
 When the file does not exist and the store has streams, the server does not
 start. A new key cannot read the streams, so osapi does not replace a lost key

@@ -42,7 +42,7 @@ sends a new change to try again.
 | 4    | Agent      | Acknowledges the job message, so NATS does not send it again.                                                                                                                                                                                                                                                                                                                                    |
 | 5    | Agent      | Makes the change: writes the file, records it as pending, and runs `netplan apply`.                                                                                                                                                                                                                                                                                                              |
 | 6    | Agent      | Writes the result of the job with the status `pending` and the time of the rescue. Then writes the marker `pending.<job>.<host>` in the jobs bucket. The CLI shows the result at once.                                                                                                                                                                                                           |
-| 7a   | Controller | The `pendingconfirm` reconciler of the leader sees the marker, reads the results of the change, and sends a confirm job to the host for a `pending` result.                                                                                                                                                                                                                                      |
+| 7a   | Controller | The `pendingconfirm` reconciler of the leader sees the marker and reads the results. For a `pending` result, it sends a confirm job to the host.                                                                                                                                                                                                                                                 |
 | 7b   | Agent      | Runs the confirm job: stops the unit, keeps the snapshot as a confirm that is not finished, makes the record managed, writes the final result, `ok`, and then removes the snapshot. The chain of the final result keeps the calls of the change and ends with `pending confirm (changed)` (osapi#1964).                                                                                          |
 | 8    | systemd    | No confirm before the rescue time: the unit rolls the change back. It copies the tried config, puts each file back, and runs `netplan apply --state` with the copy.                                                                                                                                                                                                                              |
 | 9    | Agent      | After the rescue, it reconnects and writes the final result, `failed`, with the error code `rolled_back`: `rolled back: the controller did not hear from <host> within <delay>`. Its chain ends with `pending rollback (failed)` (osapi#1964).                                                                                                                                                   |
@@ -309,10 +309,12 @@ The agent writes the marker `pending.<job>.<host>` in the jobs bucket after each
 `pending` result, also when it writes the result again after NATS comes back. A
 marker that does not write fails the result, so the agent writes the two again.
 The request path writes nothing and does not confirm the change. The reconciler
-watches only the markers. A reconcile reads the results of the change, and acts
-only on a result that verifies against the admitted key of its machine. A read
-that fails is an error, and the reconcile runs again after a backoff. Thus an
-outage does not look like a missing result.
+watches only the markers.
+
+A reconcile reads the results of the change, and acts only on a result that
+verifies against the admitted key of its machine. A read that fails is an error,
+and the reconcile runs again after a backoff. Thus an outage does not look like
+a missing result.
 
 The reconcile of a marker does one of three things:
 

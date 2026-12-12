@@ -130,11 +130,12 @@ to its job and its trace (`RunLinks`).
 `canCall("GetSecretVaults")`. A picker selects a vault, and a table lists its
 keys with the columns of `osapi client secret list`: the key, the version, when
 it changed and who changed it. A form writes a value to a new key or to a key of
-the table, under `canCall("PutSecret")`. Its value field is a password field,
-and it is empty again after each write. Each row has a delete button under
-`canCall("DeleteSecret")`. The page calls no method that answers a value. Only
-`osapi client secret reveal`, with `secret:reveal`, gives one. Thus the page has
-no value to show.
+the table, under `canCall("PutSecret")`.
+
+Its value field is a password field, and it is empty again after each write.
+Each row has a delete button under `canCall("DeleteSecret")`. The page calls no
+method that answers a value. Only `osapi client secret reveal`, with
+`secret:reveal`, gives one. Thus the page has no value to show.
 
 Thus:
 
@@ -261,9 +262,13 @@ Each method has:
 - the fields of its input. Each field has its place in the request (the path,
   the query or the body), its kind, its doc, whether it is required, the values
   of its enum, from a closed set or a `oneof` rule, and whether it is a secret.
-- the fields of the rows that it answers, as the CLI's output reads them: the
-  label, the `render` tag, the `prefix`, the `none` text, the `decimals` of a
-  float, and the fields of an object or of a list of objects.
+- the fields of the rows that it answers, as the CLI's output reads them:
+  - the label
+  - the `render` tag
+  - the `prefix`
+  - the `none` text
+  - the `decimals` of a float
+  - the fields of an object or of a list of objects
 - its calls: the calls that its examples make to other behaviors, under the call
   that made them, each one time. `behaviortest.Chains` runs each example on a
   fake host and records the calls, as `osapi dsl chain get` does. It takes
@@ -444,19 +449,26 @@ and ping had no entry, so a role that cannot run a command saw both enabled.
 
 The result of a method groups its rows by host and shows each field of the
 output by its label (`GenericRowsResult` in `result-card.tsx`). It formats a
-value by its `render` tag, as the CLI does: bytes as a size, such as 1.9 GB, a
-time in the one format, an age such as `3d`, and a flag as yes or no. An object
-is one line, such as `total 1.9 GB, free 843.7 MB, used 253.2 MB`. A list of
-objects, such as the disks of a host, is one line for each item under the row. A
-host whose one row is only a list counts the items: `4 disks`. No behavior has a
-card of its own. Thus a new method gets its step, and a changed input or output
-changes its step, with no change to the UI. Before osapi-io/osapi#1027 the
-blocks of disk, memory and status had hand-written cards. Before
-osapi-io/osapi#1007 each behavior block had a hand-written form, call and card.
-The cards of packages and services read the nested lists of the hand-written
-domains after those became behaviors, and showed "0 packages" on each row
-(osapi-io/osapi#972, #1018). A click-through in the lab found them, which a type
-check of the UI does not ([AGENTS.md](../../AGENTS.md#use-the-lab)).
+value by its `render` tag, as the CLI does:
+
+- bytes as a size, such as 1.9 GB
+- a time in the one format
+- an age, such as `3d`
+- a flag as yes or no
+
+An object is one line, such as `total 1.9 GB, free 843.7 MB, used 253.2 MB`. A
+list of objects, such as the disks of a host, is one line for each item under
+the row. A host whose one row is only a list counts the items: `4 disks`.
+
+No behavior has a card of its own. Thus a new method gets its step, and a
+changed input or output changes its step, with no change to the UI. Before
+osapi-io/osapi#1027 the blocks of disk, memory and status had hand-written
+cards. Before osapi-io/osapi#1007 each behavior block had a hand-written form,
+call and card. The cards of packages and services read the nested lists of the
+hand-written domains. Those domains became behaviors, and the cards showed "0
+packages" on each row (osapi-io/osapi#972, #1018). A click-through in the lab
+found them, which a type check of the UI does not
+([AGENTS.md](../../AGENTS.md#use-the-lab)).
 
 A float has the `decimals` of its column, such as `0.00` for a packet loss. The
 `prefix` of the column goes in front of a value. A field with no value shows the
