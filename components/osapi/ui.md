@@ -9,8 +9,8 @@ them from the same host and port as the REST API.
 `ui/dist.keep`, an empty file in git. Thus `go build` and `go test` operate in a
 new checkout with no build of the UI (osapi-io/osapi#2180). `ui/dist.keep` is
 next to `ui/dist`, not in it, because Vite empties `ui/dist` at each build. A
-binary with no build of the UI answers each path of the UI with 404 and a page
-that says that the build has no UI and to run `just build`.
+binary with no build of the UI answers each path of the UI with 404 and a page.
+The page says that the build has no UI and says to run `just build`.
 
 ```yaml
 controller:
@@ -33,9 +33,9 @@ bearer token.
 
 `orval` reads the combined file where `just generate` writes it, in
 `internal/controller/api/gen/`. It empties `ui/src/sdk/gen/` before it writes.
-Thus the client of an endpoint or a tag that the spec no longer has is deleted,
-and a page that still imports it fails the type check. Before this, `orval` left
-the old files. The configure page imported three clients whose tags had changed
+Thus the client of an endpoint or a tag that the spec no longer has is deleted.
+A page that still imports it fails the type check. Before this, `orval` left the
+old files. The configure page imported three clients whose tags had changed
 names, and it used code from an older `orval` (osapi#784).
 
 `just react-generate-check` writes the client again and compares it with the
@@ -83,53 +83,73 @@ The shared components that each page uses for the same thing:
 
 A table header is in capitals and gray. A page uses these, not a raw `<button>`,
 `<input>` or `<textarea>`. A picker of a resource gives `Picker` only its
-options; the trigger, the keyboard, the loading state and the empty list,
-`None.`, are the same in each. A hook that loads choices for a form builds on
-`useLoad`, which keeps the value as it was when the load fails, so a picker
-stays empty and the form still works. A page that must show a failure, such as
-Admission, keeps its own error state. A result card counts its summary line from
-its per-host `results`, so a card never shows a status that it did not count. A
-panel inside a card has the `surface` token, not a hex value.
+options. The trigger, the keyboard, the loading state and the empty list,
+`None.`, are the same in each.
+
+A hook that loads choices for a form builds on `useLoad`. `useLoad` keeps the
+value as it was when the load fails. Thus a picker stays empty and the form
+still works. A page that must show a failure, such as Admission, keeps its own
+error state. A result card counts its summary line from its per-host `results`,
+so a card never shows a status that it did not count. A panel inside a card has
+the `surface` token, not a hex value.
 
 **A value has the format that the CLI gives it.** `lib/format.ts` has the
-formatters of `internal/cli/ui.go` in TypeScript: `formatTime` prints
-`2006-01-02 15:04:05` in local time, `formatAge` prints `3d 4h`,
-`formatDurationMs` rounds as `FormatDuration` does and prints `3m4s`, and
-`formatBytes` prints `5.2 KB`. A page does not call `toLocaleString` or write a
-formatter of its own. A field has the name that the CLI gives it, such as
-`Machine ID`, and a page lists the fields in the order of the CLI command for
-the same resource. A result's summary line is `2 hosts: 1 ok, 1 skipped`, then
-the whole job ID in gray, as the CLI prints it. A job ID is never cut. The
-status of a host is the generated `RowStatus` (`ok`, `failed`, `skipped` or
-`timeout`), not a union that a page writes. A host that did not answer is
-`timeout`, with a clock icon and its own count. It is not `failed`, because
-nobody knows if the operation ran. The CLI still counts it as `failed`
-(osapi-io/osapi#1338).
+formatters of `internal/cli/ui.go` in TypeScript:
+
+- `formatTime` prints `2006-01-02 15:04:05` in local time
+- `formatAge` prints `3d 4h`
+- `formatDurationMs` rounds as `FormatDuration` does and prints `3m4s`
+- `formatBytes` prints `5.2 KB`
+
+A page does not call `toLocaleString` or write a formatter of its own. A field
+has the name that the CLI gives it, such as `Machine ID`. A page lists the
+fields in the order of the CLI command for the same resource.
+
+A result's summary line is `2 hosts: 1 ok, 1 skipped`, then the whole job ID in
+gray, as the CLI prints it. A job ID is never cut. The status of a host is the
+generated `RowStatus` (`ok`, `failed`, `skipped` or `timeout`), not a union that
+a page writes.
+
+A host that did not answer is `timeout`, with a clock icon and its own count. It
+is not `failed`, because nobody knows if the operation ran. The CLI still counts
+it as `failed` (osapi-io/osapi#1338).
 
 **A result links its job and its trace.** On the Plans page, each step that ran
-shows a line under its card with the job and the trace of its call, whole, each
-with a copy button (`RunLinks` in `components/domain/run-links.tsx`). A click on
-the job opens `/admin/jobs/<id>`, which shows the detail of that job above the
-list. A click on the trace opens `/admin/traces/<id>`. The trace comes from the
-`traceresponse` header of the answer, which the controller sets on each answer
-and the CLI reads for its trace line (`lib/trace.ts`). A step that failed keeps
-its trace too. The links are `IdBadge`s, with no underline.
+shows a line under its card. The line has the job and the trace of its call,
+whole, each with a copy button (`RunLinks` in
+`components/domain/run-links.tsx`). A click on the job opens `/admin/jobs/<id>`,
+which shows the detail of that job above the list. A click on the trace opens
+`/admin/traces/<id>`.
 
-**The Audit page shows the changes first.** The list hides the reads at first,
-because the UI's own polling reads fill the log, and an operator looks for a
-change. A box shows the reads. The filters are the user, text of the operation
-or the path, and the status, and the controller applies them to the whole log.
-The columns are the time, the user, the method, the operation (or the path, when
-the entry has no operation ID), the status and the duration. A click on an entry
-opens it in full: the user, the roles, the source IP, the operation, the path,
-the status, the duration, the request with each secret replaced, and the links
-to its job and its trace (`RunLinks`).
+The trace comes from the `traceresponse` header of the answer. The controller
+sets this header on each answer. The CLI reads it for its trace line
+(`lib/trace.ts`). A step that failed keeps its trace too. The links are
+`IdBadge`s, with no underline.
+
+**The Audit page shows the changes first.** The list hides the reads at first.
+The UI's own polling reads fill the log, and an operator looks for a change. A
+box shows the reads. The filters are the user, text of the operation or the
+path, and the status, and the controller applies them to the whole log.
+
+The columns are the time, the user, the method, the operation, the status and
+the duration. The operation column shows the path when the entry has no
+operation ID. A click on an entry opens it in full, with these parts:
+
+- the user
+- the roles
+- the source IP
+- the operation
+- the path
+- the status
+- the duration
+- the request with each secret replaced
+- the links to its job and its trace (`RunLinks`)
 
 **The Secrets page writes a value and never shows one.** It is at
 `/admin/secrets`, and its link in the Admin menu shows under
-`canCall("GetSecretVaults")`. A picker selects a vault, and a table lists its
-keys with the columns of `osapi client secret list`: the key, the version, when
-it changed and who changed it. A form writes a value to a new key or to a key of
+`canCall("GetSecretVaults")`. A picker selects a vault. A table lists its keys
+with the columns of `osapi client secret list`: the key, the version, when it
+changed and who changed it. A form writes a value to a new key or to a key of
 the table, under `canCall("PutSecret")`.
 
 Its value field is a password field, and it is empty again after each write.
@@ -189,28 +209,31 @@ catalog, and only then shows a page ([the catalog](#the-catalog)).
 The permission model of the UI is the model of osapi. The roles claim uses the
 permissions and the six built-in roles that the API checks.
 [Permissions](permissions.md) describes them. The UI does not keep its own list.
+
 The catalog has each permission, and each built-in role in order with its
 description and its permissions, from `AllPermissions`, `Roles`,
 `RoleDescription` and `RolePermissions` in `internal/authtoken`. `AuthProvider`
 (`ui/src/lib/auth.tsx`) is inside the catalog. It finds the role of the token,
 or of the role switch, in the roles of the catalog. A role that the catalog does
 not have gets the last role, which has the least. The role switch and the Roles
-page show the roles of the catalog. The `Permission` type of the UI is the
-`Permission` enum of the spec, so TypeScript fails the build on a permission
-that the controller does not have. A hand copy came before the generated list,
-and it was out of date: it had `cron:*`, `hostname:*` and `group:*`, which no
-token has, and did not have `schedule:*` (osapi-io/osapi#749). The published
-site also tells what each role permits for an *operator*, because a person who
-configures a role looks there.
+page show the roles of the catalog.
+
+The `Permission` type of the UI is the `Permission` enum of the spec. Thus
+TypeScript fails the build on a permission that the controller does not have. A
+hand copy came before the generated list, and it was out of date. It had
+`cron:*`, `hostname:*` and `group:*`, which no token has. It did not have
+`schedule:*` (osapi-io/osapi#749). The published site also tells what each role
+permits for an *operator*, because a person who configures a role looks there.
 
 A page, its link in the Admin menu and each control that writes check the API
 operation that they call, not a permission. `useAuth().canCall("GetAdmissions")`
 reads the permission of the operation from the operations of the catalog. The
-type of the argument is the `OperationID` enum of the spec, so TypeScript fails
-the build on an operation that the API does not have. An operation that the
-catalog does not have is refused. Thus a link and its page cannot disagree.
+type of the argument is the `OperationID` enum of the spec. Thus TypeScript
+fails the build on an operation that the API does not have. An operation that
+the catalog does not have is refused. Thus a link and its page cannot disagree.
+
 Before, the Admin menu showed each link to a role with `audit:read`, and each
-page typed its own permission: an auditor saw Admission, and the page refused it
+page typed its own permission. An auditor saw Admission, and the page refused it
 (osapi-io/osapi#1232). `ui/src/lib/can-call.test.ts` fails on a permission typed
 into `can("...")`. Roles calls no API, so each role sees it.
 
@@ -259,9 +282,13 @@ Each method has:
   each platform of the behavior.
 - its input and output types, with their fields, as `osapi dsl behavior get`
   shows them: `UpdateInput { interface_name*, servers }`.
-- the fields of its input. Each field has its place in the request (the path,
-  the query or the body), its kind, its doc, whether it is required, the values
-  of its enum, from a closed set or a `oneof` rule, and whether it is a secret.
+- the fields of its input. Each field has these properties:
+  - its place in the request (the path, the query or the body)
+  - its kind
+  - its doc
+  - whether it is required
+  - the values of its enum, from a closed set or a `oneof` rule
+  - whether it is a secret
 - the fields of the rows that it answers, as the CLI's output reads them:
   - the label
   - the `render` tag
@@ -287,9 +314,13 @@ after sign-in. Until it has the catalog, it shows a spinner, and no page. When
 the load fails, it shows the reason, with Retry and Sign out. Each page reads
 the catalog only through `useCatalog()` in `ui/src/hooks/use-catalog.ts`, and
 `useStatus()` gives the colors of a status word from its tones.
-`ui/src/lib/catalog-index.ts` indexes the catalog: the behaviors by name, the
-sections of the Behaviors page by area, the definition of each step that a plan
-can run, the roles, and the permission of each operation.
+`ui/src/lib/catalog-index.ts` indexes the catalog:
+
+- the behaviors by name
+- the sections of the Behaviors page by area
+- the definition of each step that a plan can run
+- the roles
+- the permission of each operation
 
 The controller builds the catalog on each request. The call tree of each
 behavior comes from a run of its examples on a fake host. That run is the
@@ -335,35 +366,49 @@ levels look different:
   arrow, so "User SSH key" is after "User".
 - A method is on the page of its behavior only.
 
-The marks use colors of the logo, not the status colors: gray for a read, the
-blue of the logo for a write, and magenta for an action. A write is not a
-warning. A mark is faint when the role of the viewer does not have the
-permission of the method. A behavior whose methods the role cannot run has a
-lock. The filter matches each word of the query in the title, the name, the doc
-or a method of a behavior, so `dns update` and `dns.update` both find DNS. The
-internal behaviors are last, in their own section, because a plan cannot run
-them.
+The marks use colors of the logo, not the status colors. A read is gray, a write
+is the blue of the logo, and an action is magenta. A write is not a warning.
+
+A mark is faint when the role of the viewer does not have the permission of the
+method. A behavior whose methods the role cannot run has a lock. The filter
+matches each word of the query in the title, the name, the doc or a method of a
+behavior. Thus `dns update` and `dns.update` both find DNS. The internal
+behaviors are last, in their own section, because a plan cannot run them.
 
 `/behaviors/<name>` is the page of a behavior, as `osapi dsl behavior get` and
 `osapi dsl chain get` print it. It shows the area, the parent, the platforms,
 the behaviors that the behavior calls and that call it, and each method in a
-card. The card of a method has its kind, its doc, its input and output types and
-its route, its permission with whether the role of the viewer has it, its
-platforms, a disruption when the method has one, its chain as a tree, and its
-examples. **Add to plan** adds the method to the plan as a step. It is disabled
-when the role does not have the permission. A link such as
-`/behaviors/dns#update` opens the page at the card of the method. Each call of a
-chain links to the page of its behavior.
+card. The card of a method has:
+
+- its kind
+- its doc
+- its input and output types
+- its route
+- its permission, with whether the role of the viewer has it
+- its platforms
+- a disruption, when the method has one
+- its chain as a tree
+- its examples
+
+**Add to plan** adds the method to the plan as a step. It is disabled when the
+role does not have the permission. A link such as `/behaviors/dns#update` opens
+the page at the card of the method. Each call of a chain links to the page of
+its behavior.
 
 ## Plans
 
 `/plans/new` is the composer. A plan is a list of steps that run in order. A
-step has the shape of a step of a workflow file ([Workflows](workflows.md)):
-`run`, the method as `behavior.method`, such as `dns.update`; `target`; and
-`with`, the input of the method. `ui/src/lib/plan.ts` has the model, as pure
-functions that `bun test` checks. `PlanProvider` keeps the plan while the person
-moves between pages. Thus a method that a person adds from the page of its
-behavior is a step on the Plans page.
+step has the shape of a step of a workflow file ([Workflows](workflows.md)). It
+has these fields:
+
+- `run`, the method as `behavior.method`, such as `dns.update`
+- `target`
+- `with`, the input of the method
+
+`ui/src/lib/plan.ts` has the model, as pure functions that `bun test` checks.
+`PlanProvider` keeps the plan while the person moves between pages. Thus a
+method that a person adds from the page of its behavior is a step on the Plans
+page.
 
 The list at the left has each area, then each behavior of the area, then the
 methods of the behavior. A click on a behavior opens it; a click on a method
@@ -403,25 +448,31 @@ Above the steps, a preflight shows what the plan needs:
 
 - each permission of its steps, and whether the role of the viewer has it. The
   controller makes the same check on each call.
+
 - each host of a target where a method does not run. The preflight reads the
   platform of a host from `os_info.family` of the agent list. The agent reports
   there the family that it picks providers by, from gohai's `family.Detect`
-  (osapi#1224). The catalog gives each method `runs_on`: the host platforms that
-  it runs on, from `Behavior.RunsOnHost`, the rule that the agent itself calls,
-  and `*` for a Linux host whose platform gohai has no family for. A platform
-  that is not one of the host families of the catalog is such a host. The UI
-  does not copy the rule (osapi#1235).
+  (osapi#1224).
+
+  The catalog gives each method `runs_on`. It lists the host platforms that the
+  method runs on, from `Behavior.RunsOnHost`, the rule that the agent itself
+  calls. It also has `*` for a Linux host whose platform gohai has no family
+  for. A platform that is not one of the host families of the catalog is such a
+  host. The UI does not copy the rule (osapi#1235).
+
 - the count of steps that wait for input or a target.
 
 The preflight refuses nothing. **Run** runs each step that can run, in order,
 and continues after a step fails. Each step that ran shows its job and its
 trace, its result, and the chain of calls of its job on each host. The bar with
 Run is pinned to the bottom of the window. After a run, the bar says what the
-run did, and has Clear, to start over, and Run again. The bar counts each host
-of each step that ran, as the summary of the CLI does, such as
-`3 ran: 3 hosts: 3 ok`. A step that ran can still have a host that failed. A
-step whose call failed, such as a refusal of the controller, is a step that
-failed to run, such as `2 ran: 1 host: 1 ok; 1 failed to run` (osapi#1966).
+run did, and has Clear, to start over, and Run again.
+
+The bar counts each host of each step that ran, as the summary of the CLI does,
+such as `3 ran: 3 hosts: 3 ok`. A step that ran can still have a host that
+failed. A step whose call failed, such as a refusal of the controller, is a step
+that failed to run. The bar says so, such as
+`2 ran: 1 host: 1 ok; 1 failed to run` (osapi#1966).
 
 **Export YAML** shows the plan as a workflow file, read only, with a button that
 copies it. A step with no target has a comment in place of its target. A plan
@@ -529,14 +580,21 @@ load. `PageLayout` sets `data-heading-color` on each `SectionLabel` when the
 page changes. Thus two headings next to each other never have the same color.
 Each heading has a short bar in the dark blue of the logo at its left.
 
-**A label is gray, under each heading.** A label is a `CopyField` label, such as
-`ID:`, a key of a `KVList`, a table header, the icon of a `MetricValue`, or the
-icon of a card. A value has the text color. An ID, a unit and a missing value
-are gray too. Only the heading takes the color of its section. Before 21
-November 2026 a label took a dark tint of its heading, as the CLI's labels do.
-Under the green Agents heading, the dark green labels mixed with the status
-green of the Ready badges and the health dots, and the cards had too much color.
-The CLI keeps its tints.
+**A label is gray, under each heading.** A label is one of these:
+
+- a `CopyField` label, such as `ID:`
+- a key of a `KVList`
+- a table header
+- the icon of a `MetricValue`
+- the icon of a card
+
+A value has the text color. An ID, a unit and a missing value are gray too. Only
+the heading takes the color of its section.
+
+Before 21 November 2026 a label took a dark tint of its heading, as the CLI's
+labels do. Under the green Agents heading, the dark green labels mixed with the
+status green of the Ready badges and the health dots. The cards had too much
+color. The CLI keeps its tints.
 
 The logo has two colors that a heading cannot use as they are:
 
@@ -566,9 +624,14 @@ color, such as `processing`, is gray. Thus `skipped`, `submitted`, `draining`
 and a condition are amber on each page and in the terminal.
 
 A count has a tone too. `CountTones` in the same file gives the tone of a count
-above zero by what it counts: `failed`, `timeout` and `dlq` are red, `submitted`
-and `skipped` are amber, `completed` is green. A zero is gray. The catalog
-serves `CountTones` as `count_tones`, and `Count` reads it.
+above zero by what it counts:
+
+- `failed`, `timeout` and `dlq` are red
+- `submitted` and `skipped` are amber
+- `completed` is green
+
+A zero is gray. The catalog serves `CountTones` as `count_tones`, and `Count`
+reads it.
 
 An HTTP method, an HTTP code, a role and a target group are not statuses, so
 they never take green, amber or red. The audit log shows a method in bold, as
@@ -582,11 +645,16 @@ Courier.
 
 ## The dashboard
 
-The dashboard shows what needs attention first. Its four tiles are the agents
-that are ready, the failed jobs, the dead letters (the jobs that used up their
-retries), and the uptime and version of the controller. A count of zero is gray
-and a count of failures is red. The NATS version and its URL are a line of the
-NATS card. The consumer count is on the line of the stream in Storage.
+The dashboard shows what needs attention first. Its four tiles are:
+
+- the agents that are ready
+- the failed jobs
+- the dead letters (the jobs that used up their retries)
+- the uptime and version of the controller
+
+A count of zero is gray and a count of failures is red. The NATS version and its
+URL are a line of the NATS card. The consumer count is on the line of the stream
+in Storage.
 
 The controller card is at the left. The NATS card and Storage are at the right,
 one above the other, so the short NATS card does not leave a gap. A component
@@ -606,18 +674,21 @@ fingerprint are in an `Identity` disclosure below the health checks, because
 nobody scans them. The card shows the version of the agent only when it is not
 the version of the controller, in amber. The metrics row always has two columns,
 the age and the load. A value that the agent does not report is `-`. Thus the
-cards align when a host, such as Fedora, does not report the load. The age is
-`up` and the time from `started_at`, as `FormatAge` of the CLI prints it, and
-the uptime of the system is in the tooltip. The memory line is
+cards align when a host, such as Fedora, does not report the load.
+
+The age is `up` and the time from `started_at`, as `FormatAge` of the CLI prints
+it. The uptime of the system is in the tooltip. The memory line is
 `7.7 GB total, 3.4 GB used, 4.3 GB free`, as `osapi client agent get` prints it.
+
 A drain or an undrain applies at the agent's next heartbeat, up to 20s after the
-controller accepts it. The card shows the request at once: the badge reads
-`Draining` or `Undraining` in amber, the button has a spinner, and a line says
-that the request was accepted and when it applies. The card then polls the
-agents every 2s, not each 10s, until the state the agent reports matches. After
-60s it says that the agent has not acted on it yet. A request that fails shows
-its error on the card. Before, the card showed nothing until the next heartbeat
-and poll, and a failure was silent.
+controller accepts it. The card shows the request at once. The badge reads
+`Draining` or `Undraining` in amber. The button has a spinner. A line says that
+the request was accepted and when it applies.
+
+The card then polls the agents every 2s, not each 10s, until the state the agent
+reports matches. After 60s it says that the agent has not acted on it yet. A
+request that fails shows its error on the card. Before, the card showed nothing
+until the next heartbeat and poll, and a failure was silent.
 
 ## The Reconcilers page
 
@@ -781,10 +852,11 @@ The UI has its own checks: `just react-lint`, `just react-test`,
 `just react-unit` and the Docusaurus build for its documentation.
 `just react-unit` runs `bun test` on the `src/**/*.test.ts` and
 `src/**/*.test.tsx` files of the UI, and `tsconfig.test.json` checks their
-types. It is one of the quick checks of `just test`, so CI runs it. bun preloads
-happy-dom (`src/test/dom.ts`), so a test renders a component or a hook with
-React Testing Library, and `src/test/cleanup.ts` unmounts it after each test.
-The tests cover the logic of the pages, the shared hooks and the shared
+types. It is one of the quick checks of `just test`, so CI runs it.
+
+bun preloads happy-dom (`src/test/dom.ts`). Thus a test renders a component or a
+hook with React Testing Library. `src/test/cleanup.ts` unmounts it after each
+test. The tests cover the logic of the pages, the shared hooks and the shared
 components. They do not render a whole page against the API. Thus a
 click-through in the lab is still necessary
 ([AGENTS.md](../../AGENTS.md#use-the-lab)).
@@ -804,15 +876,16 @@ the field or the row of the UI, in order. `ui/gen` also writes `cells`, a
 behavior that no host runs. It has an age, a prefix, a zero time and a row with
 only a `none` text.
 
-A page reads the API through `usePolling` (`ui/src/hooks/use-polling.ts`): it
-calls at once and then at each interval, while `enabled`, and it drops an answer
+A page reads the API through `usePolling` (`ui/src/hooks/use-polling.ts`). It
+calls at once and then at each interval, while `enabled`. It drops an answer
 that comes after the page left or after its inputs changed. A page passes
 `enabled: canCall(operation)`, so a role that the API refuses sends no request.
+
 Before, the Jobs, Audit and Admission pages polled each 10 seconds and got a 403
 for a refused role (osapi-io/osapi#1236). `useJob` reads one job. A value that
-the API gives as an enum, such as a job status or an agent state, comes from the
-orval client's constants, such as `GetJobsStatus`, not a typed string
-(osapi-io/osapi#1234).
+the API gives as an enum comes from the orval client's constants, such as
+`GetJobsStatus`. A job status and an agent state are examples. The page does not
+use a typed string for it (osapi-io/osapi#1234).
 
 ## Where this connects
 
