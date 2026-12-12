@@ -64,8 +64,9 @@ for {                                               // the lock is not held here
 start waits. It waits in short tries, and between them it checks four things:
 
 - **A fatal message.** When the server logs a fatal message while it starts,
-  such as a port that is in use, `Start` returns that message at once. Before, a
-  port in use waited the whole `ReadyTimeout`, and the error had no cause.
+  `Start` returns that message at once. An example is a port that is in use.
+  Before, a port in use waited the whole `ReadyTimeout`, and the error had no
+  cause.
 - **ctx.** When ctx ends, `Start` returns `server start stopped`.
 - **`Stop()`.** `Stop()` ends a start that waits. The lock is not held while
   `Start` waits, so `Stop()` doesn't block.
@@ -111,12 +112,12 @@ port, authentication, JetStream and clustering through the upstream fields. An
 upstream release changes the API of this package, and no commit here shows it.
 
 For the same reason, operator mode (decentralized JWT) needed no change here.
-`nsc generate config --mem-resolver` writes a file. osapi makes the upstream
-options from that file with the upstream `ProcessConfigFile`, and gives all of
-the options to this package. If osapi copies the fields one by one, it loses the
-preloaded account JWTs, because upstream keeps them in an unexported field.
-[The transport page of osapi](../osapi/transport.md#who-may-connect) has the
-rest.
+`nsc generate config --mem-resolver` writes a file. Then osapi makes the
+upstream options from that file with the upstream `ProcessConfigFile`. It gives
+all of the options to this package. If osapi copies the fields one by one, it
+loses the preloaded account JWTs, because upstream keeps them in an unexported
+field. [The transport page of osapi](../osapi/transport.md#who-may-connect) has
+the rest.
 
 `ReadyTimeout` is the only field that this package adds. When it is zero,
 `Start()` waits `DefaultReadyTimeout`, which is 10 seconds. `Start()` refuses a
