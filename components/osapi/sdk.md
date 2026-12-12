@@ -19,18 +19,29 @@ definition.
 
 ## The shared vocabulary
 
-`pkg/sdk/types` holds the words that cross the API: `JobStatus` (the status of a
-job), `AgentJobStatus` (the status of a job on one host), the agent states and
-conditions, `Permission`, `Role` and the `Perm` constants, `Reason`,
-`ContentType`, `AdmissionState`, `Step`, `JobType`, the job operations, and
-`TargetAny` and `TargetAll`. osapi's packages use the type from `types`, not a
-copy. A closed set, such as `ContentType`, `Reason`, `AgentJobStatus` or
-`Permission`, has the methods `Values()` and `Valid()`. Thus the spec has a
-schema with its values, and the rule `validate:"enum"` calls `Valid()`. The rule
-`validate` refuses `oneof`: a closed set is always a named type
-(osapi-io/osapi#1362). `Role` has no `Values()`, because the config can add
-custom roles. Two files are generated: `permissions.gen.go`, from the registry
-of permissions, and `types.gen.go` (below).
+`pkg/sdk/types` holds the words that cross the API:
+
+- `JobStatus`, the status of a job
+- `AgentJobStatus`, the status of a job on one host
+- the agent states and conditions
+- `Permission`, `Role` and the `Perm` constants
+- `Reason`
+- `ContentType`
+- `AdmissionState`
+- `Step`
+- `JobType`
+- the job operations
+- `TargetAny` and `TargetAll`
+
+osapi's packages use the type from `types`, not a copy.
+
+A closed set, such as `ContentType`, `Reason`, `AgentJobStatus` or `Permission`,
+has the methods `Values()` and `Valid()`. Thus the spec has a schema with its
+values, and the rule `validate:"enum"` calls `Valid()`. The rule `validate`
+refuses `oneof`: a closed set is always a named type (osapi-io/osapi#1362).
+`Role` has no `Values()`, because the config can add custom roles. Two files are
+generated: `permissions.gen.go`, from the registry of permissions, and
+`types.gen.go` (below).
 
 Before osapi-io/osapi#1318, these types were in `pkg/sdk/client`, and
 `internal/job` and the catalog endpoint imported them from the client. The
@@ -46,10 +57,10 @@ The SDK gives a description of itself as data, as gohai does with
   values. `internal/sdk/gen` writes it in `types.gen.go`, with a `Doc()` method
   on each type from its doc comment. The spec uses `Doc()` as the description of
   the schema. Thus the comment, the code and the spec say the same.
-- `client.Services()` is each service of the client and each method, with the
-  permission that it needs, its route, its input, its result and its number of
-  examples. `internal/sdk/gen` writes it in `spec.gen.go` from the same model as
-  the methods.
+- `client.Services()` is each service of the client and each method. Each method
+  has the permission that it needs, its route, its input, its result and its
+  number of examples. `internal/sdk/gen` writes it in `spec.gen.go` from the
+  same model as the methods.
 
 The binary prints the description: `osapi sdk list`, `get --name`, `spec get`
 and `validate`, the four commands of each DSL ([the CLI](cli.md)).
@@ -74,12 +85,12 @@ service, and each operation of the spec is a method.
 
 `just sdk-generate` runs `internal/sdk/gen`, after `go generate` writes the full
 spec in `internal/behaviors/all`. Thus `just generate` makes the spec and the
-SDK in one run, and `sdk-gen-check` fails on a stale file of the SDK, its
-examples or its pages.
+SDK in one run. `sdk-gen-check` fails on a stale file of the SDK, its examples
+or its pages.
 
 The generator is not a `go:generate` directive. `go generate` lists the files of
-each package before it runs any directive, so a run that removed the file of a
-group that is gone made `go generate` fail on that file, and only a second run
+each package before it runs any directive. A run that removed the file of a
+group that is gone made `go generate` fail on that file. Only a second run
 passed (osapi-io/osapi#1261).
 
 The generator reads the spec into a model, `internal/sdk/gen/sdkmodel`: each
@@ -102,21 +113,24 @@ pkg/sdk/client/
 
 **The rule for generated code.** Generated code that a caller imports is in the
 package that the caller imports, as a `*.gen.go` file. `gen/` is for generated
-code that no caller imports, such as the routes of a behavior. A schema of the
-spec that `pkg/sdk/types` declares is not written again: the generator reads the
-types of `pkg/sdk/types` and writes a reference, such as `types.Step`. The
-schema and the Go type must agree. The generator compares the properties of an
-object schema with the JSON names of the fields of the struct. It compares the
-values of an enum with the constants of the type. If they are different, or if
-only one of the two is a struct, the generator stops with an error and writes no
-file (osapi-io/osapi#1335). Before that check, the generator used only the name
-to bind a schema to a type of `pkg/sdk/types`. For each other enum of the spec,
-it writes the type and a constant for each value, such as
-`NetworkInterfaceResponseFamilyInet`. A hand-written file in `pkg/sdk/client` is
-plumbing that each method uses, or a method that the generator cannot write.
+code that no caller imports, such as the routes of a behavior. The generator
+does not write again a schema of the spec that `pkg/sdk/types` declares. It
+reads the types of `pkg/sdk/types` and writes a reference, such as `types.Step`.
+
+The schema and the Go type must agree. The generator compares the properties of
+an object schema with the JSON names of the fields of the struct. It compares
+the values of an enum with the constants of the type. If they are different, or
+if only one of the two is a struct, the generator stops with an error and writes
+no file (osapi-io/osapi#1335).
+
+Before that check, the generator used only the name to bind a schema to a type
+of `pkg/sdk/types`. For each other enum of the spec, it writes the type and a
+constant for each value, such as `NetworkInterfaceResponseFamilyInet`. A
+hand-written file in `pkg/sdk/client` is plumbing that each method uses, or a
+method that the generator cannot write.
 
 The SDK does not use oapi-codegen. Before osapi#732, oapi-codegen wrote a client
-in `pkg/sdk/client/gen`, and 32 hand-written services copied each of its types
+in `pkg/sdk/client/gen`. Then 32 hand-written services copied each of its types
 into an SDK type, a pointer at a time. An audit on 21 November 2026 found four
 operations with no method, and 18 methods that dropped the 404 of the spec. A
 generated method cannot miss an operation, and each status goes through one
@@ -148,7 +162,8 @@ from that title. The CLI command has the same name. Thus
 definition.
 
 A group of a node that has the name of a group of the controller gets `Node` in
-front: the file behavior is `NodeFile`, next to `File`, the Object Store.
+front. For example, the file behavior is `NodeFile`, next to `File`, the Object
+Store.
 
 This replaces the five naming rules and the seven renames that this page had
 before. Those rules came from the methods that people wrote. Some generated
@@ -160,7 +175,8 @@ names an operation, and nobody else uses the SDK, so the change has no shim.
 
 A method with a JSON body takes `ctx`, the target `hostname`, and one input
 struct, `<Service><Method>Input`. The input has a field for each other key of
-the path, with the `json` tag `-`, then a field for each property of the body.
+the path, with the `json` tag `-`. Then it has a field for each property of the
+body.
 
 ```go
 func (s *DNSService) Update(
@@ -175,9 +191,13 @@ and a call must not depend on their order. The input has the same fields as the
 input of the behavior and the flags of its command. Thus the generator writes
 each example of a behavior as an SDK call, field by field.
 
-A method with no body takes `ctx`, then each parameter of the path, then each
-parameter of the query that the request must have, then `params`: a struct of
-the parameters of the query that a request can leave out.
+A method with no body takes these arguments, in this order:
+
+1. `ctx`
+2. each parameter of the path
+3. each parameter of the query that the request must have
+4. `params`, a struct of the parameters of the query that a request can leave
+   out
 
 It returns `*Response[T]`. `Data` is the typed result. `RawJSON()` is the body
 as it came, for the `--json` mode of the CLI, which must print what the server
@@ -197,11 +217,11 @@ the request as its zero value, so a pointer cannot send more than a value can. A
 The method decodes the body of the answer straight into the type. There is no
 copy from a second type.
 
-An enum of the spec is a named string type with a constant for each value, so a
-caller does not type a value as a string. A schema that is a string with an
+An enum of the spec is a named string type with a constant for each value. Thus
+a caller does not type a value as a string. A schema that is a string with an
 enum, such as `OperationID`, is `type OperationID string`. An enum that a
-property or a query parameter defines inline is a named type too, with the name
-that the generator of the UI gives it (osapi-io/osapi#1329):
+property or a query parameter defines inline is a named type too. It has the
+name that the generator of the UI gives it (osapi-io/osapi#1329):
 
 - `<Schema><Property>` for a property, such as `NetworkInterfaceResponseFamily`;
 - `<operationId><Parameter>` for a parameter of the query, such as
@@ -228,12 +248,13 @@ method with no changed field leaves it out. osapi's own job code uses that type.
 
 A behavior and an endpoint group declare each example as the flags of its CLI
 command, such as `--target web-01 --interface-name eth0`. The endpoint layer
-reads the flags of each example into the input of the command: the parameters of
-the path and the query, and the properties of the body. It writes the inputs in
-the `x-osapi-examples` extension of the operation, each with its doc. An example
-with no doc gets the summary of the method. Two examples with the same input are
-one example. The file of a multipart form, such as an upload, is the path that
-its flag names.
+reads the flags of each example into the input of the command. These are the
+parameters of the path and the query, and the properties of the body.
+
+It writes the inputs in the `x-osapi-examples` extension of the operation, each
+with its doc. An example with no doc gets the summary of the method. Two
+examples with the same input are one example. The file of a multipart form, such
+as an upload, is the path that its flag names.
 
 The same `go generate` run writes a program for each service,
 `examples/sdk/client/<service>.go`. The program has a function for each example,
@@ -243,14 +264,19 @@ target of a node is `OSAPI_TARGET`, `_any` by default, not the host of the
 example. `examples-check` compiles each program.
 
 A method that sends a multipart form is written by hand, but its examples are
-generated. The program reads the file with `os.ReadFile`, then calls the method
-with the arguments in a fixed order: the keys of the path, the required fields
-of the form, the optional fields, and then the file as an `io.Reader`. Each part
-is in the order of the field names. A field that an example does not set gets
-its default from the spec. Thus the person who writes the method must use this
-order. `examples-check` fails when the method has a different one. Before
-osapi-io/osapi#1294, a person wrote `examples/sdk/client/file_upload.go`, and
-nothing reported when it went stale.
+generated. The program reads the file with `os.ReadFile`. Then it calls the
+method with the arguments in a fixed order:
+
+1. the keys of the path
+2. the required fields of the form
+3. the optional fields
+4. the file as an `io.Reader`
+
+Each part is in the order of the field names. A field that an example does not
+set gets its default from the spec. Thus the person who writes the method must
+use this order. `examples-check` fails when the method has a different one.
+Before osapi-io/osapi#1294, a person wrote `examples/sdk/client/file_upload.go`,
+and nothing reported when it went stale.
 
 `just sdk-docs-generate` writes a page for each service under
 `docs/docs/sidebar/sdk`, in the folder of its area, such as `fleet/agent.md`.
@@ -258,14 +284,18 @@ The service gets the `x-osapi-area` of its operations, and the generator fails
 when the operations of one service have two areas. It writes a `_category_.json`
 for each area that has a service, with the label and the order from
 `x-osapi-areas`. Thus the folders have the labels and the order of the tabs of
-the UI ([areas](endpoints.md#areas)). A method that takes a host shows it in its
-signature. The generator writes a table of the services of each area in
+the UI ([areas](endpoints.md#areas)).
+
+The generator writes a table of the services of each area in
 `library/client.md`, between the `osapi:sdk-services` markers. It removes a page
-that it wrote before when its service is gone, and the `_category_.json` and the
-folder of an area that has no service now. A page has each method that the
-source of the SDK declares for the service: its signature, its doc comment and
-the permission from the spec. Then it has the code of each example and the
-types. A method that a person wrote is on the page too, with its doc comment.
+that it wrote before when its service is gone. It also removes the
+`_category_.json` and the folder of an area that has no service now.
+
+A page has each method that the source of the SDK declares for the service. Each
+method has its signature, its doc comment and the permission from the spec. Then
+it has the code of each example and the types. A method that takes a host shows
+it in its signature. A method that a person wrote is on the page too, with its
+doc comment.
 
 `sdk-gen-check` writes the programs and the pages again, and fails when one
 changed. Before osapi-io/osapi#1013 and osapi-io/osapi#1008, a person wrote 32
@@ -276,11 +306,16 @@ did not have, and gave the status read the permission `node:read`, not
 ## Errors
 
 Each method sends through `Client.Send`. An answer outside 2xx becomes a typed
-error, with the message and the reason of its body: 400 is a `ValidationError`,
-401 and 403 an `AuthError`, 404 a `NotFoundError`, 409 a `ConflictError` and 500
-a `ServerError`. Any other status is an `UnexpectedStatusError`. A body that
-does not decode into the method's type is an error that names the method and the
-path.
+error, with the message and the reason of its body:
+
+- 400 is a `ValidationError`
+- 401 and 403 are an `AuthError`
+- 404 is a `NotFoundError`
+- 409 is a `ConflictError`
+- 500 is a `ServerError`
+
+Any other status is an `UnexpectedStatusError`. A body that does not decode into
+the method's type is an error that names the method and the path.
 
 ## What is still written by hand
 
@@ -305,8 +340,8 @@ behavior from its definition.
 
 The hand-written files have 100% coverage. `.coverignore` leaves out each
 `*.gen.go` file. `send_public_test.go` sends a request through a generated
-method of each shape: a parameter of the path, a body, a query, and an answer
-with no body. The model and the generator have their own tests.
+method of each shape. The shapes are a parameter of the path, a body, a query,
+and an answer with no body. The model and the generator have their own tests.
 
 ## Where this connects
 
