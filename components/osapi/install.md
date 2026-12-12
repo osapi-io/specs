@@ -24,8 +24,8 @@ controller then makes a self-signed certificate that names the host of the URL,
 beside its hostname and `localhost`.
 
 The host of the URL, on port 4222, is also where an agent reaches NATS with TLS.
-The install writes it as `nats.server.url`, which each join string carries when
-`controller.join.urls` is empty. Health shows the URLs, and the install prints
+The install writes it as `controller.join.urls: [<url>]`, which each join string
+carries, and as `nats.server.url`. Health shows the URLs, and the install prints
 the URL of the UI at the end, with the command that makes the first admin token.
 `--url` with `--agent` refuses: an agent has no UI.
 
