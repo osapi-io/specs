@@ -607,8 +607,9 @@ built. osapi-io/osapi#2109 builds it.
 
 The page is at `/admin/reconcilers`. Its link in the Admin menu shows under
 `canCall("GetReconcilers")`. The page reads `GET /api/reconciler` through
-`usePolling` each 10 seconds, as each admin page does. The page has no list of
-names. Thus a reconciler that a later change registers, such as a loop of
+`usePolling` each 10 seconds, as the Audit, Jobs, Admission and Secrets pages
+do. The page has no list of names. Thus a reconciler that a later change
+registers, such as a loop of
 [Which loops move](reconcilers.md#which-loops-move), shows with no change to the
 UI.
 
@@ -643,15 +644,18 @@ While the detail is open, it reads `GET /api/reconciler/{name}` under
 - The controllers, in mode `each`: a table with the host, the queue, the keys,
   the last run and the last error of each controller.
 - The results: a table with one row for each key. The columns are Key,
-  Controller, Outcome, Error, Retries and Time. The CLI prints each result as a
-  block (`table:"sections"`). A table is shorter on a page, and a person can
-  compare the keys. An empty list shows `No key was reconciled yet.`, the
-  `empty` tag of the API.
+  Controller, Outcome, Error, Retries and Time. The Controller is the host of
+  the controller that ran the key, in each mode: the runner sets it on each
+  result (`internal/reconciler/manager.go`). In mode `each`, a key has one row
+  for each controller. The CLI prints each result as a block
+  (`table:"sections"`). A table is shorter on a page, and a person can compare
+  the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
+  the API.
 
 The page decides from the data, not from `mode`. It shows the table of the
-controllers when `controllers` has an item, and the Controller column when a
-result names a controller. Both occur only in mode `each`. Thus the page
-compares no string with `each`, and `mode` stays a string in the spec.
+controllers when `controllers` has an item, which occurs only in mode `each`.
+Thus the page compares no string with `each`, and `mode` stays a string in the
+spec.
 
 The outcome is a status word, with the color that `useStatus` gives it.
 `StatusTones` in `internal/cli/theme.go` gives `done` the ok tone, and `ended`
@@ -738,29 +742,13 @@ the list of the Admin menu on that page. That list does not have Secrets
 - `ui/src/components/domain/reconciler-detail.tsx`: the controllers and the
   results of one reconciler. It gets the handler of each action from the page,
   as `AdmissionCard` gets `canWrite`. Thus `bun test` checks it with no catalog.
-  The table of the controllers and the Controller column show only with their
-  data. No Run shows without its handler.
+  The table of the controllers shows only with its data. No Run shows without
+  its handler.
 - The route in `App.tsx`, and the link in `navbar.tsx`.
 - The five operations in `ui/src/test/catalog.ts`.
 
-A test in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the page. A
-person signs in as admin. Then the agent opens `/admin/reconcilers` and checks
-these items:
-
-1. The table has each reconciler of `osapi client reconciler list`, with the
-   same values.
-2. The detail of `hostname` has a result for each agent. The detail of
-   `revocation` has the table of the controllers and the Controller column.
-3. Pause sets Paused to yes, and `osapi client reconciler get --name hostname`
-   shows `paused` true. Resume sets it to no.
-4. Run of a key shows `queued`, and a later read shows a new Time on its result.
-5. With the role switch at `read`, the page shows no button. At `auditor`, the
-   Admin menu has no link to the page.
-6. The Audit page has the entry `POST /api/reconciler/hostname/pause`, with the
-   user and the status `204`. The Traces page shows `reconciler.pause` under the
-   span of its request.
-
-At the end, the agent resumes each reconciler that the test paused.
+A click-through in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the
+page, its actions, its roles, and the audit entries and the spans of its calls.
 
 ## Coverage says nothing about it
 
