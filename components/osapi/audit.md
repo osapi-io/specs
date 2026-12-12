@@ -118,26 +118,28 @@ There are eleven names.
 `stdin` to keep a secret out of the arguments of a command. `content` is a file
 body for the deployer. Without the list, osapi stores all of the two.
 
-A behavior adds to the list, and you do not edit the list. osapi also redacts
+A behavior adds to the list, and you do not edit the list. Also, osapi redacts
 each input field of type `secret.Value`, of each behavior and each endpoint
 group, by name. A `secret://` reference in a redacted field stays, so the entry
 shows which secret the request used. [Secrets](dsls.md#secrets) describes this.
 The fixed list is for the hand-written domains.
 
 The arguments of command exec and shell can hold any text, also a secret. A
-design, not built, keeps only their length and SHA-256, with the tag
+design, not built, keeps only their length and SHA-256. It uses the tag
 `audit:"digest"`, which the summary finds by the operation of the request
 ([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
 
-**osapi stores a field that is not on the list as it came.** If a domain adds
-`api_key`, `passphrase`, `credentials` or `bearer` as a `string`, osapi redacts
-none of them, and nothing in the build tells you. Give a field with a secret the
-type `secret.Value`. The other direction has a guard: `TestSecretsAreTyped` in
-`internal/dslcheck` fails on a `string` input field of a DSL with a name on the
-list, unless its allowlist gives a reason.
+**osapi stores a field that is not on the list as it came.**
 
-**Nothing leaks now, except the arguments of command exec and shell.** The list
-covers each field with a secret in the request body of each domain:
+If a domain adds `api_key`, `passphrase`, `credentials` or `bearer` as a
+`string`, osapi redacts none of them. Nothing in the build tells you. Give a
+field with a secret the type `secret.Value`. The other direction has a guard.
+`TestSecretsAreTyped` in `internal/dslcheck` fails on a `string` input field of
+a DSL with a name on the list, unless its allowlist gives a reason.
+
+**Nothing leaks now, except the arguments of command exec and shell.**
+
+The list covers each field with a secret in the request body of each domain:
 
 - `password` is on the list.
 - `content` is on the list.
@@ -185,16 +187,22 @@ A read from the store has a five-second fetch timeout.
 
 ## Filters read the whole log
 
-`GET /api/audit` and `osapi client audit list` take four filters: `writes` (each
-method but GET), `user`, `operation` (text of the operation ID or of the path,
-in any case) and `status`. An entry is listed when it matches each filter that
-is set. The stream pages by sequence, so it cannot skip the entries that do not
-match. Thus a request with a filter reads the whole log with `Scan`. The
-endpoint counts each entry that matches, and keeps only the entries of its page.
-`total_items` is then the count of the entries that match. A request with no
-filter reads only its page with `List`. A token with a target scope is the same
-as a filter: the request reads the whole log and pages the entries in the scope.
-[Permissions](permissions.md#a-tokens-target-scope) has the rule.
+`GET /api/audit` and `osapi client audit list` take four filters:
+
+- `writes` (each method but GET)
+- `user`
+- `operation` (text of the operation ID or of the path, in any case)
+- `status`
+
+An entry is listed when it matches each filter that is set. The stream pages by
+sequence, so it cannot skip the entries that do not match. Thus a request with a
+filter reads the whole log with `Scan`.
+
+The endpoint counts each entry that matches, and keeps only the entries of its
+page. `total_items` is then the count of the entries that match. A request with
+no filter reads only its page with `List`. A token with a target scope is the
+same as a filter: the request reads the whole log and pages the entries in the
+scope. [Permissions](permissions.md#a-tokens-target-scope) has the rule.
 
 The cost of a filter grows with the size of the log, which the retention of the
 stream limits. An index by subject, such as one subject for each method, would
