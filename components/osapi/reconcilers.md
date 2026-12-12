@@ -420,19 +420,24 @@ The owner decided these on 12 December 2026:
 
 ### osapi cluster apply
 
-osapi-io/osapi#2266 built the bootstrap over SSH. The write of the spec waits
-for the Cluster reconciler (osapi-io/osapi#2267).
-`osapi cluster apply --file <file>` puts an agent on each host of the file that
-has none, over SSH. Then it writes the spec to the controller. SSH is the path
-only before a host has an agent. After that, the reconciler works through the
-agent. The model is k0sctl.
+osapi-io/osapi#2266 built the bootstrap over SSH, and osapi-io/osapi#2269 the
+binaries for another OS or CPU. The write of the spec waits for the Cluster
+reconciler (osapi-io/osapi#2267). `osapi cluster apply --file <file>` puts an
+agent on each host of the file that has none, over SSH. Then it writes the spec
+to the controller. SSH is the path only before a host has an agent. After that,
+the reconciler works through the agent. The model is k0sctl.
 
 ```yaml
 url: https://ops.example.com
-ssh: { user: ubuntu, key: ~/.ssh/id_ed25519 }
+ssh:
+  user: ubuntu
+  key: ~/.ssh/id_ed25519
+  jump: { address: 192.0.2.1 }
+tracing: 192.0.2.5:4317
+binaries: { linux/arm64: ./dist/osapi-linux-arm64 }
 hosts:
   - { address: 192.0.2.10, roles: [nats, controller, agent] }
-  - { address: 192.0.2.11, roles: [agent], labels: { group: web } }
+  - { address: 192.0.2.11, roles: [agent], labels: { group: web }, privileged: [sysctl] }
 ```
 
 The command runs on the computer of a person, in this order:
@@ -446,15 +451,18 @@ The command runs on the computer of a person, in this order:
    must be in `~/.ssh/known_hosts`, because the session carries a join string
    and an admin token. The user is root, or has sudo with no password: the
    command runs `sudo -n`, and a prompt fails it.
-3. It copies its own binary to each host that does not have this build, as root,
-   from the standard input of the session. It refuses a host of a different OS
-   or CPU, until osapi-io/osapi#2269 is built.
+3. It copies osapi of this build to each host that does not have it, as root,
+   from the standard input of the session. A host of a different OS or CPU gets
+   the path of `binaries` for its platform, `linux/amd64` or `linux/arm64`. With
+   no path, it gets the binary of the release of this build.
 4. On the host with `controller`, it runs `sudo osapi install --url <url>`.
    Then, in the same session, it makes the first admin token and a join token
    with one use for each other host.
-5. On each other host, it runs `sudo osapi install --agent --join -` with the
-   labels of the host. The join string goes on the standard input of the
-   session. It never goes in a file, an argument or a log.
+5. On each other host, it runs `sudo osapi install --agent --join -`. Each
+   install gets the `labels` and the `privileged` behaviors of its host, and the
+   `tracing` endpoint of the file, as `--privileged` and `--tracing`. The join
+   string goes on the standard input of the session. It never goes in a file, an
+   argument or a log.
 6. On each host, it enables `install` with
    `sudo osapi agent privileged enable --name install`. Then it reads the
    machine ID of the host, as its agent has it, with
@@ -471,14 +479,29 @@ The command runs on the computer of a person, in this order:
 Steps 6 to 8 wait for osapi-io/osapi#2267. Until then, the command prints the
 URL, the admin token and the state of each host after step 5.
 
-The computer of the person often has a different OS or CPU from the host. Thus a
-`binaries` map comes to the file with osapi-io/osapi#2269. It maps `linux/amd64`
-or `linux/arm64` to a path. The command then takes the binary from the map, when
-the file has one. Else it downloads the binary of the same release, and checks
-it against the `checksums.txt` of the release. A release thus needs no map, and
-a build of a branch still installs. The owner decided this on 11 December 2026.
-The same binaries go to the object store, for the upgrades that the reconciler
-makes ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+The computer of the person often has a different OS or CPU from the host. Thus
+`binaries` of the file maps `linux/amd64` or `linux/arm64` to a path. The
+command takes the binary from the map, when the file has one. Else it downloads
+the binary of the same release, and checks it against the `checksums.txt` of the
+release. The check finds a damaged download. It does not prove who made the
+release. A release thus needs no map, and a build of a branch still installs.
+The owner decided this on 11 December 2026.
+
+`ssh.jump` names a jump host, as `ProxyJump` of OpenSSH does: its address, and a
+user and a key. With no user or key, the jump host uses those of `ssh`. The
+command then connects to each host through it, such as to the VMs behind a hub.
+`sshexec.Dial` checks the key of each hop, and of the host, in the same
+`known_hosts`. It refuses a hop whose key it does not know. An error of a
+connection through a jump host names the jump host.
+
+Each connection, to a host and to each jump host, offers the key of the file
+first. Then it offers the keys of the SSH agent at `SSH_AUTH_SOCK`. Thus a host
+does not stop at its `MaxAuthTries` on the keys of an agent. `ssh.key` is
+optional: with no key, a connection offers only the keys of the agent. A key
+with a passphrase needs the agent. With no agent, the run stops, and the error
+says to add the key to an agent. The same binaries go to the object store, for
+the upgrades that the reconciler makes
+([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
 
 A second run skips a host that has the config of an agent, so it installs only a
 new host. The command reads that over SSH. An admission record has the hostname
