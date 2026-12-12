@@ -171,9 +171,9 @@ refuses an approval in each of these cases:
 `run_status` gives an owner the caller that made the request. No other caller
 gets it.
 
-An entry names a machine, and not a person. Each process of that machine can
-approve, also an agent that runs there. Thus an owner lists a machine with no
-agent, such as a phone, and not the hub.
+An entry names a machine, or each machine that has its tags, and not a person.
+Each process of such a machine can approve, also an agent that runs there. Thus
+an owner lists a machine with no agent, such as a phone, and not the hub.
 
 The approval is a limit for the callers of the tools. A process of the user on
 the driver can run `just teardown` without the server.
@@ -298,10 +298,14 @@ note to its file and changes nothing else. Each other tool only reads.
 
 `teardown` removes the lab only after [an owner approves it](#who-may-approve).
 
-No tool changes a security setting of the lab, such as the firewall or the sudo
-rules. The only recipe for one, `just firewall-sudoers`, asks for the sudo
-password of the driver. The server has no terminal and does not have that
-password. A person runs the recipe.
+No tool changes the sudo rules of the lab. The only recipe for them,
+`just firewall-sudoers`, asks for the sudo password of the driver. The server
+has no terminal and does not have that password. A person runs the recipe.
+
+No tool takes a setting of the firewall from a caller. Two recipes change the
+firewall of the hub as a part of their work. `bump` admits osapi and Jaeger, and
+turns off "block all incoming connections" when it is on. `teardown` removes the
+two entries.
 
 `lab_status` reads the lock on the hub over `ssh -F .lab/ssh/config lab-hub`.
 The `client` role writes the `lab-hub` host into that config. A part that the
