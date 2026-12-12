@@ -1348,19 +1348,18 @@ also removes the config files and the state directories.
 Each of the three uses one sandbox function of `internal/initsys`, with these
 lines for each component:
 
-| Line                   | NATS                                       | Controller                                                 |
-| ---------------------- | ------------------------------------------ | ---------------------------------------------------------- |
-| `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                         |
-| `StateDirectory=`      | `osapi/nats`, mode 0711                    | none                                                       |
-| `SupplementaryGroups=` | none                                       | `osapi-nats`                                               |
-| `ReadWritePaths=`      | none                                       | `/var/lib/osapi/controller`, `/var/lib/osapi/nats/pki/tls` |
-| `ExecStart=`           | `osapi -f /etc/osapi/nats.yaml nats start` | `osapi -f /etc/osapi/controller.yaml controller start`     |
+| Line                   | NATS                                       | Controller                                             |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                     |
+| `StateDirectory=`      | `osapi/nats`, mode 0711                    | none                                                   |
+| `SupplementaryGroups=` | none                                       | none                                                   |
+| `ReadWritePaths=`      | none                                       | `/var/lib/osapi/controller`                            |
+| `ExecStart=`           | `osapi -f /etc/osapi/nats.yaml nats start` | `osapi -f /etc/osapi/controller.yaml controller start` |
 
 Each other line is the same as in the agent's unit: `NoNewPrivileges=yes`, an
 empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
-`ConfigurationDirectory=osapi` and `UMask=0077`. The controller gets
-`SupplementaryGroups=` and the `tls` path of `ReadWritePaths=` only when NATS
-runs on its host.
+`ConfigurationDirectory=osapi` and `UMask=0077`. `initsys.ControllerSandbox`
+takes no directory of NATS.
 
 The controller unit has no `StateDirectory=`. At each start, systemd gives a
 state directory its `StateDirectoryMode=`. The owner or the group of the
@@ -1387,7 +1386,7 @@ writes the key.
 | `/var/lib/osapi/nats`                   | `osapi-nats:osapi-nats`             | 0711 | `nats.server.store_dir`; the store is in `jetstream`     |
 | `/var/lib/osapi/nats/pki`               | `osapi-nats:osapi-nats`             | 0711 | `nats.server.key_dir`                                    |
 | `/var/lib/osapi/nats/pki/nats-auth`     | `osapi-nats:osapi-nats`             | 0700 | the operator, the account and the credentials            |
-| `/var/lib/osapi/nats/pki/tls`           | `osapi-nats:osapi-nats`             | 2770 | the certificate of NATS, which the controller rotates    |
+| `/var/lib/osapi/nats/pki/tls`           | `osapi-nats:osapi-nats`             | 0711 | the certificate of NATS, which NATS rotates              |
 | `/var/lib/osapi/nats/pki/jetstream`     | `osapi-nats:osapi-admin`            | 2750 | the key of the JetStream store, which NATS makes         |
 | `/var/lib/osapi/controller`             | `osapi-controller:osapi-admin`      | 2711 | the state of the controller; the admin passes through it |
 | `/var/lib/osapi/controller/pki`         | `osapi-controller:osapi-admin`      | 2750 | `controller.pki.key_dir`                                 |
@@ -1399,8 +1398,8 @@ command of the admin on the host, as root, finds each file with no config.
 
 ### What the controller takes from NATS
 
-Two agreements cross the two users. The install makes one, and a shared group
-makes the other. Neither component reads the private directory of the other.
+One agreement crosses the two users, and the install makes it. Neither component
+reads the private directory of the other.
 
 The credentials. In operator mode, NATS makes the operator, the account and the
 credentials of each role in `nats-auth` at its first start.
@@ -1415,32 +1414,22 @@ config names each copy, and the controller reads `account.pub` beside
 When NATS has no `nats-auth`, such as with static users, the install copies
 nothing, and the admin gives the controller its auth in its config.
 
-The certificate. The controller rotates the certificate of NATS. It writes
-`nats.next.crt` and `nats.next.key`, and renames them over `nats.crt` and
-`nats.key` when each agent trusts the next one. Thus the certificate is in its
-own directory, `tls` in `nats.server.key_dir`, with the group `osapi-nats` and
-mode 2770. The controller unit has `osapi-nats` as a supplementary group, and
-the directory in `ReadWritePaths=`.
+The certificate. NATS makes, keeps and switches its own certificate
+(osapi-io/osapi#2259). The controller only decides, and signs the record
+([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
+Thus the controller unit has no supplementary group of NATS, and
+`ReadWritePaths=` has only `/var/lib/osapi/controller`. The `tls` directory in
+`nats.server.key_dir` has mode 0711, and the key of NATS has mode 0600,
+`config.NATSKeyMode`.
 
-The set-group-ID bit gives each new file the group `osapi-nats`, and the key has
-mode 0640, so NATS reads a key that the controller wrote. The controller can
-then read and replace the key of NATS. That gives it nothing new. It already
-decides which certificate each agent trusts. `nats-auth` is not in `tls`, so the
-controller cannot rename it.
-
-`nats.crt` has mode 0644, as the certificate of each server has. NATS writes it
-at its first start, and the controller writes it on each rotation
-(`internal/controller/certrotation`). `config.TrustLocal` gives it as the
-`ca_file` to a client on the same host that has no `ca_file`. These clients are
-the controller and an agent with no NATS join string (`nats://` or `tls://`). An
-agent with an [`osapi://` join](agent-join.md#the-join-over-https) also gets
-this `ca_file` (osapi-io/osapi#2184). The agent cannot read `tls`, so the
-install refuses a config of the agent that gets this `ca_file`
-([A second run](install.md#a-second-run)).
-
-The controller opens each file in `tls` with no link-following.
-[NATS makes its own next certificate](agent-join.md#nats-makes-its-own-next-certificate)
-is the design that removes this grant (osapi-io/osapi#1984).
+`nats.crt` has mode 0644, as the certificate of each server has.
+`config.TrustLocal` gives it as the `ca_file` to a client on the same host that
+has no `ca_file`. These clients are the controller and an agent with no NATS
+join string (`nats://` or `tls://`). An agent with an
+[`osapi://` join](agent-join.md#the-join-over-https) also gets this `ca_file`
+(osapi-io/osapi#2184). Mode 0711 lets a client pass through `tls` to `nats.crt`.
+The install still refuses a config of the agent that gets this `ca_file`, or the
+credentials of NATS ([A second run](install.md#a-second-run)).
 
 ### The rules for each component
 
