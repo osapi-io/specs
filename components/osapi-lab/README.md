@@ -399,6 +399,23 @@ its address, but `just int` passed, because the VMs kept the address that DHCP
 gave them (osapi-io/osapi-lab#123). Fedora and openSUSE use NetworkManager and
 have no netplan, so the role does not check their links.
 
+The role also fails when the security module of the VM does not enforce. Each VM
+keeps the module that its distribution turns on by default, because osapi meets
+both modules on its hosts. A VM that does not enforce hides each denial.
+`security_module` of `lab_vms` in `group_vars/all.yml` declares it:
+
+| VM                                   | Module     | The check passes when                              |
+| ------------------------------------ | ---------- | -------------------------------------------------- |
+| `ubuntu-1`, `debian-1`, `debian-lts` | `apparmor` | `aa-status --enforced` counts one or more profiles |
+| `fedora-1`, `opensuse-1`             | `selinux`  | `getenforce` prints `Enforcing`                    |
+
+`packer/lab.pkr.hcl` sets the mode in each image: it enables `apparmor.service`,
+or writes `SELINUX=enforcing` to `/etc/selinux/config`. It also installs the
+tools, `apparmor-utils` or `policycoreutils`. The work on the root broker found
+two failures that only SELinux shows: it refused the mounts over the shadow
+files, and it denied `ping` the files of the broker
+([osapi#1943](https://github.com/osapi-io/osapi/pull/1943)).
+
 ## The MCP server
 
 [osapi-mcp](../osapi-mcp/README.md) gives agents typed tools for the lab. It
