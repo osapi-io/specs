@@ -55,6 +55,7 @@ what the host must know before it connects to NATS. The rest of the config of a
 component comes from the Cluster spec, in two ways. The owner decided this on 11
 December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
 ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)). It is not built.
+[A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) is its design.
 
 - **A key that applies at a start.** The Cluster reconciler writes the config
   file of each component from the spec. It does this with the install through
@@ -63,6 +64,16 @@ December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
   in the same way. The file stays the one source that a component reads when it
   starts, and the start validates it
   ([Validation](#validation-happens-before-the-process-starts)).
+
+  The spec has the keys of each component in `config`, with the names of
+  `osapi config` and each value as text
+  ([The Cluster spec](reconcilers.md#the-cluster-spec)). The request of
+  `install update` has the keys of each role of the host. The agent writes the
+  file of each component from two parts: the NATS settings that the file has
+  now, and the keys of the spec. It validates the file as the start of the
+  component does. A file that fails the check stays as it was, and the job fails
+  with the error.
+
 - **A key that applies at once.** Such a key is in a bucket that only the
   controller writes when NATS has users or an operator. The controller signs it.
   The component reads its keys again at an interval, as the agent does at each
