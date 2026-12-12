@@ -31,16 +31,19 @@ The hub runs the embedded NATS server of osapi, the controller and Jaeger as
 launchd agents. Jaeger is the native darwin-arm64 binary from its release,
 pinned by checksum. `~/.osapi-lab/bin/jaeger.version` records the version that
 the hub unpacked, so a new `lab_tracing_version` replaces the binary. Thus the
-hub needs no Docker. Each VM is also a launchd agent that runs `tart run`. Thus
-the fleet starts again when the hub reboots. Each VM runs `osapi-agent` under
-systemd as the user `osapi`, with the root broker of osapi
-([On each VM](#on-each-vm)). The image bakes no unit of osapi. `lab_agent` runs
-`osapi install --agent` on each VM that a run reaches, and the install writes
-the units of the agent, of the broker and of the rescue of a pending change
-(osapi-io/osapi#1707). Agents connect out to NATS. Thus nothing needs a route
-into a VM. A VM gets to the hub at the `.1` address of its vmnet subnet. Your
-machine gets to the hub by its tailnet name. It is not an agent, because the
-agent of osapi does not start on macOS.
+hub needs no Docker.
+
+Each VM is also a launchd agent that runs `tart run`. Thus the fleet starts
+again when the hub reboots. Each VM runs `osapi-agent` under systemd as the user
+`osapi`, with the root broker of osapi ([On each VM](#on-each-vm)). The image
+bakes no unit of osapi. `lab_agent` runs `osapi install --agent` on each VM that
+a run reaches.
+
+The install writes the units of the agent, of the broker and of the rescue of a
+pending change (osapi-io/osapi#1707). Agents connect out to NATS. Thus nothing
+needs a route into a VM. A VM gets to the hub at the `.1` address of its vmnet
+subnet. Your machine gets to the hub by its tailnet name. It is not an agent,
+because the agent of osapi does not start on macOS.
 
 Today the NATS server and the controller run as the user of the hub.
 [Each component as its own user](#each-component-as-its-own-user) has the design
@@ -61,10 +64,10 @@ interface, because the VMs send spans on the vmnet bridge
 (osapi-io/osapi-lab#87).
 
 The API, NATS, Jaeger's UI and its OTLP receiver each serve the hub's Tailscale
-certificate, and each connection checks it: the CLI, the controller, each agent
-and each exporter. The certificate names the tailnet name only. Thus a
-connection that dials `127.0.0.1` or the `.1` address of the subnet sets
-`server_name` to the tailnet name. Plain text to any of the four is refused.
+certificate. Each connection checks it: the CLI, the controller, each agent and
+each exporter. The certificate names the tailnet name only. Thus a connection
+that dials `127.0.0.1` or the `.1` address of the subnet sets `server_name` to
+the tailnet name. Plain text to any of the four is refused.
 [TLS](../osapi/configuration.md#tls) has the settings.
 
 The hub writes these locations into the `url` keys of its config:
@@ -147,7 +150,7 @@ All work goes through `just`. Each lab recipe is one call to
 `uv` supplies the Ansible version that `ansible/uv.lock` pins. Thus a person and
 an agent run the same version. Nothing calls `ansible-playbook` from the path.
 The reason is the same as the reason that agents in osapi never call `go build`
-directly: the version on the path is the version that somebody installed. The
+directly. The version on the path is the version that somebody installed. The
 same module gives `ansible-lint`, `ansible-fmt` and `ansible-test`, which
 `just test` runs.
 
@@ -195,15 +198,18 @@ stops before it changes a VM, names the VM, and says to run `just start` first.
 `restart`, `stop` and `start` copy no build, but each run checks the admin token
 with the darwin build. Thus a checkout with no darwin build builds it first.
 
-A process on the hub restarts only when it is a part of the run, and only when a
-file that it reads at its start is not the file that it started on, or in a
-`restart`. The files are its binary, `hub.yaml`, the certificate and its key,
-and the NATS auth. NATS also reads the JetStream key, and Jaeger its own binary
-and config. When a process starts, the `launchd` role records a checksum of
-these files in `~/.osapi-lab/run/<process>.inputs`. Each run compares the files
-with that record. Thus a run on the controller leaves NATS as it is, and the
-next run on NATS restarts it if the controller's run changed its binary or
-`hub.yaml`.
+A process on the hub restarts only when it is a part of the run. Then it
+restarts in only these cases:
+
+- a file that it reads at its start is not the file that it started on
+- it is in a `restart`
+
+The files are its binary, `hub.yaml`, the certificate and its key, and the NATS
+auth. NATS also reads the JetStream key, and Jaeger its own binary and config.
+When a process starts, the `launchd` role records a checksum of these files in
+`~/.osapi-lab/run/<process>.inputs`. Each run compares the files with that
+record. Thus a run on the controller leaves NATS as it is. The next run on NATS
+restarts it if the controller's run changed its binary or `hub.yaml`.
 
 `teardown` reverses `deploy` on the hub. It does these steps:
 
@@ -224,8 +230,9 @@ It keeps two things that are slow or impossible to make again:
 
 If you delete the operator, each credential that it gave stops working. Thus the
 next `deploy` makes a new operator. The operator is part of the fingerprint of
-each image, as the next section says, so that deploy also bakes each image
-again: a kept image holds a join token that only the old operator accepts.
+each image, as the next section says. Thus that deploy also bakes each image
+again, because a kept image holds a join token that only the old operator
+accepts.
 
 `.lab/ssh/config` has a `Host` for each VM, with its current address and a jump
 through the hub. Thus `ssh`, `scp` and `rsync` get to a VM with `-F`. Its
@@ -245,68 +252,88 @@ this order:
 
 - **`build`** compiles the osapi checkout that the inventory names, on your
   machine. It refuses a checkout that is a detached HEAD, or a branch that is
-  behind `origin/main`, and names the commit and how far behind it is. On 26
+  behind `origin/main`. It names the commit and how far behind it is. On 26
   November 2026 a build from an old commit put a NATS on the hub that could not
   open the store, two times. A branch ahead of `origin/main` passes, with its
-  uncommitted changes. A `git fetch` that fails, such as offline, does not stop
-  the run: it says which `origin/main` it compared with. A checkout with no
-  `origin/main` fails, and says so. `-e build_allow_stale=true` builds an old
-  checkout. It always builds darwin, which this machine and the hub run. It
-  builds linux only when the run reaches a VM. It builds the UI first, because
-  osapi embeds `ui/dist`. Each OS records the branch and the commit, and if the
-  tree had changes, in `.lab/bin/<os>.REVISION` and `<os>.TAG`. It also records
-  a fingerprint of the source in `<os>.FINGERPRINT`: the commit, the uncommitted
-  diff and the untracked files. An OS whose fingerprint did not change is not
-  built again. Thus `just deploy ui` takes about 30 seconds.
+  uncommitted changes.
+
+  A `git fetch` that fails, such as offline, does not stop the run: it says
+  which `origin/main` it compared with. A checkout with no `origin/main` fails,
+  and says so.
+
+`-e build_allow_stale=true` builds an old checkout. It always builds darwin,
+which this machine and the hub run. It builds linux only when the run reaches a
+VM. It builds the UI first, because osapi embeds `ui/dist`.
+
+Each OS records the branch and the commit, and if the tree had changes, in
+`.lab/bin/<os>.REVISION` and `<os>.TAG`. It also records a fingerprint of the
+source in `<os>.FINGERPRINT`: the commit, the uncommitted diff and the untracked
+files. An OS whose fingerprint did not change is not built again. Thus
+`just deploy ui` takes about 30 seconds.
+
 - **`hub_tls`**, **`hub_host`**, **`nats_server`**, **`controller`** and
   **`jaeger`** bring the hub to the build. `hub_host` copies the darwin build,
   renders `hub.yaml`, and admits the build through the firewall again. Each of
   the other three runs its process under launchd, and restarts it only as the
   last section says.
+
 - **`lab_images`** bakes an image for each VM of the run, with the name
-  `img-<vm>-<tag>`. The image is the whole VM: the linux build, its config, its
-  join string, its hostname and each package that a behavior runs, such as
-  Docker and chrony. The tag is the short commit of the linux build. It ends
-  with `-dirty` when the checkout had uncommitted changes. The fingerprint of an
-  image has three parts: the fingerprint of the build, a hash of `packer/`, and
-  a hash of `nats/account.pub`, which names the NATS operator. The account key
-  is public, and a new operator has a new one. The hub keeps the fingerprint,
-  and builds an image again when the image is missing or the fingerprint is
-  different. Before a build, the role makes a join token for the VM, which
-  admits one agent, because the join string goes into the image. The token
-  expires in `lab_join_expires`, 24 hours. A VM that boots from an image spends
-  its token. So when the record `vms/<vm>.source` names an image and that VM no
-  longer exists, the image is spent, and the role bakes it again before it
-  clones the VM. `just rebuild <vm>` also bakes a new one. Each image gets its
-  token, its bake and its two records in turn (`tasks/bake.yml`). Thus a bake
-  that fails leaves each image before it baked and recorded, and each image
-  after it as it was. A run on each VM deletes the images from other builds,
-  except an image that a build recorded in the last hour. A run on some VMs
-  deletes none, because the other VMs run from theirs. It does not bake an image
-  for a VM that upgrades in place while that VM exists.
+  `img-<vm>-<tag>`. The image is the whole VM. It has the linux build, its
+  config, its join string, its hostname and each package that a behavior runs,
+  such as Docker and chrony. The tag is the short commit of the linux build. It
+  ends with `-dirty` when the checkout had uncommitted changes.
+
+  The fingerprint of an image has three parts. They are the fingerprint of the
+  build, a hash of `packer/`, and a hash of `nats/account.pub`, which names the
+  NATS operator. The account key is public, and a new operator has a new one.
+  The hub keeps the fingerprint, and builds an image again when the image is
+  missing or the fingerprint is different. Before a build, the role makes a join
+  token for the VM, which admits one agent, because the join string goes into
+  the image.
+
+  The token expires in `lab_join_expires`, 24 hours. A VM that boots from an
+  image spends its token. So when the record `vms/<vm>.source` names an image
+  and that VM no longer exists, the image is spent. The role bakes it again
+  before it clones the VM. `just rebuild <vm>` also bakes a new one.
+
+  Each image gets its token, its bake and its two records in turn
+  (`tasks/bake.yml`). Thus a bake that fails leaves each image before it baked
+  and recorded, and each image after it as it was. A run on each VM deletes the
+  images from other builds, except an image that a build recorded in the last
+  hour. A run on some VMs deletes none, because the other VMs run from theirs.
+  It does not bake an image for a VM that upgrades in place while that VM
+  exists.
+
 - **`lab_vm`** deletes the admission of a VM and clones it again when its image
   changed. It clones a VM that upgrades in place only when the VM does not
   exist.
+
 - **`vm_inventory`** adds each running VM to the inventory, in the groups that
   the run acts on.
+
 - **`lab_agent`** copies the linux build to `/usr/local/bin/osapi` on each VM
   that the run updates. On each VM that the run updates or clones, it then runs
-  `osapi install --agent --privileged <each behavior>` of the build, as
-  [On each VM](#on-each-vm) says. The install restarts the agent when the build
-  is new. The role restarts the agent when it runs a binary that a copy
-  replaced, which `/proc/<pid>/exe` shows as deleted. Thus a run that stopped
-  after the copy and before the restart leaves the restart to the next run. In a
-  `restart`, it only restarts the agent.
+  `osapi install --agent --privileged <each behavior>` of the build.
+  [On each VM](#on-each-vm) says this. The install restarts the agent when the
+  build is new.
+
+  The role restarts the agent when it runs a binary that a copy replaced, which
+  `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
+  before the restart leaves the restart to the next run. In a `restart`, it only
+  restarts the agent.
+
 - **`fleet_ready`** waits until the controller reports each agent of the run as
   `Ready`. For an agent that the run restarted, it waits for a process with a
   new `started_at`. If an agent does not come back in 3 minutes, the run fails.
+
 - **`vm_check`** checks each VM of the run for a fault that a `Ready` agent does
   not show, as [Checks on each VM](#checks-on-each-vm) tells.
+
 - **`client`** writes the configs on your machine, and **`nats_consumers`**
   checks that each running agent has its consumers on the jobs stream. It
-  removes none: NATS removes an idle consumer by itself (osapi-io/osapi#1154),
-  and the lab's nats CLI connects as the controller's user, which can list
-  consumers but not delete them.
+  removes none, because NATS removes an idle consumer by itself
+  (osapi-io/osapi#1154). Also, the lab's nats CLI connects as the controller's
+  user, which can list consumers but not delete them.
 
 Each VM, except `debian-lts`, is then exactly its image. When the source or
 `packer/` changed, this takes some minutes. Most of the time is Packer, which
@@ -314,42 +341,48 @@ boots one VM for each image. When nothing changed, a deploy changes nothing.
 `just rebuild` bakes each image again and replaces each VM, also with no change.
 
 `bump` is the fast path for a change to the osapi binary. It builds, puts the
-binary on the hub and into each running VM, restarts each process whose binary
-changed, and waits for each new agent process to be Ready. It bakes no image and
-clones no VM. The first bump took 100 seconds, where a deploy takes about twenty
-minutes (osapi-io/osapi-lab#70). A VM then runs a build that is not in its
-image, until the next deploy. Thus a `bump` that reaches a VM refuses to run
-when `packer/` changed since the image of a VM of the bump was baked.
-`lab_images` records the checksum of `packer/` for each VM, in
-`~/.osapi-lab/images/<vm>.packer.sum`, when it bakes the VM's image or finds the
-image current. A run that bakes some VMs records only theirs, so the other VMs
-keep the record of their own image. A change of `packer/`, such as the config of
-an agent, needs `deploy` of the VMs that the refusal names. A VM that upgrades
-in place is not checked, because only `rebuild` bakes it again.
+binary on the hub and into each running VM, and restarts each process whose
+binary changed. Then it waits for each new agent process to be Ready. It bakes
+no image and clones no VM. The first bump took 100 seconds, where a deploy takes
+about twenty minutes (osapi-io/osapi-lab#70).
+
+A VM then runs a build that is not in its image, until the next deploy. Thus a
+`bump` that reaches a VM refuses to run when `packer/` changed since the image
+of a VM of the bump was baked. `lab_images` records the checksum of `packer/`
+for each VM, in `~/.osapi-lab/images/<vm>.packer.sum`, when it bakes the VM's
+image or finds the image current. A run that bakes some VMs records only theirs,
+so the other VMs keep the record of their own image. A change of `packer/`, such
+as the config of an agent, needs `deploy` of the VMs that the refusal names. A
+VM that upgrades in place is not checked, because only `rebuild` bakes it again.
 
 Only one run at a time changes the images and the VMs. `lab.yml`, `build.yml`
 and `teardown.yml` take a lock on the hub, `~/.osapi-lab/lock`, with one
 `mkdir`. The lock names its holder: the machine, the process of
 `ansible-playbook`, the build and the start time. A second run says which run
 holds the lab, and waits for it, for up to `lab_lock_wait` minutes (30). It
-fails only then. The wait is one shell loop, because Ansible prints each try of
-an `until` loop as `FAILED - RETRYING`, which reads as an error while the lab is
-only busy. A playbook that a run imports takes the lock that the run holds, and
-the outermost playbook gives it back. On 22 November 2026, two runs at once
-deleted the images of each other, because each run deletes the images that its
-own build does not clone (osapi-io/osapi-lab#38).
+fails only then.
+
+The wait is one shell loop, because Ansible prints each try of an `until` loop
+as `FAILED - RETRYING`. That text reads as an error while the lab is only busy.
+A playbook that a run imports takes the lock that the run holds, and the
+outermost playbook gives it back. On 22 November 2026, two runs at once deleted
+the images of each other. The reason is that each run deletes the images that
+its own build does not clone (osapi-io/osapi-lab#38).
 
 A run that stops before its end keeps the lock. The next run on the same machine
 finds that the process is gone, and breaks the lock. It breaks it only if the
-holder is still the one that it found gone: it checks the holder and moves the
+holder is still the one that it found gone. It checks the holder and moves the
 lock aside in one shell step. Thus two runs that both find the same holder gone
-cannot both break and take the lock. A run that stops between the `mkdir` and
-the write of its holder leaves a lock with no holder. The next run waits 60
-seconds for a holder, because a run that only now made the lock writes it within
-seconds. Then it breaks the lock. Two runs that reach the `mkdir` in the same
-moment do not both fail: the run that loses waits for the winner, and breaks the
-lock if the winner's process is gone (osapi-io/osapi-lab#89). A lock from a run
-on a different machine needs `-e lab_lock_break=true`, as in
+cannot both break and take the lock.
+
+A run that stops between the `mkdir` and the write of its holder leaves a lock
+with no holder. The next run waits 60 seconds for a holder, because a run that
+only now made the lock writes it within seconds. Then it breaks the lock. Two
+runs that reach the `mkdir` in the same moment do not both fail.
+
+The run that loses waits for the winner. It breaks the lock if the winner's
+process is gone (osapi-io/osapi-lab#89). A lock from a run on a different
+machine needs `-e lab_lock_break=true`, as in
 `just deploy -e lab_lock_break=true`. Each recipe passes `-e` and its value to
 Ansible. Ansible cannot run a step after a play fails in a different play, so
 the lock has no release on failure. The check of the process takes its place.
@@ -426,10 +459,13 @@ both modules on its hosts. A VM that does not enforce hides each denial.
 
 `packer/lab.pkr.hcl` sets the mode in each image: it enables `apparmor.service`,
 or writes `SELINUX=enforcing` to `/etc/selinux/config`. It also installs the
-tools, `apparmor-utils` or `policycoreutils`. The work on the root broker found
-two failures that only SELinux shows: it refused the mounts over the shadow
-files, and it denied `ping` the files of the broker
-([osapi#1943](https://github.com/osapi-io/osapi/pull/1943)).
+tools, `apparmor-utils` or `policycoreutils`.
+
+The work on the root broker found two failures that only SELinux shows:
+
+- it refused the mounts over the shadow files
+- it denied `ping` the files of the broker
+  ([osapi#1943](https://github.com/osapi-io/osapi/pull/1943))
 
 On a VM with SELinux, the role also fails when a file of a local file system has
 the type `unlabeled_t`. The kernel gives this type to a file with no label, or
@@ -440,11 +476,14 @@ policy enforces, the read fails.
 Two base images ship such a file, and the bake repairs each one:
 
 - openSUSE ships `/var/tmp/zypp.tmp`, the temp directory of zypper. The bake
-  removes it before zypper runs, and zypper makes it again with a label. zypper
-  downloads into that directory and moves each file to `/var/cache/zypp`, and a
-  move keeps the label. Thus each new index was `unlabeled_t` too
+  removes it before zypper runs, and zypper makes it again with a label. Each
+  download of zypper goes into that directory. Then zypper moves each file to
+  `/var/cache/zypp`.
+
+  A move keeps the label. Thus each new index was `unlabeled_t` too
   (osapi-io/osapi-lab#167). `restorecon` cannot repair the directory, because
   the policy has no default label for it.
+
 - Fedora ships `/boot/lost+found`. The bake repairs it with `restorecon`.
 
 This repairs the images of the lab only. A host that a person installs from the
@@ -501,11 +540,11 @@ firewall and Tailscale.
 
 ## Each component as its own user
 
-The lab installs each component as
-[Least privilege](../osapi/least-privilege.md#a-user-for-each-component) and the
-docs of osapi say: each component as its own system user, with only its own
-files. The agent of each VM runs this way, in osapi-io/osapi-lab#115. NATS and
-the controller do not: they run as the user of the hub.
+The lab installs each component as the docs of osapi say
+([Least privilege](../osapi/least-privilege.md#a-user-for-each-component)). Each
+component has its own system user, with only its own files. The agent of each VM
+runs this way, in osapi-io/osapi-lab#115. NATS and the controller do not: they
+run as the user of the hub.
 
 osapi-io/osapi-lab#116 had the work for the hub, and it is closed as not
 planned. The owner decides in osapi-io/osapi-lab#159 if NATS and the controller
@@ -529,10 +568,15 @@ systemd ([Install osapi on a host](../osapi/install.md#platforms)). Thus the hub
 keeps its own launch daemons, and the VMs use `osapi install --agent`.
 
 The user owns each file of its component, with the modes that osapi's page
-gives: 0600 for a secret, 0700 for a directory, 0644 for a CA certificate and
-the certificate of a server, which each client reads, and 0640 with the group
-`osapi-admin` for a key that an admin command reads. root owns the binaries and
-the units.
+gives:
+
+- 0600 for a secret
+- 0700 for a directory
+- 0644 for a CA certificate and the certificate of a server, which each client
+  reads
+- 0640 with the group `osapi-admin` for a key that an admin command reads
+
+root owns the binaries and the units.
 
 ### On each VM
 
@@ -554,12 +598,14 @@ The role does these steps. The first three are only for an install:
 1. Reads the behaviors from `osapi dsl behavior list`.
 2. Runs `osapi install --agent --privileged <each behavior>`. The image has the
    lab's agent config, with the join string, the hostname, the labels and the
-   tracing, and the install keeps a config that is there. The install makes the
-   `osapi` user and the `osapi-admin` group, the state directory and the key
-   directory, the agent's unit (`User=osapi`, `NoNewPrivileges=yes`, an empty
-   bounding set), the socket and the service of the root broker
-   ([The root broker](../osapi/least-privilege.md#the-root-broker)), the enabled
-   list and the units of the rescue.
+   tracing. The install keeps a config that is there. The install makes:
+   - the `osapi` user and the `osapi-admin` group
+   - the state directory and the key directory
+   - the agent's unit (`User=osapi`, `NoNewPrivileges=yes`, an empty bounding
+     set)
+   - the socket and the service of the root broker
+     ([The root broker](../osapi/least-privilege.md#the-root-broker))
+   - the enabled list and the units of the rescue
 3. Reads from the JSON of the install if it changed the VM, and if it restarted
    the agent. The install gives `osapi` the config that the image wrote as root.
    It restarts the agent only when the binary, the config or a unit changed.
@@ -578,9 +624,10 @@ can thus reach root through the broker for docker. A host outside the lab
 enables only the behaviors that it needs.
 
 `just int` runs as before, under the final units. Thus each write test proves
-that the broker lets the real calls through, on each VM, and that the transient
-unit of each call has what the call needs. No recipe checks the refusals yet. A
-person or an agent runs them by hand in the lab session, on each VM:
+that the broker lets the real calls through, on each VM. It also proves that the
+transient unit of each call has what the call needs. No recipe checks the
+refusals yet. A person or an agent runs them by hand in the lab session, on each
+VM:
 
 - a declared command line with one extra argument must be refused
 - a request from a different user than `osapi` must be refused
@@ -599,8 +646,8 @@ This is a design that is not built. The start of this section tells why.
 
 NATS and the controller are launch daemons in `/Library/LaunchDaemons`, each
 with `UserName` and `GroupName` set to its own account. `hub_host` creates each
-account with `dscl`, with the fixed UID that `group_vars/all.yml` gives in the
-range 200 to 400, `IsHidden` 1, `UserShell` `/usr/bin/false` and
+account with `dscl`. The account has the fixed UID that `group_vars/all.yml`
+gives in the range 200 to 400, `IsHidden` 1, `UserShell` `/usr/bin/false` and
 `NFSHomeDirectory` `/var/empty`. It also creates `_osapi-admin` and adds the
 user of the hub to it.
 
@@ -615,27 +662,30 @@ only the user of the hub reads.
 
 The recipes run as the user of the hub, which is in `_osapi-admin`. `hub_host`
 adds the user to the group before it starts a component. A shell that started
-before that does not have the group. macOS has no `sg`, so the recipes run the
-first admin command in a new login shell. Thus `just int` and the `client` role
-read the signing key, and mint the token of `cli.yaml` with
+before that does not have the group. On macOS there is no `sg`, so the recipes
+run the first admin command in a new login shell. Thus `just int` and the
+`client` role read the signing key. They mint the token of `cli.yaml` with
 `osapi controller token`, as today, with no `sudo -u`.
 
 NATS and the controller bind the `.1` address of the vmnet subnet and the
-tailnet address. The `.1` address exists only after the first `tart run`, and
-each VM is a launchd agent that starts when the user of the hub logs in. Thus a
+tailnet address. The `.1` address exists only after the first `tart run`. Each
+VM is a launchd agent that starts when the user of the hub logs in. Thus a
 daemon that starts at boot does not bind at once and loop under `KeepAlive`. Its
 plist runs a short start script, which root owns, that waits for the address and
 then starts osapi.
 
 The tradeoff, on the hub:
 
-- A bug in NATS or in the controller cannot read the operator key, the keys of
-  the other component, the SSH key of the VMs or the Tart VMs.
+- A bug in NATS or in the controller cannot read:
+  - the operator key
+  - the keys of the other component
+  - the SSH key of the VMs
+  - the Tart VMs
 - A launch daemon starts at boot, with no session of a person, and waits for
   vmnet.
 - Each start, stop, copy and log read needs sudo. The lab already has
-  passwordless sudo on the hub, so no recipe asks for a password, but
-  `just logs` and a person at the hub read the logs with sudo.
+  passwordless sudo on the hub, so no recipe asks for a password. `just logs`
+  and a person at the hub read the logs with sudo.
 - `teardown` also removes the two daemons, the two accounts and the group.
 - The firewall of macOS admits a binary by its code signature, as today. The
   path of the binary changes one time.
@@ -662,31 +712,37 @@ the lab from an osapi checkout. `OSAPI_INTEGRATION_OSAPIFILE` names the lab's
 `.lab/config/cli.yaml`, and `OSAPI_INTEGRATION_TARGET` names one VM. The suite
 then starts nothing and tests the hub's controller and that VM's agent. With
 `OSAPI_INTEGRATION_WRITE_BEHAVIORS=1`, the write examples run on the VM, and the
-VM gets its state back after each one. The suite prepares the VM through osapi,
-the same as it prepares the CI runner: the ping parameter, chrony, and the dummy
-interface `osapi0`. Thus the image does not make `osapi0`, and CI and the lab
-run the same suite with no setup outside it. `just int` runs it two times on
-each VM: one time through the CLI, and one time through the SDK, with
-`OSAPI_INTEGRATION_CLIENT=sdk`, which sends each request of the CLI through the
-typed method of `pkg/sdk/client` for its operation. `LAB_INT_CLIENTS` names
-fewer clients, such as `cli`. Each run writes `.lab/int/<vm>-<client>.log`.
-`LAB_INT_DIR` names a different directory for the logs, so that osapi-mcp keeps
-the logs of each of its runs. The lab has no recipe of its own for this:
-`just go-unit-int` in osapi is the one entry point.
+VM gets its state back after each one.
+
+The suite prepares the VM through osapi, the same as it prepares the CI runner:
+the ping parameter, chrony, and the dummy interface `osapi0`. Thus the image
+does not make `osapi0`, and CI and the lab run the same suite with no setup
+outside it. `just int` runs it two times on each VM. One run goes through the
+CLI.
+
+The other run goes through the SDK, with `OSAPI_INTEGRATION_CLIENT=sdk`. That
+setting sends each request of the CLI through the typed method of
+`pkg/sdk/client` for its operation. `LAB_INT_CLIENTS` names fewer clients, such
+as `cli`. Each run writes `.lab/int/<vm>-<client>.log`. `LAB_INT_DIR` names a
+different directory for the logs, so that osapi-mcp keeps the logs of each of
+its runs. The lab has no recipe of its own for this: `just go-unit-int` in osapi
+is the one entry point.
 
 **The VMs run at the same time.** A full pass in sequence takes some hours. Each
 VM is a different target, so `just int` starts one chain for each VM in the
 background. The clients of one VM run in sequence in their chain, because they
 write the same host. First the recipe builds osapi and the suite one time, into
 the build cache of Go, and writes `.lab/int/build.log`. Thus a build error shows
-one time, and the runs do not compile the same packages at the same time. The
-runs share no local files. Each run has its own temporary directory, its own
-ports and its own binary, and the build cache of Go is safe for runs at the same
-time. When each chain stops, the recipe prints one line for each VM and client.
-Then it runs `vm_check` on the VMs, writes `.lab/int/vm-check.log`, and prints
-the time of the pass. It fails if one run or the check fails. A background
-process ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each
-chain.
+one time, and the runs do not compile the same packages at the same time.
+
+The runs share no local files. Each run has its own temporary directory, its own
+ports and its own binary. The build cache of Go is safe for runs at the same
+time.
+
+When each chain stops, the recipe prints one line for each VM and client. Then
+it runs `vm_check` on the VMs, writes `.lab/int/vm-check.log`, and prints the
+time of the pass. It fails if one run or the check fails. A background process
+ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each chain.
 
 The runs share one controller. Thus the suite gives each run its own names on
 the controller. Each object that a run uploads has a prefix of the run. A run
@@ -699,17 +755,19 @@ the job of a different target (osapi-io/osapi#1983).
 **Ansible, not a justfile of shell.** The first version was bash in the
 justfile. It had a render script for templates, an scp loop for the VMs and a
 sudo check written by hand. It also needed a copy of the repository on the hub,
-for the recipes that ran there. Ansible has a module for each of those. It makes
-each step safe to run two times, and keeps the VMs in an inventory. The cost is
-a Python toolchain, and `uv` reduces that to one lock file. pytorch runs Ansible
-through `uv` from a justfile for the runner fleet of its `ci-infra`.
+for the recipes that ran there.
+
+Ansible has a module for each of those. It makes each step safe to run two
+times, and keeps the VMs in an inventory. The cost is a Python toolchain, and
+`uv` reduces that to one lock file. PyTorch runs Ansible through `uv` from a
+justfile for the runner fleet of its `ci-infra`.
 
 **The image is the whole VM.** A VM that you build again from its image runs
-exactly what went into it: the build, the config, the join string and the
-packages. Nothing configures a VM after it boots, so a VM cannot drift from its
-image. The cost is one image for each VM, not one for each distribution, and an
-image that holds the join string of its VM. The images are local Tart images on
-the hub and never leave it. The owner decided this in osapi-io/osapi-lab#29.
+exactly what went into it. That is the build, the config, the join string and
+the packages. Nothing configures a VM after it boots, so a VM cannot drift from
+its image. The cost is one image for each VM, not one for each distribution, and
+an image that holds the join string of its VM. The images are local Tart images
+on the hub and never leave it. The owner decided this in osapi-io/osapi-lab#29.
 
 **The image is written in HCL.** `packer/lab.pkr.hcl` uses only the provisioners
 of Packer: `file` copies each file in, and `shell` runs short `inline` steps.
@@ -723,19 +781,23 @@ no log.
 `packer` role copies `packer/` to the hub and runs it there, because Tart runs
 only on the Mac that has the VMs. It removes the earlier copy first, so a file
 that `packer/` no longer has does not reach the build. The join string goes to
-Packer in the environment, and the template marks it sensitive, so Packer prints
-no secret and a failed bake shows its output. The `tart_vm` role controls Tart
-with plain commands and `add_host`, as each public Ansible-and-Tart setup does.
+Packer in the environment, and the template marks it sensitive. Thus Packer
+prints no secret, and a failed bake shows its output. The `tart_vm` role
+controls Tart with plain commands and `add_host`, as each public
+Ansible-and-Tart setup does.
 
-**A role for each part, and one playbook that puts them together.** Each process
-of the lab has its own role, with `main`, `stop` and `start` tasks:
-`nats_server`, `controller`, `jaeger`, and `tart_vm` for a VM. Thus a run
-targets one part, and a restart, a stop or a deploy of one part leaves the
-others as they are. Before, each workflow was a playbook of its own with the
-same ten imports, the hub restarted NATS and the controller together, and no VM
-could be bumped or rebuilt alone. `packer`, `tart_vm`, `tart_base`, `launchd`,
-`firewall` and `lock` know nothing about osapi, and take their inputs as
-variables. The osapi roles use them.
+**A role for each part, and one playbook that puts them together.**
+
+Each process of the lab has its own role, with `main`, `stop` and `start` tasks.
+The roles are `nats_server`, `controller`, `jaeger`, and `tart_vm` for a VM.
+Thus a run targets one part, and a restart, a stop or a deploy of one part
+leaves the others as they are. Before, each workflow was a playbook of its own
+with the same ten imports.
+
+The hub restarted NATS and the controller together. No VM could be bumped or
+rebuilt alone. `packer`, `tart_vm`, `tart_base`, `launchd`, `firewall` and
+`lock` know nothing about osapi, and take their inputs as variables. The osapi
+roles use them.
 
 **One launchd agent for each VM, not a daemon.** Tart keeps VMs under the home
 directory of the user. A launchd daemon starts with no `HOME`. An agent in the
@@ -750,9 +812,9 @@ each VM, with `osapi version`. Thus you can read what a VM runs. You do not
 guess.
 
 **One VM upgrades in place, on purpose.** Each other VM is a new clone after
-each change, with a new machine ID, a new disk and no history. That tests osapi
-on a new host, but never the upgrade of a host that ran an earlier build. Two
-upgrade bugs reached main on 23 November 2026, and a host with history shows
+each change. It has a new machine ID, a new disk and no history. That tests
+osapi on a new host, but never the upgrade of a host that ran an earlier build.
+Two upgrade bugs reached main on 23 November 2026, and a host with history shows
 both:
 
 - the durable consumers of old machine IDs on `osapi-JOBS` grew to the limit of
@@ -801,18 +863,20 @@ token with the `kid` of `lab`.
 The controller keeps the signing keys in its vault, as an operator does, and
 `hub.yaml` refers to them as `secret://default/jwt-signing-key-<id>`. The
 controller resolves the references at its start. The controller role writes each
-key with `osapi client secret create`, from standard input, when the vault does
-not hold it, and with `osapi client secret update` when the vault holds a
-different value. A record in the JetStream store,
-`jetstream/signing-keys.in-vault`, says that the vault holds them. The record is
-in the store because the vault is, and it counts only while the store's data,
-`jetstream/jetstream/`, is there. Thus the first run after a teardown, or after
-the store or only its data is removed, finds no record that counts. It starts
-the controller with the keys themselves, writes them, and then starts it again
-on the references (osapi-io/osapi-lab#54, #96). Both starts of the controller
-name the same list of files that it reads, so the next run does not start it
-again. A NATS password and the key of a vault cannot be a reference, because
-osapi needs them before it reads a vault.
+key from standard input:
+
+- with `osapi client secret create`, when the vault does not hold the key
+- with `osapi client secret update`, when the vault holds a different value
+
+A record in the JetStream store, `jetstream/signing-keys.in-vault`, says that
+the vault holds them. The record is in the store because the vault is, and it
+counts only while the store's data, `jetstream/jetstream/`, is there. Thus the
+first run after a teardown, or after the store or only its data is removed,
+finds no record that counts. It starts the controller with the keys themselves,
+writes them, and then starts it again on the references (osapi-io/osapi-lab#54,
+#96). Both starts of the controller name the same list of files that it reads,
+so the next run does not start it again. A NATS password and the key of a vault
+cannot be a reference, because osapi needs them before it reads a vault.
 
 `cli.yaml` on your machine holds the keys themselves. Thus
 `osapi controller token generate` on your machine signs a token that the
@@ -828,20 +892,27 @@ model of NATS. The hub makes its auth one time with osapi itself:
 osapi nats auth operator create --out ~/.osapi-lab/nats
 ```
 
-It writes the operator, osapi's account, the resolver file of the server, the
-scoped signing keys of the join, and a credentials file for each osapi role with
-the least permissions of the role. `hub.yaml` names them. The keys stay on the
-hub. A teardown removes them, and the next deploy makes new ones. The design is
-in osapi's [transport](../osapi/transport.md#who-may-connect) page.
+It writes:
 
-The permissions of each role are in the account JWT and the credentials files,
-so a build that adds a subject does not reach the lab by itself. `hub_host`
-signs the auth again with `osapi nats auth operator update`, which keeps the
-same keys, when the hub's build is not the one that the record
-`nats/signed-with` names (osapi-io/osapi-lab#94). It skips this on a build that
-has no `update`. NATS and the controller then start again on the new auth. A run
-without NATS, such as `just bump controller`, restarts NATS itself after it
-signs.
+- the operator
+- osapi's account
+- the resolver file of the server
+- the scoped signing keys of the join
+- a credentials file for each osapi role, with the least permissions of the role
+
+`hub.yaml` names them. The keys stay on the hub. A teardown removes them, and
+the next deploy makes new ones. The design is in osapi's
+[transport](../osapi/transport.md#who-may-connect) page.
+
+The permissions of each role are in the account JWT and the credentials files.
+Thus a build that adds a subject does not reach the lab by itself.
+
+`hub_host` signs the auth again with `osapi nats auth operator update`, which
+keeps the same keys. It does this when the hub's build is not the one that the
+record `nats/signed-with` names (osapi-io/osapi-lab#94). It skips this on a
+build that has no `update`. NATS and the controller then start again on the new
+auth. A run without NATS, such as `just bump controller`, restarts NATS itself
+after it signs.
 
 `hub.yaml` also names the files of the revocation, in
 `controller.join.revocation`: `account.jwt`, `operator-signing.nk` and
@@ -858,10 +929,10 @@ these files for auth from before osapi-io/osapi#1523.
 | each agent | the agent of one VM                           | minted by the controller at a join |
 
 A VM joins as a host of an operator does. `lab_images` makes a join token for
-each image with `osapi controller join token create --uses 1`, and the image
-bakes only its join string, in `agent.join`. The agent joins at its first boot:
-the token admits it, and the controller mints its NATS user. `auto_admit` is
-off, so a request with no token waits for a person.
+each image with `osapi controller join token create --uses 1`. The image bakes
+only its join string, in `agent.join`. The agent joins at its first boot: the
+token admits it, and the controller mints its NATS user. `auto_admit` is off, so
+a request with no token waits for a person.
 
 The join string of a VM dials the gateway of tart's network, `192.168.64.1`. The
 certificate of the hub names its tailnet name, and a CA that the VM trusts
@@ -931,17 +1002,17 @@ tart exec lab-<vm> <command>
 ```
 
 **A deploy turns off the hub firewall's "block all incoming".** The VMs reach
-NATS and Jaeger on the hub, and "block all incoming" refuses each of them. Thus
-the `firewall` role turns it off when it is on, and admits each lab binary. The
-firewall still blocks each other program. The hub is not on a public network, so
-the lab accepts this.
+NATS and Jaeger on the hub. The setting "block all incoming" refuses each of
+them. Thus the `firewall` role turns it off when it is on, and admits each lab
+binary. The firewall still blocks each other program. The hub is not on a public
+network, so the lab accepts this.
 
 **A ping from a VM fails while the hub's firewall is in stealth mode.** The VMs
 reach the network through the NAT of the hub. In stealth mode, the macOS
 firewall drops the ICMP replies to the VMs, but not the replies to the hub's own
 pings. Thus each `osapi client node network ping` from a VM, and the `ping` of
-the VM, times out, while TCP and DNS from the VM work. Turn stealth mode off on
-the hub, or use bridged networking for the VMs. A capture on a VM shows the echo
+the VM, times out. TCP and DNS from the VM work. Turn stealth mode off on the
+hub, or use bridged networking for the VMs. A capture on a VM shows the echo
 requests and no replies:
 
 ```sh
@@ -960,10 +1031,10 @@ every VM whose image changed, and a rebuild reclones each VM. `debian-lts` is
 the exception for a deploy: it keeps its state until a rebuild.
 
 **openSUSE deletes the image that the lab pins.** Cirrus Labs publishes no
-openSUSE image. Thus the hub makes a base from the cloud image of openSUSE that
-`packer/bases/opensuse/source.yml` pins with its checksum. openSUSE keeps only
-the last build of that image. A hub that has the base does not need the
-download. A hub with no base fails at the download when the pinned build is
+openSUSE image. Thus the hub makes a base from the cloud image of openSUSE.
+`packer/bases/opensuse/source.yml` pins that image with its checksum. openSUSE
+keeps only the last build of that image. A hub that has the base does not need
+the download. A hub with no base fails at the download when the pinned build is
 gone, and the error names the file to change (osapi-io/osapi-lab#168).
 
 ## Where it sits
