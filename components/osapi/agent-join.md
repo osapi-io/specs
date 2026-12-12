@@ -513,8 +513,10 @@ its TLS and its auth in its own config.
 
 ## The config of the agent
 
-The controller holds each agent's config in the state bucket, at
-`config.<machine-id>` (`job.AgentConfig`). It has:
+The controller holds each agent's config in the `reconcile` bucket, at
+`agent-config.<machine-id>`, and signs it.
+[The config from the cluster](configuration.md#the-config-from-the-cluster)
+tells the signature and the version. The config has:
 
 - the labels
 - the maximum number of jobs
@@ -526,7 +528,7 @@ every 10 seconds (`heartbeatInterval`). A change thus applies up to 10 seconds
 after its write, with no HTTP. `writeRegistration` calls `applyConfig`
 (`internal/agent/heartbeat.go`), which reads the key with `GetAgentConfig`
 (`internal/agent/config.go`). Nothing needs a restart. The config has a version,
-one more at each change. `osapi client agent get` and the UI show the version
+one higher at each change. `osapi client agent get` and the UI show the version
 that the agent runs, and `behind` when the agent does not have the newest one.
 
 The config has no NATS settings. A NATS join gives the agent its NATS server,
