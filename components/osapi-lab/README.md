@@ -530,9 +530,19 @@ the units.
 ### On each VM
 
 The image bakes the binary and the lab's agent config, and no unit of osapi.
-`lab_agent` installs the agent on each VM that a run updates or clones, in
-`deploy`, `rebuild` and `bump`. `vm_inventory` puts a VM that the run clones in
-the group `vms_install`, and the role runs there too. The role:
+`lab_agent` installs the agent. A `bump` installs on each VM of the run. A
+`deploy` also installs each time on a VM that upgrades in place.
+
+In a `deploy` or a `rebuild`, `vm_inventory` puts each VM of the run in the
+group `vms_install`. This includes a VM that the run does not clone again. The
+role runs there too. It installs when one of these files does not exist:
+
+- `/var/lib/osapi/osapi.sha256`. The install writes it last. Thus the next
+  `deploy` finishes a first install that stopped (osapi-io/osapi-lab#163).
+- `/etc/systemd/system/osapi-agent.service`. `osapi uninstall` removes it, and
+  with no `--purge` it keeps the first file.
+
+The role does these steps. The first three are only for an install:
 
 1. Reads the behaviors from `osapi dsl behavior list`.
 2. Runs `osapi install --agent --privileged <each behavior>`. The image has the
