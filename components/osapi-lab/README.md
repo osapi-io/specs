@@ -724,6 +724,8 @@ Match User lab-forward
   ForceCommand /usr/bin/false
 ```
 
+In the [cluster mode](#the-nats-cluster), `PermitOpen` also has 4232 and 4242.
+
 The options of a key are not sufficient for this. With `permitopen` and
 `permitlisten`, the key still opened a unix socket on the VM with `ssh -R`.
 
@@ -826,31 +828,43 @@ does it.
 `just deploy -e lab_nats=cluster` puts the lab on three NATS servers
 (osapi-io/osapi-lab#166). One server stays the default. Each `deploy`, `bump`
 and `rebuild` puts the lab in the mode that it names. `bump` of osapi-mcp names
-none, so it puts the lab back on one server.
+none, so it puts the lab back on one server. Thus `just int` prints the NATS
+that the suite ran against.
 
 The `nats_cluster` role does what osapi asks of
-[an admin with a cluster](../osapi/transport.md#a-nats-cluster-that-an-admin-runs):
+[an admin with a cluster](../osapi/transport.md#a-nats-cluster-that-an-admin-runs).
+A run in the cluster mode does these steps:
 
-1. It stops `osapi-nats` on `hub-1`. A condition in the drop-in of that unit
-   holds it back, because the unit of the controller wants it.
-2. It starts three `nats-server` processes on `hub-1`, on the ports 4222, 4232
-   and 4242. They are the version that `go.mod` of osapi pins. They have the
-   `resolver.conf` of osapi, and a certificate of one CA that the role makes.
-3. It gives the controller the three URLs, the CA and `nats.replicas: 3`, and
-   runs `osapi nats setup`.
-4. Each agent joins again, with a join string that has the three addresses. It
-   keeps its keys, so it is the same machine in each mode.
+1. The forward and the `PermitOpen` of `sshd` get the ports 4232 and 4242 too.
+2. `osapi-nats` stops on `hub-1`. A condition in the drop-in of that unit holds
+   it back, because the unit of the controller wants it.
+3. Three `nats-server` processes start on `hub-1`, at the version that `go.mod`
+   of osapi pins. They have the `resolver.conf` of osapi, and a certificate of
+   one CA that the role makes.
+4. The controller gets the three URLs, the CA and `nats.replicas: 3`, and the
+   run calls `osapi nats setup`.
+5. Each agent joins again, with a join string that has the three addresses. It
+   keeps its keys, so it is the same machine in each mode. It does this only in
+   the run that changes the mode.
+
+A second run in the same mode changes nothing.
+
+Each server listens on 127.0.0.1 of `hub-1`: the clients on 4222, 4232 and 4242,
+and the routes on 6222 to 6224. The forward ends there. A server of a cluster
+also announces the addresses of the others to each client, and a VM cannot use
+127.0.0.1 of `hub-1`. So `client_advertise` gives each server the tailnet name
+with its own port, which is the forward.
 
 The three servers are on one VM. Thus the lab shows that osapi moves to a
 different server. It does not show that a cluster survives the loss of a host.
 
 `cluster apply` knows only the NATS of osapi. Thus a run that must apply goes
 back to one server first, and then to the cluster again. The agents do not join
-again for this.
+again for this, because the CA of the cluster stays in `/var/lib/osapi-lab/tls`.
 
-The way back stops and removes the three units, the CA and `nats-server`, and
-puts the config of the controller back. The forward and the `sshd` of `hub-1`
-then have only port 4222 for NATS.
+The way back stops and removes the three units and `nats-server`, and puts the
+config of the controller back. The forward and the `sshd` of `hub-1` then have
+only port 4222 for NATS. The stores and the CA stay.
 
 Each mode has its own JetStream store. The first run of a mode starts with no
 job history, no audit log and an empty vault. No change of the mode deletes the
