@@ -43,8 +43,9 @@ mise install
 ### Coding agents
 
 This repository works with any coding agent that reads `AGENTS.md`. `CLAUDE.md`
-only points to `AGENTS.md`. Prepare your agent as its documentation tells you.
-This repository does not need a plugin or an extension.
+points to `AGENTS.md` and to the osapi-io constitution. Prepare your agent as
+its documentation tells you. This repository does not need a plugin or an
+extension.
 
 <!-- Keep the next paragraph only in a repository that has .claude/skills. -->
 
@@ -69,7 +70,8 @@ holds. Put the files of a directory in a list under it. -->
 
 ## Code style
 
-[gofumpt] formats the Go code. [golangci-lint] examines the Go code for
+`just go-fmt` formats the Go code with the formatters that `.golangci.yml`
+enables. [golangci-lint] runs them, and it also examines the Go code for
 problems. CI makes sure that both pass.
 
 ```bash
@@ -79,9 +81,9 @@ just go-vet         # Run linter
 just go-dead-check  # Fail on functions that nothing reaches
 ```
 
-`.golangci.yml` lists the linters that run. Read the list there. A copy of the
-list in a page becomes incorrect when the configuration changes. Formatting does
-not apply to generated files (`*.gen.go`, `*.pb.go`).
+`.golangci.yml` lists the linters and the formatters that run. Read the lists
+there. A copy of a list in a page becomes incorrect when the configuration
+changes. Formatting does not apply to generated files (`*.gen.go`, `*.pb.go`).
 
 Do not write `//nolint:revive`. It hides a problem and does not fix it. Fix the
 name or the code. When a name must be different in an API, give it an explicit
@@ -391,7 +393,6 @@ Open a [Discussion] on GitHub.
 [conventional commits]: https://www.conventionalcommits.org
 [discussion]: https://@@modulePath@@/discussions
 [go]: https://go.dev
-[gofumpt]: https://github.com/mvdan/gofumpt
 [golangci-lint]: https://golangci-lint.run
 [just]: https://just.systems
 [mdformat]: https://pypi.org/project/mdformat/
