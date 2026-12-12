@@ -416,13 +416,15 @@ of the writes of dns, interface and route on each family.
 
 **dns** (osapi-io/osapi#988). gohai reads it on each platform. It writes through
 `netconfig`, an internal behavior
-([The network config of a host](network-config.md)). On the Debian family, its
-netplan provider writes a file under `/etc/netplan`, validates it with
-`netplan generate`, and applies it (osapi-io/osapi#987, osapi-io/osapi#2229).
-When `netplan generate` refuses the file, the file gets back its old content, or
-the provider removes a new file. An `update` takes servers or search domains, or
-both. The rule `required_without` refuses an update with neither at the API
-(osapi-io/osapi#2273).
+([The network config of a host](network-config.md)). On the other families, its
+NetworkManager provider writes a keyfile of osapi
+([The NetworkManager provider](network-config.md#the-networkmanager-provider),
+osapi-io/osapi#2234). On the Debian family, its netplan provider writes a file
+under `/etc/netplan`, validates it with `netplan generate`, and applies it
+(osapi-io/osapi#987, osapi-io/osapi#2229). When `netplan generate` refuses the
+file, the file gets back its old content, or the provider removes a new file. An
+`update` takes servers or search domains, or both. The rule `required_without`
+refuses an update with neither at the API (osapi-io/osapi#2273).
 
 A DNS write goes under the netplan ID of the definition that matches the
 interface. An example is the `all` of cloud-init for `en*`. netplan ignores a
