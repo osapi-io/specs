@@ -942,6 +942,13 @@ it. Unload the agent to stop a VM for good.
 every VM whose image changed, and a rebuild reclones each VM. `debian-lts` is
 the exception for a deploy: it keeps its state until a rebuild.
 
+**openSUSE deletes the image that the lab pins.** Cirrus Labs publishes no
+openSUSE image. Thus the hub makes a base from the cloud image of openSUSE that
+`packer/bases/opensuse/source.yml` pins with its checksum. openSUSE keeps only
+the last build of that image. A hub that has the base does not need the
+download. A hub with no base fails at the download when the pinned build is
+gone, and the error names the file to change (osapi-io/osapi-lab#168).
+
 ## Where it sits
 
 It depends on osapi as a checkout, not as a module: it builds whatever the
