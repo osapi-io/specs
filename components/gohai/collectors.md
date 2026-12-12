@@ -174,6 +174,144 @@ cloud collector also runs, with an `HTTP` that does not connect, and `readlog`
 does not log HTTP. Thus the list has its reads of the host, and its `network`
 entry names the metadata service.
 
+### The reads of a host with content
+
+**Build now** (osapi-io/gohai#852: osapi-io/gohai#853, osapi-io/gohai#854,
+osapi-io/osapi#2274). Some collectors read more on a host with content than on
+the empty host, and the list does not show those reads. The osapi lab measured
+two (osapi-io/osapi#2079):
+
+- `cpu` runs `lscpu` and reads `/sys/devices/system/cpu`.
+- `ssh` reads `~/.ssh/authorized_keys` and `~/.ssh/authorized_keys2` in the home
+  of each user that the host lists. Thus it searches each home, also the home of
+  a service user, such as `/var/spool/lpd` for `lp`.
+
+osapi makes the SELinux domain and the AppArmor profile of its agent from the
+list ([Least privilege](../osapi/least-privilege.md)). A read that the list does
+not show is a record of the policy in complain mode, and a refusal when the
+policy enforces. osapi does not keep its own copy of a read of gohai. Thus the
+list of gohai names these reads.
+
+A collector that reads more on a host with content declares the reads of each
+platform with an optional method of `pkg/gohai/collector`. The method is
+optional, because the fixture test below finds each collector that needs it. Two
+of the 65 collectors need it now, `cpu` and `ssh`. This command counts the
+collectors:
+
+```sh
+cd ~/git/osapi-io/gohai
+git ls-tree -d --name-only HEAD pkg/gohai/collectors/ | wc -l
+```
+
+```go
+// Reads is what a collector reads on one platform: files and directories,
+// and commands with their arguments.
+type Reads struct {
+	Files    []string
+	Commands []string
+}
+
+// ContentReader is a collector that reads more on a host with content
+// than on the empty host.
+type ContentReader interface {
+	ContentReads(platform string) Reads
+}
+```
+
+```go
+// ContentReads are what the Linux variant of cpu reads on a host with
+// CPUs, past /proc/cpuinfo. The macOS variant gives its sysctl keys and
+// ioreg.
+func (l *linux) ContentReads(
+	string,
+) collector.Reads {
+	return collector.Reads{
+		Files:    []string{"/proc/stat", "/sys/devices/system/cpu"},
+		Commands: []string{"lscpu"},
+	}
+}
+```
+
+`catalog.Specs()` runs each collector on the empty host of each platform, as
+before. Then it adds the declared reads of that platform to the logged reads,
+sorted, each one time. `collector list --json` and `collector get` keep their
+shape: a consumer gets one list of reads for each platform. The declared reads
+have no field of their own, because osapi and its allowlist of commands read one
+list.
+
+A file that starts with `~/` is a path in the home of each user that the host
+lists, wherever the home is. On Linux, `ssh` lists the users with
+`getent passwd`, which also has the users of LDAP or SSSD. It reads
+`/etc/passwd` only when `getent` fails or lists no user. On macOS, it lists them
+with `dscl`. `~/.ssh/authorized_keys` is the read of `ssh`. No other form names
+a home: a home of a service user is not under `/home`.
+
+osapi takes `~/` into the model of the policy of the agent as a read of each
+home:
+
+| Policy   | `~/.ssh/authorized_keys` becomes                                                                                                    |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| AppArmor | `/**/.ssh/authorized_keys r,`                                                                                                       |
+| SELinux  | `search` on the type of each home, and the read of the type of the path in the home, by its first directory: `.ssh` is `ssh_home_t` |
+
+The profile uses `/**/`, not `@{HOME}`, because `@{HOME}` is `/home/*/` and
+`/root/`, which the unit of the agent hides.
+
+The types of the homes are a table in `internal/securitypolicy` of osapi. It has
+these types:
+
+- `user_home_dir_t`, the home of a user under `/home`.
+- The types of the homes of service users that the lab records: `print_spool_t`,
+  `mail_spool_t`, `public_content_t`, `named_cache_t` and `sssd_var_run_t`.
+
+osapi uses a table, not `search` on each type. A type that the table does not
+have costs only the keys of one service user, and the lab records it.
+`ssh_home_t` is also the type of the private keys in `~/.ssh`. Thus on SELinux
+only the modes of the files keep a private key closed to the agent. An example
+of a behavior in osapi does not give a `~/` file on its fake host, and the
+allowlist of commands takes only `Commands`.
+
+A test fails a read that the list does not name. 47 of the 65 collector packages
+have host fixtures from real hosts, `testdata/<host>/fs` and
+`testdata/<host>/exec`. This command counts them:
+
+```sh
+cd ~/git/osapi-io/gohai
+git ls-files 'pkg/gohai/collectors/*/testdata/*/fs/*' \
+  'pkg/gohai/collectors/*/testdata/*/exec/*' | cut -d/ -f4 | sort -u | wc -l
+```
+
+The test runs each collector on each of its fixtures through `internal/readlog`.
+A source reads the fixture and logs each read. The test compares the log with
+the list of the family of the fixture. The message names the collector, the
+fixture and the read, and the fix: add the read to `ContentReads`.
+
+A read is in the list by these rules:
+
+- A file read is in the list when it is a path of the list or a path below one.
+- `~/x` names `<home>/x` for each user that the fixture lists: its
+  `getent passwd`, or its `/etc/passwd` when it has no `getent passwd`.
+- A command is in the list when its program is.
+- A Fedora or a SUSE fixture compares with `rhel`. The list has only `debian`,
+  `rhel` and `darwin`, and osapi reads SUSE and Fedora as `rhel`.
+
+`gohai collector spec get` teaches the method: its term
+`ContentReads(platform) collector.Reads` is in
+`internal/spec/collector_spec.go`, beside the term of `Privilege()`. An
+extension does not declare such reads. The fixture test is what finds a
+collector that needs `ContentReads`, and gohai has no fixtures of an extension.
+An extension that needs it is a new option of `collector.New`, in its own
+change.
+
+The list is built in the process that prints it, from the code of the binary. It
+changes no state and crosses no process or store. Thus it writes no audit entry
+and makes no span.
+
+The agent of osapi runs with `ProtectHome=yes`, which hides `/home` and `/root`.
+Thus as the agent, `ssh` reads the authorized keys of the service users only.
+`Privilege()` of `ssh` already says that a run that is not root gets only the
+files that the user can read.
+
 **Build now** (osapi-io/gohai#817). Each collector also says what it reads that
 only root can read, and what a run that is not root gives: the facts that it
 lacks, and its status. The status is `ok` when the collector leaves those fields
