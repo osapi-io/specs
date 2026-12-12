@@ -624,9 +624,10 @@ run the same suite with no setup outside it. `just int` runs it two times on
 each VM: one time through the CLI, and one time through the SDK, with
 `OSAPI_INTEGRATION_CLIENT=sdk`, which sends each request of the CLI through the
 typed method of `pkg/sdk/client` for its operation. `LAB_INT_CLIENTS` names
-fewer clients, such as `cli`. Each run writes `.lab/int/<vm>-<client>.log`. The
-lab has no recipe of its own for this: `just go-unit-int` in osapi is the one
-entry point.
+fewer clients, such as `cli`. Each run writes `.lab/int/<vm>-<client>.log`.
+`LAB_INT_DIR` names a different directory for the logs, so that osapi-mcp keeps
+the logs of each of its runs. The lab has no recipe of its own for this:
+`just go-unit-int` in osapi is the one entry point.
 
 **The VMs run at the same time.** A full pass in sequence takes some hours. Each
 VM is a different target, so `just int` starts one chain for each VM in the

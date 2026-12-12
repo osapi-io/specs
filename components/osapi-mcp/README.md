@@ -8,17 +8,18 @@ streamable HTTP, at the path `/mcp`.
 
 Its tools read the lab: the lock, the controller and the agents, the result of
 the integration suite, the SELinux and AppArmor denials of the VMs, and the
-state of a pull request. Two tools keep the notes of agents about the tools that
-they need. The tools that act on the lab come next (osapi-io/osapi-mcp#4).
+state of a pull request. Other tools take the lab for a session, and run
+`just bump` and `just int` in the background. Two tools keep the notes of agents
+about the tools that they need.
 
 ## Where it sits
 
 osapi-mcp runs on the machine that runs `just` in osapi-lab, and reads the
 checkout of osapi-lab there. It depends on no other repository of the
-organization as a module. It runs the osapi client in `.lab/bin` of the lab, and
-`ssh` and `gh` of the machine. osapi-lab installs it at a version with
-`just mcp`. Parts of it can move into `osapi mcp serve` later
-(osapi-io/osapi#2019).
+organization as a module. It runs the recipes of osapi-lab, the osapi client in
+`.lab/bin` of the lab, and `mise`, `git`, `ssh` and `gh` of the machine.
+osapi-lab installs it at a version with `just mcp`. Parts of it can move into
+`osapi mcp serve` later (osapi-io/osapi#2019).
 
 One more connection exists, and no `go.mod` records it. The build of osapi-mcp
 gets the `go`, `just` and `md` modules from
@@ -26,9 +27,9 @@ gets the `go`, `just` and `md` modules from
 
 ## Read about it
 
-| Subject                 | What it answers                                                                         |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| [The server](server.md) | Where it runs, its config, who may call, the audit, the spans, and what each tool reads |
+| Subject                 | What it answers                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| [The server](server.md) | Where it runs, its config, who may call, the audit, the spans, and what each tool reads or changes |
 
 ## The package layout
 
@@ -36,7 +37,7 @@ gets the `go`, `just` and `md` modules from
 | -------------------- | ------------------------------------------------------------------------- |
 | `cmd`                | The cobra commands `serve` and `version`, and the config that viper reads |
 | `internal/server`    | The MCP tools, the identity of each caller, and the audit of each call    |
-| `internal/lab`       | The reads of the lab: the checkout, the hub and the VMs                   |
+| `internal/lab`       | The reads of the lab, its session, and the runs of its recipes            |
 | `internal/github`    | The read of a pull request through `gh api`                               |
 | `internal/tailnet`   | The caller of a tailnet request, from the local API of Tailscale          |
 | `internal/localpeer` | The caller of a loopback request, from `lsof`                             |
