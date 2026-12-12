@@ -840,12 +840,14 @@ A run in the cluster mode does these steps:
    it back, because the unit of the controller wants it.
 3. Three `nats-server` processes start on `hub-1`, at the version that `go.mod`
    of osapi pins. They have the `resolver.conf` of osapi, and a certificate of
-   one CA that the role makes.
+   one CA that the role makes. The role deletes the key of the CA after it
+   signs.
 4. The controller gets the three URLs, the CA and `nats.replicas: 3`, and the
    run calls `osapi nats setup`.
 5. Each agent joins again, with a join string that has the three addresses. It
-   keeps its keys, so it is the same machine in each mode. It does this only in
-   the run that changes the mode.
+   keeps its keys, so it is the same machine in each mode. Each agent does this
+   in the run that changes the mode. The agent of a VM that the run cloned or
+   installed does it in that run.
 
 A second run in the same mode changes nothing.
 
@@ -861,8 +863,8 @@ different server. It does not show that a cluster survives the loss of a host.
 `cluster apply` knows only the NATS of osapi. Thus a run that must apply goes
 back to one server first, and then to the cluster again. The agents do not join
 again for this, because the CA of the cluster stays in `/var/lib/osapi-lab/tls`.
-A VM that the run cloned is the exception. `cluster apply` joins it to the one
-server, so it joins the cluster in the same run.
+A VM that the run cloned or installed is the exception. `cluster apply` joins it
+to the one server, so it joins the cluster in the same run.
 
 The way back stops and removes the three units and `nats-server`, and puts the
 config of the controller back. The forward and the `sshd` of `hub-1` then have
