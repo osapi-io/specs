@@ -415,6 +415,25 @@ two failures that only SELinux shows: it refused the mounts over the shadow
 files, and it denied `ping` the files of the broker
 ([osapi#1943](https://github.com/osapi-io/osapi/pull/1943)).
 
+On a VM with SELinux, the role also fails when a file of a local file system has
+the type `unlabeled_t`. The kernel gives this type to a file with no label, or
+with a label that the policy does not know. The policy of the agent must not
+allow it. In complain mode, each read of such a file makes a record. When the
+policy enforces, the read fails.
+
+Two base images ship such a file, and the bake repairs each one:
+
+- openSUSE ships `/var/tmp/zypp.tmp`, the temp directory of zypper. The bake
+  removes it before zypper runs, and zypper makes it again with a label. zypper
+  downloads into that directory and moves each file to `/var/cache/zypp`, and a
+  move keeps the label. Thus each new index was `unlabeled_t` too
+  (osapi-io/osapi-lab#167). `restorecon` cannot repair the directory, because
+  the policy has no default label for it.
+- Fedora ships `/boot/lost+found`. The bake repairs it with `restorecon`.
+
+This repairs the images of the lab only. A host that a person installs from the
+same openSUSE image still has the directory.
+
 ## The MCP server
 
 [osapi-mcp](../osapi-mcp/README.md) gives agents typed tools for the lab. It
