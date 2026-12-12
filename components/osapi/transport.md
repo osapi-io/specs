@@ -133,9 +133,11 @@ mode with `nsc`.
 
 ## A NATS cluster that an admin runs
 
-This section is the design of osapi-io/osapi#1673. Two parts are built: the
-refusal of a cluster (osapi-io/osapi#2254) and `nats.replicas`
-(osapi-io/osapi#2260). The rest is not built.
+This section is the design of osapi-io/osapi#1673. Three parts are built: the
+refusal of a cluster (osapi-io/osapi#2254), the lists of URLs
+(osapi-io/osapi#2256) and `nats.replicas` (osapi-io/osapi#2260). The trust of
+the join (osapi-io/osapi#2258) and the tests on a cluster (osapi-io/osapi#2261)
+are not built.
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
@@ -193,8 +195,9 @@ refusal for each of the three.
 `config.NATSConnection`. The controller, an agent, and each command that
 connects as the controller, such as `osapi nats setup`, use it.
 `controller.join.urls` replaces `controller.join.url`. When it is empty, the
-join has `nats.server.url`, as now. `nats.server.url` stays one URL, because the
-embedded server is one server.
+join has `nats.server.url`. `nats.server.url` stays one URL, because the
+embedded server is one server. The default of each list is
+`tls://localhost:4222`, and `osapi agent start` has `--agent-nats-urls`.
 
 ```yaml
 controller:
@@ -215,9 +218,13 @@ controller:
 
 Each URL of a list has the same scheme, and `tls://` goes with
 `tls.enabled: true`. A URL has no user and no password, because the credentials
-are in `auth`. The validator refuses a list that does not agree. nats-client
-takes the list as `Options.URLs`, in place of `Host` and `Port`
-([nats-client](../nats-client/README.md#the-servers-of-a-connection)).
+are in `auth`. The rule `urls` of `osapi config validate` refuses a list that
+does not agree. Its error names the host, never the credentials.
+`bus.ConnectionOptions` gives the list to nats-client v1.11.0 as `Options.URLs`,
+in place of `Host` and `Port`
+([nats-client](../nats-client/README.md#the-servers-of-a-connection)). With a
+`ca_file`, the check of the certificate of each server uses `server_name`, or
+the name that the connection dialed.
 
 nats.go connects to the URLs of the list in a random order, and tries the next
 URL when a server does not answer. After it connects, the server gives the
@@ -231,7 +238,7 @@ looks up each address of a name. It tries them in a random order (`createConn`
 in nats.go v1.56.0).
 
 The local audit entry of `osapi nats setup`, `nats.setup`, has the URLs as its
-target, in place of `host:port`.
+target. The output of `osapi nats setup` has `urls`.
 
 ### The join string names each server
 
@@ -240,18 +247,20 @@ tls://nats-1.example.com:4222,nats-2.example.com:4222,nats-3.example.com:4222?to
 ```
 
 The hosts are in the authority, with a comma between them, and the string has
-one scheme. Thus the string stays one URL, which `url.Parse` of Go reads, and
-two servers cannot have different schemes. The agent splits the host at each
-comma. `nats-join.json` keeps the list as `urls`, in place of `scheme`, `host`
-and `port`. An agent that joined before the change has `host` and `port`, and
-joins again.
+one scheme. Thus two servers cannot have different schemes.
+`config.SplitNATSJoin` splits the hosts before it reads the string, because
+`url.Parse` refuses an IPv6 address after the first server. `nats-join.json`
+keeps the list as `urls`. A saved join with no `urls` is from an earlier
+version, and the agent joins again. The `ca` of the example is the design of the
+next section.
 
 ### An agent trusts the servers as the controller trusts them
 
-Now the join string pins the leaf certificate of one server in `fp`. After the
-join, the agent keeps that leaf, or the name of the leaf when a root of the
-system issued it (`joinTrust` in `internal/agent/natsjoin.go`). A leaf cannot
-trust a cluster, because each server has its own certificate.
+osapi-io/osapi#2258 builds this section. It is not built. Now the join string
+pins the leaf certificate of one server in `fp`. After the join, the agent keeps
+that leaf, or the name of the leaf when a root of the system issued it
+(`joinTrust` in `internal/agent/natsjoin.go`). A leaf cannot trust a cluster,
+because each server has its own certificate.
 
 `join token create` reads the chain of a server with the TLS settings of
 `controller.nats`. The controller checks the chain against its roots and its
@@ -628,11 +637,9 @@ one type is the field in the registrations and in the answers of the API, as
 }
 ```
 
-`configured` comes from `controller.nats` for the controller, and from
-`nats.server` for the server itself. For an agent, it comes from the join
-string, which has `controller.join.url`. Now it has one URL, and
-osapi-io/osapi#1673 makes it a list. A config that gives no host shows
-`tls://:4222`, and nats.go then connects to `127.0.0.1`.
+`configured` comes from `controller.nats.urls` for the controller, and from
+`nats.server` for the server itself. For an agent, it comes from the `urls` of
+its join, which the join string has from `controller.join.urls`.
 
 `known` has URLs, not names. A server announces the client URLs of the other
 members of its cluster, and not their names. When the server of a client stops,
@@ -690,16 +697,16 @@ controller, as its header reads the other fields of that entry.
 
 ### No secret, no audit entry, no new span
 
-nats-client makes each URL from a host and a port, and gives the credentials as
-options. Thus no URL has a user, a password or a token now. `Connection()` also
-removes the user part of each URL that it gives. nats.go reads the user of a URL
-with no password as a token. `ConnectedUrlRedacted` replaces only a password.
+The rule `urls` refuses a URL with a user or a password, and nats-client gives
+the credentials as options. Thus no URL has a user, a password or a token.
+`Connection()` also removes the user part of each URL that it gives. nats.go
+reads the user of a URL with no password as a token. `ConnectedUrlRedacted`
+replaces only a password.
 
-Thus without the removal, a token URL from the list of osapi-io/osapi#1673 puts
-the token in each heartbeat. A test of nats-client connects with a user and a
-password, and with a token in the URL, and checks that no field has either. A
-test of osapi checks the registration of each process for the credentials of its
-config.
+Thus without the removal, a token URL that got past the rule puts the token in
+each heartbeat. A test of nats-client connects with a user and a password, and
+with a token in the URL, and checks that no field has either. A test of osapi
+checks the registration of each process for the credentials of its config.
 
 The change adds no write. It adds a field to the registration that each
 heartbeat writes now, and fields to three answers. Thus it adds no audit entry.
