@@ -656,14 +656,13 @@ VM:
 ### On the hub
 
 This is a design that is not built (osapi-io/osapi-lab#159 and
-osapi-io/osapi-lab#126). It needs `osapi cluster apply` of osapi-io/osapi#2266,
-in round 8 of osapi. The lab needs three more parts of that command:
+osapi-io/osapi-lab#126). It needs these parts of `osapi cluster apply`
+([osapi-io/osapi#2266](https://github.com/osapi-io/osapi/issues/2266#issuecomment-7660904648)):
 
-- The behaviors and the tracing of a new agent, with TLS for the collector. The
-  branch `round/r8-cluster3` has them, with no TLS (osapi-io/osapi#2266).
-- The update of a host that has an agent: its build, its labels, and on `hub-1`
-  the permissions of NATS. It is not on a branch yet.
-- An install on a host that has a config. It is not on a branch yet.
+- the behaviors and the tracing of an agent, with TLS for the collector
+- the update of a host that has an agent: its build, its labels and, on `hub-1`,
+  the permissions of NATS
+- an install on a host that has a config
 
 `hub-1` is a VM of Ubuntu with the roles `nats`, `controller` and `agent`. It
 has `upgrade_in_place: true`, because it holds the NATS operator, the keys and
@@ -714,20 +713,26 @@ each listener is there. Its key is for the user `lab-forward` of `hub-1`, which
 has no sudo and no shell. The run makes the key on the Mac, and writes its
 public part and the user on `hub-1`. It also writes the host key of `hub-1` on
 the Mac, and again for a new `hub-1`, because nobody can accept it under
-launchd. The line of the key is:
+launchd. `sshd` of `hub-1` limits the user, in a file of
+`/etc/ssh/sshd_config.d`:
 
 ```
-restrict,port-forwarding,permitopen="127.0.0.1:4222",permitopen="127.0.0.1:8080",permitlisten="127.0.0.1:1",command="/usr/bin/false" <key>
+Match User lab-forward
+  AllowTcpForwarding local
+  AllowStreamLocalForwarding no
+  PermitOpen 127.0.0.1:4222 127.0.0.1:8080
+  ForceCommand /usr/bin/false
 ```
 
-`permitopen` does not limit a port that `hub-1` opens for the hub (`ssh -R`).
-`permitlisten` does. It has no value for none, so the line gives port 1, which
-only root can open.
+The options of a key are not sufficient for this. With `permitopen` and
+`permitlisten`, the key still opened a unix socket on the VM with `ssh -R`.
 
-A test on 12 December 2026 ran the forward as a launchd agent with no root, on a
-spare port to `ubuntu-1`. Two VMs reached `ubuntu-1` through `192.168.64.1`, and
-the port was not open on the tailnet. macOS did not ask a person. The key gave
-no command, no terminal, no other port and no file transfer.
+Two tests on 12 December 2026 measured this. The first ran the forward as a
+launchd agent with no root, on a spare port to `ubuntu-1`. Two VMs reached
+`ubuntu-1` through `192.168.64.1`, and the port was not open on the tailnet.
+macOS did not ask a person. The second ran the limits with the `sshd` of
+`ubuntu-1`. Only a forward to a permitted port worked. `sshd` refused each other
+forward, a command and a file transfer.
 
 The forward has a cost. The controller sees each connection from `hub-1` itself,
 so `source_ip` of each audit entry and of the HTTP log is the same. An entry
@@ -755,12 +760,18 @@ A different change of the firewall or of sudo needs the owner first.
 
 Today osapi listens on the two ports of each address of the Mac.
 `lsof -nP -iTCP -sTCP:LISTEN` on the hub gave `*:4222` and `*:8080` on 12
-December 2026. Thus the forward opens no address that is closed now.
+December 2026. Thus the forward opens no address that is closed now. It closes
+two:
 
-The run gives no command to the firewall. macOS made the entry for `ssh` when
-the test of the forward listened. The reason is a setting of the hub:
-`socketfilterfw --getallowsigned` gives "Automatically allow built-in signed
-software ENABLED".
+- NATS is closed on the tailnet. Only the `nats` CLI and `nats_consumers` use it
+  there, and each of them gets a local forward.
+- The API is closed for the VMs, also for `hub-1` at the URL of the API. No
+  process of a VM calls the API: an agent speaks only to NATS.
+
+The run removes the entry of osapi with `sudo -n`. It gives the firewall no
+command for `ssh`. macOS made the entry for `ssh` when the test of the forward
+listened. The reason is a setting of the hub: `socketfilterfw --getallowsigned`
+gives "Automatically allow built-in signed software ENABLED".
 
 #### A deploy
 
@@ -786,22 +797,21 @@ writes it from `lab_vms`.
    writes a file there with each host key of each VM.
 6. The run reads the admin token from the `--json` output into
    `.lab/secrets/token`, with mode 0600, and never prints it.
-7. When `hub-1` got a new build, the run signs the permissions of NATS again
-   with `osapi nats auth operator update`. Then
-   `osapi install --url <url> --restart` gives the new credentials to the
-   controller, and restarts NATS and the controller. This step goes when the
-   update of a host does it (osapi-io/osapi-lab#94).
 
-The run skips steps 5 to 7 when all of these are true:
+`cluster apply` also signs the permissions of NATS again for a new build, and
+gives the controller its new credentials (osapi-io/osapi-lab#94).
+
+The run skips steps 5 and 6 when all of these are true:
 
 - Each VM runs the build.
-- `.lab/cluster.yaml` is the same as at the last apply.
+- `.lab/cluster.yaml` is the same as at the last apply, and that apply
+  succeeded.
 - The token is good for more than two weeks.
 
-Thus a second `just deploy` changes nothing, and a new label of a VM starts an
-apply. The VM gets the label when the update of a host also sets the labels.
+Thus a second `just deploy` changes nothing. A new label of a VM starts an
+apply, which sets it.
 
-`just bump` is steps 5 to 7 with a new build. So one call of
+`just bump` is steps 5 and 6 with a new build. So one call of
 `osapi cluster apply` installs and updates the stack, and no role of the lab
 does it.
 
@@ -834,11 +844,13 @@ agent joins the new hub. The run stops the old NATS and controller first,
 because they listen on the two ports of the forward. The new hub starts empty.
 
 Nothing of the old hub is deleted. Its store, its keys and its config stay in
-`~/.osapi-lab` on the Mac, and no process reads them. To go back:
+`~/.osapi-lab` on the Mac, and no process reads them. Only `just teardown`
+removes them, with the rest of that directory. To go back:
 
 1. Stop the forward and `hub-1`: `just stop forward hub-1`. Without this step,
-   the old NATS starts beside the forward with no error, and each VM joins
-   `hub-1`.
+   the old NATS starts beside the forward with no error. Then each VM joins
+   `hub-1`. macOS lets one process listen on `192.168.64.1:4222` and one on
+   `*:4222`, and a VM reaches the first.
 2. Check out the osapi-lab commit before the move.
 3. Run `just rebuild`. It starts NATS and the controller on the Mac with the old
    store, and clones each VM again.
