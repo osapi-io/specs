@@ -21,8 +21,13 @@ Two attackers, and the design makes a different promise to each.
 
 **A job sender** holds an API token or NATS credentials. The sender can only
 queue jobs. The agent validates each job before it acts, so the sender can do
-what the enabled behaviors allow and nothing more. Today the sender gets more:
-command exec and docker exec run what the job says, as root.
+what the enabled behaviors allow and nothing more.
+
+Today the sender can get more, when `agent.command.enabled` is true. Command
+exec then runs what the job says, as the user of the agent, `osapi`. Docker exec
+runs `docker exec` as root, through a privileged step that is
+`RootEquivalent()`. The setting is off by default, as
+[Command exec and docker exec](#command-exec-and-docker-exec) tells.
 
 **A taken-over agent** is code that runs as the `osapi` user, for example
 through a bug in the agent. It skips the agent's validation and sends its own
