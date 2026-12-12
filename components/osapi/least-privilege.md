@@ -23,17 +23,16 @@ Two attackers, and the design makes a different promise to each.
 queue jobs. The agent validates each job before it acts, so the sender can do
 what the enabled behaviors allow and nothing more.
 
-Today the sender can get more, when `agent.command.enabled` is true. Command
-exec then runs what the job says, as the user of the agent, `osapi`. Docker exec
-runs `docker exec` as root, through a privileged step that is
-`RootEquivalent()`. The setting is off by default, as
+The sender can get more on a host where the admin enabled `command`. Command
+exec then runs what the job says, as root, through a privileged step that is
+`RootEquivalent()`. Docker exec runs `docker exec` as root in the same way. No
+host enables `command` by default, as
 [Command exec and docker exec](#command-exec-and-docker-exec) tells.
 
 **A taken-over agent** is code that runs as the `osapi` user, for example
 through a bug in the agent. It skips the agent's validation and sends its own
 requests to the broker. A request is safe only when it is still safe without the
-agent's checks. A process that command exec starts runs as the `osapi` user too.
-Thus it can send the same requests, and the same promise applies to it.
+agent's checks.
 
 The second attacker is why the broker checks each request again, and why a
 narrow shape is not enough on its own. A shape can name one program and one
@@ -521,12 +520,12 @@ declares it with `RunsIfPresent`, as it does `semodule`.
 
 `osapi uninstall` runs `apparmor_parser -R` and removes the file.
 `osapi install` loads each policy that the host has enabled, not by the family
-of the host. The model leaves out `/etc/shadow` and `/etc/gshadow`, which only
-root can read. `osapi agent policy get --kind selinux` prints the module, and
-`--kind apparmor` prints the profile. `osapi agent policy status` also tells
-whether AppArmor is enabled and whether the kernel has the profile. It reads
-both, and the modules of SELinux, through the `apparmor` and `selinux`
-collectors of gohai.
+of the host. The model leaves out each path of `RootOnlyReads` in
+`internal/behavior`, which only root can read ([Checks](#checks)).
+`osapi agent policy get --kind selinux` prints the module, and `--kind apparmor`
+prints the profile. `osapi agent policy status` also tells whether AppArmor is
+enabled and whether the kernel has the profile. It reads both, and the modules
+of SELinux, through the `apparmor` and `selinux` collectors of gohai.
 
 The lab finds what the declarations do not have. After `just int` on each VM,
 `ausearch -m avc` shows the records of `osapi_agent_t` on fedora-1 and
@@ -536,6 +535,23 @@ a program or a label that has no declaration. The fix goes in the declaration,
 not in a renderer, so that the other policy gets it too. When one run of
 `just int` on the four VMs gives no record, a last change removes complain mode
 from the two policies.
+
+The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
+osapi-io/osapi#2274). A read that starts with `~/` is a read in the home of each
+user that the host lists. AppArmor gets `/**/<path> r`, because a home can be
+outside `/home`. SELinux gets `search` on the types of homes in a table. It also
+gets the read of the type of the path in the home, such as `ssh_home_t` for
+`.ssh`. `ssh_home_t` also covers the private keys in `~/.ssh`. Thus only the
+modes of those files keep them closed.
+
+On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
+file that zypper moves from there into `/var/cache/zypp` keeps the type
+`unlabeled_t`. No rule may allow that type, so an enforced policy denies zypper
+each read of the file. Thus the preflight of the agent reads the label of each
+file of `/var/cache/zypp` (osapi-io/osapi#2272). A file with `unlabeled_t`, or a
+label that SELinux keeps from the agent, gives the warning `zypp`. The fix is to
+remove `/var/tmp/zypp.tmp`, then to run `zypper clean --all` and
+`zypper refresh`, as root.
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
@@ -550,7 +566,7 @@ not fall on each process of the agent while the behavior is enabled. The costs:
 | ------------------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------- |
 | `ReadWritePaths=-<dir>`                    | each call or step with `Writes`                | write `<dir>`, which `ProtectSystem=strict` keeps read-only                       |
 | `ProtectSystem=no`                         | package, file                                  | write each file of the host. Only on a root-equivalent call                       |
-| `ProtectKernelTunables=no`                 | sysctl, netplan                                | write each file under `/proc/sys` and `/sys`                                      |
+| `ProtectKernelTunables=no`                 | sysctl, netconfig                              | write each file under `/proc/sys` and `/sys`                                      |
 | `ProtectHome=no`                           | sshkey, user                                   | read and write the home of each user                                              |
 | `ProtectKernelModules=no`                  | a step that loads a module                     | load and remove a kernel module, which is root in the kernel                      |
 | `ProtectClock` relaxed: no `@clock` filter | none: chronyd sets the clock from its own unit | set the clock of the host with `CAP_SYS_TIME`, which breaks certificates and logs |
@@ -561,7 +577,7 @@ not fall on each process of the agent while the behavior is enabled. The costs:
 | `CAP_DAC_READ_SEARCH`                      | a read step of a private file                  | read each file and list each directory that it can see                            |
 | `CAP_AUDIT_WRITE`                          | user                                           | write a record to the audit log of the kernel                                     |
 | `CAP_KILL`                                 | process                                        | signal each process of the host                                                   |
-| `CAP_NET_ADMIN`                            | interface, route, dns, netplan                 | change each interface, route and firewall rule                                    |
+| `CAP_NET_ADMIN`                            | interface, route, dns, netconfig               | change each interface, route and firewall rule                                    |
 | `CAP_SYS_ADMIN`                            | a step that mounts                             | most of root: mount, namespaces and many ioctls                                   |
 
 A declared call names the files that its program writes itself, and the
@@ -584,9 +600,9 @@ the unit read each file of root that is in the unit. Thus a call that a daemon
 trusts as the user of the daemon uses `.As`, not a capability.
 `behavior validate` refuses `.As("root")`.
 
-netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
-which writes under `/sys`. The lab confirms that `netplan apply` fails without
-it. If it does not fail, the build removes the setting.
+netconfig relaxes `ProtectKernelTunables`, because `netplan apply` runs
+`udevadm`, which writes under `/sys`. The lab confirms that `netplan apply`
+fails without it. If it does not fail, the build removes the setting.
 
 file relaxes `ProtectSystem`. It writes the path that its caller names, so its
 `Writes` is `*`, and no `ReadWritePaths=` can hold it to a directory. Thus file
@@ -642,6 +658,22 @@ of `enable`. When the groups of the enabled behaviors change, `enable` and
 `disable` run the install of the agent again in their process. The install
 writes the unit of the broker with the new groups, and restarts the agent.
 
+`enable` and `disable` write the list with `atomicfile.Write`: a temporary file
+beside it, then a rename. Thus a command that stops before the rename leaves the
+list that was there. When a command changes the list, it writes the audit entry
+`agent.privileged.enable` or `agent.privileged.disable` with
+`audit.RecordLocal`, as `agent rescue` does (osapi-io/osapi#2245). The entry has
+the behaviors that it adds or removes, and the result.
+
+The command also writes a journal entry with the identifier `osapi-privileged`,
+as the broker does, through `privileged.Record`. Thus an agent host with no
+connection to the audit log keeps the record. `OSAPI_RUN` is `enable` or
+`disable`, `OSAPI_BEHAVIOR` has the behaviors, and `OSAPI_REQUESTED_BY` is the
+`SUDO_USER`. A write of the list that fails writes the journal entry and no
+audit entry. Each command makes the root span `agent.privileged.enable` or
+`agent.privileged.disable`, with `osapi.privileged.behaviors`. The write of the
+list has its `file.write` span under it.
+
 A request names the requester, the behavior whose method runs, and the owner of
 the call or the step. The broker accepts it only when the list names the
 requester itself. A behavior that the requester requires is not enabled with it.
@@ -651,10 +683,11 @@ it gets from a behavior that it requires:
 - each read step of that behavior.
 - only the write steps that it names with `behavior.UsesSteps(b, steps...)`.
   Thus `password` names the `password` step of `user`, and `dns`, `route` and
-  `interface` name the `write` and `remove` steps of `netplan`.
+  `interface` name the `write` and `remove` steps of `netconfig`.
 - only the calls that it names with `behavior.UsesCalls(b, names...)`. A call
-  has a name when its declaration has `.Named(name)`. Thus `netplan` names its
-  calls `generate` and `apply`, and `dns`, `route` and `interface` name both.
+  has a name when its declaration has `.Named(name)`. Thus `netconfig` names its
+  calls, such as `generate` and `apply`, and `dns`, `route` and `interface` name
+  them.
 
 `behavior validate` refuses a `UsesSteps` or a `UsesCalls` that names:
 
@@ -817,28 +850,28 @@ The program list is a denylist in osapi. `behavior validate` fails on a listed
 program unless the call is in a privileged step or marked `RootEquivalent()`,
 and names each behavior that declares one.
 
-**Build now** (osapi-io/osapi#1959). Three parts of the text change, so that the
-author of a behavior learns these before a VM shows them:
+Three parts of the text tell the author of a behavior what only a VM showed
+before:
 
 - The [order of preference](#order-of-preference). The `Root` and `Privileged`
-  terms of `spec get` give it. First, work in Go as the agent, such as the ICMP
-  socket of connectivity in place of `ping`. Then use a call, then a step, then
-  `RootEquivalent()`.
+  terms of `spec get` give it (osapi-io/osapi#2249). First, work in Go as the
+  agent, such as the ICMP socket of connectivity in place of `ping`. Then use a
+  call, then a step, then `RootEquivalent()`.
 - A program that changes its SELinux domain when it starts, such as `dnf` or
   `chronyc`, needs its domain in `transitions` of `internal/securitypolicy`.
   Without it, SELinux refuses the change under `NoNewPrivileges`. A confined
   program also cannot use the files of the broker: SELinux denied `ping` its
   input and output files. Only a host with SELinux shows either fault.
-- Each refusal of the broker names the declaration to add. Today a refusal names
-  the call or the step, such as
-  `"<command line>": no declared call of <behavior> that <requester> grants matches it`.
-  It also gets the fix, such as "declare it with `behavior.Root`".
+- Each of the 15 refusals of the broker ends with its fix (osapi-io/osapi#2250).
+  The fix is the declaration to add, such as `behavior.Root` and `UsesCalls`, or
+  a path in `internal/rootpath`. Else it is the command that makes the request
+  pass, such as an enable of the behavior or a restart of the agent. A refusal
+  holds no more of the input than before.
 
 The build-a-behavior skill gives the same order, and reads the rest from
-`spec get`. Its sentence about CI changes too. It says that CI runs the write
-examples "against a real agent on Linux, as root". The agent of that job runs as
-`osapi` under its unit, with the broker. Thus a call that a behavior does not
-declare fails in CI.
+`spec get`. It says that the agent of the integration job of CI runs as `osapi`
+under its unit, with the broker. Thus a call that a behavior does not declare
+fails in CI.
 
 ## Privileged steps
 
@@ -1101,7 +1134,8 @@ such a group is a read step.
 
 A member of these groups can get root, or each secret of the host, without the
 broker. The groups are `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
-`sudo`, `wheel` and `admin`.
+`sudo`, `wheel`, `admin`, `incus`, `incus-admin` and `microk8s`. Incus and
+MicroK8s each run a container as root for a member of their groups.
 
 The list is `rootGroups` in `internal/behavior/systemd.go`. Three checks use it.
 `behavior validate` refuses such a group in `Groups(...)`. The user and group
@@ -1480,22 +1514,29 @@ path that only root can write, outside a privileged step. Likewise it fails when
 a method runs a program that only root can run there. Thus the declaration and
 the code cannot become different.
 
-**Build now** (osapi-io/osapi#1959): the tests also find a read that only root
-can do, and a program that does not go through `h.Exec`:
+The tests also find a read that only root can do, and a program that does not go
+through `h.Exec`:
 
-- The fake host fails a read, as the agent, of a file that only root can read.
-  One list in `internal/behavior` names these files: `/etc/shadow`,
-  `/etc/gshadow`, the private host keys of SSH (`/etc/ssh/ssh_host_*_key`) and
-  each path under `/root`. The model of
-  [the policy of the agent](#the-policy-of-the-agent) uses the same list in
-  place of its own `secretPaths`, so the two lists cannot become different. A
-  read inside a step runs as root and passes. The fix is a
-  [read step](#read-steps).
-- A test of `internal/behaviors/all` fails a behavior package that imports
-  `os/exec` or `internal/exec`, or that calls `syscall.Exec`,
-  `syscall.ForkExec`, `unix.Exec` or `os.StartProcess`. The fake host sees only
-  the programs that go through `h.Exec`, so the `runs` check cannot find a
-  program that goes around it. No provider does it now:
+- The fake host fails a read, as the agent, of a file that only root can read
+  (osapi-io/osapi#2247). `RootOnlyReads` in `internal/behavior` names these
+  files. It has `/etc/shadow` and `/etc/gshadow` and their backups,
+  `/etc/sudoers` and `/etc/sudoers.d`, and the private host keys of SSH
+  (`/etc/ssh/ssh_host_*_key`). It also has `/etc/ssl/private` and each path
+  under `/root`. The model of
+  [the policy of the agent](#the-policy-of-the-agent) uses the same list, so the
+  two cannot become different. A read inside a step runs as root and passes. The
+  fix is a [read step](#read-steps).
+- A read of a gohai collector passes only when the collector declares it with
+  `collector.NeedsPrivilege`, and reads it only when it can. The users collector
+  declares `/etc/shadow`, and the ssh collector declares the `authorized_keys`
+  of other users. `collectors.Spec` reads the declaration from the list of
+  gohai.
+- `TestEachProgramRunsThroughHExec`, in `internal/behaviors/all`, fails a
+  behavior package that imports `os/exec` or `internal/exec`
+  (osapi-io/osapi#2248). It also fails a package that calls `syscall.Exec`,
+  `syscall.ForkExec`, `syscall.StartProcess`, `unix.Exec` or `os.StartProcess`.
+  The fake host sees only the programs that go through `h.Exec`, so the `runs`
+  check cannot find a program that goes around it. No provider does it:
   `git grep -l '"os/exec"' -- internal/behaviors ':!*_test.go'` finds no file.
   The test keeps it so.
 
@@ -1531,10 +1572,11 @@ test, gets the same findings as warnings.
 
 ### Verify one behavior on a host
 
-**Later** (osapi-io/osapi#2114). The checks above use a fake host. Only a real
-host shows the sandbox of the agent's unit, the units of the broker and the
-security module. Two runs put each write example on a real host already, as the
-agent runs it:
+osapi-io/osapi#2251 built verify in the integration suite. The command
+`osapi dsl behavior verify` (osapi-io/osapi#2114) waits for extensions. The
+checks above use a fake host. Only a real host shows the sandbox of the agent's
+unit, the units of the broker and the security module. Two runs put each write
+example on a real host already, as the agent runs it:
 
 - The integration job of CI, on its Ubuntu runner, as the checks above tell. It
   runs on each push to main, and on a pull request only with the `integration`
@@ -1552,20 +1594,23 @@ failure of the whole suite, not the declaration that the behavior does not have.
 
 Verify adds these to the integration suite:
 
-- `OSAPI_INTEGRATION_BEHAVIOR=<name>` runs the reads and the write examples of
-  one behavior only. Each subtest already starts with the name of its behavior,
-  such as `sysctl update`.
-- A report of each method that failed, with the declaration that it does not
-  have. The table below has the evidence that the report reads.
-- A run on SELinux before the lab. The integration job starts a Fedora VM and an
-  openSUSE VM under KVM, and `osapi install` puts the agent and the broker on
-  them. The first step of the build runs `ls -l /dev/kvm` in one job. When the
+- `OSAPI_INTEGRATION_BEHAVIOR=<name>` runs the reads, the refusals and the write
+  examples of one behavior only. Each subtest starts with the name of its
+  behavior, such as `sysctl update`. A name of no behavior fails the suite.
+- A report of each example that failed, or that the policy of the agent
+  recorded, with the declaration that its evidence points to.
+  `BehaviorSmokeSuite` prints it at the end. The table below has the evidence
+  that the report reads.
+- **Later** (osapi-io/osapi#2252): a run on SELinux before the lab. The
+  integration job starts a Fedora VM and an openSUSE VM under KVM, and
+  `osapi install` puts the agent and the broker on them. The integration job of
+  the CLI client runs `ls -l /dev/kvm` before the suite. When the
   `ubuntu-latest` runner has no `/dev/kvm`, CI has no SELinux host, and the lab
   stays the only one.
 
 | Evidence                                                                 | Where the suite reads it                                                                                                 | What it points to                                                              |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| A root step that the broker refused                                      | the chain of the job, which `noFailedSteps` reads already                                                                | the call or the step that the reason names                                     |
+| A root step that the broker refused                                      | the chain of the job, which `noFailedSteps` reads                                                                        | the call or the step that the reason names                                     |
 | A call or a step whose unit failed, such as exit 226 (`NAMESPACE`)       | the error of the root step                                                                                               | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
 | A record of the policy of the agent in complain mode, during the example | `ausearch -m avc` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
 
@@ -1580,8 +1625,10 @@ run of each behavior gives no record, the two policies leave complain mode.
 Verify adds no route and no change of state of its own. Each request of the
 suite goes through the API. Thus the audit log has an entry for it, and the
 trace has its spans, as for each other request of the suite. The suite reads the
-records of the policy as root on the target. It reads them on the CI runner or
-its VM, and over `just ssh` in the lab. That read changes nothing.
+records of the policy as root on the target. It reads them on its own host for
+the server of the suite. Against a deployment, it reads them through
+`OSAPI_INTEGRATION_HOST_SHELL`, such as the `ssh` of the lab. That read changes
+nothing.
 
 Verify is a part of the suite, not a command of the binary. The live runner of
 the examples, with `After`, the reads back and the cleanup, is test code in
@@ -1660,32 +1707,27 @@ The role table and the admin-only permissions are in
 
 ## Command exec and docker exec
 
-**Now: off by default.** The agent refuses each command exec, command shell and
-docker exec job unless `agent.command.enabled` is true. The agent makes the
-check, so a forged NATS message is refused too, not only an API call. When it is
-on, a command runs as the user of the agent. Under this design, that user is
-`osapi`, which has no capability and no sudo. It can send requests to the broker
-for each enabled behavior, as a taken-over agent can.
+**Off by default.** The agent refuses each command exec, command shell and
+docker exec job unless the enabled list of the broker names `command`. The agent
+makes the check, so a forged NATS message is refused too, not only an API call.
+When the list names it, a command runs as root, and each operation is a root
+shell for a job sender.
 
-Either operation is a root shell for a job sender when the agent is root. It is
-a shell as `osapi` when the agent is not.
-
-Docker exec is a behavior now: the `exec` action of the `docker` behavior
-(osapi-io/osapi#994). Its permission is `docker:exec`, from
-`.PermitAs(types.VerbExec)`, and only the admin role gets it
-(osapi-io/osapi#1136). It reads `h.CommandEnabled` and refuses the call when
-`agent.command.enabled` is false. It runs `docker exec` through a privileged
-step that builds the arguments from its typed input, marked `RootEquivalent()`.
+Docker exec is the `exec` action of the `docker` behavior (osapi-io/osapi#994).
+Its permission is `docker:exec`, from `.PermitAs(types.VerbExec)`, and only the
+admin role gets it (osapi-io/osapi#1136). It runs `docker exec` through a
+privileged step that builds the arguments from its typed input, marked
+`RootEquivalent()`.
 
 A missing typed operation becomes its own behavior. It is validated and safe to
 run twice, so it is a better answer than command exec.
 
 ### Command exec through the broker
 
-This is the design of osapi-io/osapi#1910. Nobody built it yet. A command that a
-caller names runs as root, in the privileged step `run` of the `command`
-behavior. It runs only on a host where the admin enabled `command`.
-`agent.command.enabled` goes, and the enabled list is the one opt-in.
+osapi-io/osapi#2244 built this, the design of osapi-io/osapi#1910. A command
+that a caller names runs as root, in the privileged step `run` of the `command`
+behavior. It runs only on a host where the admin enabled `command`. The enabled
+list is the one opt-in. The config has no key for it.
 
 A command never runs as `osapi`. The agent reads its key and its NATS
 credentials as `osapi`, so a command as `osapi` can act as the agent. That needs
@@ -1699,9 +1741,9 @@ A command gets to a host in these steps:
 2. A caller with `command:execute` runs `osapi client node command exec`. A
    caller with `command:shell` runs `osapi client node command shell`. The two
    permissions do not change, and only the `admin` role has them.
-3. The agent reads the enabled list. When the list does not name `command`, the
-   agent refuses the job with `host.ErrCommandDisabled`, and the error names the
-   command of step 1.
+3. The agent reads the enabled list through `host.Host.CommandEnabled`. When the
+   list does not name `command`, the agent refuses the job with
+   `host.ErrCommandDisabled`, and the error names the command of step 1.
 4. The method sends the step `run` to the broker with `host.Escalate`. `exec`
    sends the program and its arguments. `shell` sends `/bin/sh`, `-c` and the
    command line.
@@ -1710,8 +1752,8 @@ A command gets to a host in these steps:
    `RunCmdFull`, in the directory and with the timeout of the input.
 
 The answer has the standard output, the standard error, the exit code and the
-duration, as now. A program that exits with a code other than 0 is a result, not
-an error. The broker refuses the step on a host where `command` is not enabled,
+duration. A program that exits with a code other than 0 is a result, not an
+error. The broker refuses the step on a host where `command` is not enabled,
 also when a taken-over agent sends it.
 
 The agent reads the enabled list at each call, not at its start. `enable`
@@ -1741,31 +1783,32 @@ each record has it. Thus no record keeps the whole command, only its hash. A
 person who must prove which command ran compares its SHA-256 with the hash in a
 record.
 
-The fields `args` of `exec` and `command` of `shell` get the tag
-`audit:"digest"`, which `command.KnownTags` gets. The summary of an audit entry
-finds the tagged fields of the operation of the request. It replaces the value
-of each with its length and SHA-256. It finds them by the operation, not by the
-name, because `command` of `exec` is the program, which the summary keeps.
+The fields `args` of `exec` and `command` of `shell` have the tag
+`audit:"digest"`, which `command.KnownTags` has. The summary of an audit entry
+finds the tagged fields by the method and the route of the request, from
+`behavior.DigestFields()`. It replaces the value of each with its length and
+SHA-256. It does not find them by the name, because `command` of `exec` is the
+program, which the summary keeps.
 
 The job endpoint does the same for the operation of a job in its answer, because
-`job:read` is in the `read` role. The job in NATS has the arguments, because the
-agent runs them. A tagged field is never an attribute of a span, so the span of
-the method no longer has the command line of `shell`.
+`job:read` is in the `read` role. It finds the fields by the operation of the
+job. The job in NATS has the arguments, because the agent runs them. A tagged
+field is never an attribute of a span: the tag rule refuses one. Thus the span
+of the method has no command line of `shell`.
 
 The input of a step has at most 64 KiB of JSON (`MaxStepInput`), and `Data`
 checks each argument, not their sum. `json.Marshal` writes each `<`, `>` and `&`
-as 6 bytes. Now the API sets no limit on `args` or on the command line of
-`shell`. Thus a request that is too large passes the API and fails at the
-broker. Each field of the input then gets a limit on its JSON, as `json.Marshal`
-writes it, and the API refuses a larger request with 400:
+as 6 bytes. Thus each field of the input has a limit on its JSON, as
+`json.Marshal` writes it, with the rule `jsonmax=N`. The API refuses a larger
+request with 400, before it reaches the broker:
 
 | Field                                     | Its JSON at most |
 | ----------------------------------------- | ---------------- |
 | `args` of `exec`, `command` of `shell`    | 55 KiB           |
 | `command` of `exec`, `cwd` of each method | 4 KiB            |
 
-The sum stays under 64 KiB, with the names of the fields and the timeout. This
-is a change for callers: a script of 70 KiB that `shell` runs now gets a 400.
+The sum stays under 64 KiB, with the names of the fields and the timeout. Thus a
+script of 70 KiB that `shell` runs gets a 400.
 `features/command/command-execution.md` and the description of each field give
 the limits.
 
@@ -1791,8 +1834,11 @@ The broker keeps 1 MiB of the standard output of the unit, and the step writes
 its result there as JSON. The JSON of 1 MiB of output is more than 1 MiB. Then
 the broker stops the unit, and the step fails. Thus the step keeps each stream
 short enough that its JSON fits. It adds the line
-`[N more bytes of output not kept]`, as `internal/exec` does. docker exec has
-the same limit now (osapi-io/osapi#2242).
+`[N more bytes of output not kept]`, as `internal/exec` does. The count has each
+byte that the command wrote and the answer does not keep. The step of docker
+exec uses the same `privileged.Fit` (osapi-io/osapi#2242). The JSON of the two
+streams stays under `privileged.MaxOutput`, less 4 KiB for the other fields.
+Each stream gets half, and the room that the other stream does not use.
 
 #### Docker exec
 
@@ -1800,7 +1846,7 @@ The agent refuses docker exec, and a docker create with a command or a bind
 mount, unless the enabled list names `command`. It reads the list as for command
 exec. Thus one opt-in permits each command that a caller names. An admin who
 enables `docker` to start and stop containers does not also permit a root shell.
-`host.Host` gets a function that reads the list, in place of `CommandEnabled`.
+The refusal is `host.ErrCommandDisabled`, as for command exec.
 
 #### The records of a command
 
@@ -1810,37 +1856,33 @@ enables `docker` to start and stop containers does not also permit a root shell.
 | the answer of `job get`         | the controller | the operation of the job, with the length and the SHA-256 of the arguments                                                                                    |
 | the root step in the chain      | the job        | the step `run` of `command`, with the program and the directory, the result and the duration                                                                  |
 | the journal entry of the broker | the host       | `OSAPI_BEHAVIOR=command`, the step, the input with the length and the SHA-256 of `args`, the result, the unit, the job ID, the user and the trace             |
-| the journal entry of an enable  | the host       | the identifier `osapi-privileged`, the behaviors that `enable` or `disable` adds or removes, and `SUDO_USER`                                                  |
+| the journal entry of an enable  | the host       | the identifier `osapi-privileged`, the behaviors that `enable` or `disable` adds or removes, the result and `SUDO_USER`                                       |
+| the audit entry of an enable    | the host       | `agent.privileged.enable` or `agent.privileged.disable`, from `audit.RecordLocal`, with the behaviors and the result                                          |
 
 A job that the agent refuses has its audit entry and no root step. A request
 that the broker refuses is a failed root step, with its journal entry.
 
-`osapi agent privileged enable` and `disable` write a journal entry, as the
-broker does. The enable of `command` is the only opt-in of a root command. The
-host has no connection to the audit log of the controller (osapi-io/osapi#1552).
-Now the two commands write no entry, because they are `NoAudit` on an agent
-host.
-
-`privileged enable` and `disable` each make a root span,
-`agent.privileged.enable` or `agent.privileged.disable`, because each writes the
-enabled list and can restart the agent. The span has the behaviors that the
-command adds or removes, and no secret. Each command starts the tracer through a
-`Tracer` in its `Deps`, as `agent start` does with `agentcmd.Deps.Tracer`.
-Without the tracer, a span of `opspan.Root` on the global provider records
-nothing, as for `agent rescue` now (osapi-io/osapi#2263). A test checks that the
-span is exported.
+The enable of `command` is the only opt-in of a root command. Thus
+`osapi agent privileged enable` and `disable` write an audit entry and a journal
+entry, and make a root span ([Enabled behaviors](#enabled-behaviors)). The host
+has no connection to the audit log of the controller (osapi-io/osapi#1552), so
+the journal entry is the record that the host keeps. The span has the behaviors
+that the command adds or removes, and no secret. Each command starts the tracer
+through a `Tracer` in its `Deps`, as `agent start` does with
+`agentcmd.Deps.Tracer`. A tracer that does not start is a warning.
 
 The spans are those of each step: `behavior.command.exec` or
 `behavior.command.shell`, then `privileged step`, `privileged serve` and
 `privileged unit` ([The spans of the broker](#the-spans-of-the-broker)). No span
 has an argument.
 
-`TestCommandArgumentsAreNotRecorded`, in `internal/controller/api`, checks the
-records of the controller. It sends `exec` and `shell` through the routes, with
-the audit middleware and a recorder of spans, and with a marker in the
-arguments. It fails when the audit entry, the answer of `job get` or a span has
-the marker. The integration test of command exec reads the journal entry of its
-job with `journalctl OSAPI_JOB_ID=<job>`, and fails on the marker too.
+Rows of the test of the audit middleware, in `internal/controller/api`, check
+the records of the controller. They send `exec` and `shell` through their
+routes, with a marker in the arguments, and fail when the audit entry has the
+marker. A row of the test of `job list` keeps only the digest. The integration
+test of command exec reads the journal entry of its job with
+`journalctl OSAPI_JOB_ID=<job>`, and fails on the marker too. It also disables
+`command`, and checks the refusal.
 
 #### What a user learns without the source
 
@@ -1869,24 +1911,18 @@ job with `journalctl OSAPI_JOB_ID=<job>`, and fails on the marker too.
   says it, so their reference pages, which the binary writes, say it too. The
   `osapi` skill says it in `references/endpoints.md`, where it names `job get`.
 
-#### What goes, and the tests
-
-The build removes these:
-
-- `agent.command.enabled`, its flag and its variable
-- the `command` block of `configs/osapi.dev.yaml` and of
-  `test/integration/osapi.yaml`
-- `skipIfCommandOff` of the integration tests
+#### The tests
 
 CI and the lab install the agent with each behavior enabled. Thus the write
-tests run command exec and command shell as root in each run. The lab also
-removes the key from the agent config of its images. A key that osapi does not
-know is not refused (osapi-io/osapi#2243). Thus the key does nothing after the
-build.
+tests run command exec and command shell as root in each run.
+`osapi agent start` ignores a key that osapi does not know, such as an old
+`agent.command.enabled`. `osapi config validate` refuses it
+(osapi-io/osapi#2243).
 
-A test of the agent refuses a job when the list does not name `command`, and the
-error names the enable command. A test of the step gives a result with the line
-of the bytes not kept for 2 MiB of output.
+A test of the runner refuses a job on a host whose list does not name `command`,
+and the error names the enable command. A test of the step runs in `/` by
+default. For 2 MiB of output, it gives a result with the line of the bytes not
+kept. A test of the agent host reads the list at each call.
 
 ## Skills
 
@@ -1895,16 +1931,16 @@ the skill declares a call or a privileged step, never a root call in the code
 alone. It reads [the rule](#the-rule) through the DSL commands, and runs
 `behavior validate --json` until it reports nothing.
 
-**Later** (osapi-io/osapi#1909). A new dev skill, `break-a-behavior`, attacks
-the declarations of one behavior, as a taken-over agent would. It has the shape
-of the other dev skills. Its files are in
+The dev skill `break-a-behavior` (osapi-io/osapi#1909) attacks the declarations
+of one behavior, as a taken-over agent would. It has the shape of the other dev
+skills. Its files are in
 `internal/skills/resources/dev-skills/break-a-behavior/`, and
 `osapi skill get --name break-a-behavior` serves it.
 `.claude/skills/break-a-behavior/SKILL.md` in osapi points to that command.
 
-The skill reads `osapi dsl behavior privileges get --name <name> --json`. For
-each declared call, it looks for arguments that the matcher accepts, but that
-make root do more than the call is for. It tries these:
+The skill reads `osapi dsl behavior privileges get --name <name> --json` for
+each platform. For each declared call, it looks for arguments that the matcher
+accepts, but that make root do more than the call is for. It tries these:
 
 - a value of a class that names a different file or unit
 - a literal that the program reads as an option
@@ -1912,7 +1948,8 @@ make root do more than the call is for. It tries these:
 
 For each privileged step, it looks for an input that passes the `Arg` patterns
 and `Refuses`, and still gives root. An example is a kernel parameter that runs
-a program. The skill needs no host. The broker and the tests run one matcher,
+a program. It attacks a `RootEquivalent()` declaration only through its
+`Refuses`. The skill needs no host. The broker and the tests run one matcher,
 and the fake host runs a step in the process, through the guard
 ([Privileged steps](#privileged-steps)).
 
@@ -1927,9 +1964,11 @@ A way past is a security finding. Thus the skill writes it in a private draft
 advisory on osapi. The fix goes against the advisory, not in a public issue or a
 pull request that names it ([Tracking](../../CONSTITUTION.md#tracking)).
 
-Evals test the skill, as for build-a-behavior. Each eval plants a declaration
-that is too wide, such as a class that holds `/`. The eval passes when the skill
-adds the probe that fails on it. The build-a-behavior skill sends an agent to
+Evals test the skill, as for build-a-behavior. Two evals plant a declaration
+that the probes and the tests do not find. One puts `set-ntp` beside
+`set-timezone` in the call of `timedatectl`. The other removes `libvirt` from
+the groups that give root. An eval passes when the session adds a check that
+fails on the plant. The build-a-behavior skill sends an agent to
 `break-a-behavior` after `validate` passes for a behavior with a call or a step.
 When the skill is built, it runs one time over each behavior that declares a
 call or a step.
@@ -1945,7 +1984,8 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     #693, #694). Then osapi-io/osapi#1943 removes that check, because sudo
     cannot give root to a unit with `NoNewPrivileges=yes`. The preflight checks
     the groups, the capabilities and the broker instead.
-02. Done: command exec and docker exec off by default (`agent.command.enabled`).
+02. Done: command exec and docker exec off by default. Since
+    osapi-io/osapi#2244, the opt-in is the enabled list.
 03. Done, in osapi-io/osapi#1943 (osapi-io/osapi#1907): the root broker, the
     declared calls, the privileged steps and the read steps, and the enabled
     list. The same work has the agent's unit, the install, the preflight and
@@ -1970,18 +2010,21 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
     [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
     describes.
-08. Later: the `break-a-behavior` skill (osapi-io/osapi#1909), as
+08. Done in osapi-io/osapi#1909: the `break-a-behavior` skill, as
     [Skills](#skills) tells.
-09. Later: command exec through the broker (osapi-io/osapi#1910), as
+09. Done in osapi-io/osapi#2244: command exec through the broker, as
     [Command exec through the broker](#command-exec-through-the-broker) has it.
     Docker exec is one (osapi-io/osapi#994).
 10. Done in osapi-io/osapi#2045:
     [the policy of the agent](#the-policy-of-the-agent), in complain mode.
     Later: enforce mode after a clean run in the lab (osapi-io/osapi#2079).
-11. Build now (osapi-io/osapi#1959): the checks of a read and of a program in
-    [Checks](#checks), and the text of [the rule](#the-rule).
-12. Later: verify one behavior on a host (osapi-io/osapi#2114), as
-    [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells.
+11. Done for osapi-io/osapi#1959: the checks of a read and of a program in
+    [Checks](#checks) (osapi-io/osapi#2247, osapi-io/osapi#2248), and the text
+    of [the rule](#the-rule) (osapi-io/osapi#2249, osapi-io/osapi#2250).
+12. Done in osapi-io/osapi#2251: verify one behavior in the integration suite,
+    as [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells.
+    Later: the SELinux VMs in CI (osapi-io/osapi#2252), and the command
+    (osapi-io/osapi#2114).
 
 Two problems found during this work are fixed. The agent no longer replaces a
 key that it cannot read (osapi #695). `osapi client agent delete` removes the
