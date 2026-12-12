@@ -307,6 +307,12 @@ host, because a response that failed has its steps. The sink keeps only the
 steps of the job that it recorded. The middleware reads the steps after the
 handler returns, and writes them in the entry.
 
+A request with no job can have one step too. `audit.RecordStep` keeps it. The
+write of an agent config is such a step, on the host of the agent. The `Target`
+of the step has the version: `agent config.set version 7 (changed)`
+([The config from the cluster](configuration.md#the-config-from-the-cluster)).
+`FormatSteps` and the step label of the UI print the target after the method.
+
 osapi records the steps at request time, and does not read them from the job
 when an auditor reads the entry. An entry is append-only, and it stays for the
 `max_age` of the audit stream. A job stays only for the TTL of the job bucket.
