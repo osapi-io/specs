@@ -79,7 +79,9 @@ design. The second way is built for the agent.
   `reconcile` bucket, at `agent-config.<machine-id>`, and signs it
   (osapi-io/osapi#2270). Only the controller writes that bucket when NATS has
   users or an operator. The agent role reads only the `agent-config` keys of the
-  bucket, by a direct get. The agent reads its key again at each heartbeat, and
+  bucket, by a direct get. It also has `STREAM.INFO` of the bucket, because
+  nats.go reads the info of the stream before a get. The info has the config of
+  the stream, and no key. The agent reads its key again at each heartbeat, and
   applies a change with no restart. `osapi client agent config update` writes
   these keys ([The config of the agent](agent-join.md#the-config-of-the-agent)).
   They are the labels, the maximum of jobs, the log level and the interval of
@@ -107,11 +109,13 @@ The signature is the check that holds with each `auth.type` of NATS, also
 certificate
 ([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
 
-A write of a config is a request of the API, with its audit entry. The new
-version is in the answer, and on the span `agent.config.set` under the request.
-A read of a config has the span `agent.config.get`. The audit entry does not
-have the version, because `audit.RecordSteps` keeps only the steps of a job. The
-agent writes `config.version` at a heartbeat, which makes no span
+A write of a config is a request of the API, with its audit entry. The write is
+a step of that entry, on the host of the agent. The step has the version, such
+as `agent config.set version 7 (changed)`, or the failure. `audit.RecordStep`
+keeps a step of a request with no job. The new version is also in the answer,
+and on the span `agent.config.set` under the request. The KV writes are spans
+under it. A read of a config has the span `agent.config.get`. The agent writes
+`config.version` at a heartbeat, which makes no span
 ([Observability](observability.md)).
 
 The reconciler does not change the NATS settings in the file of a component. The
