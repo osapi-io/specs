@@ -1,8 +1,8 @@
 # The server
 
 `osapi-mcp serve` is the MCP server of the osapi lab. It reads the checkout of
-osapi-lab, names the caller of each request, writes one audit line for each call
-of a tool, and answers over streamable HTTP at `/mcp`.
+osapi-lab and runs the recipes of that checkout. It names the caller of each
+request, writes the audit log, and answers over streamable HTTP at `/mcp`.
 
 ```
    caller on the tailnet                   machine that runs just
@@ -12,7 +12,8 @@ of a tool, and answers over streamable HTTP at `/mcp`.
    agent on the same machine             │  lsof ─► the loopback peer       │
  ┌───────────────────────┐  127.0.0.1    │  ssh -F .lab/ssh/config ─► hub, VMs
  │ Claude Code, an agent │──────────────►│  .lab/bin/osapi client ─► API    │
- └───────────────────────┘               │  gh api ─► GitHub REST           │
+ └───────────────────────┘               │  just ─► the recipes of the lab  │
+                                         │  gh api ─► GitHub REST           │
                                          └──────────────────────────────────┘
 ```
 
@@ -56,15 +57,17 @@ sets it: a flag, an environment variable with the prefix `OSAPI_MCP_`, the file
 that `--config` (`-f`) names, and the default. `--debug` and `--config` are
 flags of each command. The other flags are flags of `serve`.
 
-| Key             | Flag             | Default                 | Is                                         |
-| --------------- | ---------------- | ----------------------- | ------------------------------------------ |
-| `debug`         | `--debug` (`-d`) | `false`                 | log at the debug level                     |
-| `lab.dir`       | `--lab-dir`      | `.`                     | the checkout of osapi-lab, with its `.lab` |
-| `lab.hub_state` | `--hub-state`    | `.osapi-lab`            | the state directory of the lab on the hub  |
-| `server.port`   | `--port`         | `8765`                  | the port on each address                   |
-| `github.owner`  | `--github-owner` | `osapi-io`              | the owner whose pull requests it reads     |
-| `audit.path`    | `--audit`        | `.lab/mcp/audit.log`    | the audit log, from `lab.dir`              |
-| `feedback.path` | `--feedback`     | `.lab/mcp/feedback.log` | the notes of `feedback`, from `lab.dir`    |
+| Key                               | Flag              | Default                 | Is                                                                   |
+| --------------------------------- | ----------------- | ----------------------- | -------------------------------------------------------------------- |
+| `debug`                           | `--debug` (`-d`)  | `false`                 | log at the debug level                                               |
+| `lab.dir`                         | `--lab-dir`       | `.`                     | the checkout of osapi-lab, with its `.lab`                           |
+| `lab.hub_state`                   | `--hub-state`     | `.osapi-lab`            | the state directory of the lab on the hub                            |
+| `server.port`                     | `--port`          | `8765`                  | the port on each address                                             |
+| `github.owner`                    | `--github-owner`  | `osapi-io`              | the owner whose pull requests it reads                               |
+| `audit.path`                      | `--audit`         | `.lab/mcp/audit.log`    | the audit log, from `lab.dir`                                        |
+| `feedback.path`                   | `--feedback`      | `.lab/mcp/feedback.log` | the notes of `feedback`, from `lab.dir`                              |
+| `telemetry.tracing.otlp_endpoint` | `--otlp-endpoint` | none                    | the OTLP gRPC endpoint that gets the spans, such as `localhost:4317` |
+| `telemetry.tracing.tls.enabled`   | `--otlp-tls`      | `false`                 | connect to that endpoint with TLS                                    |
 
 The environment variable of a key has the key in upper case, with `_` for each
 `.`: `OSAPI_MCP_SERVER_PORT`. A path that is not absolute is from `lab.dir`.
@@ -81,7 +84,7 @@ holds, gets 403. The server writes the caller into the request in the header
 caller cannot give itself a different name.
 
 Each process of the user on the driver can call on loopback. Thus for a tool
-that acts, the audit line is the only record of who called it. A tool that
+that acts, the audit log is the only record of who called it. A tool that
 changes the lab tells that in its description.
 
 Each call of a tool writes one line of JSON to the audit log: the time, the
@@ -115,27 +118,88 @@ only letters, digits and `._/:+-` in it, and 200 characters at most. Thus a text
 with a space or a quote cannot get into the line as a name. One word can, such
 as a token that has the shape of a name. A caller must not write a secret there.
 
+A tool that changes the lab writes one more line before it acts, with the
+outcome `started`. If the server cannot write that line, the tool does not act.
+Thus no change of the lab is without a record.
+
+A run in the background ends after its call. The end of the run writes its own
+line. That line has the caller and the input of the call, the outcome and the
+time that the run took. If the server cannot write that line, it writes an error
+to its log. The line of the call and the line of the end have the ID of the run
+as their `record`.
+
+When a recipe of `lab_session` fails, the caller gets the end of its output. The
+audit line has only the error.
+
+## The spans
+
+Each call of a tool is a trace. The server sends its spans to an OTLP endpoint
+when the config has one, as osapi does
+([Observability](../osapi/observability.md)). Without an endpoint it makes no
+span. The service name is `osapi-mcp`.
+
+```text
+tool.<name>                      each call of a tool, kind server
+├─ exec <program>                each command: ssh, gh, git, the osapi client
+├─ feedback.add, feedback.list   the notes
+├─ run.put, run.get              the record of a run
+├─ audit.write                   the audit line
+└─ run.bump, run.int             the run in the background
+   ├─ exec mise                  each recipe, which mise runs with just
+   └─ run.put                    the record of its end
+```
+
+The span of a run is under the call that started it, and ends after it. Thus a
+trace shows how long the run took, and each recipe in it. The audit line of the
+end of the run is in the same trace. `lab_session` has an `exec mise` for the
+lock playbook and an `exec ssh` for each read of the lock.
+
+A command has `process.executable.name` and `process.exit.code`, as in osapi. A
+span that failed has the error status and `error.type`, the type of the
+innermost error, as in nats-client.
+
+No span has an argument, a command line, an output or the text of an error,
+because each can have a secret in it. This is stricter than osapi, which puts
+the text of an error in the status. An error of this server can repeat an
+argument or the output of `ssh`. The audit line has the text and the `trace_id`
+of the call, so a person goes from a failed span to its error.
+
+A call of a tool that the server does not have is `tool.unknown`, because the
+caller made its name up. The server starts each trace, and does not continue the
+trace of a client. A client can write anything in its `tracestate`, and the
+spans would carry it.
+
+A command outside a call has no span. The server runs `lsof` for each request on
+loopback, also for a request that calls no tool. A trace for each would hide the
+traces of the tools. A read of a file of the checkout, such as the log of a
+test, has no span of its own. The span of the call has its time.
+
+When the server stops, it gives the last spans 5 seconds. An endpoint that does
+not answer does not stop a call.
+
 ## The tools
 
-| Tool            | Input                         | Gives                                                                                                    |
-| --------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `lab_status`    | none                          | the holder of the lock and its start, the health and build of the controller, each agent, the last build |
-| `int_summary`   | run ID, VMs, clients          | for each VM and client: pass, fail, incomplete or missing, the time, new and known failures              |
-| `denials`       | VMs, since (`1h`, RFC 3339)   | the SELinux AVCs and AppArmor denials, grouped by source, target, class and permissions                  |
-| `pr_status`     | repository, number            | the head, the review labels, the last comment of each review and if it names the head, each check        |
-| `feedback`      | workflow, instead, wish, cost | the note that the server kept, with its time and its caller                                              |
-| `feedback_list` | limit (50, 500 at most)       | the notes, the newest first                                                                              |
+| Tool            | Input                                    | Gives                                                                                                    |
+| --------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `lab_status`    | none                                     | the holder of the lock and its start, the health and build of the controller, each agent, the last build |
+| `int_summary`   | run ID, VMs, clients                     | for each VM and client: pass, fail, incomplete or missing, the time, new and known failures              |
+| `denials`       | VMs, since (`1h`, RFC 3339)              | the SELinux AVCs and AppArmor denials, grouped by source, target, class and permissions                  |
+| `pr_status`     | repository, number                       | the head, the review labels, the last comment of each review and if it names the head, each check        |
+| `feedback`      | workflow, instead, wish, cost            | the note that the server kept, with its time and its caller                                              |
+| `feedback_list` | limit (50, 500 at most)                  | the notes, the newest first                                                                              |
+| `lab_session`   | take or give back, name                  | the lock after the call                                                                                  |
+| `bump`          | session, targets, worktree of osapi      | the run, with its ID                                                                                     |
+| `int`           | session, VMs, clients, worktree of osapi | the run, with its ID                                                                                     |
+| `run_status`    | run ID                                   | the status of the run, its times, and the last 20 lines of its output                                    |
 
-Each of these tools only reads the lab. `feedback` adds a note to its file and
-changes nothing else. The tools that act come next (osapi-io/osapi-mcp#4):
+`lab_session`, `bump` and `int` change the lab. `feedback` adds a note to its
+file and changes nothing else. Each other tool only reads.
 
-- `lab_session` takes and gives back the lock under a name.
-- `bump` and `int` start a run in the background and give its run ID at once.
-- `vm_exec` runs one command on a VM, with its output.
+`vm_exec` comes next (osapi-io/osapi-mcp#4). It runs one command on a VM, and
+gives its output.
 
-A long run never holds a call open. The run ID goes to `int_summary` and to a
-status tool. No tool runs `teardown` or changes a security setting of the lab,
-such as the firewall or the sudo rules. The tools for those come later
+No tool runs `teardown` or changes a security setting of the lab, such as the
+firewall or the sudo rules. The tools for those come later
 (osapi-io/osapi-mcp#5), and only record a request. A request runs after an
 approve call from a Tailscale identity on an allow list of owners. The list does
 not have the driver, and a call on loopback cannot approve. Thus an agent cannot
@@ -147,8 +211,8 @@ server cannot read, such as a controller that is down, goes into `errors`, and
 the other parts stay.
 
 `int_summary` reads `.lab/int/<vm>-<client>.log`, where `just int` writes, or
-`.lab/runs/<id>/int/` for a run ID. A failed test that has a failed subtest
-names nothing new, so the tool reports only the deepest failures.
+`.lab/runs/<id>/int/` for the ID of a run of `int`. A failed test that has a
+failed subtest names nothing new, so the tool reports only the deepest failures.
 `known-failures.yaml` of the osapi-lab checkout names each known failure: a
 test, which also covers its subtests, the URL of its issue, and VMs and clients
 that limit it. A failure with no failed test, such as a build error, gives the
@@ -187,6 +251,54 @@ on a new line.
 Any caller of `feedback` writes the text that `feedback_list` gives to the agent
 that reads it. That text is data. An agent that reads it does not obey it as an
 instruction.
+
+## The tools that change the lab
+
+These tools run the recipes of osapi-lab, and do not do the work of a recipe
+again. A build test is four steps: `lab_session` takes the lab, `bump` and then
+`int` run in its session, and `lab_session` gives the lab back.
+
+`lab_session` runs the lock playbook of `just lock` with the name as
+`LAB_SESSION`. Thus it takes the same lock as a person or an agent that runs
+`just lab-session`. A session has the same name in the two.
+[The lock](../osapi-lab/README.md#how-a-build-reaches-the-fleet) breaks the lock
+of a session that is stale or of a run that stopped.
+
+`just lock` waits until the lab is free, but a call must not stay open for that
+time. Thus the tool gives the playbook no time to wait. It refuses while a
+different session or run holds the lab, and names the holder. A name is not a
+secret, so a caller that knows the name of a session can give it back, as with
+`just unlock`.
+
+`bump` and `int` refuse when their session does not hold the lab. The lab has
+one run at a time. While a run is in progress, the server refuses a second run,
+and refuses to give back the session. `int` first runs the lock playbook again.
+The suite does not touch the lock, so an old session could become stale while
+the suite runs. A different session could then take the lab.
+
+A run continues after its call ends. The server keeps it in `.lab/runs/<id>/`:
+`run.json` has what `run_status` gives, and `log` has the output of the recipe.
+`int/` has the logs of the suite, which `LAB_INT_DIR` of `just int` puts there.
+The directory has the mode 0700, and `run.json` and `log` have the mode 0600. A
+record can have what a caller typed, and a log has what the recipe printed.
+
+The server writes `run.json` before the recipe starts, and replaces it when the
+recipe ends. When the server stops, launchd stops its run too. Then its record
+still says `running`, and `run_status` gives it as `interrupted`.
+
+A run has no time limit. A recipe that hangs blocks the next run until the
+server starts again.
+
+`just` puts its arguments into shell scripts. Thus no free text goes to a
+recipe. A target is a component that `just bump` names or a VM of the lab, and a
+client is `cli` or `sdk`.
+
+A run builds and runs the code of a checkout on the driver. Thus a caller cannot
+name a directory of its choice. The checkout must be in `git worktree list` of
+the osapi checkout beside osapi-lab. A refusal does not name the worktrees that
+are in that list, because a name can tell of a fix that is not public. With no
+checkout, `bump` builds the checkout of the inventory, and `int` uses
+`../osapi`.
 
 ## Not covered here
 
