@@ -124,6 +124,16 @@ It starts as a copy of `inventory.example.yml`, as k3s-ansible keeps
 `inventory-sample.yml`. The VM names in `group_vars/all.yml` are in git, because
 they name nothing outside the lab.
 
+To run a change from a git worktree, make two links in it. Link `.lab` and
+`ansible/inventory.yml` to those of the main checkout.
+
+`lab_state` is the real path of `.lab`. Thus the files that a run writes there,
+such as `.lab/ssh/config`, name the main checkout. They continue to work when
+the worktree is gone. The MCP server also runs in the main checkout. On 6
+December 2026 a run from a worktree wrote the path of the worktree into
+`.lab/ssh/config`. When somebody removed the worktree, each agent lost SSH to
+the VMs (osapi-io/osapi-lab#135).
+
 ## How to run it
 
 All work goes through `just`. Each lab recipe is one call to
@@ -404,9 +414,9 @@ and no other. The rule has no wildcard: a `*` of sudoers also matches a space,
 so `--add /Users/alice/*` would allow
 `--add /Users/alice/x --setglobalstate off`. It does not allow a change to the
 global state of the firewall, such as block-all. The role checks that the user
-and the path have no character that sudoers reads, and it resolves the path, so
-a run from a worktree names the real `.lab`. A move of the checkout changes the
-path: run `just firewall-sudoers` again.
+and the path have no character that sudoers reads. The path is in the real
+`.lab`, also in a run from a worktree. A move of the checkout changes the path:
+run `just firewall-sudoers` again.
 
 If the hub cannot reach the server after the admit, the role says whether sudo
 refused the admit. When the admit ran, it says to check block-all of the
