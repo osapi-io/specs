@@ -18,8 +18,9 @@ osapi-mcp runs on the machine that runs `just` in osapi-lab, and reads the
 checkout of osapi-lab there. It depends on no other repository of the
 organization as a module. It runs the recipes of osapi-lab, the osapi client in
 `.lab/bin` of the lab, and `mise`, `git`, `ssh` and `gh` of the machine.
-osapi-lab installs it at a version with `just mcp`. Parts of it can move into
-`osapi mcp serve` later (osapi-io/osapi#2019).
+osapi-lab installs it at a version with `just mcp`. The controller of osapi
+serves its own [MCP server](../osapi/mcp.md) for the API, a design
+(osapi-io/osapi#2019), and imports nothing from osapi-mcp.
 
 One more connection exists, and no `go.mod` records it. The build of osapi-mcp
 gets the `go`, `just` and `md` modules from
