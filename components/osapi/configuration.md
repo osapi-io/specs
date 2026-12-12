@@ -23,9 +23,10 @@ nats:
 
 Viper reads four sources. A later source replaces an earlier source:
 
-1. the defaults: the values that the definition of each section declares, and
-   the field values of the settings that each behavior declares
-   ([Each default has one owner](#each-default-has-one-owner))
+1. the defaults:
+   - the values that the definition of each section declares
+   - the field values of the settings that each behavior declares
+     ([Each default has one owner](#each-default-has-one-owner))
 2. the config file, in YAML, at the path that the `--osapi-file` flag gives
 3. the environment
 4. a flag that is bound to the key, for example
@@ -37,9 +38,9 @@ start. Underscores replace the dots. Thus `controller.api.port` is
 
 The name of a flag is the config path with dashes for its dots and underscores,
 such as `--controller-api-port`. A process names its keys with `.Flag` in the
-[command DSL](commands.md#processes), and `config.BindFlags` makes each flag
-from the type, the default and the doc of its key. A flag with a name of its
-own, such as `osapi client --url` for `controller.client.url`, uses
+[command DSL](commands.md#processes). `config.BindFlags` makes each flag from
+the type, the default and the doc of its key. A flag with a name of its own,
+such as `osapi client --url` for `controller.client.url`, uses
 `config.BindFlagAs`. Thus the default of a key is in the definition that owns it
 only, and `config get` shows the default that the flag has.
 
@@ -56,20 +57,19 @@ December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
 ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)). It is not built.
 
 - **A key that applies at a start.** The Cluster reconciler writes the config
-  file of each component from the spec, with the install through the controller
-  ([Through the controller](install.md#through-the-controller)). It restarts a
-  component when its file changed. The NATS server gets its config in the same
-  way. The file stays the one source that a component reads when it starts, and
-  the start validates it
+  file of each component from the spec. It does this with the install through
+  the controller ([Through the controller](install.md#through-the-controller)).
+  It restarts a component when its file changed. The NATS server gets its config
+  in the same way. The file stays the one source that a component reads when it
+  starts, and the start validates it
   ([Validation](#validation-happens-before-the-process-starts)).
 - **A key that applies at once.** Such a key is in a bucket that only the
-  controller writes when NATS has users or an operator, and the controller signs
-  it. The component reads its keys again at an interval, as the agent does at
-  each heartbeat, and applies a change with no restart. In the design, the
-  bucket holds the keys of the agent that `osapi client agent config update`
-  writes ([The config of the agent](agent-join.md#the-config-of-the-agent)).
-  They are its labels, its maximum of jobs, its log level and the interval of
-  its facts.
+  controller writes when NATS has users or an operator. The controller signs it.
+  The component reads its keys again at an interval, as the agent does at each
+  heartbeat, and applies a change with no restart. In the design, the bucket
+  holds the keys of the agent that `osapi client agent config update` writes
+  ([The config of the agent](agent-join.md#the-config-of-the-agent)). They are
+  its labels, its maximum of jobs, its log level and the interval of its facts.
 
 The controller signs each key that applies at once. The key has a version. The
 controller keeps the highest version that it wrote for each component in the
@@ -140,10 +140,10 @@ the defaults of each section, and `configs/osapi.yaml` had about 110 values that
 no default had. Thus a config file without those keys did not get those values,
 and the two lists disagreed.
 
-Each key has a default, or the tag `choice:"<why>"` that says why the operator
-picks it: a URL, a token, a certificate, the labels of a host. A test fails on a
-key that has neither. Thus an empty config file runs a controller, an agent and
-a NATS server on one host.
+Each key has a default, or the tag `choice:"<why>"`. The tag says why the
+operator picks the value, such as a URL, a token, a certificate or the labels of
+a host. A test fails on a key that has neither. Thus an empty config file runs a
+controller, an agent and a NATS server on one host.
 
 `osapi config default get` prints the whole config at its defaults, as YAML,
 each key with its doc. A key that is a choice is commented out, with why. The
@@ -154,11 +154,12 @@ date.
 
 `controller.api.security.signing_keys` can be empty. Then the controller makes
 an HS256 key of 32 random bytes in `controller.pki.key_dir`, as `signing.key`
-with mode 0600, at its first start, and uses it with the id `local`.
+with mode 0600, at its first start. It uses the key with the id `local`.
 `controller token generate` on the same host reads the same file. Thus a token
-that it signs passes the API with no key in the config. A key in the config, or
-a reference to one, replaces the file. `config.EnsureSigningKey` runs after the
-references resolve.
+that it signs passes the API with no key in the config.
+
+A key in the config, or a reference to one, replaces the file.
+`config.EnsureSigningKey` runs after the references resolve.
 
 Each key must have 32 characters or more. The controller checks each key after
 it reads the file and after the references resolve, and a shorter key stops the
@@ -185,7 +186,7 @@ osapi config validate                       # the checks start runs, starting no
 
 The commands come from the `config` group of the [command DSL](commands.md), in
 `internal/cli/commands/config/`. `list` prints one table of each key, sorted by
-key, so the keys of a section sit together; `--json` is the file and the keys,
+key. Thus the keys of a section sit together. `--json` is the file and the keys,
 `{file, items}`. `get` prints the file and the setting.
 
 `list` and `get` read the config as `start` does, but they do not run the
@@ -197,10 +198,12 @@ tag `mask:"password"` prints as `********`.
 `internal/config/checks.go`: `file`, `parse`, `value`, `setting`, `bucket`,
 `vault` and `reference`. `validate` lists each problem, not only the first, with
 its rule, its key and the fix of the rule, in text and in `--json`. It prints
-its report, then exits 1 when the config is not valid: the method returns its
-output with `command.Fail()`, so a script or CI fails on it. That is the shape
-of `behavior validate`. `validate --help` lists each rule with its fix. A value
-that breaks its `validate` tag is named by its config key, such as
+its report, then exits 1 when the config is not valid. The method returns its
+output with `command.Fail()`. Thus a script or CI fails on it. That is the shape
+of `behavior validate`.
+
+`validate --help` lists each rule with its fix. A value that breaks its
+`validate` tag is named by its config key, such as
 `controller.api.security.signing_keys[0].key`, not by its Go field. Thus the key
 goes straight to `config get --key`. `start` reads the same problems through
 `Load`, and refuses to start on any of them. A test fails on a `Rule` constant
@@ -268,12 +271,16 @@ Two parts of osapi read the tag. They are not decoration:
   `secret://<vault>/<key>`, which a vault resolves.
 
 **The controller and the agent log only named fields.** At start, the controller
-logs the config file, the API port, the NATS host, port, client name, namespace
-and auth type, and the CORS origins
-(`internal/cli/commands/controllercmd/methods.go`). It never logs the config
-struct. Before osapi #927, go-masker masked the struct before the controller
-logged all of it. This stays safe only while nobody adds a secret to the fields
-that are logged.
+logs these fields (`internal/cli/commands/controllercmd/methods.go`):
+
+- the config file
+- the API port
+- the NATS host, port, client name, namespace and auth type
+- the CORS origins
+
+It never logs the config struct. Before osapi #927, go-masker masked the struct
+before the controller logged all of it. This stays safe only while nobody adds a
+secret to the fields that are logged.
 
 A key that osapi keeps on the disk is a file, and the config has only its path.
 `nats.server.jetstream.key_file` is one: the key that encrypts the streams of
@@ -347,8 +354,8 @@ vault. A reference to a vault in one of them is a loop:
   from the variable that `key_env` names. Thus the controller does not start
   with it.
 
-A vault of a type that does not use NATS can hold a NATS password later. osapi
-ships only the `nats` type now, so the tag refuses each NATS password.
+A vault of a type that does not use NATS can hold a NATS password later. Now
+osapi ships only the `nats` type. Thus the tag refuses each NATS password.
 
 ## TLS
 
@@ -370,8 +377,9 @@ server comes from one of two places:
   replaces the old one with no other change.
 
 - Neither set: the process makes a self-signed ECDSA P-256 certificate in its
-  key directory at its first start, for this host and `localhost`, and uses it
-  after that. One function makes each, `config.ServerTLS.WithSelfSigned`:
+  key directory at its first start, for this host and `localhost`. After that it
+  uses the certificate. One function makes each,
+  `config.ServerTLS.WithSelfSigned`:
 
   | Server                    | Files                                                                                    | Directory                |
   | ------------------------- | ---------------------------------------------------------------------------------------- | ------------------------ |
@@ -381,36 +389,47 @@ server comes from one of two places:
   | the agent's metrics       | `agent-metrics.crt`                                                                      | `agent.pki.key_dir`      |
   | the NATS server's metrics | `nats-metrics.crt`                                                                       | `nats.server.key_dir`    |
 
-A metrics server whose certificate cannot be made or loaded does not start, and
-does not serve plain HTTP in place of HTTPS; its process continues. A NATS
+A metrics server whose certificate cannot be made or loaded does not start. It
+does not serve plain HTTP in place of HTTPS. Its process continues. A NATS
 server whose certificate cannot be made does not start. Before
 osapi-io/osapi#1413 only the API had a self-signed certificate, and TLS was off
 by default everywhere.
 
 A client trusts the system's roots, and `ca_file` if it is set, such as the
 `api.crt` of a self-signed controller. A client of a server on the same host,
-with no `ca_file`, trusts that server's self-signed certificate:
-`config.TrustLocal` sets the CLI's `ca_file` to `api.crt` for an `https://` URL
-of `localhost` or a loopback address, and the controller's and the agent's NATS
-`ca_file` to `nats.crt` for a loopback NATS host. A client on another host needs
-`ca_file`, or the pin of a join string. `cert_file` and `key_file` send a client
-certificate to a server that asks for one. A URL that starts with `https://`
-uses TLS without `enabled`. The OTLP endpoint has no scheme, so
-`telemetry.tracing.tls.enabled` decides for the exporter. Before
-osapi-io/osapi#1385 the exporter always connected in plain text.
+with no `ca_file`, trusts that server's self-signed certificate.
+`config.TrustLocal` sets:
+
+- the CLI's `ca_file` to `api.crt`, for an `https://` URL of `localhost` or a
+  loopback address
+- the controller's and the agent's NATS `ca_file` to `nats.crt`, for a loopback
+  NATS host
+
+A client on another host needs `ca_file`, or the pin of a join string.
+`cert_file` and `key_file` send a client certificate to a server that asks for
+one. A URL that starts with `https://` uses TLS without `enabled`. The OTLP
+endpoint has no scheme, so `telemetry.tracing.tls.enabled` decides for the
+exporter. Before osapi-io/osapi#1385 the exporter always connected in plain
+text.
 
 `insecure_skip_verify` accepts each certificate. Thus it also accepts the
-certificate of an attacker in the path. osapi logs a warning that names the
-setting at each start that has it on. Use it only for a test.
+certificate of an attacker in the path. At each start that has it on, osapi logs
+a warning that names the setting. Use it only for a test.
 
-A NATS connection has no scheme in the config, so `enabled` decides. Each of the
-five places that dial NATS (the job client of the controller and of each agent,
-`nats setup`, the references of the config, and the join token and vault key
-commands) builds its options with `bus.ConnectionOptions`. Thus a new place that
-dials NATS gets TLS without a change. The NATS server's own connection, for its
-setup and heartbeat, trusts the certificate that the server serves and checks
-the first name in it, because it dials its bind address. Health shows its
-address as `tls://` (osapi-io/osapi#1396).
+A NATS connection has no scheme in the config, so `enabled` decides. Five places
+dial NATS:
+
+- the job client of the controller and of each agent
+- `nats setup`
+- the references of the config
+- the join token command
+- the vault key command
+
+Each of them builds its options with `bus.ConnectionOptions`. Thus a new place
+that dials NATS gets TLS without a change. The NATS server's own connection, for
+its setup and heartbeat, trusts the certificate that the server serves. It
+checks the first name in the certificate, because it dials its bind address.
+Health shows its address as `tls://` (osapi-io/osapi#1396).
 
 osapi has no ACME client. Let's Encrypt cannot issue a certificate for an
 internal name, such as a `.internal` or `.local` name, without a DNS-01
