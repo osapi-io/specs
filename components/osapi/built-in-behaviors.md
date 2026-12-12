@@ -394,7 +394,8 @@ an interface are `osapi-<name>.yaml`, `osapi-dns-<name>.yaml` and
 with `dns-` or ends with `-routes`. Such a name would make the file of one
 behavior the file of a different behavior: the interface file of `eth0-routes`
 would be the routes file of `eth0` (osapi#1804). No hand-written code reads or
-writes netplan.
+writes netplan. [The network config of a host](network-config.md) is the design
+of the writes of dns, interface and route on each family.
 
 **dns** (osapi-io/osapi#988). gohai reads it on each platform. It writes through
 `netplan`, an internal behavior that writes a file under `/etc/netplan`,
