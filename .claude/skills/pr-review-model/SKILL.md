@@ -44,7 +44,11 @@ commit, and its checks are green.
 4. **An approval names its head.** It reads "Standards review: approved (head
    <sha8>)" or "Code review: approved (head <sha8>)". After a push, it does not
    count.
-5. **Use the REST API.** The `gh pr` commands use GraphQL, and all the agents
+5. **A finding outside the change is fixed, not filed.** The author fixes it as
+   its own commit in the pull request, with the command that found it in the
+   message. When the fix goes in a different repository, the author fixes it
+   there, in a pull request of its own. Nobody opens an issue for it.
+6. **Use the REST API.** The `gh pr` commands use GraphQL, and all the agents
    share one quota. Poll at most every 5 minutes. An API error is an unknown
    state, not a result.
 

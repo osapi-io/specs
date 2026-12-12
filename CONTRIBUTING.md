@@ -57,22 +57,17 @@ A reviewer refuses a change that breaks one of these rules.
 
 The rule is [Tracking](CONSTITUTION.md#tracking). In practice:
 
-Open an issue in the repository where the change goes. A finding about the code
-of osapi is an osapi issue, not an issue here, because the person who fixes it
-looks there. An issue here is for the design record itself:
-
-- a page that is incorrect
-- a subject with no page
-- a rule that two places state
-
-Open an issue when the work is larger than the current change. A one-line fix
-that you find when you edit a page is part of that change. A provider that
-decides idempotency incorrectly is not part of it. If you make the change larger
-to include it, the fix is hidden in a diff about a different subject.
+Fix a problem that you find in the work at hand, as its own commit. Do not open
+an issue for it. A page that is incorrect is a commit of the change that found
+it. So is a subject with no page, or a rule that two places state. A finding
+about the code of osapi goes in osapi, in a pull request of its own. The person
+who reads the code looks there. A fix in its own commit is not hidden in a diff
+about a different subject.
 
 Give the evidence. The counts and commands that found the problem go in the
-issue, for the same reason that they go in a page. A reader who cannot show the
-problem again must trust you. In six months, you must also trust yourself.
+commit message, or in the issue, for the same reason that they go in a page. A
+reader who cannot show the problem again must trust you. In six months, you must
+also trust yourself.
 
 Do not open an issue for a problem that an attacker can use, because an issue is
 public when you open it. Make a draft advisory on the repository that it
@@ -94,7 +89,7 @@ of the 272 issues of the organization had no label.
 | `decision`               | The owner must choose before work starts. The issue gives the choices and a recommendation |
 | `architecture`           | Long-term design of how the system fits together. Only the owner starts it                 |
 | `blocked`                | The work waits on a different issue                                                        |
-| `side-finding`           | Found during work on a different subject, and filed so that work stays its size            |
+| `side-finding`           | Found during work on a different subject. No new issue gets it: a finding is fixed         |
 | `component/<part>`       | The part of the repository that the change goes in, such as `component/behavior-dsl`       |
 | `needs-standards-review` | A pull request waits for its standards review                                              |
 | `standards-reviewed`     | The standards reviewer passed the pull request                                             |
@@ -104,13 +99,13 @@ of the 272 issues of the organization had no label.
 The last four labels are for pull requests, not issues. Only a reviewer adds a
 passed label ([pr-review-model](.claude/skills/pr-review-model/SKILL.md)).
 
-Give each issue one of the first six labels: its type. Add `blocked` and
-`side-finding` when they apply. Add one or more `component/` labels in a
-repository that has more than one part: osapi, gohai, osapi-lab,
-osapi-orchestrator and this repository. In this repository, the component is the
-organization component that the page is about, such as `component/osapi`, or
-`component/skills`. To add a component, create the label with a description that
-names its directories, and add it to the table below.
+Give each issue one of the first six labels: its type. Add `blocked` when it
+applies. Add one or more `component/` labels in a repository that has more than
+one part: osapi, gohai, osapi-lab, osapi-orchestrator and this repository. In
+this repository, the component is the organization component that the page is
+about, such as `component/osapi`, or `component/skills`. To add a component,
+create the label with a description that names its directories, and add it to
+the table below.
 
 An agent does not pick an `architecture` issue, and a sweep does not list it as
 work that is left. Examples are workflows, secret management and extensions. An

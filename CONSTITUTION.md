@@ -190,31 +190,29 @@ An issue keeps an intent when nobody works on it. Track work in progress where
 you do it. If you copy it into issues, you make a second list. That list becomes
 different from the first, and a reader can find the incorrect list first.
 
-Open an issue when the work is larger than the current change. When the work is
-not larger, fix it directly. This rule applies most to an inconsistency that you
-find during a different task. If you make the change larger, the fix is hidden
-in a diff about a different subject. If you say nothing, the fix is lost.
-Neither result is tracking.
+Fix a problem that you find during the work in the work at hand. Make the fix
+its own commit, so that it is not hidden in a diff about a different subject.
+When the fix goes in a different repository, fix it there, in a pull request of
+its own. Do not open an issue for it, and do not ignore it. On 12 Dec 2026, 96
+of the 162 open issues of the organization were new that day. Findings, and
+designs that were split into new issues, opened them.
 
-Work that you agree to do later is an issue from the time that you agree to it.
-This includes a next step that you name at the end of a change, a candidate that
-you give with other candidates, and each step of a plan page that nobody has
-started. Before you open the issue, look for an issue that has the work. A plan
-page tells the order and the design. Thus the issue links to its section and
-does not copy it.
+Build a design under the issue that asks for it. Do not split it into new
+issues. A plan page tells the order and the design, and the issue links to its
+section.
 
 The task list of an agent, its memory and the text of a session are not records.
 They stop when the session stops, and nobody else can read them. An agent can
-use a task list for the steps of the change that it does now. Each item that is
-not done when the change merges becomes an issue, or the agent deletes it.
+use a task list for the steps of the change that it does now. It does each item
+before the change merges, or it deletes the item.
 
-An issue has the evidence that found it, with the command that shows the problem
-again. The reason is the same as for a page.
+An issue, and a commit that fixes a finding, has the evidence that found it,
+with the command that shows the problem again. The reason is the same as for a
+page.
 
-Open an issue in the repository where the change goes. Do not open it in the
-design record, because the reader of the code looks in the repository. Thus work
-across the organization reads issues together with pull requests and alerts. If
-nobody writes an intent as an issue, nobody can find that work.
+An issue is in the repository where the change goes, not in the design record,
+because the reader of the code looks in the repository. Thus work across the
+organization reads issues together with pull requests and alerts.
 
 Do not open an issue for a problem that an attacker can use. An issue is public
 when you open it. Report the problem as a draft advisory on the repository that

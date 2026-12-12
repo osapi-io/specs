@@ -40,15 +40,15 @@ not agree. Do not use the code to decide.
 
 ## Track work in issues
 
-Work that you agree to do later is an issue in the repository where the change
-goes. A problem that you find during a different change is also an issue. Open
-the issue when you agree to the work or find the problem. Before you open it,
-look for an issue that has the work.
+Fix a problem that you find during the work in the work at hand, as its own
+commit. Put the command that found it in the message. Do not open an issue for
+it. Build a design under the issue that asks for it, and do not split it into
+new issues.
 
 Your task list, your memory and the text of the session are not records. They
 stop when the session stops, and nobody else can read them. Use a task list only
-for the steps of the change that you do now. Each item that is not done when the
-change merges becomes an issue, or you delete it.
+for the steps of the change that you do now. Do each item before the change
+merges, or delete it.
 [Tracking](https://github.com/osapi-io/specs/blob/main/CONSTITUTION.md#tracking)
 has the rule.
 

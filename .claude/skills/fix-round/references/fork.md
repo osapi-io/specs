@@ -36,7 +36,7 @@ git worktree add .worktrees/round-<slice> origin/fix/<round> -b round/<slice>
 
 Stay in the files of your slice. When an issue needs a file of a different
 slice, tell the lead. A finding outside your issues goes to the lead, not into
-your commit.
+the commit of an issue. The lead gives it to the fork whose files it changes. That fork fixes it as its own commit, with the command that found it in the message. It gets no issue.
 
 ## Report
 

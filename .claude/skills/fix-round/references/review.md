@@ -31,9 +31,13 @@ Code review (commit <sha8>): changes requested
 1. <file>:<line>: <the finding>, <the rule or the evidence>
 ```
 
+A commit of a finding has no issue. Send its verdict to the lead in the table,
+and the lead posts it on the pull request of the round.
+
 Then send the lead a table of each commit, its issue and its verdict. A note
-that does not block goes in the table, marked as such. An exploitable finding
-goes only to the lead.
+that does not block goes in the table, marked as such. A finding outside the
+commits of the batch is fixed in the round as its own commit, not filed. An
+exploitable finding goes only to the lead.
 
 When a commit was only rebased, compare its patch ID with the commit that you
 approved. When they are the same, your approval stands.

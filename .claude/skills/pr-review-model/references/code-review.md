@@ -15,7 +15,7 @@ gh api repos/osapi-io/$r/pulls/$n -H 'Accept: application/vnd.github.diff'
 ## 2. Check the change
 
 - **The issue.** The change fixes all of the issue, not a part of it. When it
-  fixes a part, the description says so and names the issue for the rest.
+  fixes a part, the description says what is left, and the issue stays open.
 - **Bugs.** Wrong results, nil values, bounds, races, leaked goroutines or
   contexts, errors that the code ignores, and a missed cancellation.
 - **Edge cases.** Empty input, missing files, errors of the network or of NATS,

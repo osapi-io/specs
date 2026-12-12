@@ -80,23 +80,19 @@ nothing.
 
 ## What you find during the work
 
-Record an inconsistency. Do not make the change larger, and do not ignore the
-inconsistency. Open an issue on the repository where the fix goes, with the
-command that found it, and label it `side-finding`, its type and its component.
-Then continue your work. [Issues](CONTRIBUTING.md#issues) has the rule, and
-[Labels](CONTRIBUTING.md#labels) has the labels. Agents most often make the
-change larger.
+Fix an inconsistency that you find during the work. Make the fix its own commit
+in the work at hand, with the command that found it in the message. When the fix
+goes in a different repository, fix it there, in a pull request of its own. Do
+not open an issue for it, and do not ignore it.
+[Tracking](CONSTITUTION.md#tracking) has the rule.
 
 A page that does not agree with the code is the same situation. Say so. Fix the
-page in its own change. Do not write around the error.
+page in its own commit. Do not write around the error.
 
-Work that you agree to do later is also an issue, in the repository where the
-change goes. Open it when you agree to the work, with its labels. Work that
-waits on a different issue is `blocked`, with a blocked-by link to that issue.
-Your task list, your memory and the text of the session are not records. They
-stop when the session stops, and nobody else can read them. Use a task list only
-for the steps of the change that you do now.
-[Tracking](CONSTITUTION.md#tracking) has the rule.
+Build a design under the issue that asks for it. Do not split it into new
+issues. Your task list, your memory and the text of the session are not records.
+They stop when the session stops, and nobody else can read them. Use a task list
+only for the steps of the change that you do now.
 
 ## Make a change
 
@@ -200,13 +196,11 @@ watch the new run. Do not leave a green pull request unmerged.
 
 Close an issue only when each item that it waits on is closed: its sub-issues,
 and the issues that it names as a part or as a block. Tick its task boxes when
-it closes. Each item of a tracker that is not complete has its own issue, as a
-sub-issue of the tracker.
+it closes.
 
 An issue about current behavior does not wait on a design that nobody decided.
-Move each such part to a `decision` issue in the repository where it would be
-built, write a comment on the original issue, and close the original on the
-current work.
+Ask the owner about the design part, with a recommendation, in a comment on the
+issue. Then close the issue on the current work.
 
 A security finding that somebody can exploit, in a public repository, is a
 private draft security advisory, not an issue. An issue is public when it opens.

@@ -38,11 +38,13 @@ skill for a batch.
 1. **Check the triggers first.** Read the `on:` block of each workflow. The
    round works only if no workflow runs on a push to a branch that is not
    `main`. If one does, ask the owner before you start.
-2. **File first.** Each finding is an issue before a fork writes code. That
-   includes each finding that a fork or a reviewer makes during the round.
-3. **One commit for each issue.** It ends with `Closes #n`, or `Refs #n` when a
-   different commit closes the issue. A fix to a review finding is a fixup of
-   that commit, never a new commit on top.
+2. **Fix, do not file.** A finding that a fork or a reviewer makes during the
+   round is fixed in the round, as its own commit. It gets no issue. Its
+   message has the evidence: the command that found it.
+3. **One commit for each issue or finding.** A commit of an issue ends with
+   `Closes #n`, or `Refs #n` when a different commit closes the issue. A fix to
+   a review finding about a commit is a fixup of that commit, never a new
+   commit on top.
 4. **No author certifies its own commit.** A commit lands only with an approval
    from both reviewers that names its current SHA, or that names an earlier SHA
    with the same patch ID.

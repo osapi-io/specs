@@ -24,11 +24,11 @@ the approved commits, and merge the round. You do not review.
 
 ## While the forks work
 
-- **A fork reports a finding outside its issues.** File it as an issue at once
-  ([Rule 2](../SKILL.md#rules)), then give it to the fork whose files it
-  changes. Search the whole repository for the same kind of finding before you
-  file, so one issue covers each copy. In the gohai round a fork found one file,
-  and the search found ten more.
+- **A fork reports a finding outside its issues.** Give it to the fork whose
+  files it changes, to fix as its own commit ([Rule 2](../SKILL.md#rules)).
+  Search the whole repository for the same kind of finding first, so that one
+  commit fixes each copy. In the gohai round a fork found one file, and the
+  search found ten more.
 - **A finding is in two slices.** Give each part to its fork. One commit says
   `Closes #n`, and the others say `Refs #n`.
 - **A fork reports.** Send its commits, with their SHAs and issues, to both
@@ -62,7 +62,8 @@ usually find these overlaps first.
 
 1. Run the working branch and its base, `origin/main`, on the real hosts of the
    lab, and compare the results. Each difference must come from an issue of the
-   round. An unexpected difference is a bug: file it. Do not compare with the
+   round. An unexpected difference is a bug: fix it in the round, as its own
+   commit. Do not compare with the
    last release. A release can be weeks older than `main`, and the lab refuses
    an old build. On 10 December 2026 the last release, v0.3.0, was two weeks
    older than the base of round 4.

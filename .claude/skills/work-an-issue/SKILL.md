@@ -85,9 +85,7 @@ fix it.
 Run `/speckit-specify` with the issue as its input. The issue closes when the
 pull request of the feature merges.
 
-The constitution draws this line for a new issue, and it reads the same way for
-work on an issue. Open an issue when the work is larger than the current change.
-Fix it directly when it is not. Do not run the full specify, plan, tasks and
+Fix a small change directly. Do not run the full specify, plan, tasks and
 implement pipeline for a two-line timeout change. That costs more than the bug.
 
 Two cases look like direct fixes but are not:
