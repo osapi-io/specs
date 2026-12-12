@@ -20,50 +20,54 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   server, or a server with a join user and an agent user. The join user has the
   role `join`, which can send the join request and nothing else
 
-- the join over NATS in operator mode (osapi-io/osapi#1416): with an account
+- the join over NATS in operator mode (osapi-io/osapi#1416). With an account
   signing key, the controller mints a bootstrap JWT for each token and a JWT for
-  each agent's own user key. The keys are scoped (osapi-io/osapi#1432): the
+  each agent's own user key. The keys are scoped (osapi-io/osapi#1432). The
   template of the agent's key and of the join's key is the permissions of the
-  role, and the JWTs that they sign carry no permissions or limits. Thus the
+  role. The JWTs that they sign carry no permissions or limits. Thus the
   controller cannot give more than an agent or a join user has
 
 - `osapi nats auth password create` and `operator create` (osapi-io/osapi#1420):
   a credential for each role, made by osapi. `operator update`
   (osapi-io/osapi#1531) signs the account and each role's credentials again with
-  the same keys, for an upgrade that adds a subject to a role: the account's JWT
-  holds the agents' permissions as the template of their signing key, and each
-  credentials file holds the permissions of its role
+  the same keys. It is for an upgrade that adds a subject to a role. The
+  account's JWT holds the agents' permissions as the template of their signing
+  key. Each credentials file holds the permissions of its role
 
 - the labels of a join token: the agent takes them, and its own `agent.labels`
   win
 
-- JWTs that expire and renew (osapi-io/osapi#1380): with
+- JWTs that expire and renew (osapi-io/osapi#1380). With
   `controller.join.agent_ttl`, an agent renews its JWT over NATS
-  (`<ns>.join.renew`) when a third of its life is left, with a request that its
-  admitted key signs. The controller renews only an admitted machine
+  (`<ns>.join.renew`) when a third of its life is left. Its admitted key signs
+  the request. The controller renews only an admitted machine
 
-- the cut of a removed agent's NATS user at once (osapi-io/osapi#1523): in
+- the cut of a removed agent's NATS user at once (osapi-io/osapi#1523). In
   operator mode, a revocation, a rejection or a delete of an admitted machine
-  adds its NATS user to the revocations of osapi's account, and the server
+  adds its NATS user to the revocations of osapi's account. The server then
   closes the user's connections. [Revocation](#revocation) has how
 
-- the rotation of an agent's keys (osapi-io/osapi#1531):
+- the rotation of an agent's keys (osapi-io/osapi#1531).
   `osapi pki key rotate --name agent` sends the new public keys over NATS
-  (`<ns>.join.rotate`), signed with the admitted key and the new key, and the
+  (`<ns>.join.rotate`), signed with the admitted key and the new key. The
   controller moves the admission to them with no new admission.
   [Agent identity](agent-identity.md#the-rotation-of-an-agents-keys) has the
   steps
 
 - the join with a NATS server's auth callout (osapi-io/osapi#1416): the server
-  sends each connection to the controller. A join token that admits now gets the
-  join role for ten minutes at most; the NATS user key that an agent sent at its
-  join gets the agent role while the machine is admitted, when the connection
-  signs the server's nonce with it; the controller refuses the rest, and each
-  decision is a `nats.connect` audit entry. A join token that the controller
-  cannot read, such as when the enrollment bucket is down, is not refused: the
-  connection is undecided, the server gets no reason, and the cause goes to the
-  controller's log. The server must have an nkey user, such as the callout user,
-  or it offers no nonce
+  sends each connection to the controller. The controller decides:
+
+  - a join token that admits now gets the join role for ten minutes at most
+  - the NATS user key that an agent sent at its join gets the agent role while
+    the machine is admitted. The connection must sign the server's nonce with
+    the key
+  - the controller refuses the rest
+
+  Each decision is a `nats.connect` audit entry. A join token that the
+  controller cannot read, such as when the enrollment bucket is down, is not
+  refused. The connection is undecided. The server gets no reason, and the cause
+  goes to the controller's log. The server must have an nkey user, such as the
+  callout user, or it offers no nonce
 
 The parts that are not built: the config in KV (osapi-io/osapi#1379), and the
 account's revocation list for an instant cut on osapi's embedded server
@@ -72,11 +76,15 @@ account's revocation list for an instant cut on osapi's embedded server
 ## Why NATS is the transport
 
 An agent must reach NATS to take a job. Often NATS is the only thing that it can
-reach: a NATS leaf node in its site, an edge cluster, or a NATS port that a
-firewall lets through when it blocks each other port. An agent that must also
-reach the controller's API needs a second route, and that breaks a zero-touch
-join at such a site. Thus the rule is: an agent needs to reach NATS, and nothing
-else. The owner decided this on 25 Nov 2026.
+reach, for example:
+
+- a NATS leaf node in its site
+- an edge cluster
+- a NATS port that a firewall lets through when it blocks each other port
+
+An agent that must also reach the controller's API needs a second route, and
+that breaks a zero-touch join at such a site. Thus the rule is: an agent needs
+to reach NATS, and nothing else. The owner decided this on 25 Nov 2026.
 
 To give an agent its NATS config over NATS is not circular. The join string
 carries the minimum that a first contact needs, as the HTTPS join string carries
@@ -105,9 +113,14 @@ has. The two transports send the same signed request and get the same answer.
   osapi's data.
 - `ns` is the namespace of osapi's subjects.
 
-The agent connects with `creds` when the string has them, else as `user`, else
-with the token, for a server whose auth callout checks the token or a server
-with no auth. `join token create` never writes `creds` and `user` together.
+The agent connects with one of these, in order:
+
+- `creds`, when the string has them
+- `user`, when the string has no `creds`
+- the token, for a server whose auth callout checks the token or a server with
+  no auth
+
+`join token create` never writes `creds` and `user` together.
 
 osapi-io/osapi#1673 designs a string with a host for each server of a cluster.
 When the controller trusts NATS by a CA, the string has `ca` and `sn` in place
@@ -117,7 +130,7 @@ has the design.
 
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
-connects as the bootstrap user, so a string that it prints has a user that
+connects as the bootstrap user. Thus a string that it prints has a user that
 connects. The NATS string names the host and the port of `controller.join.url`,
 or port 4222 when the URL has none (osapi-io/osapi#2204).
 
@@ -153,42 +166,53 @@ The agent does these steps one time, at its first start:
 
 1. The agent makes its signing key and its encryption key in `agent.pki.key_dir`
    ([Agent identity](agent-identity.md)).
+
 2. The agent connects to NATS with the bootstrap credential. It refuses a server
    whose certificate does not match `fp`.
-3. The agent sends the join request as a NATS request: the token, its hostname,
-   its machine ID and its two public keys, signed with its signing key. The
-   bootstrap credential can send this request and get its reply, and nothing
-   else.
+
+3. The agent sends the join request as a NATS request. The request has the
+   token, its hostname, its machine ID and its two public keys, signed with its
+   signing key. The bootstrap credential can send this request and get its
+   reply, and nothing else.
+
 4. The controller checks the signature, then the token: not expired, uses left,
    not revoked. A valid token **admits the machine at once**, and the admission
    record names the token ([Admission](admission.md)).
+
 5. The controller replies with the controller's public key, the agent's NATS
    user and the labels of the token. In operator mode, the user is a JWT for the
    user key that the agent sent in the request; its seed never leaves the host.
    The controllers answer in a queue group, so one controller answers each join
    and takes one use of the token.
+
 6. The agent saves the key as `enrolled-controller.pub`, and the user and the
    server's certificate in `nats-join.json` (mode 0600), in `agent.pki.key_dir`.
    It connects again with its own user. Each later start reads `nats-join.json`
-   and does not join again. The agent writes `nats-join.json` last. If a write
-   fails, the agent removes the files that it wrote, and stops with a message to
-   join again with a new token: the controller has already taken the use of the
-   token.
+   and does not join again. The agent writes `nats-join.json` last.
+
+   If a write fails, the agent removes the files that it wrote. It stops with a
+   message to join again with a new token. The controller has already taken the
+   use of the token.
 
 A token that does not admit gets a reply that says why, and admits nothing. The
 agent stops with the reason.
 
 A reply can be lost after the controller admitted the machine. The agent then
-asks again, and the controller answers again with no second use of the token:
-the machine is admitted, by that token, with the keys that the request has. The
+asks again. The controller answers again with no second use of the token. The
+machine is admitted, by that token, with the keys that the request has. The
 signature shows that the request holds those keys.
 
-Each join writes an audit entry: the actor is `join-token:<id>`, the operation
-is `agent.join`, the response code is 200 or 403, and the summary is the machine
-ID and the hostname. The agent's join has an `agent.join` span, and the
-controller's has `admission.join`. A join over NATS sends its request through
-nats-client, so the request is a `nats.request` span under `agent.join`, with
-the subject (osapi-io/osapi#2183). None of them holds the token or a password.
+Each join writes an audit entry:
+
+- the actor is `join-token:<id>`
+- the operation is `agent.join`
+- the response code is 200 or 403
+- the summary is the machine ID and the hostname
+
+The agent's join has an `agent.join` span, and the controller's has
+`admission.join`. A join over NATS sends its request through nats-client, so the
+request is a `nats.request` span under `agent.join`, with the subject
+(osapi-io/osapi#2183). None of them holds the token or a password.
 
 The controller checks the signature before it takes a use of the token. Thus a
 request that does not hold its key spends nothing. The signature covers each
@@ -207,15 +231,21 @@ controller's key has:
    `nats.crt`. The controller writes a record to the state bucket, at
    `pki.cert.nats`, with both certificates. The controller's key signs it, with
    the domain prefix `osapi-cert-v1`.
+
 2. At its next heartbeat, each agent reads the record. When a controller key
    that the agent trusts signed it, the agent writes both certificates to the CA
-   file of its join, and its signed registration reports the next one as
+   file of its join. Its signed registration reports the next one as
    `nats_cert_next`. An agent on the NATS server's host that trusts `nats.crt`
    itself only reports it.
-3. When each admitted agent that reported within
-   `controller.pki.rotation_grace_period` trusts the next certificate, or when
-   the grace period ends, the controller renames the next files into place: the
-   key first, then the certificate.
+
+3. The controller renames the next files into place when one of these occurs:
+
+   - each admitted agent that reported within
+     `controller.pki.rotation_grace_period` trusts the next certificate
+   - the grace period ends
+
+   It renames the key first, then the certificate.
+
 4. NATS serves the new certificate at its next handshake, with no restart. The
    connections of the agents stay up. The controller writes the record of the
    switch, with the new certificate alone, and each agent keeps only that one in
@@ -232,11 +262,11 @@ Two changes make the switch work with no restart:
   agent that connects again after the switch trusts the certificate that its
   file got after it first connected.
 
-The new certificate is in the join strings that are made after the switch,
-because `controller join token create` reads the certificate that the server
-serves. An agent that was away for the whole overlap gets the new certificate
-from the record if it still has a connection. If it does not, it joins again.
-The rotation refuses a certificate of the operator's `cert_file`.
+`controller join token create` reads the certificate that the server serves.
+Thus the join strings that are made after the switch have the new certificate.
+An agent that was away for the whole overlap gets the new certificate from the
+record if it still has a connection. If it does not, it joins again. The
+rotation refuses a certificate of the operator's `cert_file`.
 
 A rotation of the API's certificate has no overlap. The controller serves the
 new certificate at its next handshake. An agent does not use the API after it
@@ -471,8 +501,8 @@ The route has no CLI command: the agent calls it, not a person (`.NoCommand()`
 in the [endpoint DSL](endpoints.md)). The spec marks it `x-osapi-program`, so
 the SDK has the method and needs no example of it, which would spend a token.
 
-The agent pins the API's certificate: it skips the check of the roots and
-compares the SHA-256 of the leaf certificate with `fp`, so a self-signed
+The agent pins the API's certificate. It skips the check of the roots and
+compares the SHA-256 of the leaf certificate with `fp`. Thus a self-signed
 certificate works. A certificate that renews, such as a Let's Encrypt
 certificate every 90 days, makes the join strings made before it not match. A
 join token is short-lived, so this is a small cost.
@@ -504,7 +534,8 @@ its TLS and its user, and the renewal gives it new credentials. The agent reads
 its config over that NATS connection. Thus a config that changed the NATS server
 would have to come over the connection that it replaces. If the new settings did
 not operate, the agent would lose the controller and could not get a correction.
-osapi-io/osapi#1524 decided this: the controller does not push NATS settings. A
+
+osapi-io/osapi#1524 decided this. The controller does not push NATS settings. A
 new name of NATS needs a new join. A new host with the same name, and a new
 certificate, do not
 ([A move to a different NATS server](#a-move-to-a-different-nats-server)).
@@ -530,8 +561,8 @@ checks only the name.
 The embedded server stays one server, so a move cannot add the new server beside
 the old one and then remove the old one. A cluster that an admin runs can.
 osapi-io/osapi#1673 designs the connection to it
-([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)),
-and it is not built yet.
+([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)).
+It is not built yet.
 
 A move to a different name, or to a different self-signed certificate, needs a
 join of each agent:
@@ -559,10 +590,15 @@ with carries its permissions. What osapi can give an agent depends on what the
 NATS administrator, the person who runs the NATS infrastructure, gives osapi:
 
 osapi's embedded server runs in operator mode by default (osapi-io/osapi#1413).
-With no `resolver_file` it makes the operator, the account, a credential for
-each role and the two scoped signing keys at its first start, in `nats-auth` of
-`nats.server.key_dir`, and a controller or an agent on the same host uses them
-with no setting.
+With no `resolver_file` it makes these at its first start, in `nats-auth` of
+`nats.server.key_dir`:
+
+- the operator
+- the account
+- a credential for each role
+- the two scoped signing keys
+
+A controller or an agent on the same host uses them with no setting.
 
 | NATS server                               | The administrator provisions for osapi                                                                       | Bootstrap credential                | Agent credential                           | One agent cut from the bus                                                                           |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -605,8 +641,8 @@ A NATS administrator never makes a NATS user for each host. Agents share the
 agent user, or the controller makes a JWT for each one. Thus a fleet that scales
 up and down needs nothing from the administrator at each host.
 
-- **One join token for each group of hosts.** A token with enough uses, an
-  expiry that outlives the image, and the labels of the group, such as
+- **One join token for each group of hosts.** A token with enough uses and an
+  expiry that outlives the image. It has the labels of the group, such as
   `role=web`. Each host that joins with it gets the labels. Rotate the token in
   the image or the launch template.
 - **A machine ID for each host.** An agent's identity is `/etc/machine-id` on
@@ -627,9 +663,11 @@ An operator revokes an agent with the command of today:
 each answer and each registration that the agent signs, and writes no new config
 for it. The cut from the bus is the last column of
 [What each NATS setup needs](#what-each-nats-setup-needs). With static users, to
-cut the agent from the bus, the administrator changes the agent user; the
-controller gives the new one to the other agents in their config, and then the
-administrator removes the old one.
+cut the agent from the bus:
+
+1. The administrator changes the agent user.
+2. The controller gives the new one to the other agents in their config.
+3. The administrator removes the old one.
 
 In operator mode, the controller cuts the NATS user of an admitted machine that
 it removes at once:
@@ -638,7 +676,7 @@ it removes at once:
    `natsrevoked.<user key>`. Only a record that does not write stops the
    removal, and the removal can then run again.
 2. It adds each recorded user to the revocations of osapi's account, in the JWT
-   of `account_jwt_file`, and signs the account again with an operator signing
+   of `account_jwt_file`. It signs the account again with an operator signing
    key, `operator_signing_key_file`.
 3. It sends the account to the server on
    `$SYS.REQ.ACCOUNT.<account>.CLAIMS.UPDATE` as a user of the system account,
@@ -673,8 +711,8 @@ A revocation names one user key. A machine that joins again gets a new user key,
 so the revocation does not stop it. The machine needs a new token, or a new
 admission.
 
-A setup from before osapi-io/osapi#1523 has no `account.jwt`. osapi's own NATS
-server adds the files at its next start, with the keys that the setup has. For
+A setup from before osapi-io/osapi#1523 has no `account.jwt`. At its next start,
+osapi's own NATS server adds the files, with the keys that the setup has. For
 another server, `osapi nats auth operator update` adds them. Until then, the
 controller logs a warning, and a removed agent is cut when its JWT expires.
 
