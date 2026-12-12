@@ -141,9 +141,9 @@ that needs it is marked `AdminOnly()`:
 | `secret:reveal`                                | `AdminOnly()` on secret reveal: the value of a secret                                 |
 
 **Build now** (osapi-io/osapi#1907). Each write and action that can reach root
-becomes admin only: each one of a behavior with a declared sudo call or a
-privileged step, also through a behavior that it uses. The permissions that this
-adds, and what `automation` and `operator` lose, are in
+becomes admin only. A write or an action reaches root when its behavior, or a
+behavior that it uses, has a declared root call or a privileged step. The
+permissions that this adds, and what `automation` and `operator` lose, are in
 [Who may call a privileged write](least-privilege.md#who-may-call-a-privileged-write).
 Admin only is a property of the permission, not of the method: when one method
 of `sysctl:write` reaches root, `sysctl:write` is admin only, and
