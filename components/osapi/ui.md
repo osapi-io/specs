@@ -599,6 +599,157 @@ agents every 2s, not each 10s, until the state the agent reports matches. After
 its error on the card. Before, the card showed nothing until the next heartbeat
 and poll, and a failure was silent.
 
+## The Reconcilers page
+
+The Reconcilers page shows the [reconcilers](reconcilers.md) of the controller,
+with the status and the three actions of `osapi client reconciler`. It is not
+built. osapi-io/osapi#2109 builds it.
+
+The page is at `/admin/reconcilers`. Its link in the Admin menu shows under
+`canCall("GetReconcilers")`. The page reads `GET /api/reconciler` through
+`usePolling` each 10 seconds, as the Audit, Jobs, Admission and Secrets pages
+do. The page has no list of names. Thus a reconciler that a later change
+registers, such as a loop of
+[Which loops move](reconcilers.md#which-loops-move), shows with no change to the
+UI.
+
+The table has the columns of `osapi client reconciler list`, in that order, and
+then Last error:
+
+| Column     | Value                                                              |
+| ---------- | ------------------------------------------------------------------ |
+| Name       | `name`, such as `hostname`                                         |
+| Kind       | `kind`, the thing that it owns, such as `AgentHostname`            |
+| Mode       | `leader` or `each`                                                 |
+| Leader     | the host of the controller that holds the lease, `each`, or `none` |
+| Paused     | yes or no                                                          |
+| Queue      | the keys that wait in its queue                                    |
+| Keys       | the keys that its sources saw                                      |
+| Last run   | the age of `last_run`, such as `30s`, or `never`                   |
+| Last error | `last_error` in red, on one line                                   |
+
+`none` and `never` are the `none` tags of the API type. The CLI prints them for
+an empty value. In mode `each`, the last error starts with the host of the
+controller. The table of the CLI does not have the last error (`table:"-"`),
+because a long error makes a line too wide for a terminal. The page has the
+column, because osapi-io/osapi#2109 asks for it, and a person looks for the
+reconciler that fails. The cell cuts the error at the end of its line. The
+detail shows all of it.
+
+A click on a row opens its detail under the row, as on the Jobs and Audit pages.
+While the detail is open, it reads `GET /api/reconciler/{name}` under
+`canCall("GetReconciler")`, each 10 seconds. It shows what
+`osapi client reconciler get` prints:
+
+- The controllers, in mode `each`: a table with the host, the queue, the keys,
+  the last run and the last error of each controller.
+- The results: a table with one row for each key. The columns are Key,
+  Controller, Outcome, Error, Retries and Time. The Controller is the host of
+  the controller that ran the key, in each mode: the runner sets it on each
+  result (`internal/reconciler/manager.go`). In mode `each`, a key has one row
+  for each controller. The CLI prints each result as a block
+  (`table:"sections"`). A table is shorter on a page, and a person can compare
+  the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
+  the API.
+
+The page decides from the data, not from `mode`. It shows the table of the
+controllers when `controllers` has an item, which occurs only in mode `each`.
+Thus the page compares no string with `each`, and `mode` stays a string in the
+spec.
+
+The outcome is a status word, with the color that `useStatus` gives it.
+`StatusTones` in `internal/cli/theme.go` gives `done` the ok tone, and `ended`
+and `error` the err tone. An `ended` key does not run again until its desired
+state changes, so a person must act on it. An `error` key runs again after a
+backoff. `requeue` has no tone, so it is gray, because a reconciler asks for it
+in normal work, such as a wait for a deadline. The `Outcome` field of
+`KeyResult` has the tag `render:"status"`, so `osapi client reconciler get`
+prints the outcome in the same color. Only the reconcile outcomes use the words
+`done` and `ended`, so no other status changes color. osapi-io/osapi#2226 adds
+the two words and the tag.
+
+### The actions
+
+Each row of the table has Run, and Resume when the reconciler is paused, else
+Pause. Each row of the results has Run for its key. The buttons show under
+`canCall("PauseReconciler")`, `canCall("ResumeReconciler")` and
+`canCall("RunReconciler")`. The three operations need `reconciler:write`, and
+only the admin role has it. The operator, automation and read roles have
+`reconciler:read`, so they see the page with no button. The auditor and observer
+roles have neither, so they do not see the link.
+`osapi controller role get --name <role>` shows what a role has.
+
+- Pause sends `POST /api/reconciler/{name}/pause`, and Resume sends
+  `POST /api/reconciler/{name}/resume`. After the 204, the page reads the list
+  again. The manager reads `paused` from the control key in the bucket, not from
+  the status that a runner writes each 5 seconds. Thus the next read shows the
+  change at once. The page does not poll faster after the action, as an agent
+  card does after a drain ([The agent cards](#the-agent-cards)).
+- Run sends `POST /api/reconciler/{name}/run`. The Run of a row sends no key,
+  and each key that the reconciler saw goes in its queue. The Run of a result
+  sends `{"key": "<key>"}`. The API answers 204 when the keys are in the queue,
+  not when they are reconciled. Thus the button shows `queued`, as the CLI
+  prints, until the next read. The result of the key changes at a later read. A
+  paused reconciler keeps the keys in its queue until a Resume. In mode `each`,
+  each controller that runs the reconciler gets the key. Thus the two rows of
+  one key in two controllers do the same Run.
+- A refusal shows the `error` of the answer in an `ErrorBanner`, as on the
+  Secrets page.
+
+No action asks for a confirmation. On the other pages, a delete and a revoke
+ask, and a drain does not ask. A pause is like a drain, because a Resume undoes
+it. The CLI does not ask either. A pause stays until a Resume, also after a
+restart of the controller, and the Paused column shows it.
+
+The page has no field for a key that is not in the results.
+`osapi client reconciler run --key` takes any key.
+
+### Audit and spans of the page
+
+The page adds no route and no change of state on the controller. Each call goes
+through a route that exists, so the audit entries and the spans are the ones of
+that route. The audit middleware, `internal/controller/api/middleware_audit.go`,
+writes one entry for each request outside `/api/health` and `/metrics`. The
+entry has the user, the roles, the method, the path, the request, the status,
+the duration and the trace ID. It has no operation ID, so the Audit page shows
+the path, such as `POST /api/reconciler/hostname/pause`. The manager of the
+reconcilers starts a span under the span of the request:
+
+| Request                              | Span                                                     |
+| ------------------------------------ | -------------------------------------------------------- |
+| `GET /api/reconciler`                | `reconciler.list`                                        |
+| `GET /api/reconciler/{name}`         | `reconciler.get`, with `osapi.reconciler.name`           |
+| `POST /api/reconciler/{name}/pause`  | `reconciler.pause`, with `osapi.reconciler.paused` true  |
+| `POST /api/reconciler/{name}/resume` | `reconciler.pause`, with `osapi.reconciler.paused` false |
+| `POST /api/reconciler/{name}/run`    | `reconciler.run`, with `osapi.reconciler.key`            |
+
+The polls of the page are reads, and the Audit page hides the reads at first. No
+entry and no span has a secret. A key is the name of a thing that the reconciler
+owns, such as `agents.web-01`.
+
+### What a user learns without the source
+
+The page adds no command, no endpoint and no SDK service. The `osapi-operations`
+skill names `osapi client reconciler` in its `references/fleet.md`. The build
+adds a `### Reconcilers (/admin/reconcilers)` section to the page of the UI in
+the docs, `docs/docs/sidebar/architecture/ui.md`. It also adds Reconcilers to
+the list of the Admin menu on that page. That list does not have Secrets
+(osapi-io/osapi#2213).
+
+### Files and tests
+
+- `ui/src/pages/reconcilers.tsx`: the page, its two polls and its actions.
+- `ui/src/components/domain/reconciler-detail.tsx`: the controllers and the
+  results of one reconciler. It gets the handler of each action from the page,
+  as `AdmissionCard` gets `canWrite`. Thus `bun test` checks it with no catalog.
+  The table of the controllers shows only with its data. No Run shows without
+  its handler.
+- The route in `App.tsx`, and the link in `navbar.tsx`.
+- The five operations in `ui/src/test/catalog.ts`.
+
+A click-through in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the
+page, its actions, its roles, and the audit entries and the spans of its calls.
+
 ## Coverage says nothing about it
 
 `/ui/` is in `.coverignore`. Thus the coverage figure of osapi does not include
@@ -634,5 +785,6 @@ orval client's constants, such as `GetJobsStatus`, not a typed string
 
 ______________________________________________________________________
 
-Written from `ui/`, `internal/controller/api/ui/` and
-`internal/controller/endpoints/catalog/`.
+Written from `ui/`, `internal/controller/api/ui/`,
+`internal/controller/endpoints/catalog/` and
+`internal/controller/endpoints/reconcilers/`.
