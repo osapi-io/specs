@@ -364,6 +364,10 @@ process and not the others (osapi-io/gohai#305). The CPU share is the difference
 of gohai's `cpu_seconds` between two heartbeats, over the time between them, so
 a spike shows in the next heartbeat and an average since start does not hide it.
 The goroutine count comes from the Go runtime (osapi-io/osapi#960).
+osapi-io/osapi#1680 adds the NATS server that the process is on, as `nats`. It
+is not built yet, and
+[the message bus](transport.md#the-server-that-each-process-is-on) has its
+design.
 
 An agent's row in the registry takes the agent's scheduling state from its
 registration, as `agent list` does: a drained agent is `Draining` or `Cordoned`,

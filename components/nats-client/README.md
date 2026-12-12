@@ -197,6 +197,49 @@ server says is gone is also forgotten. A call to JetStream before `Connect`, or
 after `Close`, returns `ErrNotConnected`, and a second `Connect` returns
 `ErrConnected`.
 
+## What a consumer reads about the connection
+
+This section is the design of osapi-io/osapi#1680. It is not built yet.
+
+`Connection()` returns the state of the connection as one value. It is one
+value, not one method for each field, because osapi reads all the fields at the
+same time, in the heartbeat and in the health status. Thus each interface of
+osapi that reads it has one method, and each mock has one call.
+
+```go
+type Connection struct {
+    Configured    []string  // each URL of Options, with no user part
+    URL           string    // the URL of the server that the client is on, with no user part
+    ServerName    string
+    ServerID      string
+    Addr          string    // the IP address and the port of that server
+    Version       string
+    Known         []string  // the URLs of the other servers that the server announced, with no user part
+    ReconnectedAt time.Time // the last reconnect, zero before the first
+}
+```
+
+Before `Connect`, after `Close` and during a reconnect, the fields of the server
+are empty, as nats.go gives them. `Configured` always has the URLs of `Options`.
+The handler that logs each reconnect also keeps its time. nats.go counts the
+reconnects, in `Stats().Reconnects`, and does not keep a time.
+
+`Connection()` removes the user part of each URL: the user, and a password or a
+token. `ConnectedUrlRedacted` of nats.go is not sufficient. It replaces only the
+password, and nats.go reads the user of a URL with no password as a token. A
+test connects with a user and a password, and with a token in the URL, and
+checks that no field has either.
+
+`NATSConnector` gets the reads of nats.go that `Connection()` needs:
+`ConnectedURLRedacted`, `ConnectedServerName`, `ConnectedServerID`,
+`ConnectedAddr` and `DiscoveredServers`. Its names use the Go initialisms, and
+each method calls the method of nats.go, such as `ConnectedUrlRedacted`. The
+value has the URL and the version, so `Client` loses `ConnectedURL()` and
+`ConnectedServerVersion()`. Thus the contract loses two methods, and gets one
+method, `Connection()`, and one type, `Connection`.
+[The message bus of osapi](../osapi/transport.md#the-server-that-each-process-is-on)
+tells what osapi shows.
+
 ## The contract
 
 The contract is the exported API of `pkg/client`: the constructor `New`,
