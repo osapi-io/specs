@@ -95,8 +95,8 @@ mode 0700.
 
 The rescue puts each file back from that copy, with mode 0600, or removes a file
 that the copy does not have. It accepts only the names that match
-`osapi-*.yaml`, the files that the netplan behavior declares. It refuses a link
-and a file that is not a regular file.
+`osapi-*.yaml`, the files that the `netconfig` behavior declares. It refuses a
+link and a file that is not a regular file.
 
 The directory of a job has four names, and the name shows the stage. `<job>` is
 a pending change. `<job>.confirm` is a confirm that is not finished.
@@ -190,12 +190,12 @@ each one is rolled back.
 
 ## A path that has a pending change
 
-While a job's change is pending on a path, the netplan behavior does not change
-the path for another job. The same change again, with the same content or the
-same removal, follows the first change: nothing runs and no record changes. The
-job writes the status `pending` with `changed: false` and the rescue time of the
-first job. The `followers` directory of the snapshot of the first job has the
-job ID of the repeat, with its result.
+While a job's change is pending on a path, the `netconfig` behavior does not
+change the path for another job. The same change again, with the same content or
+the same removal, follows the first change: nothing runs and no record changes.
+The job writes the status `pending` with `changed: false` and the rescue time of
+the first job. The `followers` directory of the snapshot of the first job has
+the job ID of the repeat, with its result.
 
 When the controller confirms the first change, the agent writes the final result
 of the repeat as `completed` with `changed: false`. When the rescue rolls the
@@ -223,8 +223,8 @@ instance `osapi-rescue@<job>.service` with
 `systemctl start osapi-rescue@<job>.service`, and a confirm stops it with
 `systemctl stop`. The template is owned by root, and the unit names the command
 that root runs. The agent is not root ([Least privilege](least-privilege.md)),
-so the netplan behavior declares the three `systemctl` lines as calls, and the
-root broker runs them:
+so the `netconfig` behavior declares the three `systemctl` lines as calls, and
+the root broker runs them:
 
 - `systemctl start osapi-rescue@<job>.service`, named `rescue-start`
 - `systemctl stop osapi-rescue@<job>.service`, named `rescue-stop`
@@ -316,8 +316,9 @@ Root removes the output at a later check, after the agent removed its request.
 `systemctl start` returns the exit status of the check. `osapi install` writes
 both templates.
 
-The netplan behavior also runs `netplan generate` and `netplan apply` as root,
-with no other argument. Its declared calls name exactly those arguments.
+On the Debian family, `netconfig` also runs `netplan generate` and
+`netplan apply` as root, with no other argument. Its declared calls name exactly
+those arguments.
 
 The agent never asks for a unit with a command of its own. Only the broker
 starts one, with the program and the properties of the declaration. The
