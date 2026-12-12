@@ -396,7 +396,9 @@ An agent can be `Ready`, and the integration suite can pass, on a VM with a
 fault. The `vm_check` role finds such a fault. `lab.yml` runs it on each VM of
 the run after the agents are `Ready`. `just int` runs it on each VM that it
 tested, after the last suite. It changes nothing. A fault fails the run, and the
-output names the VM and the line that shows the fault.
+output names the VM and the line that shows the fault. The check of `just int`
+also fails when it does not reach a VM of the run, so it never passes with
+nothing checked.
 
 On Ubuntu and Debian, netplan writes the files of `systemd-networkd`. The role
 fails when one of these is true:
