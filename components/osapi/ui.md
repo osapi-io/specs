@@ -654,8 +654,15 @@ result names a controller. Both occur only in mode `each`. Thus the page
 compares no string with `each`, and `mode` stays a string in the spec.
 
 The outcome is a status word, with the color that `useStatus` gives it.
-`StatusTones` has `error`, thus an error is red. It does not have `done`,
-`requeue` or `ended`, thus they are gray ([Not decided](#not-decided)).
+`StatusTones` in `internal/cli/theme.go` gives `done` the ok tone, and `ended`
+and `error` the err tone. An `ended` key does not run again until its desired
+state changes, so a person must act on it. An `error` key runs again after a
+backoff. `requeue` has no tone, so it is gray, because a reconciler asks for it
+in normal work, such as a wait for a deadline. The `Outcome` field of
+`KeyResult` has the tag `render:"status"`, so `osapi client reconciler get`
+prints the outcome in the same color. Only the reconcile outcomes use the words
+`done` and `ended`, so no other status changes color. osapi-io/osapi#2226 adds
+the two words and the tag.
 
 ### The actions
 
@@ -754,25 +761,6 @@ these items:
    span of its request.
 
 At the end, the agent resumes each reconciler that the test paused.
-
-### Not decided
-
-The color of the outcomes is open. `StatusTones` in `internal/cli/theme.go` has
-`error`, but not `done`, `requeue` or `ended`. The CLI prints the outcome with
-no color, because the field has no `render:"status"` tag. Thus the page shows
-`error` in red and `ended` in gray, and the terminal shows both with no color.
-An `ended` key does not run again until its desired state changes, so it needs a
-person. An `error` key runs again after a backoff. The options:
-
-- Keep the words as they are: `error` red on the page only, and `done`,
-  `requeue` and `ended` gray.
-- Add `done` as ok and `ended` as err to `StatusTones`, and tag `Outcome` with
-  `render:"status"`. The page and the terminal then show the same color.
-  `requeue` stays gray, because a reconciler asks for it in normal work, such as
-  a wait for a deadline.
-
-The recommendation is the second. With the first, the outcome that needs a
-person has less color than the outcome that fixes itself.
 
 ## Coverage says nothing about it
 
