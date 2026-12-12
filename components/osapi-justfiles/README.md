@@ -282,12 +282,12 @@ The recipe is not in `go_shared_quick_checks`. Each consumer gets the recipes
 from `main`, but the command from its own `go.mod`. Thus a shared check fails in
 each consumer that did not record the command.
 
-A consumer that has breaks when it takes the check lists them in
-`.testshape-known.txt` at its root. A line is `message <file> <count>` or
-`method <file> <name>`. The check fails for a line that no longer matches, so a
-fix also changes the list. A consumer with no breaks has no such file. A test
-file states an exception with `//testshape:allow <rule> <reason>`, where the
-rule is `method` or `message`.
+A repository fixes its breaks in the pull request that takes the check. osapi
+has too many for that, so it lists them in `.testshape-known.txt` at its root. A
+line is `message <file> <count>` or `method <file> <name>`. The check fails for
+a line that no longer matches, so a fix also changes the list. No other
+repository has the file. A test file states an exception with
+`//testshape:allow <rule> <reason>`, where the rule is `method` or `message`.
 
 `just testshape-test` checks the module. It fails when the module is not tidy,
 not formatted, or breaks its own rules, when `go vet` or a test fails, and when
