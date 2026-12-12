@@ -75,21 +75,25 @@ certificate of an agent has its span and no entry
 The audit stream does not exist at the first start of NATS. Thus the process
 keeps each entry in `audit.pending` before it writes the file, in
 `nats.server.store_dir` for NATS and in `controller.pki.key_dir` for the
-controller. It sends the entries when the stream exists. A stop between the
+controller. After the write, it marks the entry written, or drops it when the
+write failed and no earlier write marked it. It sends each marked entry when the
+stream exists. This includes the entry of an earlier write of a file that a
+later write changed, such as a certificate that rotates. A stop between the
 write and the send loses no entry. A start that fails after the write sends its
-entry at the next start.
+entry at the next start. A stop can leave an entry between its write and its
+mark. The next start sends that entry when its file holds the content of the
+write, and drops it when not.
 
-An entry whose write did not make its file is not sent. A file that does not
-parse goes to `audit.pending.bad`, with a warning in the log. `audit.Pending` in
-`internal/audit` does this for each process (osapi-io/osapi#2219, #2238).
+A file that does not parse goes to `audit.pending.bad`, with a warning in the
+log. `audit.Pending` in `internal/audit` does this for each process
+(osapi-io/osapi#2219, #2238).
 
 A process can write the same file again after its first start, such as a key
 that rotates. `Pending.Make` keys a first-start entry by its file alone.
 `Pending.Rewrite` keys an entry by the file and by the fingerprint of the file
 after the write. The fingerprint is `audit.Fingerprint`, the SHA-256 of the
-content. `Send` sends a rewrite entry only when the file has that fingerprint.
-Thus a second write keeps its own entry while the first waits, and a start does
-not send the entry of older content (osapi-io/osapi#2255).
+content. Thus a second write of the same file keeps its own entry while the
+first waits (osapi-io/osapi#2255).
 
 A running process sends the entry right after its write, with `Send`. The next
 start sends an entry that did not go. The follower of the controller's key in
