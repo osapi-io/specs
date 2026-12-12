@@ -746,22 +746,25 @@ so the lab does not use it.
 The owner agreed to the forward, to the launchd agents and to the two firewall
 entries
 ([the decision](https://github.com/osapi-io/osapi-lab/issues/159#issuecomment-7660505600)).
+A second decision permits the two more ports of the NATS cluster
+([the decision](https://github.com/osapi-io/osapi-lab/issues/159#issuecomment-7661508977)).
 A different change of the firewall or of sudo needs the owner first.
 
-| Change                                                                             | Kind                  |
-| ---------------------------------------------------------------------------------- | --------------------- |
-| `/usr/bin/ssh` listens on 4222 of `192.168.64.1` only, for the VMs                 | a listener, less open |
-| `/usr/bin/ssh` listens on 8080 of the tailnet address only, for your machine       | a listener, less open |
-| macOS adds an entry for `/usr/bin/ssh` by itself, "Allow incoming connections"     | firewall, one more    |
-| The firewall entry of `osapi-darwin-arm64` goes                                    | firewall, one less    |
-| A deploy no longer admits each new build of osapi with sudo                        | sudo, less use        |
-| The sudo rule of the hub stays, because Jaeger needs its admit                     | none                  |
-| The launchd agents of NATS and the controller go, and the one of the forward comes | launchd               |
+| Change                                                                                   | Kind                  |
+| ---------------------------------------------------------------------------------------- | --------------------- |
+| `/usr/bin/ssh` listens on 4222 of `192.168.64.1` only, for the VMs                       | a listener, less open |
+| `/usr/bin/ssh` also listens on 4232 and 4242 of `192.168.64.1`, only in the cluster mode | a listener, more open |
+| `/usr/bin/ssh` listens on 8080 of the tailnet address only, for your machine             | a listener, less open |
+| macOS adds an entry for `/usr/bin/ssh` by itself, "Allow incoming connections"           | firewall, one more    |
+| The firewall entry of `osapi-darwin-arm64` goes                                          | firewall, one less    |
+| A deploy no longer admits each new build of osapi with sudo                              | sudo, less use        |
+| The sudo rule of the hub stays, because Jaeger needs its admit                           | none                  |
+| The launchd agents of NATS and the controller go, and the one of the forward comes       | launchd               |
 
 Today osapi listens on the two ports of each address of the Mac.
 `lsof -nP -iTCP -sTCP:LISTEN` on the hub gave `*:4222` and `*:8080` on 12
-December 2026. Thus the forward opens no address that is closed now. It closes
-two:
+December 2026. Thus, with one NATS server, the forward opens no address that is
+closed now. It closes two:
 
 - NATS is closed on the tailnet. Only the `nats` CLI and `nats_consumers` use it
   there, and each of them gets a local forward.
@@ -817,6 +820,41 @@ does it.
 
 `just logs`, `restart`, `stop` and `start` of `nats` and `controller` use
 `journalctl` and `systemctl` on `hub-1`.
+
+#### The NATS cluster
+
+`just deploy -e lab_nats=cluster` puts the lab on three NATS servers
+(osapi-io/osapi-lab#166). One server stays the default. Each `deploy`, `bump`
+and `rebuild` puts the lab in the mode that it names. `bump` of osapi-mcp names
+none, so it puts the lab back on one server.
+
+The `nats_cluster` role does what osapi asks of
+[an admin with a cluster](../osapi/transport.md#a-nats-cluster-that-an-admin-runs):
+
+1. It stops `osapi-nats` on `hub-1`. A condition in the drop-in of that unit
+   holds it back, because the unit of the controller wants it.
+2. It starts three `nats-server` processes on `hub-1`, on the ports 4222, 4232
+   and 4242. They are the version that `go.mod` of osapi pins. They have the
+   `resolver.conf` of osapi, and a certificate of one CA that the role makes.
+3. It gives the controller the three URLs, the CA and `nats.replicas: 3`, and
+   runs `osapi nats setup`.
+4. Each agent joins again, with a join string that has the three addresses. It
+   keeps its keys, so it is the same machine in each mode.
+
+The three servers are on one VM. Thus the lab shows that osapi moves to a
+different server. It does not show that a cluster survives the loss of a host.
+
+`cluster apply` knows only the NATS of osapi. Thus a run that must apply goes
+back to one server first, and then to the cluster again. The agents do not join
+again for this.
+
+The way back stops and removes the three units, the CA and `nats-server`, and
+puts the config of the controller back. The forward and the `sshd` of `hub-1`
+then have only port 4222 for NATS.
+
+Each mode has its own JetStream store. The first run of a mode starts with no
+job history, no audit log and an empty vault. No change of the mode deletes the
+store of the other mode.
 
 #### The certificates
 
