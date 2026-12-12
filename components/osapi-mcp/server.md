@@ -103,6 +103,18 @@ count of the others. The error tells which of the two refusals it was, and does
 not repeat the schema error, which has the value. For a tool that the server
 does not have, the line has no tool and no input.
 
+A free text, such as a note of `feedback`, is not in the line, because a caller
+can write a secret in it. The line has `withheld`, the names of the arguments
+that it leaves out, and `record`, which names what keeps their text. For
+`feedback`, the record is the time of the note. The record can have all that the
+caller typed, so its file has the mode 0600, in a directory of the mode 0700.
+
+An argument that names a thing, such as a VM, a repository or a run, stays in
+the line. The line must tell what the call acted on. The input schema permits
+only letters, digits and `._/:+-` in it, and 200 characters at most. Thus a text
+with a space or a quote cannot get into the line as a name. One word can, such
+as a token that has the shape of a name. A caller must not write a secret there.
+
 ## The tools
 
 | Tool            | Input                         | Gives                                                                                                    |
@@ -163,7 +175,8 @@ note tells the workflow, what the agent ran in its place, the tool that it
 wishes existed, and what it cost. The owner reads the notes with
 `feedback_list`, and decides which tool to build next. The schema of the tool
 requires a workflow and a wish, and the server refuses a blank one. Each text
-has 2000 characters at most.
+has 2000 characters at most. The description of the tool tells the caller to
+write no secret in a note.
 
 The file of the notes has 10 MiB at most. `feedback` refuses a note that goes
 over it, so a caller in a loop cannot fill the disk, and the owner empties the
