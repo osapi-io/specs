@@ -42,9 +42,10 @@ of all settings.
 A group refuses a word that it does not know. Cobra checks for an unknown
 subcommand only at the root. Thus below the root, `osapi config lst` printed the
 help of the group and exited 0, and a typo looked like success.
-`cli.GuardGroups` runs in `Execute`. It gives each group a run function. That
-function returns a usage error for an unknown word, and prints the help when you
-run the group alone. `help --json` still reports that the group does not run.
+`cli.GuardGroups` runs in `cli.Execute`. It gives each group a run function.
+That function returns a usage error for an unknown word, and prints the help
+when you run the group alone. `help --json` still reports that the group does
+not run.
 
 ## Where a command goes
 
@@ -433,10 +434,10 @@ The helpers are in `internal/cli`. A command prints through them, not with
 | `PrintErrors`       | skipped and failed hosts, under Details, with the outcome word                              |
 | `PrintRawOutput`    | output that is already text, such as a log tail                                             |
 
-Each printer calls `FlushKV` before it prints. `Execute` calls it when a command
-returns. Thus a key-value block always prints. `PrintNote` stays for the few
-commands that print a line where no table fits. An empty list is a table section
-with `Empty` set, not a note.
+Each printer calls `FlushKV` before it prints. `cli.Execute` calls it when a
+command returns. Thus a key-value block always prints. `PrintNote` stays for the
+few commands that print a line where no table fits. An empty list is a table
+section with `Empty` set, not a note.
 
 `BuildBroadcastTable` changes `[]ResultRow` into headers and rows. Thus an
 answer from one host and an answer from forty hosts render through the same
@@ -548,14 +549,15 @@ its output, and nothing renders it.
 
 `cli.HandleError` unwraps an `APIError` and prints the status code and message
 as `✗ api error (403): …`. It does not exit. It records the exit code, and the
-command returns. A command that fails returns its error. `Execute` in
-`cmd/root.go` prints that error and returns the exit code. `main` calls
-`os.Exit` with that code. Nothing else calls `os.Exit`. Thus each deferred step
-of a command runs before the process stops (osapi-io/osapi#1770).
+command returns. A command that fails returns its error. `cli.Execute` in
+`internal/cli/root.go` prints that error and returns the exit code.
+`cmd.Execute` gives the code to `main`, which calls `os.Exit` with it. Nothing
+else calls `os.Exit`. Thus each deferred step of a command runs before the
+process stops (osapi-io/osapi#1770).
 
 An error that stops a command before it starts, for example a config that does
 not load, is a `cli.FatalError`. `Fatal` in `internal/cli/log.go` makes it, with
-the details. `Execute` prints it with the details in gray below it, and the
+the details. `cli.Execute` prints it with the details in gray below it, and the
 process exits 1. The config loads in the `PersistentPreRunE` of the root
 command, so a config that does not load fails each command. Before
 osapi-io/osapi#1770, `cli.LogFatal` printed this error and exited at once, and
@@ -565,12 +567,11 @@ A command does not decide what an error means, and does not print its own
 message. The user sees the status code that the API declared.
 
 Cobra makes its own errors: an unknown command or flag, a missing required flag,
-or incorrect arguments. `cli.PrintError` prints them from `Execute` in
-`cmd/root.go`. It prints the error, then the usage of the command in the theme,
-as cobra prints it. Thus the reader sees what was incorrect and how to call the
-command, in one location. The "Did you mean" suggestion of cobra stays. A
-runtime error prints no usage, because the call was correct and something else
-failed.
+or incorrect arguments. `cli.PrintError` prints them from `cli.Execute`. It
+prints the error, then the usage of the command in the theme, as cobra prints
+it. Thus the reader sees what was incorrect and how to call the command, in one
+location. The "Did you mean" suggestion of cobra stays. A runtime error prints
+no usage, because the call was correct and something else failed.
 
 This replaces the first version, which printed only a gray
 `Run 'osapi <cmd> --help' for usage.` hint and never the usage, until 13

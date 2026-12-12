@@ -83,8 +83,10 @@ can stay on the host, and a new user with the same ID would get it.
 ## In the process, with no broker
 
 Each command refuses a user that is not root. At install time no NATS,
-controller or broker runs. Thus the command builds a `host.Host` with no `Root`,
-so each root call runs in the process of the command. Its `Escalator` is
+controller or broker runs. Thus `privileged.LocalHost` builds a `host.Host` with
+no `Root`, so each root call runs in the process of the command. It reads the
+machine ID of the host one time, for the keys of the file records, and the
+command fails when it cannot read it (osapi-io/osapi#2173). Its `Escalator` is
 `privileged.Local`, which runs each privileged step in that process as the
 broker runs it in its own: the input goes through JSON, the step makes its
 checks, and its filesystem writes only the paths that the step declares. A host
@@ -125,10 +127,12 @@ the process list shows it to each user. It also refuses a vault reference,
 because the host has no vault before the install. To join again, remove the
 config, or run `osapi uninstall --purge` first.
 
-The install also refuses a config of the agent with no `agent.join` that makes
-the agent use a file of the NATS server. The install reads the config over the
-default of each key, as the agent does. `config.TrustLocal` gives these files to
-an agent whose NATS host is `localhost` or a loopback address:
+The install also refuses a config of the agent that makes the agent use a file
+of the NATS server. The install reads the config over the default of each key,
+as the agent does. `config.TrustLocal` gives these files to an agent whose NATS
+host is `localhost` or a loopback address, when `agent.join` is not a NATS join
+string, `nats://` or `tls://` (osapi-io/osapi#2184). An agent with an
+[`osapi://` join string](agent-join.md#the-join-over-https) gets the files too:
 
 - `nats-auth/agent.creds`, when the agent has no auth of its own, and
   `nats.server.auth` is operator mode with no `resolver_file`
@@ -137,10 +141,15 @@ an agent whose NATS host is `localhost` or a loopback address:
 
 The agent runs as `osapi`, and it cannot read `nats-auth` or `tls`
 ([The files of each component](least-privilege.md#the-files-of-each-component)).
-Thus such an agent cannot connect. The refusal tells the admin to add
-`agent.join`, a join string of `osapi controller join token create`. The install
-never writes such a config, because it needs a join string for a new config of
-the agent.
+Thus such an agent cannot connect. The refusal, `ErrConfigNoJoin`, tells the
+admin to set `agent.join` to a NATS join string of
+`osapi controller join token create`, or to give the agent a `ca_file` and an
+auth of its own that it can read.
+
+The install never writes such a config. For an agent with no config, `--join` is
+a NATS join string. The install refuses a different join string, such as the
+`osapi://` string that `osapi controller join token create --transport https`
+prints, with `ErrJoinNotNATS` (osapi-io/osapi#2199).
 
 `--dry-run` calls the `get` method of the behavior. It reads each step that
 `update` takes, in the same order: the enabled list of the broker, the copies of

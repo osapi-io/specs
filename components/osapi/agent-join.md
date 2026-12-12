@@ -105,10 +105,15 @@ has. The two transports send the same signed request and get the same answer.
   osapi's data.
 - `ns` is the namespace of osapi's subjects.
 
+The agent connects with `creds` when the string has them, else as `user`, else
+with the token, for a server whose auth callout checks the token or a server
+with no auth. `join token create` never writes `creds` and `user` together.
+
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
 connects as the bootstrap user, so a string that it prints has a user that
-connects.
+connects. The NATS string names the host and the port of `controller.join.url`,
+or port 4222 when the URL has none (osapi-io/osapi#2204).
 
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
 sends them. The default, `/var/lib/osapi/agent/pki`, needs no setting. It is
@@ -175,7 +180,9 @@ signature shows that the request holds those keys.
 Each join writes an audit entry: the actor is `join-token:<id>`, the operation
 is `agent.join`, the response code is 200 or 403, and the summary is the machine
 ID and the hostname. The agent's join has an `agent.join` span, and the
-controller's has `admission.join`. None of them holds the token or a password.
+controller's has `admission.join`. A join over NATS sends its request through
+nats-client, so the request is a `nats.request` span under `agent.join`, with
+the subject (osapi-io/osapi#2183). None of them holds the token or a password.
 
 The controller checks the signature before it takes a use of the token. Thus a
 request that does not hold its key spends nothing. The signature covers each
@@ -244,6 +251,10 @@ certificate works. A certificate that renews, such as a Let's Encrypt
 certificate every 90 days, makes the join strings made before it not match. A
 join token is short-lived, so this is a small cost.
 
+An `osapi://` join admits the agent, and gives it no NATS settings. `joinNATS`
+leaves the config of such an agent as it is. Thus the agent has its NATS server,
+its TLS and its auth in its own config.
+
 ## The config of the agent
 
 The controller holds each agent's config in the state bucket, at
@@ -259,9 +270,9 @@ HTTP, and applies at once. Nothing needs a restart. The config has a version,
 one more at each change. `osapi client agent get` and the UI show the version
 that the agent runs, and `behind` when the agent does not have the newest one.
 
-The config has no NATS settings. The join gives the agent its NATS server, its
-TLS and its user, and the renewal gives it new credentials. The agent reads its
-config over that NATS connection. Thus a config that changed the NATS server
+The config has no NATS settings. A NATS join gives the agent its NATS server,
+its TLS and its user, and the renewal gives it new credentials. The agent reads
+its config over that NATS connection. Thus a config that changed the NATS server
 would have to come over the connection that it replaces. If the new settings did
 not operate, the agent would lose the controller and could not get a correction.
 osapi-io/osapi#1524 decided this: the controller does not push NATS settings. A

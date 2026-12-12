@@ -214,7 +214,10 @@ Then it reads no object, and its record has no object
 template with the facts of the agent, `.Vars` and `.Hostname`, and writes the
 file through `managedfile`. Thus `managedfile` runs on each Linux host, not only
 on the Debian family. Its record keeps the object and the content type, and the
-stale list of the controller reads the object from that record.
+stale list of the controller reads the object from that record. The record has
+the machine ID of the host in its key. For each stale deploy, `file stale list`
+shows the hostname that the agent registry has for that machine ID, or the
+machine ID when no agent in the registry has it (osapi-io/osapi#2173).
 
 - An `update` that writes the same file again reports `changed: false`.
 - An undeploy removes the file through `managedfile`, which keeps the record and

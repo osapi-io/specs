@@ -195,15 +195,25 @@ var Group = endpoint.Register(endpoint.Define(
   `dive,keys,no_linebreak,endkeys,no_linebreak` refuses a line break in a key or
   a value. OpenAPI 3.0 has no `propertyNames`, so the spec carries the key rules
   only in `x-oapi-codegen-extra-tags`, and the server checks them. The spec
-  builder refuses `keys` that is not immediately after `dive` on a map, and
-  `endkeys` with no `keys` before it. A `secret.Value` field is write-only, with
-  the password format, in the spec. Under the rule `secret`, `endpoint validate`
-  refuses one in the path or the query ([Secrets](dsls.md#secrets)).
-  `TestRefusals`, in `internal/controller/endpoints/all`, sends each one through
-  the routes and expects 400 with `{"error": "..."}`. The route is the only
-  place a handler runs, so the route's check holds for every call.
-  `TestHandlersRunFromRoutes`, in the same package, fails a call of a handler
-  from other code, as `behaviortest` fails a direct call of a behavior's method.
+  builder, `rule.Apply`, refuses a tag that the validator panics on at the first
+  request. A pointer to a type counts as that type. It refuses:
+
+  - `dive` on a type that is not a slice, an array or a map
+    (osapi-io/osapi#2190)
+  - `keys` that is not immediately after `dive` on a map
+  - `endkeys` with no `keys` before it
+  - `min`, `max` or `len` on a type that is not a string, a number, a slice, an
+    array or a map, such as a bool, an interface or a struct
+    (osapi-io/osapi#2196)
+
+  A `secret.Value` field is write-only, with the password format, in the spec.
+  Under the rule `secret`, `endpoint validate` refuses one in the path or the
+  query ([Secrets](dsls.md#secrets)). `TestRefusals`, in
+  `internal/controller/endpoints/all`, sends each one through the routes and
+  expects 400 with `{"error": "..."}`. The route is the only place a handler
+  runs, so the route's check holds for every call. `TestHandlersRunFromRoutes`,
+  in the same package, fails a call of a handler from other code, as
+  `behaviortest` fails a direct call of a behavior's method.
 
 - **`ID`** keeps the operationId of the hand-written spec. The UI client gets
   its names from it. Thus the move does not change a name that the UI calls. The
@@ -558,8 +568,10 @@ Then each group moves in its own pull request, from the easiest:
    file. In the CLI, the flag of a `[]byte` field is the path of a local file,
    and the command sends a multipart body. `endpoint.Forbidden` maps a write to
    an osapi file to 403. With no Object Store, each file endpoint answers 503,
-   and `file stale list` answers 503 with no state bucket. `file list --stale`
-   is now `file stale list`, one command for each operation
+   and `file stale list` answers 503 with no state bucket. The file group gets
+   the agent registry as `Agents`, to name the host of each stale deploy, and a
+   registry that it cannot read is a 500. `file list --stale` is now
+   `file stale list`, one command for each operation
 7. health: no auth, and the probes depend on it. It went before file, because
    file needed a multipart body, which the DSL did not have then. It is served
    from its definition. The readiness probe answers 503 with its own body, which
