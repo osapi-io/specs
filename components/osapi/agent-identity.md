@@ -12,11 +12,12 @@ It keeps the key for the **machine ID** of the agent, not for its hostname. It
 records the fingerprint at the time of acceptance.
 
 **Only the acceptance of an enrollment makes that key, and only an acceptance or
-a rotation that the key signed replaces it.** A message with a different key
-cannot do it. A new registration cannot do it. A restart cannot do it. Thus an
-attacker who can publish to the bus cannot change a key by a publish, unless the
-attacker holds the admitted private key. The trust anchor stays where an
-operator put it.
+a rotation that the key signed replaces it.**
+
+A message with a different key cannot do it. A new registration cannot do it. A
+restart cannot do it. Thus an attacker who can publish to the bus cannot change
+a key by a publish, unless the attacker holds the admitted private key. The
+trust anchor stays where an operator put it.
 [The rotation of an agent's keys](#the-rotation-of-an-agents-keys) has the
 second case.
 
@@ -89,24 +90,25 @@ approved algorithm, from `crypto/ecdh` (osapi-io/osapi#1382).
 
 The agent makes the encryption key when it loads the signing key. It makes the
 key only when `agent.ekey` does not exist. A file that it cannot read, or a file
-that is not a P-256 key, stops the agent with an error, as for the signing key.
-When it makes the key, it removes `agent.xkey`, the X25519 key of an older
-agent.
+that is not a P-256 key, stops the agent with an error. The same happens for the
+signing key. When it makes the key, it removes `agent.xkey`, the X25519 key of
+an older agent.
 
 The enrollment request and the join request send the two public keys. The text
 form of the encryption key is base64url, with no padding, of the 65 bytes of the
 uncompressed P-256 point (`pki.EncryptionKeyEncoding`). The fingerprint covers
 the two keys. It is the SHA-256 hash of the 32 bytes of the Ed25519 public key,
-then the 65 bytes of the P-256 point, in the form `SHA256:<hex>`. The controller
-calculates it from the two keys in the request. Thus the operator who admits the
-fingerprint admits the two keys. The admitted record in the enrollment KV keeps
-the two public keys. `GET /agent` and the signed registration show the same
-fingerprint.
+then the 65 bytes of the P-256 point. It has the form `SHA256:<hex>`.
+
+The controller calculates it from the two keys in the request. Thus the operator
+who admits the fingerprint admits the two keys. The admitted record in the
+enrollment KV keeps the two public keys. `GET /agent` and the signed
+registration show the same fingerprint.
 
 The agent takes an enrollment response only while it is pending. A response to
 an agent that is admitted, cordoned or draining does not change its controller
 key or its state. The agent also ignores a response whose controller key is not
-an Ed25519 public key of 32 bytes, and waits for a response with a key it can
+an Ed25519 public key of 32 bytes. It waits for a response with a key it can
 use.
 
 The controller does not keep an enrollment request that has no encryption key,
@@ -132,9 +134,9 @@ agent fails at the controller with `seal the job key`. Admit it again:
 
 1. On the host, delete `enrolled-controller.pub` in `agent.pki.key_dir`, and
    restart the agent. The agent sends a new enrollment request with the two
-   keys. An agent that joined with a join string does this too, because after
-   its first join it reads its NATS user from `agent.pki.key_dir`, not the join
-   string.
+   keys. An agent that joined with a join string does this too. The reason is
+   that after its first join it reads its NATS user from `agent.pki.key_dir`,
+   not the join string.
 2. On the host, run `osapi pki key get --name agent`.
 3. Admit the machine with that fingerprint. The pending record shows the old
    fingerprint as `previous_fingerprint`.
@@ -187,9 +189,9 @@ is not the hostname of the record, the controller does these steps:
    hostname that the record of any other admitted machine has, also when that
    machine is offline (`admission.ErrHostnameHeld`). Jobs and sealed secrets go
    to a hostname.
-3. If there is none, it moves the record to the new hostname, logs "an agent's
-   hostname changed", and writes a `hostname_changed` event to the timeline of
-   the machine.
+3. If there is none, it moves the record to the new hostname. It logs "an
+   agent's hostname changed". It writes a `hostname_changed` event to the
+   timeline of the machine.
 
 A read of the agents, such as `osapi client agent list`, does not change a
 record. Until the record moves, the registration with the new hostname is not
@@ -203,9 +205,9 @@ the controller cannot read moves nothing, and the watch of the registry follows
 the next registration.
 
 An answer shows under the hostname of the record. A request to the new hostname
-right after a rename finds the host: an agent that renames its host registers
-with the new hostname before it answers the rename, and the target check reads
-the registry again when its cached list does not have the name.
+right after a rename finds the host. An agent that renames its host registers
+with the new hostname before it answers the rename. The target check reads the
+registry again when its cached list does not have the name.
 
 A config that sets `agent.hostname` pins the hostname. A rename of the host then
 does not change the hostname that the agent reports.
@@ -237,8 +239,8 @@ agent's two keys with no new admission:
 4. The command moves the new keys in place: the encryption key first and the
    public key last. A running agent reads the keys again at each heartbeat and
    before it opens a sealed job. It takes a set only when the private key is the
-   pair of the public key, so it does not take a set that is halfway through the
-   moves. It keeps the old encryption key, to open a job that the controller
+   pair of the public key. Thus it does not take a set that is halfway through
+   the moves. It keeps the old encryption key, to open a job that the controller
    sealed before the rotation.
 
 A refusal removes the new keys, and the agent keeps its keys. When no reply
@@ -302,7 +304,7 @@ Only the controller that has the key files rotates the key.
 ## Failure is never silent
 
 **Verification does not fail open.** When the key store is not available, osapi
-does not treat a message as verified. osapi does not believe a message that it
+does not treat a message as verified. It does not believe a message that it
 cannot check.
 
 Each rejection has a named cause, not a general failure. Thus an operator can
@@ -326,9 +328,9 @@ controller and `/var/lib/osapi/agent/pki` for the agent. The agent runs as
 `osapi` and writes its key there at run time
 ([A user for each component](least-privilege.md#a-user-for-each-component)). The
 agent keeps the public key of the controller as `controller.pub` in its
-directory, and the controller keeps its own key with the same name in its
-directory. With one directory, an agent on the controller host read the key of
-the controller as its own enrollment, and never asked to join.
+directory. The controller keeps its own key with the same name in its directory.
+With one directory, an agent on the controller host read the key of the
+controller as its own enrollment, and never asked to join.
 
 `GET /agent` reports `key_stored` and `verified` for each agent. An upgrade of
 an agent that has no stored key, or no P-256 key, makes it enroll again.
