@@ -685,12 +685,14 @@ A card lists its fields in the order of `osapi client agent list`: the
 conditions, the labels, the age, the load and the OS. Under the OS, a NATS line
 gives the NATS server that the agent is on, from `agent.nats`, with the tooltip
 of the controller card. `NATSServer` in `components/domain/nats-server.tsx`
-makes the two lines. The machine ID and the fingerprint are in an `Identity`
-disclosure below the health checks, because nobody scans them. The card shows
-the version of the agent only when it is not the version of the controller, in
-amber. The metrics row always has two columns, the age and the load. A value
-that the agent does not report is `-`. Thus the cards align when a host, such as
-Fedora, does not report the load.
+makes the two lines (osapi-io/osapi#2231). `agent-card.test.tsx` reads the line
+of an agent card. `pages/dashboard.test.tsx` renders the dashboard with its data
+hooks mocked, and reads the line of the controller card. The machine ID and the
+fingerprint are in an `Identity` disclosure below the health checks, because
+nobody scans them. The card shows the version of the agent only when it is not
+the version of the controller, in amber. The metrics row always has two columns,
+the age and the load. A value that the agent does not report is `-`. Thus the
+cards align when a host, such as Fedora, does not report the load.
 
 The age is `up` and the time from `started_at`, as `FormatAge` of the CLI prints
 it. The uptime of the system is in the tooltip. The memory line is
