@@ -163,7 +163,8 @@ These choices are deliberate:
   timed-out agent is an event on `job.collect`, and is not an error of the
   request.
 - **A command span has no arguments.** An argument can hold a secret. The span
-  has the program, `osapi.exec.sudo` and the exit code.
+  has the program in `process.executable.name` and the exit code in
+  `process.exit.code`.
 - **Each call to NATS is a span, from nats-client.** osapi calls NATS only
   through nats-client, which makes a span for each call inside a trace. A call
   outside a trace, such as a heartbeat, makes no span.
