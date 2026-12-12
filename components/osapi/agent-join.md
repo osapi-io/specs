@@ -95,16 +95,19 @@ has. The two transports send the same signed request and get the same answer.
 
 ## The join string
 
-| Transport | Join string                                                                                                |
-| --------- | ---------------------------------------------------------------------------------------------------------- |
-| NATS      | `tls://<host>:<port>[,<host>:<port>...]?token=<token>&fp=SHA256:<hex>&user=<user>&pass=<password>&ns=<ns>` |
-| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                                      |
+| Transport | Join string                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| NATS      | `tls://<host>:<port>[,<host>:<port>...]?token=<token>&fp=SHA256:<hex>&ca=<ca>&sn=<name>&user=<user>&pass=<password>&ns=<ns>` |
+| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                                                        |
 
 - `token` is the join token. It admits the agent.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
   API's. The agent refuses a server whose certificate does not match it. Thus a
   host in the path cannot answer for the server. A `nats://` string, with no
   TLS, has no `fp`.
+- `ca` and `sn` replace `fp` when a CA issued the chain of the server. `ca` is
+  the certificates of `controller.nats.tls.ca_file`, as base64url DER. `sn` is
+  `controller.nats.tls.server_name`. Neither is secret.
 - `creds` is, in operator mode, the bootstrap user's credentials: a JWT with the
   join role that expires with the token, and its seed.
 - `user` and `pass` are the bootstrap user, where the NATS setup has static
@@ -123,11 +126,10 @@ The agent connects with one of these, in order:
 `join token create` never writes `creds` and `user` together.
 
 The NATS string has a host for each server of `controller.join.urls`, with a
-comma between them (osapi-io/osapi#2256). When the controller trusts NATS by a
-CA, the string gets `ca` and `sn` in place of `fp`. That part is not built
-(osapi-io/osapi#2258).
-[A NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)
-has the design.
+comma between them (osapi-io/osapi#2256). When a CA issued the chain, the string
+has `ca` and `sn` in place of `fp` (osapi-io/osapi#2258).
+[An agent trusts the servers as the controller trusts them](transport.md#an-agent-trusts-the-servers-as-the-controller-trusts-them)
+has the checks.
 
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
@@ -375,9 +377,13 @@ the agent and NATS use one copy. NATS keeps the next key as
 `controller.next.pub`, and follows the record every 10 seconds while its
 heartbeat runs. Each change of a key file has a span. NATS keeps its audit entry
 through `audit.Pending`, with the actor `system`, the user `nats` and the file,
-and never the key. On two hosts, NATS gets the key at the NATS join of the
-controller (osapi-io/osapi#1991). That is the remaining work of
-osapi-io/osapi#2105.
+and never the key. On two hosts, the controller sends its key to NATS.
+`controllerkey.Follower.Take` keeps the key that the controller sends as the
+current key, in `controller.pub` (osapi-io/osapi#2105). It refuses a key that is
+not an Ed25519 public key. The write has the span and the audit entry
+`controller_key.take`, with the fingerprint of the key and never the key. The
+NATS join of the controller sends the key, with its credential of one use
+(osapi-io/osapi#1991). That join is not built, so `Take` has no caller yet.
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
