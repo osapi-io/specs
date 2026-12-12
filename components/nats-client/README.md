@@ -13,8 +13,7 @@ consumer gets these parts of NATS:
 
 ```go
 c := client.New(logger, &client.Options{
-    Host: "127.0.0.1",
-    Port: 4222,
+    URLs: []string{"nats://127.0.0.1:4222"},
     Name: "osapi-controller",
     Auth: client.AuthOptions{AuthType: client.NKeyAuth, NKeyFile: "/etc/osapi/seed.nk"},
 })
@@ -101,17 +100,25 @@ current.
 
 ## The servers of a connection
 
-`Options.Host` and `Options.Port` name one server. `Connect` makes the URL from
-them, with `tls://` when `Options.TLS` is set.
+`Options.URLs` is a list of servers, each a URL with its scheme: `nats://` or
+`tls://`. `Connect` joins the list with commas and gives it to nats.go as one
+list. nats.go connects to one of the servers, in a random order. It adds the
+servers that the cluster announces, and connects to one of them when the
+connection drops. A consumer gives each server of a cluster that it knows. The
+connect needs only one of them to run.
 
-osapi-io/osapi#1673 designs the connection to a cluster, and it is not built
-yet. `Options.URLs` replaces `Host` and `Port`: a list of URLs, each with its
-scheme, which `Connect` gives to nats.go as one list. nats.go connects to one of
-them, and adds the servers that the cluster announces. `Connect` refuses an
-empty list. osapi refuses a URL with a user in its config, because the
-credentials go in `Options.Auth`.
+`Connect` refuses an empty list with `ErrNoURLs`. The credentials go in
+`Options.Auth`, not in a URL. osapi refuses a URL with a user in its config.
+`Connect` removes the user part of each URL from its log, and `Connection()`
+from its fields.
+
+It is a list because a connection to a cluster that an admin runs needs each
+server (osapi-io/nats-client#313).
 [The message bus of osapi](../osapi/transport.md#a-nats-cluster-that-an-admin-runs)
-has the design.
+has the design. A test connects to a cluster of three with the list of the
+three. It stops the server that the client is on, and sees the client on a
+different server. Other tests connect with a list of one URL, and with a list of
+three where one server runs.
 
 ## Authentication
 
@@ -137,19 +144,20 @@ and `Creds` together. `nats.UserCredentials` reads the file on each connect.
 Thus `Connect` first checks that the file exists. It reports a missing file as
 `failed to read creds file`, not as the authorization error of the server.
 
-The log of `Connect` names the address, the mode and the name of the client. It
-never has a password, a seed, a JWT or a token. A test checks the debug log for
-the token, the JWT and the seed.
+The log of `Connect` names each URL, with no user part, the mode and the name of
+the client. It never has a password, a seed, a JWT or a token. A test checks the
+debug log for the token, the JWT and the seed.
 
 ## TLS
 
-`Options.TLS` is a `*tls.Config`. When it is set, `Connect` dials `tls://` with
+`Options.TLS` is a `*tls.Config`. When it is set, `Connect` gives nats.go
 `nats.Secure`, with the roots, the client certificate and the server name of
-that config. Nil connects in plain text. The package does not read a certificate
-file: the consumer builds the config, so osapi builds it from its own `tls`
-block (osapi-io/osapi#1396). A test runs a real server that serves TLS: a
-trusted certificate connects, and an untrusted certificate or a client without
-TLS is refused (osapi-io/nats-client#223).
+that config. Then the client uses TLS with each server, also for a `nats://`
+URL. Nil connects in plain text, unless a URL is `tls://`. The package does not
+read a certificate file: the consumer builds the config, so osapi builds it from
+its own `tls` block (osapi-io/osapi#1396). A test runs a real server that serves
+TLS: a trusted certificate connects, and an untrusted certificate or a client
+without TLS is refused (osapi-io/nats-client#223).
 
 ## Telemetry
 
@@ -223,7 +231,7 @@ and each mock has one call.
 
 ```go
 type Connection struct {
-    Configured    []string  // the URL of Options
+    Configured    []string  // each URL of Options.URLs
     URL           string    // the URL of the server that the client is on
     ServerName    string
     ServerID      string
@@ -235,10 +243,10 @@ type Connection struct {
 ```
 
 Before `Connect`, after `Close` and during a reconnect, the fields of the server
-are empty, as nats.go gives them. `Configured` has the URL of `Options`, and is
-empty with no options. The handler that logs each reconnect also keeps its time.
-nats.go counts the reconnects, in `Stats().Reconnects`, and does not keep a
-time.
+are empty, as nats.go gives them. `Configured` has each URL of `Options.URLs`,
+and is empty with no options. The handler that logs each reconnect also keeps
+its time. nats.go counts the reconnects, in `Stats().Reconnects`, and does not
+keep a time.
 
 No URL has a user part: no user, no password and no token. `withoutUser` removes
 it from each URL. `ConnectedUrlRedacted` of nats.go is not sufficient. It
