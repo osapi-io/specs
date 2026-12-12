@@ -67,6 +67,15 @@ actor `system`:
 | NATS           | `nats`       | `cert.create`, `key.create`          | the certificate, or `jetstream`  |
 | the controller | `controller` | `cert.create`                        | `api`, or `controller-metrics`   |
 
+NATS also writes entries of the actor `system` and the user `nats` after its
+first start. It writes `controller_key.next.keep`, `controller_key.next.drop`
+and `controller_key.switch` for the files of the controller's key that it
+follows. It writes `controller_key.take` for the key that a controller sends at
+its NATS join. In a rotation of its certificate, it writes `cert.create` of
+`nats.next.crt` and `cert.switch` to it
+([A rotation of the NATS server's certificate](agent-join.md#audit-and-spans)).
+The entries have fingerprints, and a switch has the reason `trusted` or `grace`.
+
 The target of `cert.create` is the name that `osapi pki cert list` shows. The
 summary names the file. An agent host keeps no audit log, so the metrics
 certificate of an agent has its span and no entry
