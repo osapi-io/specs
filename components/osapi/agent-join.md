@@ -132,8 +132,9 @@ has the design.
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
 connects as the bootstrap user. Thus a string that it prints has a user that
-connects. The NATS string names the host and the port of `controller.join.url`,
-or port 4222 when the URL has none (osapi-io/osapi#2204).
+connects. The NATS string names the host and the port of each URL of
+`controller.join.urls`, or port 4222 when a URL has none (osapi-io/osapi#2204).
+When the list is empty, the string names `nats.server.url`.
 
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
 sends them. The default, `/var/lib/osapi/agent/pki`, needs no setting. It is
@@ -560,7 +561,7 @@ certificate, do not
 
 ## A move to a different NATS server
 
-Give NATS a DNS name, and set `controller.join.url` to that name. The join
+Give NATS a DNS name, and set `controller.join.urls` to that name. The join
 string then carries the name, and each agent keeps it in `nats-join.json`. The
 agent reconnects to NATS with no limit, and it looks up the name again at each
 attempt. Thus NATS can move to a different host with no join, when the new host:
@@ -577,15 +578,15 @@ reaches must serve it. With a certificate that a system root verifies, the agent
 checks only the name.
 
 The embedded server stays one server, so a move cannot add the new server beside
-the old one and then remove the old one. A cluster that an admin runs can.
-osapi-io/osapi#1673 designs the connection to it
-([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)).
-It is not built yet.
+the old one and then remove the old one. A cluster that an admin runs can. Each
+process connects to it with a list of URLs (osapi-io/osapi#2256), as
+[a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)
+tells.
 
 A move to a different name, or to a different self-signed certificate, needs a
 join of each agent:
 
-1. Set `controller.join.url` to the new address of NATS. Make a join token with
+1. Set `controller.join.urls` to the new address of NATS. Make a join token with
    a use for each host and the labels of the hosts:
    `osapi controller join token create --uses <n> --labels <k=v>`.
 2. On each host, stop the agent.
