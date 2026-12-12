@@ -24,19 +24,26 @@ after that does a notification go out. **The notification has the identity of
 the job, not its content.** An agent that gets one reads the definition. Thus
 nothing on the wire must be trusted or kept in sync.
 
-The definition holds the job's ID, its created time, its NATS subject, the
-target that the request gave (`_all`, a hostname or a label) and its operation.
+The definition holds:
+
+- the job's ID
+- its created time
+- its NATS subject
+- the target that the request gave (`_all`, a hostname or a label)
+- its operation
+
 The job list and `osapi client job get` show the target from it, not the one
 host that answered. A job stored before targets were kept has none, and the API
 gives the host that answered. A token with a target scope sees only the jobs
 whose stored target is in its scope. Thus a list for a scoped token reads the
-definition of each job before it counts and pages them, and an unscoped list
-reads only its page. [Permissions](permissions.md#a-tokens-target-scope) has the
-rule. The answer of `GET /api/job/{id}` has the responses and the agent states
-as lists sorted by hostname, each with its hostname, and the operation as its
+definition of each job before it counts and pages them. An unscoped list reads
+only its page. [Permissions](permissions.md#a-tokens-target-scope) has the rule.
+
+The answer of `GET /api/job/{id}` has the responses and the agent states as
+lists sorted by hostname, each with its hostname. It has the operation as its
 `type` and its `data`. The controller writes the definition inside a signed
 envelope. Each reader of the definition, the list, the detail and a retry
-included, takes the envelope's payload and checks its signature with the
+included, takes the envelope's payload. It checks the signature with the
 controller's key first. A reader that parsed the envelope as the definition
 would find no created time and no operation.
 
@@ -46,13 +53,13 @@ Built in osapi-io/osapi#1247. The job client seals each `secret.Value` of the
 data before it stores the definition (`request` in `internal/job/client`,
 `internal/secret/seal`):
 
-1. It makes a new random 256-bit job key, and encrypts each secret value that is
-   not empty with it, with AES-256-GCM and a new random nonce. The job ID is the
-   additional data, so a value that somebody copies to a different job does not
-   open. The data has each value as the string `sealed:<base64>`, in the field
-   of the value. Thus the data has the same shape, and `secret.Value` reads it
-   as a string.
-2. It makes a new P-256 key for the job, and seals the job key to the P-256 key
+1. It makes a new random 256-bit job key. It encrypts each secret value that is
+   not empty with the key, with AES-256-GCM and a new random nonce. The job ID
+   is the additional data, so a value that somebody copies to a different job
+   does not open. The data has each value as the string `sealed:<base64>`, in
+   the field of the value. Thus the data has the same shape, and `secret.Value`
+   reads it as a string.
+2. It makes a new P-256 key for the job. It seals the job key to the P-256 key
    of each agent that the target can reach. The key-encryption key is
    HKDF-SHA256 of the ECDH secret, and AES-256-GCM encrypts the job key with it.
    `job.Recipients` gives the agents: each agent that takes jobs for `_all`,
@@ -171,20 +178,21 @@ An operation that runs longer than `AckWait` is **not** delivered again during
 the work, because the agent extends the deadline while the work runs. The
 keepalive in `internal/agent/handler.go` does that.
 
-A job runs for 15 minutes at most, which is longer than each limit of the work
-in it, such as the ten minutes of a command. At 15 minutes the agent records the
+A job runs for 15 minutes at most. That is longer than each limit of the work in
+it, such as the ten minutes of a command. At 15 minutes the agent records the
 job as failed, stops the keepalive, and takes the next job. A behavior that does
 not obey its context, such as a read of a mount that hangs, keeps running in the
-background, and the agent logs it (osapi-io/osapi#1790).
+background. The agent logs it (osapi-io/osapi#1790).
 
 ### An idle consumer goes away
 
 Each consumer of an agent is durable, and its name has the machine ID of the
 agent: `query_direct_<id>`, `modify_label_group_web_<hash>_<id>`. An agent has
 six or more. The name of a label consumer has the label subject, such as
-`group.web`, with `_` in place of each character that is not a letter or a
-digit. `<hash>` is the first 8 hex digits of the SHA-256 of the subject. Thus
-two labels that give the same text, such as `group: web.dev` and
+`group.web`. Each character that is not a letter or a digit becomes `_`.
+`<hash>` is the first 8 hex digits of the SHA-256 of the subject.
+
+Thus two labels that give the same text, such as `group: web.dev` and
 `group: web-dev`, get different consumers. With one name, the `CreateOrUpdate`
 of one label replaces the filter of the other.
 `agent.consumer.inactive_threshold` sets the `InactiveThreshold` of each, 24h by
@@ -203,10 +211,10 @@ person removes it.
 
 **A new consumer gets only the jobs that come after it.** The agent makes each
 consumer with `DeliverNew`. Thus a new host, a new machine ID or a new label
-does not run the jobs that the stream kept from before the consumer existed. A
-durable consumer keeps its position. Thus an agent that starts again with the
-same consumers gets the jobs that came while it was away. A start time on the
-agent cannot do that, so the deliver policy is the start point
+does not run the jobs from before the consumer existed. The stream kept those
+jobs. A durable consumer keeps its position. Thus an agent that starts again
+with the same consumers gets the jobs that came while it was away. A start time
+on the agent cannot do that, so the deliver policy is the start point
 (osapi-io/osapi#1169).
 
 **Keep the threshold at or above `nats.stream.max_age`.** Then the consumer of
@@ -218,26 +226,27 @@ NATS does not change the deliver policy of a consumer that exists. When
 `CreateOrUpdateConsumer` fails, the job client looks at the consumer that
 exists, with `ConsumerInfo` of nats-client. If its deliver policy is different,
 such as a consumer that an earlier build made with `DeliverAll`, the client
-removes the consumer with `ConsumerDelete`, makes it again and logs a warning
-(osapi-io/osapi#2181). Thus an upgraded agent gets its consumers with no person.
+removes the consumer with `ConsumerDelete`. Then it makes the consumer again and
+logs a warning (osapi-io/osapi#2181). Thus an upgraded agent gets its consumers
+with no person.
 
 A drained agent does not fetch. Thus a drain that is longer than the threshold
 removes the consumers of the agent, and the undrain makes them again.
 
 ### An agent without its consumers
 
-When the agent cannot make or bind a consumer, for example when the stream has
-its maximum number of consumers, it logs the error, reports the
-`ConsumersUnavailable` condition, and tries again each 10 seconds. The reason of
-the condition gives the number of consumers that do not run and the error of one
-of them. The condition clears when each consumer runs, or when a drain stops
-them. `startConsumer` in `internal/agent/consumer.go` does this.
+When the agent cannot make or bind a consumer, it logs the error and reports the
+`ConsumersUnavailable` condition. It tries again each 10 seconds. An example is
+a stream that has its maximum number of consumers. The reason of the condition
+gives the number of consumers that do not run and the error of one of them. The
+condition clears when each consumer runs, or when a drain stops them.
+`startConsumer` in `internal/agent/consumer.go` does this.
 
 The scheduling state stays `Ready`. The state is the drain state that an
 operator sets, and the controller reads it to decide which agents must answer a
 broadcast. The condition is the signal that the agent is not ready. A broadcast
-still waits for the agent and shows a `timeout` row when it does not answer, so
-the result does not lose the host without a signal.
+still waits for the agent. It shows a `timeout` row when the agent does not
+answer. Thus the result does not lose the host without a signal.
 
 ## Three limits, bounding different things
 
@@ -279,10 +288,18 @@ is important.
 | `pending` | it ran, and the controller has not confirmed it yet    |
 
 The controller computes the status of a host from the events, not from the last
-event. Each status has a rank in `job.StatusPriority` (`internal/job/types.go`),
-and the host takes the event of the highest rank: submitted 0, acknowledged 1,
-started 2, `pending` 3, failed and skipped 4, completed and retried 5, refused
-6\. A final result thus outranks `pending`, and a late `started` event never
+event. Each status has a rank in `job.StatusPriority` (`internal/job/types.go`).
+The host takes the event of the highest rank:
+
+- submitted 0
+- acknowledged 1
+- started 2
+- `pending` 3
+- failed and skipped 4
+- completed and retried 5
+- refused 6
+
+A final result thus outranks `pending`, and a late `started` event never
 replaces a result. The timeline of the job shows each event in the order that it
 happened: a change that was rolled back shows `pending` and then `failed`.
 
@@ -429,8 +446,8 @@ each host, and the audit entry has its chain.
 
 The label `status` of `osapi_jobs_processed_total` becomes the status of the
 response: `completed`, `failed`, `skipped` or `not_found`. Now a skipped job
-counts as `completed`. echo-opentelemetry leaves the status of a server span
-unset for each 4xx, so the 404 of the API is not an error now.
+counts as `completed`. For each 4xx, echo-opentelemetry leaves the status of a
+server span unset. Thus the 404 of the API is not an error now.
 
 Round 7 keys on the cause, so it takes the error status from each failed job
 with the cause `not_found`. The build keys `recordOutcome` on the status
@@ -521,7 +538,7 @@ and `osapi_job_store_max_bytes` give the size and the limit, for an alert.
 
 The 512 MiB default holds approximately five times the jobs that filled 100 MiB
 in one day of integration runs. It is not larger, because the sum of the stream
-and bucket defaults is at most 2 GiB, and the object store takes 1 GiB of it. A
+and bucket defaults is at most 2 GiB. The object store takes 1 GiB of it. A
 fleet that makes more jobs before the TTL removes them sets a larger
 `nats.kv.max_bytes`, or a shorter `nats.kv.ttl`.
 
