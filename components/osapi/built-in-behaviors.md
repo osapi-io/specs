@@ -418,7 +418,9 @@ of the writes of dns, interface and route on each family.
 `netplan`, an internal behavior that writes a file under `/etc/netplan`,
 validates it with `netplan generate`, and applies it (osapi-io/osapi#987). When
 `netplan generate` refuses the file, the file gets back its old content, or
-`netplan` removes a new file.
+`netplan` removes a new file. An `update` takes servers or search domains, or
+both. The rule `required_without` refuses an update with neither at the API
+(osapi-io/osapi#2273).
 
 A DNS write goes under the netplan ID of the definition that matches the
 interface. An example is the `all` of cloud-init for `en*`. netplan ignores a
@@ -498,7 +500,9 @@ large `/etc/skel` of the runner for a new home.
 `/api/node/{hostname}/interface/{name}/route`. gohai reads the routes of an
 interface on each platform. A write on the Debian family goes only under the own
 definition of the interface, as for interfaces. It refuses a default route,
-because the interface behavior sets the gateway.
+because the interface behavior sets the gateway. The rule `not_default_route` on
+the destination of `create` and `update` refuses it at the API, and the provider
+checks it again (osapi-io/osapi#2273).
 
 Each call is one route, as `ip route add` and `ip route del` are. It has a flag
 for each value:
