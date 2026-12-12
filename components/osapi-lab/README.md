@@ -89,6 +89,7 @@ ansible/
   playbooks/
     lab.yml                 each workflow: a mode, the VMs and the parts of the run
     list, logs, teardown    read the lab, or remove it from the hub
+    vm-check                checks each VM, as `just int` does after its suites
     build, client           the build and the configs of this machine alone
     lock, unlock            the lock, which each other playbook takes
     mcp, firewall-sudoers   osapi-mcp on this machine, and its sudoers file
@@ -107,6 +108,7 @@ ansible/
     vm_inventory            adds each running VM to the inventory
     lab_agent               a new build into a running VM's agent, or a restart
     fleet_ready             waits until each agent is Ready, and a new process after a restart
+    vm_check                checks a VM for a fault that its agent does not show
     nats_consumers          checks that each running agent has its consumers
     packer                  builds a Packer template on a host      (generic)
     tart_vm                 one Tart VM: clone, launchd, stop, start (generic)
@@ -299,6 +301,8 @@ this order:
   `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
   a new `started_at`. If an agent does not come back in 3 minutes, the run
   fails.
+- **`vm_check`** checks each VM of the run for a fault that a `Ready` agent does
+  not show, as [Checks on each VM](#checks-on-each-vm) tells.
 - **`client`** writes the configs on your machine, and **`nats_consumers`**
   checks that each running agent has its consumers on the jobs stream. It
   removes none: NATS removes an idle consumer by itself (osapi-io/osapi#1154),
@@ -372,6 +376,28 @@ it cannot read, and does not break it.
 
 The lock play refuses a run whose inventory has no hub: it would hold nothing
 (osapi-io/osapi-lab#93).
+
+### Checks on each VM
+
+An agent can be `Ready`, and the integration suite can pass, on a VM with a
+fault. The `vm_check` role finds such a fault. `lab.yml` runs it on each VM of
+the run after the agents are `Ready`. `just int` runs it on each VM that it
+tested, after the last suite. It changes nothing. A fault fails the run, and the
+output names the VM and the line that shows the fault.
+
+On Ubuntu and Debian, netplan writes the files of `systemd-networkd`. The role
+fails when one of these is true:
+
+- networkd does not manage a link that has a device. The bridge of Docker and
+  `lo` have no device, and netplan does not configure them.
+- The user of networkd cannot read a file in `/run/systemd/network`.
+- The journal of networkd has `Permission denied` since the run started.
+
+The broker of osapi once ran `netplan apply` without `CAP_CHOWN`. networkd could
+not read the new files, and it no longer managed the link. The CI runner lost
+its address, but `just int` passed, because the VMs kept the address that DHCP
+gave them (osapi-io/osapi-lab#123). Fedora and openSUSE use NetworkManager and
+have no netplan, so the role does not check their links.
 
 ## The MCP server
 
@@ -593,9 +619,11 @@ the build cache of Go, and writes `.lab/int/build.log`. Thus a build error shows
 one time, and the runs do not compile the same packages at the same time. The
 runs share no local files. Each run has its own temporary directory, its own
 ports and its own binary, and the build cache of Go is safe for runs at the same
-time. When each chain stops, the recipe prints one line for each VM and client,
-and the time of the pass. It fails if one run fails. A background process
-ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each chain.
+time. When each chain stops, the recipe prints one line for each VM and client.
+Then it runs `vm_check` on the VMs, writes `.lab/int/vm-check.log`, and prints
+the time of the pass. It fails if one run or the check fails. A background
+process ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each
+chain.
 
 The runs share one controller. Thus the suite gives each run its own names on
 the controller. Each object that a run uploads has a prefix of the run. A run
