@@ -60,7 +60,8 @@ OnlyIfAnyHostChanged   OnlyIfAllHostsChanged
 ```
 
 The variants for each host exist because a step on twenty machines has twenty
-results. "Any host failed" and "all hosts failed" need different next steps.
+results. The cases "any host failed" and "all hosts failed" need different next
+steps.
 
 A host failed when its `Status` is `failed` or `timeout`. It also failed when it
 has an `Error` and its `Status` is not `skipped` or `not_found` (`HostFailed` in
