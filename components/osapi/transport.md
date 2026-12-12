@@ -133,11 +133,15 @@ mode with `nsc`.
 
 ## A NATS cluster that an admin runs
 
-This section is the design of osapi-io/osapi#1673. Three parts are built: the
-refusal of a cluster (osapi-io/osapi#2254), the lists of URLs
-(osapi-io/osapi#2256) and `nats.replicas` (osapi-io/osapi#2260). The trust of
-the join (osapi-io/osapi#2258) and the tests on a cluster (osapi-io/osapi#2261)
-are not built.
+This section is the design of osapi-io/osapi#1673. These parts are built:
+
+- the refusal of a cluster (osapi-io/osapi#2254)
+- the lists of URLs (osapi-io/osapi#2256)
+- the trust of the join (osapi-io/osapi#2258)
+- `nats.replicas` (osapi-io/osapi#2260)
+- the tests on a cluster (osapi-io/osapi#2261)
+
+The cluster of the lab (osapi-io/osapi-lab#166) is not built.
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
@@ -184,10 +188,10 @@ osapi's config has no setting of a cluster. In operator mode,
 `bus.ServerOptions` starts from the options that the config parser of NATS reads
 from `resolver_file`. A `cluster` block in that file gives a cluster port and
 its routes, and the server would start as a member of a cluster.
-`bus.ServerOptions` refuses a file with a cluster, a route or a gateway, with
-`ErrCluster`. Thus `server.New` refuses to start. The error and the NATS page of
-the docs send the admin to run their own NATS servers. A unit test shows the
-refusal for each of the three.
+`bus.ServerOptions` refuses a file with a cluster, a route, a gateway or a
+`leafnodes` block with remotes, with `ErrCluster`. Thus `server.New` refuses to
+start. The error and the NATS page of the docs send the admin to run their own
+NATS servers. A unit test shows the refusal for each of the four.
 
 ### Each connection has a list of URLs
 
@@ -251,22 +255,21 @@ one scheme. Thus two servers cannot have different schemes.
 `config.SplitNATSJoin` splits the hosts before it reads the string, because
 `url.Parse` refuses an IPv6 address after the first server. `nats-join.json`
 keeps the list as `urls`. A saved join with no `urls` is from an earlier
-version, and the agent joins again. The `ca` of the example is the design of the
+version, and the agent joins again. The `ca` of the example is the trust of the
 next section.
 
 ### An agent trusts the servers as the controller trusts them
 
-osapi-io/osapi#2258 builds this section. It is not built. Now the join string
-pins the leaf certificate of one server in `fp`. After the join, the agent keeps
-that leaf, or the name of the leaf when a root of the system issued it
-(`joinTrust` in `internal/agent/natsjoin.go`). A leaf cannot trust a cluster,
-because each server has its own certificate.
+osapi-io/osapi#2258 built this section. A pin of the leaf certificate of one
+server, in `fp`, cannot trust a cluster, because each server has its own
+certificate.
 
 `join token create` reads the chain of a server with the TLS settings of
-`controller.nats`. The controller checks the chain against its roots and its
-name: `server_name`, or the host of the URL. When the chain verifies, the string
-carries that trust, and no `fp`. The admin does not install the CA on each host,
-because the join string is the one value that a host needs
+`controller.nats`. The controller checks the chain against the CA of
+`controller.nats.tls.ca_file`, or else the roots of the system. It checks the
+name too: `server_name`, or else the host of the URL. When the chain verifies,
+the string carries that trust, and no `fp`. The admin does not install the CA on
+each host, because the join string is the one value that a host needs
 ([agent join](agent-join.md)):
 
 | Parameter | Is                                                                  | When                               |
@@ -276,24 +279,25 @@ because the join string is the one value that a host needs
 
 With no `ca`, the agent checks against the roots of its system. With no `sn`, it
 checks the host of each URL that it dials. It keeps the CA as `ca` and the name
-as `server_name` in `nats-join.json`, the two fields that a join keeps now. A
-new server, or a renewal, with a certificate of the same CA needs nothing from
-the agents. A P-256 CA adds about 450 characters to the string:
+as `server_name` in `nats-join.json`. A `tls://` string with no `fp` is not an
+error. `config.ClientTLS.CACerts` reads the `ca_file` through avfs. A new
+server, or a renewal, with a certificate of the same CA needs nothing from the
+agents. A P-256 CA adds about 450 characters to the string:
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout /dev/null \
   -subj /CN=ca 2>/dev/null | openssl x509 -outform der | base64 | tr -d '\n=' | wc -c
 ```
 
-When the chain does not verify, as for the self-signed certificate of the
-embedded server, the string has `fp`, as now. The
+When no CA issued the chain, as for the self-signed certificate of the embedded
+server, the string has `fp`. That chain verifies only as its own chain of one.
+The
 [rotation of that certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)
 does not change. `join token create` refuses a list of URLs whose chain does not
 verify, and the error names `controller.nats.tls.ca_file`.
 
-The first contact changes for a certificate that a root of the system issued.
-Now the string pins its leaf. With this design, the agent trusts it by its CA
-and its name at the join, as at each later connection.
+A certificate that a root of the system issued gets no pin of its leaf. The
+agent trusts it by its CA and its name at the join, as at each later connection.
 
 A server can announce an IP address to the clients. nats.go checks that server's
 certificate with the name of the server that announced it. A `server_name`
@@ -331,8 +335,9 @@ nats: error: nats: API error: code=500 err_code=10074 description=replicas > 1 n
 ```
 
 On a cluster of three, the admin sets `nats.replicas: 3`, and runs
-`osapi nats setup`. A stream or a bucket with one replica stops when its server
-stops, and the jobs with it.
+`osapi nats setup`. `osapi config get` and `config list` show `nats.replicas`
+with the source `default` when the file does not set it. A stream or a bucket
+with one replica stops when its server stops, and the jobs with it.
 
 ### The auth of osapi on the cluster
 
@@ -354,10 +359,10 @@ server gets to the controller through the cluster.
 
 ### No new audit entry and no new span
 
-The change adds no write. A join writes its `agent.join` entry and its spans, as
-now. The `ca` and the `sn` of a join string are not secret. The string keeps its
-token and its credentials, as now. A refusal of a `cluster` block is an error at
-the start of the server, as each other error of the config.
+The cluster adds no write. A join writes its `agent.join` entry and its spans.
+The `ca` and the `sn` of a join string are not secret. The string keeps its
+token and its credentials. A refusal of a `cluster` block is an error at the
+start of the server, as each other error of the config.
 
 ### What teaches the cluster
 
@@ -374,19 +379,33 @@ the start of the server, as each other error of the config.
 
 ### How the tests show the cluster
 
-`go tool nats-server` runs the version of the embedded server, from a `tool`
-line in `go.mod`. The integration suite gets a cluster mode,
-`OSAPI_INTEGRATION_NATS=cluster`. It starts three servers with osapi's
-`resolver.conf` and certificates of a CA that the suite makes. It runs
-`osapi nats setup` with `nats.replicas: 3`, and starts the controller and the
-agent with the three URLs. The go-int workflow runs it in a row of its matrix,
-with the CLI client.
+`go tool nats-server` runs the version of the embedded server, v2.15.3, from a
+`tool` line in `go.mod`. The integration suite has a cluster mode,
+`OSAPI_INTEGRATION_NATS=cluster` (osapi-io/osapi#2261). It runs the server of
+the suite on a cluster, as the NATS page tells an admin:
 
-A scenario of the cluster mode stops the server of the agent, sends a job, and
-expects its result. Then it starts the server again.
+- a CA, and a certificate of the servers that it issued
+- the files of `osapi nats auth operator create`
+- three servers with `resolver.conf`, `max_control_line: 32KB` and routes
+- `osapi nats setup` as the setup user, with `nats.replicas: 3`
 
-osapi-lab gets a cluster on the hub, and `just int` runs the same suite against
-it.
+The controller runs as a process with the three URLs and the CA. As root, the
+agent joins with `osapi install --agent` and a join string of the cluster, which
+carries the CA. Else it runs as a process. The tests of the NATS server of osapi
+skip, or run on a fixture.
+
+`ClusterSuite` stops the server that the agent is on, sends a job, and gets its
+result. Then it starts the server again. A scenario in operator mode, such as
+the revocation, runs on a cluster of its own. Its controller connects to the
+first server, and its agent joins the second. Thus the cut of a revoked agent
+crosses the routes of the cluster.
+
+The go-int workflow has a row with the CLI client and the cluster, with the join
+scenarios and no writes of the host. `CONTRIBUTING.md` of osapi has the
+variable.
+
+osapi-lab gets a cluster on the hub (osapi-io/osapi-lab#166), and `just int`
+runs the same suite against it. That is not built.
 
 ## The bus can use TLS
 
