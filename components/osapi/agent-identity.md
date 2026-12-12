@@ -38,8 +38,11 @@ removed agent still verifies.
 
 The revocation is `POST /api/admission/{machine_id}/revoke`, or
 `osapi client admission revoke`. It deletes the admitted record and removes the
-cached key. The machine ID selects the machine, because a hostname is not an
-identity. [Admission](admission.md) has the decisions and who can make them.
+cached key. With more than one controller, each other controller drops its
+cached key when its `keycache` reconciler sees the delete
+([Reconcilers](reconcilers.md#which-loops-move)). The machine ID selects the
+machine, because a hostname is not an identity. [Admission](admission.md) has
+the decisions and who can make them.
 
 osapi does not tell the removed agent. The agent keeps the key of the controller
 from its acceptance. Thus it thinks that it is enrolled, and does not ask again.
