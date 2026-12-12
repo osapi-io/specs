@@ -226,25 +226,27 @@ controller (osapi-io/osapi#1991), so the Cluster spec is the topology.
 
 ### The binary of an upgrade
 
-The install runs the binary at `binary`. Through the controller, the binary
+An `update` of the install runs the binary at `binary`. `install get` takes no
+`binary`: it plans the binary that runs. Through the controller, the binary
 comes from the object store. `osapi client file upload` stores it, and `update`
 names the object in `object` and its SHA-256 in `sha256`. The rule
 `required_with` makes `sha256` required with `object`. The agent reads the
 object over NATS, because an agent reaches NATS and nothing else
 ([Agent join](agent-join.md#why-nats-is-the-transport)).
 
-The agent writes the binary at `/var/lib/osapi/agent/osapi.upgrade`. Then the
-step `install` reads that file one time, checks the SHA-256 of the bytes as
-root, and writes the same bytes to `binary`. Thus the agent cannot change the
-file between the check and the write. The agent removes the file after the step.
-The binary does not go in the input of the step: the content field of a step of
-managedfile holds at most 48 KiB.
+The agent writes the object at `/var/lib/osapi/agent/osapi.upgrade`. Then the
+step `install` reads that file one time through the guard, and checks the
+SHA-256 of the bytes as root. It writes the same bytes to `binary`. Thus the
+agent cannot change the file between the check and the copy. The binary does not
+go in the input of the step: the content field of a step of managedfile holds at
+most 48 KiB. The agent removes the file after the step.
 
 An upgrade of the agent restarts the agent that runs the job. Thus the step does
-not restart the agent at once. A transient timer of systemd restarts
-`osapi-agent` five seconds later, so the agent writes the result of the job
-first. `osapi install` restarts the agent at once. The next `install get`, or
-the next reconcile of the host, reads the version that the new agent reports.
+not restart the agent at once when the agent runs the install. It starts a timer
+of systemd that restarts `osapi-agent` five seconds later, so that the agent
+writes the result of the job first. `osapi install` restarts the agent at once.
+The next `install get`, or the next reconcile of the host, reads the version
+that the new agent reports.
 
 ### The trust
 
