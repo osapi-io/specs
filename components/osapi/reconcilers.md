@@ -229,7 +229,7 @@ Each loop moves in its own change:
 | Stale machine cleanup | a reconciler of each machine, with a requeue at its deadline. It runs only when `pki.delete_after` is above zero, as today (osapi-io/osapi#2120)                                          |
 | NATS user revocation  | built: the `revocation` reconciler, in [Revocation](agent-join.md#revocation)                                                                                                             |
 | Controller key        | a reconciler of the key state, with a resync of 10 seconds (osapi-io/osapi#2122)                                                                                                          |
-| NATS certificate      | a reconciler of the certificate state, with the same resync (osapi-io/osapi#2123)                                                                                                         |
+| NATS certificate      | the `natscert` reconciler, with the same resync, in [the design](agent-join.md#nats-makes-its-own-next-certificate) where NATS makes its own certificate (osapi-io/osapi#2123)            |
 | Pending confirm       | a reconciler of each pending response. The request path puts the key in the queue and does not confirm it itself, so one controller confirms each response (osapi-io/osapi#2124)          |
 | Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                            |
 | Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`) (osapi-io/osapi#2125)                                                            |
