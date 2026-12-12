@@ -184,30 +184,25 @@ status and has the same three actions (osapi-io/osapi#2109).
 ## Cluster, the first new reconciler
 
 Cluster owns the hosts of an osapi install, and what each host runs. Its desired
-state is a `cluster.yaml` that `osapi cluster apply -f` puts in a bucket. The
-file names each host, its roles (`nats`, `controller` and `agent`), its labels,
-the version of osapi, and the behaviors of its enabled list. The format is part
-of osapi-io/osapi#1955.
+state is the spec that `osapi cluster apply -f` puts in a bucket of the
+controller. The spec names each host, its roles (`nats`, `controller` and
+`agent`), its labels, the version of osapi, and the behaviors of its enabled
+list. [osapi cluster apply](#osapi-cluster-apply) shows the file.
 
 Cluster works only through an agent. A host with no agent has no path for a job,
 and no key for a sealed secret. Thus a new host gets its first agent from
-outside the controller: `sudo osapi install --agent` with the agent join, which
-a person runs, or which `osapi cluster apply` runs over SSH
-(osapi-io/osapi#1955).
+outside the controller. A person runs `sudo osapi install --agent` with the
+agent join, or `osapi cluster apply` runs it over SSH.
 
-After that, the reconcile of a host reads what its agent reports, and fixes each
-role that is missing. Today the `install` behavior is `behavior.Local`: it has
-no route and no job, and runs as root in the process of a command. The agent is
-not root. Thus osapi-io/osapi#1954 makes the role steps of `install` a served
-behavior that the agent runs through the privileged broker, as the other root
-steps run. The controller sends the credentials of NATS to a new controller
-host. It seals them to the key of its agent, as it seals the secrets of a job
-([Secrets](secrets.md)). This is the install on two hosts of
-osapi-io/osapi#1991.
+After that, the reconcile of a host reads what its agent reports. It fixes each
+role that is missing and each version that is not the version of the spec. It
+runs the `install` behavior on the agent of the host, as a job
+([Through the controller](install.md#through-the-controller)). The controller
+seals the credentials of NATS to the key of the agent of a new controller host.
+This is the install on two hosts of osapi-io/osapi#1991.
 
 An upgrade of the agent restarts the agent that runs the job, so the result of
-the job can be lost. The reconcile does not depend on that result. The upgrade
-job replaces the binary and starts the restart after it answers. The next
+the job can be lost. The reconcile does not depend on that result. The next
 reconcile of the host reads the version that the new agent reports, and finds
 the difference fixed or not.
 
@@ -218,6 +213,80 @@ adopts the host, and reconciles it as each other host. This is how
 [Install osapi on a host](install.md) will change. Kubernetes has the same
 split: `kubeadm init` makes the first control plane, and the controllers manage
 it after that.
+
+### osapi cluster apply
+
+osapi-io/osapi#1955 builds this. It is not built. `osapi cluster apply` puts an
+agent on each host of the file that has none, over SSH, and then writes the spec
+to the controller. SSH is the path only before a host has an agent. After that,
+the reconciler works through the agent. The model is k0sctl.
+
+```yaml
+url: https://ops.example.com
+ssh: { user: ubuntu, key: ~/.ssh/id_ed25519 }
+hosts:
+  - { address: 192.0.2.10, roles: [nats, controller, agent] }
+  - { address: 192.0.2.11, roles: [agent], labels: { group: web } }
+```
+
+The command runs on the computer of a person, in this order:
+
+1. It validates the file before it connects to a host. Until osapi-io/osapi#1991
+   is built, the host with `controller` also has `nats`, and the command refuses
+   a file that puts them on two hosts.
+2. It connects to each host with `golang.org/x/crypto/ssh`, which osapi already
+   has in `go.mod`. The key of each host must be in `~/.ssh/known_hosts`,
+   because the session carries a join string and an admin token. The user is
+   root, or has sudo with no password: the command runs `sudo -n`, and a prompt
+   fails it.
+3. It copies the binary of its own version to each host that does not have it.
+   The paragraph after these steps tells where the binary comes from.
+4. On the host with `controller`, it runs `sudo osapi install --url <url>`.
+   Then, in the same session, it makes the first admin token and a join token
+   with one use for each other host.
+5. On each other host, it runs `sudo osapi install --agent --join -` with the
+   labels of the host. The join string goes on the standard input of the
+   session. It never goes in a file, an argument or a log.
+6. It writes the spec to the controller through the API of the Cluster kind,
+   with the admin token. The spec has no `ssh` block: the controller does not
+   connect to a host. This step waits for the Cluster reconciler.
+7. It prints the URL and the admin token.
+
+The computer of the person often has a different OS or CPU from the host. Thus
+the command takes the binary from a `binaries` map in the file, from
+`linux/amd64` or `linux/arm64` to a path, when the file has one. Else it
+downloads the binary of the same release, and checks it against the
+`checksums.txt` of the release. A release thus needs no map, and a build of a
+branch still installs. The owner decided this on 11 December 2026. The same
+binaries go to the object store, for the upgrades that the reconciler makes
+([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+
+A second run connects only to a host with no admitted agent. It writes the spec
+again, and the reconciler upgrades and fixes each other host through its agent.
+`osapi cluster reset` runs `sudo osapi uninstall --purge` over SSH on each host:
+the agents first, and the host of the controller last. It needs no controller.
+
+The command takes no other SSH library. `k0sproject/rig` gives more than the
+command needs, and `x/crypto/ssh` already runs a command with a standard input.
+
+The command writes no audit entry for its SSH steps, as `osapi install` writes
+none. The controller of the first host does not run yet. Also, the command has
+no connection to an audit log on the computer of the person. The controller
+records each new host when its agent joins, in the entries of the admission. The
+write of the spec goes through the API, with its audit entry.
+
+The command makes a span `cluster.apply`, with a child span for each command
+over SSH. The child span has the host, the words of the command and the exit
+code. No span has the standard input.
+
+#### What a user learns without the source
+
+`osapi cluster apply` and `osapi cluster reset` are commands of the binary, so
+`osapi help --json` lists them with their flags. The `osapi-operations` skill
+names them in `references/components.md`, which tells how the components run
+together or apart. The reference gives their `--json` use and links their docs
+pages. The test of osapi-io/osapi#1473 fails a command group that no skill
+names.
 
 ## Which loops move
 
@@ -241,7 +310,6 @@ metrics stay too. Each is a timer of one process, not a state of osapi.
 
 ## What this page does not cover
 
-- The format of `cluster.yaml`: osapi-io/osapi#1955.
 - A reconciler from an extension. The DSL makes it possible, but an extension
   has no way to add code to the controller yet (osapi-io/osapi#1928).
 - Workflows: [Workflows](workflows.md) are ordered calls that a person starts. A
