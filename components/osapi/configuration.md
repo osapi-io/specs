@@ -47,6 +47,74 @@ Before that change, `AutomaticEnv` read only the keys that viper already knew
 from a default or from the file. Thus viper ignored a variable for each other
 key, and nothing reported it.
 
+## The config from the cluster
+
+A host needs only a join string, and the local file that the install writes:
+what the host must know before it connects to NATS. The rest of the config of a
+component comes from the Cluster spec, in two ways. The owner decided this on 11
+December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
+([Cluster](reconcilers.md#cluster-the-first-new-reconciler)). It is not built.
+
+- **A key that applies at a start.** The Cluster reconciler writes the config
+  file of each component from the spec, with the install through the controller
+  ([Through the controller](install.md#through-the-controller)). It restarts a
+  component when its file changed. The NATS server gets its config in the same
+  way. The file stays the one source that a component reads when it starts, and
+  the start validates it
+  ([Validation](#validation-happens-before-the-process-starts)).
+- **A key that applies at once.** Such a key is in a bucket that only the
+  controller writes when NATS has users or an operator, and the controller signs
+  it. The component reads its keys again at an interval, as the agent does at
+  each heartbeat, and applies a change with no restart. In the design, the
+  bucket holds the keys of the agent that `osapi client agent config update`
+  writes ([The config of the agent](agent-join.md#the-config-of-the-agent)).
+  They are its labels, its maximum of jobs, its log level and the interval of
+  its facts.
+
+The controller signs each key that applies at once. The key has a version. The
+controller keeps the highest version that it wrote for each component in the
+`reconcile` bucket, beside the serial of the NATS certificate. A change gets the
+version one higher than that. The controller writes the version in the request
+of the key, as a step of its audit entry. The KV write is a span under that
+request.
+
+A component applies a key only when each of these is true:
+
+- the controller signed it
+- the key names the component itself
+- its version is higher than the last version that the component took
+
+The component keeps that version in a file in its state directory, and reads the
+file at its start. Thus an older signed key has no effect, also after a restart.
+The file of the version is a step of the write of the key, which has its audit
+entry. The write of the file makes no span, as a heartbeat makes none
+([Observability](observability.md)). A refusal changes nothing, and logs a
+warning.
+
+The signature is the check that holds with each `auth.type` of NATS, also
+`none`. The owner decided it on 12 December 2026, as for the record of the NATS
+certificate
+([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
+
+The reconciler does not change the NATS settings in the file of a component. The
+join wrote them, and the controller does not push them, by the decision of
+osapi-io/osapi#1524. The enabled list of a host comes from the spec. The
+reconciler writes it through `install`, which a host enables with
+`osapi agent privileged enable`.
+
+The decision replaces the rule of 6 December 2026, in the design of
+osapi-io/osapi#1946. In that rule, each component read each key from a bucket
+and watched it. A component validates its config one time, at its start, and the
+NATS server cannot read a bucket before it starts. The agent already reads a key
+that applies at once at each heartbeat.
+
+A host in the spec gets its file from the reconciler, so an edit of the admin
+goes in the spec. A host that is not in the spec keeps the rule of
+[A second run](install.md#a-second-run). Each change goes through the API with
+its audit entry: the write of the spec, and the write of a key that applies at
+once. The reconciler writes a file with a job of `install`, which has its chain
+and its spans.
+
 ## Each default has one owner
 
 The process group that uses a section of the config declares its defaults, in
