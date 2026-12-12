@@ -527,7 +527,7 @@ self-signed certificate, the agent pins that certificate, so each server that it
 reaches must serve it. With a certificate that a system root verifies, the agent
 checks only the name.
 
-The built-in server stays one server, so a move cannot add the new server beside
+The embedded server stays one server, so a move cannot add the new server beside
 the old one and then remove the old one. A cluster that an admin runs can.
 osapi-io/osapi#1673 designs the connection to it
 ([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)),

@@ -130,7 +130,7 @@ with `nsc`.
 
 This section is the design of osapi-io/osapi#1673. It is not built yet.
 
-The built-in server is one server, for a small install. osapi does not make it a
+The embedded server is one server, for a small install. osapi does not make it a
 cluster, because osapi would then manage the routes, the replicas and the
 recovery of the cluster. The owner decided this on 27 Nov 2026. When the jobs
 must continue after a server stops, an admin runs a NATS cluster, and the
@@ -138,7 +138,7 @@ controller and the agents connect to it.
 
 | NATS                | A stop of one server                                           | Who runs NATS                                                 |
 | ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
-| the built-in server | stops the jobs until the server starts again                   | osapi, in the controller or in `osapi nats start`             |
+| the embedded server | stops the jobs until the server starts again                   | osapi, in the controller or in `osapi nats start`             |
 | an admin's cluster  | moves each client to a different server, and the jobs continue | the admin: the servers, their upgrades and their certificates |
 
 These commands show a cluster of nats-server v2.15.3. They start three servers,
@@ -169,7 +169,7 @@ v
                 Replica: nats-2, current, seen 63ms ago
 ```
 
-### The built-in server refuses a cluster
+### The embedded server refuses a cluster
 
 osapi's config has no setting of a cluster. In operator mode,
 `bus.ServerOptions` starts from the options that the config parser of NATS reads
@@ -186,7 +186,7 @@ three.
 connects as the controller, such as `osapi nats setup`, use it.
 `controller.join.urls` replaces `controller.join.url`. When it is empty, the
 join has `nats.server.url`, as now. `nats.server.url` stays one URL, because the
-built-in server is one server.
+embedded server is one server.
 
 ```yaml
 controller:
@@ -269,7 +269,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout /de
 ```
 
 When the chain does not verify, as for the self-signed certificate of the
-built-in server, the string has `fp`, as now. The
+embedded server, the string has `fp`, as now. The
 [rotation of that certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)
 does not change. `join token create` refuses a list of URLs whose chain does not
 verify, and the error names `controller.nats.tls.ca_file`.
@@ -323,7 +323,7 @@ A [revocation](agent-join.md#revocation) sends osapi's account on
 `resolver.conf`, each server subscribes to that subject (`events.go` of
 nats-server v2.15.3), so each server of the cluster takes the update. A server
 that starts again has the account of its file. The revocation reconciler sends
-the account again within a minute, as for the built-in server. With the `full`
+the account again within a minute, as for the embedded server. With the `full`
 resolver of an admin, the resolver keeps the update and gives it to each server.
 
 With auth callout, each server has the `auth_callout` block. The request of each
@@ -338,7 +338,7 @@ the start of the server, as each other error of the config.
 
 ### What teaches the cluster
 
-- `docs/docs/sidebar/operate/nats.md` tells when to use the built-in server and
+- `docs/docs/sidebar/operate/nats.md` tells when to use the embedded server and
   when to use a cluster. It has the steps for the admin of a cluster:
   - `resolver.conf` on each server
   - the certificates of one CA
@@ -351,7 +351,7 @@ the start of the server, as each other error of the config.
 
 ### How the tests show the cluster
 
-`go tool nats-server` runs the version of the built-in server, from a `tool`
+`go tool nats-server` runs the version of the embedded server, from a `tool`
 line in `go.mod`. The integration suite gets a cluster mode,
 `OSAPI_INTEGRATION_NATS=cluster`. It starts three servers with osapi's
 `resolver.conf` and certificates of a CA that the suite makes. It runs
@@ -505,16 +505,16 @@ This section is the design of osapi-io/osapi#1680. It is not built yet.
 
 The controller and each agent report the NATS server that they are on, in each
 heartbeat. A person reads it in the CLI, the UI and the SDK, not in a log. With
-the built-in server, each process is on that one server. NATS can move to a new
+the embedded server, each process is on that one server. NATS can move to a new
 host with the same DNS name
 ([a move to a different NATS server](agent-join.md#a-move-to-a-different-nats-server)).
 Then it shows the host that each agent reconnected to. With the cluster of an
 admin (osapi-io/osapi#1673), it shows the member that each process is on, and
 the other members that it knows.
 
-### The built-in server has a name
+### The embedded server has a name
 
-`nats.server.name` is the name of the built-in server. `bus.ServerOptions` sets
+`nats.server.name` is the name of the embedded server. `bus.ServerOptions` sets
 it as `ServerName` in the options of the server. In operator mode, it sets the
 name after it reads `resolver_file`, as it does for the host and the port. When
 the key is empty, the name is the host name of the process, from `os.Hostname`.
@@ -595,7 +595,7 @@ osapi-io/osapi#1673 makes it a list. A config that gives no host shows
 `known` has URLs, not names. A server announces the client URLs of the other
 members of its cluster, and not their names. When the server of a client stops,
 the client reconnects to a different member, and the name, the address and the
-URL change with it. With the built-in server, `known` is empty. The test of
+URL change with it. With the embedded server, `known` is empty. The test of
 `Connection()` in nats-client shows this with a cluster of three servers
 (osapi-io/nats-client#311):
 
