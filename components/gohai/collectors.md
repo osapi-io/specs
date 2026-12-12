@@ -194,9 +194,9 @@ list of gohai names these reads.
 
 A collector that reads more on a host with content declares the reads of each
 platform with an optional method of `pkg/gohai/collector`. The method is
-optional, because the fixture test below finds each collector that needs it. Two
-of the 65 collectors need it now, `cpu` and `ssh`. This command counts the
-collectors:
+optional, because the fixture test below finds each collector that needs it.
+Three of the 65 collectors need it now, `cpu`, `dns` and `ssh`. This command
+counts the collectors:
 
 ```sh
 cd ~/git/osapi-io/gohai

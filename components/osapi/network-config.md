@@ -347,13 +347,11 @@ its IP config, are the config of NetworkManager. They are not facts of the host,
 as the definition of netplan is not. Thus the provider reads them with `nmcli`,
 and `get` is `NotAFact`.
 
-gohai needs one change first, osapi-io/gohai#846. On a host with no
-systemd-resolved, such as `opensuse-1`, gohai reads only `/etc/resolv.conf`,
-which has no resolvers for each interface. NetworkManager gives them to each
-user:
+On a host with no systemd-resolved, such as `opensuse-1`, `/etc/resolv.conf` has
+no resolvers for each interface. NetworkManager gives them to each user:
 
 ```sh
-nmcli -t -f GENERAL.DEVICE,IP4.DNS,IP6.DNS,IP4.DOMAIN,IP6.DOMAIN device show
+nmcli -t -e no -f GENERAL.DEVICE,IP4.DNS,IP6.DNS,IP4.DOMAIN,IP6.DOMAIN device show
 ```
 
 The `dns` collector of gohai reads that output when NetworkManager runs and
