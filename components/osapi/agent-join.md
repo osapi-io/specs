@@ -109,6 +109,12 @@ The agent connects with `creds` when the string has them, else as `user`, else
 with the token, for a server whose auth callout checks the token or a server
 with no auth. `join token create` never writes `creds` and `user` together.
 
+osapi-io/osapi#1673 designs a string with a host for each server of a cluster.
+When the controller trusts NATS by a CA, the string has `ca` and `sn` in place
+of `fp`. It is not built yet.
+[A NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)
+has the design.
+
 `join token create` makes the NATS string by default, and the HTTPS string with
 `--transport https`. For a `tls://` server, it reads the fingerprint when it
 connects as the bootstrap user, so a string that it prints has a user that
@@ -521,9 +527,11 @@ self-signed certificate, the agent pins that certificate, so each server that it
 reaches must serve it. With a certificate that a system root verifies, the agent
 checks only the name.
 
-osapi does not cluster NATS servers. The embedded server has no cluster
-settings, so a move cannot add the new server beside the old one and then remove
-the old one. osapi-io/osapi#1673 is the request for it.
+The built-in server stays one server, so a move cannot add the new server beside
+the old one and then remove the old one. A cluster that an admin runs can.
+osapi-io/osapi#1673 designs the connection to it
+([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)),
+and it is not built yet.
 
 A move to a different name, or to a different self-signed certificate, needs a
 join of each agent:

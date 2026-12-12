@@ -99,6 +99,20 @@ mode, one for a key-value bucket, and one for a work queue. They are the
 documentation in a form that runs. They are not a separate thing to keep
 current.
 
+## The servers of a connection
+
+`Options.Host` and `Options.Port` name one server. `Connect` makes the URL from
+them, with `tls://` when `Options.TLS` is set.
+
+osapi-io/osapi#1673 designs the connection to a cluster, and it is not built
+yet. `Options.URLs` replaces `Host` and `Port`: a list of URLs, each with its
+scheme, which `Connect` gives to nats.go as one list. nats.go connects to one of
+them, and adds the servers that the cluster announces. `Connect` refuses an
+empty list. osapi refuses a URL with a user in its config, because the
+credentials go in `Options.Auth`.
+[The message bus of osapi](../osapi/transport.md#a-nats-cluster-that-an-admin-runs)
+has the design.
+
 ## Authentication
 
 There are five modes. Each needs a different thing from a consumer.
