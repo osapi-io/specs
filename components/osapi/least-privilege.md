@@ -4,9 +4,9 @@ A design, partly built. The agent runs as an `osapi` user that can do only what
 its enabled behaviors allow. osapi-io/osapi#1943 builds the declared calls and
 privileged steps, the rule for them, the root broker that runs them, and the
 checks. osapi-io/osapi#1945 builds a user for the NATS server and the
-controller. The sections without a mark describe those builds. The parts that
-are not built yet are marked **Build now**: one docs page for the privileges of
-the agent, and a lab that runs each component that way.
+controller. The sections without a mark describe those builds. A part that is
+not built yet is marked **Build now**, or **Later** when it waits for other work
+([Order of work](#order-of-work)).
 
 **The agent never runs as root, and never gets root.** It has no sudo rule, no
 capability and no set-user-ID program. It asks a root broker to run one declared
@@ -768,6 +768,29 @@ The program list is a denylist in osapi. `behavior validate` fails on a listed
 program unless the call is in a privileged step or marked `RootEquivalent()`,
 and names each behavior that declares one.
 
+**Build now** (osapi-io/osapi#1959). Three parts of the text change, so that the
+author of a behavior learns these before a VM shows them:
+
+- The [order of preference](#order-of-preference). The `Root` and `Privileged`
+  terms of `spec get` give it. First, work in Go as the agent, such as the ICMP
+  socket of connectivity in place of `ping`. Then use a call, then a step, then
+  `RootEquivalent()`.
+- A program that changes its SELinux domain when it starts, such as `dnf` or
+  `chronyc`, needs its domain in `transitions` of `internal/securitypolicy`.
+  Without it, SELinux refuses the change under `NoNewPrivileges`. A confined
+  program also cannot use the files of the broker: SELinux denied `ping` its
+  input and output files. Only a host with SELinux shows either fault.
+- Each refusal of the broker names the declaration to add. Today a refusal names
+  the call or the step, such as
+  `"<command line>": no declared call of <behavior> that <requester> grants matches it`.
+  It also gets the fix, such as "declare it with `behavior.Root`".
+
+The build-a-behavior skill gives the same order, and reads the rest from
+`spec get`. Its sentence about CI changes too. It says that CI runs the write
+examples "against a real agent on Linux, as root". The agent of that job runs as
+`osapi` under its unit, with the broker. Thus a call that a behavior does not
+declare fails in CI.
+
 ## Privileged steps
 
 A behavior declares work that no argument shape can make safe as a privileged
@@ -1381,6 +1404,33 @@ a method writes a path that only root can write, outside a privileged step, or
 runs a program that only root can run there. Thus the declaration and the code
 cannot become different.
 
+**Build now** (osapi-io/osapi#1959): the tests also find a read that only root
+can do, and a program that does not go through `h.Exec`:
+
+- The fake host fails a read, as the agent, of a file that only root can read.
+  One list in `internal/behavior` names these files: `/etc/shadow`,
+  `/etc/gshadow`, the private host keys of SSH (`/etc/ssh/ssh_host_*_key`) and
+  each path under `/root`. The model of
+  [the policy of the agent](#the-policy-of-the-agent) uses the same list in
+  place of its own `secretPaths`, so the two lists cannot become different. A
+  read inside a step runs as root and passes. The fix is a
+  [read step](#read-steps).
+- A test of `internal/behaviors/all` fails a behavior package that imports
+  `os/exec` or `internal/exec`, or that calls `syscall.Exec`,
+  `syscall.ForkExec`, `unix.Exec` or `os.StartProcess`. The fake host sees only
+  the programs that go through `h.Exec`, so the `runs` check cannot find a
+  program that goes around it. No provider does it now:
+  `git grep -l '"os/exec"' -- internal/behaviors ':!*_test.go'` finds no file.
+  The test keeps it so.
+
+The two checks are rules of `TestChecks`, `reads` and `exec`. Thus
+`behavior validate --help` prints each with its fix. The fix is to do the work
+in Go as the agent, such as the ICMP socket in place of `ping`. Else, declare a
+call or a step with its `Needs`. `behavior validate` itself does not run them,
+because it reads only the definitions in the binary, as the Extensions term of
+`spec get` says. A read of a file and the run of a program are in the code of a
+provider, and only the tests run that code.
+
 **Preflight** checks, when the agent starts, that it has no other path to root
 than the broker. These fail the start:
 
@@ -1402,6 +1452,68 @@ These give a warning, and the agent starts:
 The checks fail the start only when the agent runs as the `osapi` user, as its
 unit runs it. `osapi agent start` that a person runs as another user, for a
 test, gets the same findings as warnings.
+
+### Verify one behavior on a host
+
+**Later** (osapi-io/osapi#2114). The checks above use a fake host. Only a real
+host shows the sandbox of the agent's unit, the units of the broker and the
+security module. Two runs put each write example on a real host already, as the
+agent runs it:
+
+- The integration job of CI, on its Ubuntu runner, as the checks above tell. It
+  runs on each push to main, and on a pull request only with the `integration`
+  label.
+- `just int` in the lab, on each VM. AppArmor enforces on `ubuntu-1`, `debian-1`
+  and `debian-lts`, and SELinux enforces on `fedora-1` and `opensuse-1`
+  ([osapi-lab](../osapi-lab/README.md#checks-on-each-vm)).
+
+The faults of osapi-io/osapi#1943 showed first in the lab. SELinux refused the
+mounts over the shadow files, and it denied `ping` the files of the broker.
+systemd 257 on openSUSE closed the connection when the broker gave it a pipe. CI
+has no SELinux host and no openSUSE host, so it could not find them. Also, a run
+does not give the author of one behavior a short answer. A failure is a test
+failure of the whole suite, not the declaration that the behavior does not have.
+
+Verify adds these to the integration suite:
+
+- `OSAPI_INTEGRATION_BEHAVIOR=<name>` runs the reads and the write examples of
+  one behavior only. Each subtest already starts with the name of its behavior,
+  such as `sysctl update`.
+- A report of each method that failed, with the declaration that it does not
+  have. The table below has the evidence that the report reads.
+- A run on SELinux before the lab. The integration job starts a Fedora VM and an
+  openSUSE VM under KVM, and `osapi install` puts the agent and the broker on
+  them. The first step of the build runs `ls -l /dev/kvm` in one job. When the
+  `ubuntu-latest` runner has no `/dev/kvm`, CI has no SELinux host, and the lab
+  stays the only one.
+
+| Evidence                                                                 | Where the suite reads it                                                                                                 | What it points to                                                              |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| A root step that the broker refused                                      | the chain of the job, which `noFailedSteps` reads already                                                                | the call or the step that the reason names                                     |
+| A call or a step whose unit failed, such as exit 226 (`NAMESPACE`)       | the error of the root step                                                                                               | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
+| A record of the policy of the agent in complain mode, during the example | `ausearch -m avc` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
+
+The SELinux VMs are in the job, not on a self-hosted runner, because the
+repository is public. A self-hosted runner runs the code of a pull request on a
+machine of the owner. A container cannot run them, because SELinux is in the
+kernel of the host, and the runner is Ubuntu.
+
+The records of the policy are also the input of osapi-io/osapi#2079. When one
+run of each behavior gives no record, the two policies leave complain mode.
+
+Verify adds no route and no change of state of its own. Each request of the
+suite goes through the API. Thus the audit log has an entry for it, and the
+trace has its spans, as for each other request of the suite. The suite reads the
+records of the policy as root on the target. It reads them on the CI runner or
+its VM, and over `just ssh` in the lab. That read changes nothing.
+
+Verify is a part of the suite, not a command of the binary. The live runner of
+the examples, with `After`, the reads back and the cleanup, is test code in
+`test/integration/behavior_test.go`. Each author has a checkout today, because
+osapi loads no behavior from a different module, as
+`osapi dsl behavior spec get` says. Only an author with no checkout needs a
+command. Thus `osapi dsl behavior verify` comes with extensions
+(osapi-io/osapi#1064).
 
 ## Who may call a privileged write
 
@@ -1500,9 +1612,44 @@ the skill declares a call or a privileged step, never a root call in the code
 alone. It reads [the rule](#the-rule) through the DSL commands, and runs
 `behavior validate --json` until it reports nothing.
 
-**Later** (osapi-io/osapi#1909). A new skill, `break-a-behavior`, reads
-`behavior privileges get --json` and tries to get past each declaration. Each
-way past that it finds becomes a probe in `behavior validate`.
+**Later** (osapi-io/osapi#1909). A new dev skill, `break-a-behavior`, attacks
+the declarations of one behavior, as a taken-over agent would. It has the shape
+of the other dev skills. Its files are in
+`internal/skills/resources/dev-skills/break-a-behavior/`, and
+`osapi skill get --name break-a-behavior` serves it.
+`.claude/skills/break-a-behavior/SKILL.md` in osapi points to that command.
+
+The skill reads `osapi dsl behavior privileges get --name <name> --json`. For
+each declared call, it looks for arguments that the matcher accepts, but that
+make root do more than the call is for. It tries these:
+
+- a value of a class that names a different file or unit
+- a literal that the program reads as an option
+- a path in `Reads` that the `osapi` user can change
+
+For each privileged step, it looks for an input that passes the `Arg` patterns
+and `Refuses`, and still gives root. An example is a kernel parameter that runs
+a program. The skill needs no host. The broker and the tests run one matcher,
+and the fake host runs a step in the process, through the guard
+([Privileged steps](#privileged-steps)).
+
+Each way past becomes a check that fails first, then a fix of the declaration:
+
+- A way that each call or each step can have becomes a new probe of
+  `RootCall.Probes()`, or of the input probes of the fake host. Thus `validate`
+  and the tests find it in each behavior.
+- A way that only one behavior has becomes a `.Fails` refusal of its method.
+
+A way past is a security finding. Thus the skill writes it in a private draft
+advisory on osapi. The fix goes against the advisory, not in a public issue or a
+pull request that names it ([Tracking](../../CONSTITUTION.md#tracking)).
+
+Evals test the skill, as for build-a-behavior. Each eval plants a declaration
+that is too wide, such as a class that holds `/`. The eval passes when the skill
+adds the probe that fails on it. The build-a-behavior skill sends an agent to
+`break-a-behavior` after `validate` passes for a behavior with a call or a step.
+When the skill is built, it runs one time over each behavior that declares a
+call or a step.
 
 ## Not planned yet
 
@@ -1540,12 +1687,17 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     their own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
     [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
     describes.
-08. Later: the `break-a-behavior` skill (osapi-io/osapi#1909).
+08. Later: the `break-a-behavior` skill (osapi-io/osapi#1909), as
+    [Skills](#skills) tells.
 09. Later: command exec as a behavior (osapi-io/osapi#1910). Docker exec is one
     (osapi-io/osapi#994).
 10. Done in osapi-io/osapi#2045:
     [the policy of the agent](#the-policy-of-the-agent), in complain mode.
     Later: enforce mode after a clean run in the lab (osapi-io/osapi#2079).
+11. Build now (osapi-io/osapi#1959): the checks of a read and of a program in
+    [Checks](#checks), and the text of [the rule](#the-rule).
+12. Later: verify one behavior on a host (osapi-io/osapi#2114), as
+    [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells.
 
 Two problems found during this work are fixed. The agent no longer replaces a
 key that it cannot read (osapi #695). `osapi client agent delete` removes the
@@ -1573,3 +1725,8 @@ main yet), `internal/behaviors/sysctl/`, the declarations under
 section [A user for each component](#a-user-for-each-component) is written from
 `internal/behaviors/install/`, `internal/cli/commands/installcmd/`,
 `internal/initsys/` and `internal/config/selfsigned.go` in osapi-io/osapi#1946.
+The checks of osapi-io/osapi#1959, osapi-io/osapi#2114 and osapi-io/osapi#1909
+are written from `internal/behavior/behaviortest/`,
+`internal/behavior/checks.go`, `internal/securitypolicy/`,
+`internal/privileged/`, `test/integration/behavior_test.go` and
+`.github/workflows/go-int.yml` at osapi 762741d524.
