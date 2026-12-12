@@ -194,9 +194,12 @@ build, and `lab_restart_vms` restart:
 
 A VM that the run updates or restarts must be running. If it is not, the run
 stops before it changes a VM, names the VM, and says to run `just start` first.
-`start` waits up to 60 seconds for the address of each VM that it starts.
-`restart`, `stop` and `start` copy no build, but each run checks the admin token
-with the darwin build. Thus a checkout with no darwin build builds it first.
+Tart gives the last address of a stopped VM too, so `vm_inventory` asks for the
+state of the VM first. `start` waits up to 60 seconds until each VM that it
+starts runs and has an address. Each mode but `stop` then waits until the VM
+answers SSH, because a VM has its address before its sshd is up. `restart`,
+`stop` and `start` copy no build, but each run checks the admin token with the
+darwin build. Thus a checkout with no darwin build builds it first.
 
 A process on the hub restarts only when it is a part of the run. Then it
 restarts in only these cases:
@@ -205,7 +208,8 @@ restarts in only these cases:
 - it is in a `restart`
 
 The files are its binary, `hub.yaml`, the certificate and its key, and the NATS
-auth. NATS also reads the JetStream key, and Jaeger its own binary and config.
+auth. Jaeger also reads its own binary and config. The JetStream key is not one
+of the files: NATS makes it at its first start, while the store has no stream.
 When a process starts, the `launchd` role records a checksum of these files in
 `~/.osapi-lab/run/<process>.inputs`. Each run compares the files with that
 record. Thus a run on the controller leaves NATS as it is. The next run on NATS
@@ -233,6 +237,10 @@ next `deploy` makes a new operator. The operator is part of the fingerprint of
 each image, as the next section says. Thus that deploy also bakes each image
 again, because a kept image holds a join token that only the old operator
 accepts.
+
+The `client` role also writes `.lab/config/mcp.json`, the MCP config for the
+tools of osapi, which the controller serves at `/mcp`. The file has the admin
+token of the lab and mode 0600. No run prints it, also with `--diff`.
 
 `.lab/ssh/config` has a `Host` for each VM, with its current address and a jump
 through the hub. Thus `ssh`, `scp` and `rsync` get to a VM with `-F`. Its
@@ -500,7 +508,12 @@ its `int_summary` tool.
 installs osapi-mcp at `mcp_version` of `group_vars/all.yml`, with
 `go install github.com/osapi-io/osapi-mcp@<version>` into `.lab/bin`. It runs
 `osapi-mcp serve` under launchd as `io.osapi.lab.mcp`, with the `PATH` of the
-run, and restarts it when the binary changed. `just mcp-stop` stops it.
+run. `just mcp-stop` stops it. The role writes the config of the server to
+`.lab/mcp/config.yaml`, and restarts the server when the config or the binary
+changed. The config names the Jaeger of the hub, with TLS. Thus each call of a
+tool is a trace, and the `trace_id` of its audit line finds it. `lab_mcp_acting`
+of `inventory.yml` lists the callers of the tailnet that can use a tool which
+changes the lab. With no list, only a process of this machine can.
 
 The macOS firewall holds each incoming connection to an unsigned binary that it
 did not admit. It also reports such a binary as permitted. Thus the role admits
