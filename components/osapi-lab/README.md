@@ -373,6 +373,20 @@ it, `lock_session_ttl` hours (2) after its last run, not after its first. The
 lock reads the time with BSD `date` or GNU `date`. It keeps a session whose time
 it cannot read, and does not break it.
 
+A Mac that sleeps stops the run, and the run keeps the lock. On 12 December 2026
+a session held the lab for more than an hour in this way, for some minutes of
+work (osapi-io/osapi-lab#171). Thus each recipe with a mode, `int`, `lock` and
+`lab-session` hold the Mac awake with `caffeinate -i -s`. The hold ends with the
+shell of the recipe, also when somebody kills it. `lab-session` starts the hold
+before it asks for the lock, so the hold covers the wait, the command and the
+unlock.
+
+`-s` operates only on AC power. On battery, `-i` still stops the sleep of an
+idle Mac, but not each other sleep, such as when somebody closes the lid. The
+hold does not cover the time between `just lock` and `just unlock`, because the
+shell of `just lock` ends when it has the lock. A machine with no `caffeinate`
+gets no hold.
+
 The lock play refuses a run whose inventory has no hub: it would hold nothing
 (osapi-io/osapi-lab#93).
 
