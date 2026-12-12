@@ -656,12 +656,16 @@ VM:
 ### On the hub
 
 This is a design that is not built (osapi-io/osapi-lab#159 and
-osapi-io/osapi-lab#126). It needs `osapi cluster apply` of osapi-io/osapi#2266
-in round 8 of osapi. That round also builds four parts that the lab needs:
+osapi-io/osapi-lab#126). It needs `osapi cluster apply` of osapi-io/osapi#2266,
+in round 8 of osapi. The lab needs four more parts of that command.
+osapi-io/osapi#2266 has the first two, on the branch `round/r8-cluster3`:
+
+- a jump host
+- the behaviors and the tracing of a new agent
+
+The other two are not on a branch yet:
 
 - the update of a host that has an agent
-- a jump host
-- the behaviors and the tracing of an agent
 - an install on a host that has a config
 
 `hub-1` is a VM of Ubuntu with the roles `nats`, `controller` and `agent`. It
@@ -670,17 +674,17 @@ the JetStream store. A new `hub-1` is a new cluster.
 
 #### What goes and what stays
 
-| Part                                             | Then                                                                          |
-| ------------------------------------------------ | ----------------------------------------------------------------------------- |
-| `nats_server`, `controller`, most of `hub_host`  | gone: `osapi install` makes the users, the units, the configs and the keys    |
-| `hub_tls`                                        | stays: Jaeger and the API serve the Tailscale certificate                     |
-| `secrets`                                        | only the SSH key of the VMs: osapi makes the signing keys and the admin token |
-| The config and the join token in an image        | gone: `cluster apply` gives each agent a token over SSH                       |
-| `lab_agent`                                      | gone: `cluster apply` installs and updates each agent                         |
-| `lab_vm`                                         | stays, and still deletes the admission of a VM before it clones it again      |
-| `client`                                         | writes `cli.yaml` with the admin token only, and copies `controller.creds`    |
-| Tart, Packer, `vm_inventory`, `vm_check`, Jaeger | stay, in Ansible                                                              |
-| The lock, `lab-session`, `just int`, `just mcp`  | stay                                                                          |
+| Part                                             | Then                                                                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `nats_server`, `controller`, most of `hub_host`  | gone: `osapi install` makes the users, the units, the configs and the keys           |
+| `hub_tls`                                        | stays: Jaeger and the API serve the Tailscale certificate                            |
+| `secrets`                                        | only the SSH key of the VMs: osapi makes the signing keys and the admin token        |
+| The config and the join token in an image        | gone: `cluster apply` gives each agent a token over SSH                              |
+| `lab_agent`                                      | gone: `cluster apply` installs and updates each agent                                |
+| `lab_vm`                                         | stays, and still deletes the admission of a VM before it clones it again             |
+| `client`                                         | writes `cli.yaml` and `mcp.json` with the admin token, and copies `controller.creds` |
+| Tart, Packer, `vm_inventory`, `vm_check`, Jaeger | stay, in Ansible                                                                     |
+| The lock, `lab-session`, `just int`, `just mcp`  | stay                                                                                 |
 
 #### How a VM reaches NATS
 
@@ -733,16 +737,24 @@ so the lab does not use it.
 
 #### What changes on the Mac
 
-The owner must agree to each row before it runs:
+The owner agreed to the forward, to the launchd agents and to the two firewall
+entries
+([the decision](https://github.com/osapi-io/osapi-lab/issues/159#issuecomment-7660505600)).
+A different change of the firewall or of sudo needs the owner first.
 
-| Change                                                                             | Kind               |
-| ---------------------------------------------------------------------------------- | ------------------ |
-| `/usr/bin/ssh` listens on 4222 and 8080, on `192.168.64.1` and the tailnet address | a new listener     |
-| macOS adds an entry for `/usr/bin/ssh` by itself, "Allow incoming connections"     | firewall, one more |
-| The firewall entry of `osapi-darwin-arm64` goes                                    | firewall, one less |
-| A deploy no longer admits each new build of osapi with sudo                        | sudo, less use     |
-| The sudo rule of the hub stays, because Jaeger needs its admit                     | none               |
-| The launchd agents of NATS and the controller go, and the one of the forward comes | launchd            |
+| Change                                                                             | Kind                  |
+| ---------------------------------------------------------------------------------- | --------------------- |
+| `/usr/bin/ssh` listens on 4222 of `192.168.64.1` only, for the VMs                 | a listener, less open |
+| `/usr/bin/ssh` listens on 8080 of the tailnet address only, for your machine       | a listener, less open |
+| macOS adds an entry for `/usr/bin/ssh` by itself, "Allow incoming connections"     | firewall, one more    |
+| The firewall entry of `osapi-darwin-arm64` goes                                    | firewall, one less    |
+| A deploy no longer admits each new build of osapi with sudo                        | sudo, less use        |
+| The sudo rule of the hub stays, because Jaeger needs its admit                     | none                  |
+| The launchd agents of NATS and the controller go, and the one of the forward comes | launchd               |
+
+Today osapi listens on the two ports of each address of the Mac.
+`lsof -nP -iTCP -sTCP:LISTEN` on the hub gave `*:4222` and `*:8080` on 12
+December 2026. Thus the forward opens no address that is closed now.
 
 The run gives no command to the firewall. macOS made the entry for `ssh` when
 the test of the forward listened. The reason is a setting of the hub:
@@ -757,21 +769,37 @@ tracing. The run writes it from `lab_vms`.
 
 1. Packer bakes each image with the osapi binary, and with no config of osapi.
 2. Tart clones and starts the VMs, as now. On each VM, the run writes the line
-   of `/etc/hosts`. It is not in the images, because a VM that upgrades in place
+   of `/etc/hosts`. On `hub-1` it also writes the drop-ins of systemd for NATS
+   and the controller: the tracing, `controller.pki.delete_after`, and the
+   certificate. Neither is in the images, because a VM that upgrades in place
    never gets a new image.
 3. The run starts the forward. The install of the controller needs it, because
    it reads the certificate of NATS at the host of the URL.
 4. The run copies the certificate of the API to `hub-1`.
 5. Your machine runs `osapi cluster apply`, through the hub as the jump host.
-   Thus the key of the VMs stays on your machine. The run gives the command its
-   own `known_hosts` in `.lab`, with the key of each VM, so your own file does
-   not change.
+   Thus the key of the VMs stays on your machine. The command reads only
+   `~/.ssh/known_hosts`. So the run sets `HOME` to a directory of `.lab`, and
+   writes a file there with the keys of the hub and of each VM.
 6. The run reads the admin token from the `--json` output into
-   `.lab/secrets/token`, with mode 0600, and never prints it. It skips steps 5
-   and 6 when each VM runs the build and the token is good for more than two
-   weeks. Thus a second `just deploy` changes nothing.
+   `.lab/secrets/token`, with mode 0600, and never prints it.
+7. When `hub-1` got a new build, the run signs the permissions of NATS again
+   with `osapi nats auth operator update`, and restarts NATS. NATS does it by
+   itself only at its first start, and `cluster apply` does not
+   (osapi-io/osapi-lab#94).
 
-`just bump` is steps 5 and 6 with a new build. So one call of
+The run skips steps 5 to 7 when all of these are true:
+
+- Each VM runs the build.
+- `.lab/cluster.yaml` is the same as at the last apply.
+- The token is good for more than two weeks.
+
+Thus a second `just deploy` changes nothing, and a new label of a VM starts an
+apply.
+
+The jump host needs a private key in a file with no passphrase. `cluster apply`
+does not ask an SSH agent.
+
+`just bump` is steps 5 to 7 with a new build. So one call of
 `osapi cluster apply` installs and updates the stack, and no role of the lab
 does it.
 
@@ -788,7 +816,9 @@ mode 0600 for its private key, and prints no part of the key.
 `LoadCredential=` of systemd gives the certificate to the controller, which is
 not root. The controller does not start without the file, so the copy comes
 before the install. systemd reads the file only when the unit starts. Thus the
-run restarts the controller after a renewal.
+run restarts the controller after a renewal. A test on `ubuntu-1` on 12 December
+2026 showed each of these, with a service of the user `nobody`, which cannot
+read the key itself.
 
 NATS keeps the certificate that osapi makes, because the join string pins it.
 That certificate does not have the tailnet name. Thus the `nats` CLI and
@@ -802,9 +832,14 @@ agent joins the new hub. The run stops the old NATS and controller first,
 because they listen on the two ports of the forward. The new hub starts empty.
 
 Nothing of the old hub is deleted. Its store, its keys and its config stay in
-`~/.osapi-lab` on the Mac, and no process reads them. To go back, check out the
-osapi-lab commit before the move, and run `just rebuild`. That run starts NATS
-and the controller on the Mac with the old store, and clones each VM again.
+`~/.osapi-lab` on the Mac, and no process reads them. To go back:
+
+1. Stop the forward and `hub-1`: `just stop forward hub-1`. Without this step,
+   the old NATS starts beside the forward with no error, and each VM joins
+   `hub-1`.
+2. Check out the osapi-lab commit before the move.
+3. Run `just rebuild`. It starts NATS and the controller on the Mac with the old
+   store, and clones each VM again.
 
 After the move, `debian-lts` upgrades in place again. `just rebuild` with no
 name does not replace `hub-1`. `just rebuild hub-1` makes a new cluster, so it
