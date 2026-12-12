@@ -133,7 +133,9 @@ mode with `nsc`.
 
 ## A NATS cluster that an admin runs
 
-This section is the design of osapi-io/osapi#1673. It is not built yet.
+This section is the design of osapi-io/osapi#1673. Two parts are built: the
+refusal of a cluster (osapi-io/osapi#2254) and `nats.replicas`
+(osapi-io/osapi#2260). The rest is not built.
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
@@ -179,10 +181,11 @@ v
 osapi's config has no setting of a cluster. In operator mode,
 `bus.ServerOptions` starts from the options that the config parser of NATS reads
 from `resolver_file`. A `cluster` block in that file gives a cluster port and
-its routes, and the server would start as a member of a cluster. `server.New`
-refuses options with a cluster port, a route or a gateway port. The error names
-the cluster page of the docs. A unit test shows the refusal for each of the
-three.
+its routes, and the server would start as a member of a cluster.
+`bus.ServerOptions` refuses a file with a cluster, a route or a gateway, with
+`ErrCluster`. Thus `server.New` refuses to start. The error and the NATS page of
+the docs send the admin to run their own NATS servers. A unit test shows the
+refusal for each of the three.
 
 ### Each connection has a list of URLs
 
@@ -290,12 +293,18 @@ use, or each server announces its own name with `client_advertise`.
 
 ### The replicas of each stream and bucket
 
-Each stream and bucket that osapi makes has a `replicas` setting now: twelve
-settings under `nats`, such as `nats.registry.replicas`. `nats.replicas` becomes
-the default of each one that sets none. Its own setting wins. The default of
-`nats.replicas` is 1, and 0 is 1. The default is one setting, because an admin
-who forgets one of twelve makes a bucket that stops with one server. Nothing
-shows that bucket until its server stops.
+Each stream and bucket that osapi makes has a `replicas` setting: twelve
+settings under `nats`, such as `nats.registry.replicas`. `nats.replicas` is the
+default of each one that sets none, and its own setting wins. The twelve keys
+have no default of their own, and their doc says "empty is nats.replicas".
+`nats.replicas` is 1 by default, and the validator takes 1 to 5. The default is
+one setting, because an admin who forgets one of twelve makes a bucket that
+stops with one server. Nothing shows that bucket until its server stops.
+
+The default applies when the config loads. Thus each place that makes a bucket
+gets it. These places are `osapi nats setup`, the connection of a controller or
+an agent, and four buckets of the controller: audit, file, enrollment and
+reconcile.
 
 One server refuses more than one replica:
 
@@ -528,7 +537,9 @@ at a time. There is no queue group: a JetStream pull consumer has none.
 
 ## The server that each process is on
 
-This section is the design of osapi-io/osapi#1680. It is not built yet.
+This section is the design of osapi-io/osapi#1680. osapi-io/osapi#2228 built the
+name, osapi-io/osapi#2230 the report, and osapi-io/osapi#2231 the line of the
+UI.
 
 The controller and each agent report the NATS server that they are on, in each
 heartbeat. A person reads it in the CLI, the UI and the SDK, not in a log. With
@@ -545,6 +556,7 @@ the other members that it knows.
 it as `ServerName` in the options of the server. In operator mode, it sets the
 name after it reads `resolver_file`, as it does for the host and the port. When
 the key is empty, the name is the host name of the process, from `os.Hostname`.
+When the host name cannot be read, the name stays empty, and NATS uses its ID.
 
 Without a name, NATS uses the ID of the server as its name. The ID is a public
 key of 56 characters, and the server makes a new one at each start. A new name
@@ -575,8 +587,10 @@ kill %1; wait; rm -rf $d
 v
 ```
 
-NATS refuses a name with a space when the server starts. Thus the validator of
-the config refuses it when osapi loads the config, and the error names the key.
+NATS refuses a name that starts with a space when the server starts. Thus the
+validator of the config refuses each name with a space, with the rule
+`excludes= `. It refuses the name when osapi loads the config, and the error
+names the key.
 
 ### What a process reports
 
@@ -584,10 +598,11 @@ nats-client reads the connection, and `Client.Connection()` returns it
 ([nats-client](../nats-client/README.md#what-a-consumer-reads-about-the-connection)).
 osapi calls NATS only through nats-client
 ([ARCHITECTURE.md](../../ARCHITECTURE.md#the-transport)). Thus nats-client
-changes first. osapi copies the value into `bus.Connection`, in
-`internal/bus/connection.go`. That one type is the field in the registrations
-and in the answers of the API, as `cryptoreport.Report` is. Thus the API, the
-SDK and the UI use the same names:
+changes first (`Client.Connection()` of nats-client v1.10.0). osapi copies the
+value into `natsconn.Connection`, in a package of its own, `internal/natsconn`.
+`job` carries the type, and `job` cannot import `bus`, which imports `job`. That
+one type is the field in the registrations and in the answers of the API, as
+`cryptoreport.Report` is. Thus the API, the SDK and the UI use the same names:
 
 | Field            | Is                                                      | From nats.go                          |
 | ---------------- | ------------------------------------------------------- | ------------------------------------- |
@@ -658,13 +673,11 @@ Thus a row shows the server that the process is on, such as
 `nats-2 192.0.2.12:4222`. A section shows each field. `reconnected_at` has
 `render:"age"`, so the section shows the time since the reconnect.
 
-Now the top-level `nats` of the health status has two fields, the URL and the
-version of the server. The controller that answered reads them at the request.
-It becomes a `bus.Connection` that the same controller reads at the request. It
-has no `render:"-"`, so `health status` prints it as a section. No command shows
-one controller. Thus this section is the one place where the CLI prints each
-field of a controller. The top-level `version` is also the version of the
-controller that answered
+The top-level `nats` of the health status is the `natsconn.Connection` of the
+controller that answered, which it reads at the request. It has no `render:"-"`,
+so `health status` prints it as a section. No command shows one controller. Thus
+this section is the one place where the CLI prints each field of a controller.
+The top-level `version` is also the version of the controller that answered
 ([observability](observability.md#a-sub-component-has-an-address-and-a-url)).
 The NATS card of the dashboard keeps its line, the version and the URL, from
 this field.
@@ -710,7 +723,7 @@ and makes no span, as before. `agent.list` and `agent.get` keep their spans
 - `docs/docs/sidebar/operate/nats.md` tells how to read the server of each
   process, and `nats.server.name`. The reference of the config comes from the
   `doc` tag of `nats.server.name`. The pages of the endpoints and of the SDK
-  come from `samples.go` of `agent` and of `health`, which get a `nats` value.
+  come from `samples.go` of `agent` and of `health`, which have a `nats` value.
 
 ### How the tests show it
 
@@ -720,8 +733,9 @@ reads `known`, stops the server of the client, and reads the new server and
 `reconnected_at`.
 
 In osapi, unit tests show that `bus.ServerOptions` sets the name, and the host
-name when the key is empty. The validator refuses a name with a space. Each
-heartbeat puts the connection in the registration.
+name when the key is empty. In operator mode, it sets the name after it reads
+`resolver_file`. The validator refuses a name with a space. Each heartbeat puts
+the connection in the registration.
 
 A new integration scenario reads `health status --json` and `agent get --json`
 of the target. `server_name` is the host name that `os.Hostname` gives to the
