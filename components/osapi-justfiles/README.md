@@ -5,7 +5,7 @@ and no service. It runs only recipes and the shell that they call. It exists so
 that a convention for more than one repository is written one time, not nine
 times.
 
-It has six modules, 50 recipes and 32 override variables.
+It has six modules, 51 recipes and 32 override variables.
 
 | Module       | What it is for                                                          |
 | ------------ | ----------------------------------------------------------------------- |
@@ -114,19 +114,19 @@ block for each tool. The prefix is the name of the module, except for
 `docusaurus`, whose recipes are `docs-*`. The group tells what the recipes are
 for, not which tool runs them.
 
-| Module       | Group     | Recipes |                                                                                                                                                                                                                                                                                                                                           |
-| ------------ | --------- | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ansible`    | `ansible` |       6 | `ansible-deps`, `ansible-fmt`, `ansible-fmt-check`, `ansible-lint`, `ansible-run`, `ansible-test`                                                                                                                                                                                                                                         |
-| `docusaurus` | `docs`    |      10 | `docs-build`, `-bump`, `-clean`, `-deploy`, `-deps`, `-fmt`, `-fmt-check`, `-generate`, `-serve`, `-start`                                                                                                                                                                                                                                |
-| `go`         | `go`      |      22 | `go-ci-checks`, `go-cover-merge`, `go-dead-check`, `go-deps`, `go-fmt`, `go-fmt-check`, `go-generate`, `go-mod`, `go-mod-bump`, `go-mod-check`, `go-run`, `go-test`, `go-test-name-check`, `go-unit`, `go-unit-cov`, `go-unit-cov-check`, `go-unit-cov-gaps`, `go-unit-cov-map`, `go-unit-int`, `go-unit-plan`, `go-unit-shard`, `go-vet` |
-| `just`       | `just`    |       2 | `just-fmt`, `just-fmt-check`                                                                                                                                                                                                                                                                                                              |
-| `md`         | `md`      |       2 | `md-fmt`, `md-fmt-check`                                                                                                                                                                                                                                                                                                                  |
-| `react`      | `react`   |       8 | `react-build`, `react-deps`, `react-dev`, `react-fmt`, `react-fmt-check`, `react-generate`, `react-lint`, `react-test`                                                                                                                                                                                                                    |
+| Module       | Group     | Recipes |                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | --------- | ------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ansible`    | `ansible` |       6 | `ansible-deps`, `ansible-fmt`, `ansible-fmt-check`, `ansible-lint`, `ansible-run`, `ansible-test`                                                                                                                                                                                                                                                                 |
+| `docusaurus` | `docs`    |      10 | `docs-build`, `-bump`, `-clean`, `-deploy`, `-deps`, `-fmt`, `-fmt-check`, `-generate`, `-serve`, `-start`                                                                                                                                                                                                                                                        |
+| `go`         | `go`      |      23 | `go-ci-checks`, `go-cover-merge`, `go-dead-check`, `go-deps`, `go-fmt`, `go-fmt-check`, `go-generate`, `go-lint-config-check`, `go-mod`, `go-mod-bump`, `go-mod-check`, `go-run`, `go-test`, `go-test-name-check`, `go-unit`, `go-unit-cov`, `go-unit-cov-check`, `go-unit-cov-gaps`, `go-unit-cov-map`, `go-unit-int`, `go-unit-plan`, `go-unit-shard`, `go-vet` |
+| `just`       | `just`    |       2 | `just-fmt`, `just-fmt-check`                                                                                                                                                                                                                                                                                                                                      |
+| `md`         | `md`      |       2 | `md-fmt`, `md-fmt-check`                                                                                                                                                                                                                                                                                                                                          |
+| `react`      | `react`   |       8 | `react-build`, `react-deps`, `react-dev`, `react-fmt`, `react-fmt-check`, `react-generate`, `react-lint`, `react-test`                                                                                                                                                                                                                                            |
 
 Four recipes take arguments, and the name does not tell you. `docs-bump` needs a
 `version`. `go-run` takes any number of arguments and gives them to `go run`.
 `go-unit-shard` needs a `shard` and its `packages`. `ansible-run` needs a
-`playbook`, and gives more arguments to `ansible-playbook`. The other 46 take
+`playbook`, and gives more arguments to `ansible-playbook`. The other 47 take
 none.
 
 Until all repositories change, the old names, `docusaurus-*` and `run`, still
@@ -205,11 +205,26 @@ the path of one test file. A consumer puts a test file there when the file
 covers a concern that no production file owns, such as a round trip through a
 reader and a writer.
 
+`go-lint-config-check` fails when the `.golangci.yml` of the consumer is not
+`templates/.golangci.yml` of specs, with the module path of `go.mod` for
+`@@module@@`, and prints the difference. It reads the commit that `main` of
+specs is at, as `fetch` does, because the raw URL of a branch is cached for five
+minutes. It is not in the shared checks. A consumer adds it to
+`go_extra_quick_checks` when its copy is the template. When each copy is the
+template, it moves into `go_shared_quick_checks`.
+
+[templates/.golangci.yml](../../templates/.golangci.yml) is the lint and format
+configuration of each Go repository. A copy puts the module path in place of
+`@@module@@`, the prefix of its import group, and changes no other line. A
+change to a linter or a setting starts in the template. The template has each
+setting that one repository needs, such as the `integration` build tag of osapi,
+because such a setting costs nothing in the others.
+
 `just` takes no configuration.
 
 ## What a consumer may depend on
 
-Consumers depend on 50 recipe names and 32 variable names, and nothing in the
+Consumers depend on 51 recipe names and 32 variable names, and nothing in the
 repository declares them.
 
 **The contract is the content of `main`.** There is no release, no tag, no
@@ -253,7 +268,7 @@ no error. The check passes.
 
 ## How big it is
 
-There are six modules, 50 recipes and 32 override variables.
+There are six modules, 51 recipes and 32 override variables.
 
 ## Known limitations
 
