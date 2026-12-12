@@ -559,11 +559,16 @@ Each loop moves in its own change:
 | Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                                                                                                                                                                                                       |
 | Key cache             | built: the `keycache` reconciler, in mode `each`, because each controller keeps the records of the admitted machines in memory. It watches `accepted.>` in the enrollment bucket, and drops the cached record of each machine whose record changes or goes. The next lookup reads the bucket again (osapi-io/osapi#2125)                                             |
 
-A drop of a record that the cache had writes the audit entry `agent.key.forget`,
-with the user `reconciler:keycache` and the machine ID as the target. It is in a
-span `keycache.forget`, under the span of the reconcile. The cache is empty at
-the start of a controller. Thus the first pass of the watch has nothing to drop,
-and the start does not wait for it. The owner decided this on 12 December 2026.
+Thus each controller forgets the key of a removed agent, also when a different
+controller removed it. A drop of a record that the cache had writes the audit
+entry `agent.key.forget`, of the actor `reconciler`. Its user is
+`reconciler:keycache`, and its target is the machine ID. It is in a span
+`keycache.forget`, under the span of the reconcile. The cache is empty at the
+start of a controller. Thus the first pass of the watch has nothing to drop, and
+the start does not wait for it. The owner decided this on 12 December 2026.
+`admission.Watcher.ForgetAgentKey` drops the record, and reports whether the
+cache had it. A test runs two watchers on one bucket: a removal and a rename on
+one reach the cache of the other.
 
 The conditions reconciler sends a notification when a condition of a component
 starts or ends, and when its heartbeat expires or comes back. Its record is
