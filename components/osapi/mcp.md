@@ -29,8 +29,8 @@ The controller serves `/mcp` on the listener of the API, with the TLS of the
 API. The MCP server has no process, port or config key of its own. Each
 controller that serves the API also serves `/mcp`, and the controller of the
 lab's hub is one of them. No `osapi mcp serve` command exists, because Claude
-Code connects over HTTP with a header, and a local stdio process is a second
-client with its own config.
+Code connects over HTTP with a header. A local stdio process is a second client
+with its own config.
 
 The transport is streamable HTTP, from the official Go SDK of MCP,
 `github.com/modelcontextprotocol/go-sdk`. osapi-mcp uses the same module. The
@@ -56,8 +56,8 @@ API.
 
 `tools/list` gives only the tools whose permission the token has. The client
 puts each tool in the context of the model. At 762741d the input schemas and the
-docs of the 99 tools have 65 KB of JSON, and a `read` token needs 40 of the
-tools. [The tools](#the-tools) has the command that measures them.
+docs of the 99 tools have 65 KB of JSON. A `read` token needs 40 of the tools.
+[The tools](#the-tools) has the command that measures them.
 
 The list does not protect anything. The API request of a call has the same
 header, and its route checks the token again, with its permission and its target
@@ -302,10 +302,11 @@ file holds the token:
 ## In the lab
 
 The controller of the hub serves `/mcp` at the URL that `.lab/config/cli.yaml`
-of osapi-lab names. osapi-lab adds it to the MCP config of the AI agents, with
-the token of the lab. Then an AI agent tests a change through the tools, as a
-customer does. osapi-mcp stays the server of the tools of the lab itself: the
-lock, the integration results, the denials and the pull requests.
+of osapi-lab names. Then osapi-lab adds the URL to the MCP config of the AI
+agents, with the token of the lab. After that, an AI agent tests a change
+through the tools, as a customer does. The osapi-mcp server still serves the
+tools of the lab itself: the lock, the integration results, the denials and the
+pull requests.
 
 ## Order of work
 
@@ -324,8 +325,9 @@ lock, the integration results, the denials and the pull requests.
   bearer tokens and no authorization server. Thus a client that can only use
   OAuth cannot connect, and a client that sends a header can.
 - The other operations of the controller as tools, such as a retry of a job or
-  the admission of an agent. osapi-io/osapi#2019 makes a tool only of a method
-  of a behavior, and the CLI and the API have the rest. A tool of the `secret`
-  group puts a value through the model, and the file upload is multipart.
+  the admission of an agent. Only a method of a behavior becomes a tool
+  (osapi-io/osapi#2019). The CLI and the API have the rest. A tool of the
+  `secret` group puts a value through the model, and the file upload is
+  multipart.
 - Prompts, sampling, subscriptions and the stdio transport.
 - The tools of the lab. [osapi-mcp](../osapi-mcp/server.md) has them.
