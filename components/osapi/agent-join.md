@@ -494,8 +494,11 @@ The controller holds each agent's config in the state bucket, at
 - the log level
 - the interval of the facts
 
-The agent watches its key. A change reaches it at once, with no poll and no
-HTTP, and applies at once. Nothing needs a restart. The config has a version,
+The agent reads its key when it registers at its start, and at each heartbeat,
+every 10 seconds (`heartbeatInterval`). A change thus applies up to 10 seconds
+after its write, with no HTTP. `writeRegistration` calls `applyConfig`
+(`internal/agent/heartbeat.go`), which reads the key with `GetAgentConfig`
+(`internal/agent/config.go`). Nothing needs a restart. The config has a version,
 one more at each change. `osapi client agent get` and the UI show the version
 that the agent runs, and `behind` when the agent does not have the newest one.
 
