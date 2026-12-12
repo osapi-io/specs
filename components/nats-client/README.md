@@ -5,7 +5,7 @@ one constructor and no binary. A consumer keeps one `Client`. Through it, the
 consumer gets these parts of NATS:
 
 - the connection
-- core publish and subscribe
+- core publish, request, reply and subscribe, also in a queue group
 - JetStream streams and consumers
 - key-value buckets
 - object stores
@@ -77,7 +77,7 @@ from a release. No `go.mod` shows that connection.
 Each file has one type with one responsibility.
 
 ```
-types.go             Options, AuthOptions, AuthType, Client
+types.go             Options, AuthOptions, AuthType, Connection, Client
 client.go            New
 connect.go           connecting and authenticating
 connect_wrapper.go   NATSConnWrapper, the only substitutable seam
@@ -85,7 +85,7 @@ connection.go        connection state and lifecycle
 kv.go                key-value buckets and their keys
 objectstore.go       object stores and their objects
 stream.go            streams, durable consumers, and reads of a stream
-messaging.go         publish, subscribe and consume, with handlers that get ctx
+messaging.go         publish, request, respond, subscribe and consume, with handlers that get ctx
 telemetry.go         spans, the metric, and MessageContext
 carrier.go           the trace context in the headers of a message
 mocks/               generated
@@ -159,10 +159,12 @@ records the histogram `nats.client.operation.duration`, also outside a trace.
 The metric never has a key, an object name or a subject. These values have no
 limit, and a subject can name a host.
 
-`Publish` and `PublishCore` put the trace context in the headers of the message.
-`Subscribe` and `Consume` give their handler a `ctx` with that trace. Thus the
-work of a handler is a child of the publish. The headers use the global text map
-propagator, and the consumer sets it.
+`Publish`, `PublishCore`, `Request` and `Respond` put the trace context in the
+headers of the message. `Subscribe`, `QueueSubscribe` and `Consume` give their
+handler a `ctx` with that trace. Thus the work of a handler is a child of the
+publish. A handler that gives its `ctx` to `Respond` makes the reply a child of
+its work. The headers use the global text map propagator, and the consumer sets
+it.
 
 A key, an object, a message or a consumer that is not there is the answer of a
 read, not a failure. A key that exists, or a revision that is not the last one,
@@ -199,51 +201,50 @@ after `Close`, returns `ErrNotConnected`, and a second `Connect` returns
 
 ## What a consumer reads about the connection
 
-This section is the design of osapi-io/osapi#1680. It is not built yet.
-
-`Connection()` returns the state of the connection as one value. It is one
-value, not one method for each field, because osapi reads all the fields at the
-same time, in the heartbeat and in the health status. Thus each interface of
-osapi that reads it has one method, and each mock has one call.
+`Connection()` returns the state of the connection as one value, from
+`connection.go`. osapi reads all the fields at the same time, in the heartbeat
+and in the health status (osapi-io/nats-client#311). Thus it is one value, not
+one method for each field. Each interface of osapi that reads it has one method,
+and each mock has one call.
 
 ```go
 type Connection struct {
-    Configured    []string  // each URL of Options, with no user part
-    URL           string    // the URL of the server that the client is on, with no user part
+    Configured    []string  // the URL of Options
+    URL           string    // the URL of the server that the client is on
     ServerName    string
     ServerID      string
     Addr          string    // the IP address and the port of that server
     Version       string
-    Known         []string  // the URLs of the other servers that the server announced, with no user part
+    Known         []string  // the URLs of the other servers that the server announced
     ReconnectedAt time.Time // the last reconnect, zero before the first
 }
 ```
 
 Before `Connect`, after `Close` and during a reconnect, the fields of the server
-are empty, as nats.go gives them. `Configured` always has the URLs of `Options`.
-The handler that logs each reconnect also keeps its time. nats.go counts the
-reconnects, in `Stats().Reconnects`, and does not keep a time.
+are empty, as nats.go gives them. `Configured` has the URL of `Options`, and is
+empty with no options. The handler that logs each reconnect also keeps its time.
+nats.go counts the reconnects, in `Stats().Reconnects`, and does not keep a
+time.
 
-`Connection()` removes the user part of each URL: the user, and a password or a
-token. `ConnectedUrlRedacted` of nats.go is not sufficient. It replaces only the
-password, and nats.go reads the user of a URL with no password as a token. A
-test connects with a user and a password, and with a token in the URL, and
-checks that no field has either.
+No URL has a user part: no user, no password and no token. `withoutUser` removes
+it from each URL. `ConnectedUrlRedacted` of nats.go is not sufficient. It
+replaces only the password, and nats.go reads the user of a URL with no password
+as a token. Tests connect with a user and a password, and with a token in the
+URL, and check that no field has either.
 
-`NATSConnector` gets the reads of nats.go that `Connection()` needs:
+`NATSConnector` has the reads of nats.go that `Connection()` needs:
 `ConnectedURLRedacted`, `ConnectedServerName`, `ConnectedServerID`,
-`ConnectedAddr` and `DiscoveredServers`. Its names use the Go initialisms, and
-each method calls the method of nats.go, such as `ConnectedUrlRedacted`. The
-value has the URL and the version, so `Client` loses `ConnectedURL()` and
-`ConnectedServerVersion()`. Thus the contract loses two methods, and gets one
-method, `Connection()`, and one type, `Connection`.
+`ConnectedAddr`, `ConnectedServerVersion` and `DiscoveredServers`. Its names use
+the Go initialisms, and each method calls the method of nats.go, such as
+`ConnectedUrlRedacted`. The value has the URL and the version, so `Client` has
+no `ConnectedURL()` and no `ConnectedServerVersion()`.
 [The message bus of osapi](../osapi/transport.md#the-server-that-each-process-is-on)
 tells what osapi shows.
 
 ## The contract
 
 The contract is the exported API of `pkg/client`: the constructor `New`,
-`MessageContext`, 36 `Client` methods and 10 exported types.
+`MessageContext`, 37 `Client` methods and 11 exported types.
 
 An empty bucket is an empty list from `KVKeys` and from `ObjectList`, not an
 error. The two methods agree, and a consumer needs no special case. Everything
@@ -258,15 +259,26 @@ The contract does not promise these things:
 
 ## How big it is
 
-There are 11 files that are not tests in `pkg/client`, and 36 methods on
-`Client`.
+There are 11 files that are not tests in `pkg/client`, 37 methods on `Client`,
+11 exported types and seven pages under `docs/client/`. These commands count
+them, in a checkout of nats-client:
+
+```sh
+git ls-files ':(glob)pkg/client/*.go' | grep -vc '_test\.go$'                              # 11
+git grep -hE '^func \(c \*Client\) [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l  # 37
+git grep -hE '^type [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l               # 11
+git ls-files 'docs/client/*.md' | wc -l                                                   # 7
+```
+
+`:(glob)` keeps `*` in `pkg/client`, so the generated files of `mocks/` are not
+counted.
 
 ## Not covered here
 
 How NATS works. Streams, consumers, key-value and object stores are upstream
 concepts. This page tells what the wrapper does with them.
 
-What each of the 36 methods does. They are the contract. The seven documentation
+What each of the 37 methods does. They are the contract. The seven documentation
 pages under `docs/client/` describe how they operate.
 
 The generated mocks.
