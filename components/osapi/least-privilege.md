@@ -921,6 +921,10 @@ Each step refuses what gives root beyond its purpose, as root:
 - **user and group** refuse UID 0 and GID 0, and each
   [group that gives root](#groups-that-give-root).
 - **sshkey** refuses the keys of root, and each user with UID 0.
+- **ntp** writes only server lines to the file of its sources. Its `write` step
+  checks the file as root before it writes it, as the `write` step of sysctl
+  checks its conf file. Each line is `server <name> iburst`, with the name in
+  the class of `ntp_server`. The step refuses a file with each other line.
 - **process** refuses each PID below 2, the processes of osapi and kernel
   threads. It can stop each other process that `osapi` does not own, such as
   sshd, journald or dbus. Its page and its description say so.
