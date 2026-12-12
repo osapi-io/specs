@@ -78,10 +78,12 @@ import? '.just/remote/go.just'
 
 The consumer gets the module at build time. It does not keep a copy in git. Each
 consumer ignores `.just/` in git. `.just/remote/VERSION` has the commit that the
-last `fetch` got, and `fetch` prints it, so the log of a CI run shows which
-version of the modules it used. The import is optional. Thus the justfile of a
-consumer parses before `just fetch` ran, and a missing module shows as an
-unknown recipe, not as a parse error.
+last `fetch` got. `fetch` prints it, so the log of a CI run shows which version
+of the modules it used.
+
+The import is optional. Thus the justfile of a consumer parses before
+`just fetch` ran, and a missing module shows as an unknown recipe, not as a
+parse error.
 
 Recipes come out and variables go in. Nothing else crosses the boundary: no
 configuration file, no environment contract and no generated file. A consumer
@@ -202,8 +204,8 @@ module declares thirty-one variables. `go_packages` is declared at
 `go-test-name-check` fails on a test file that has no production file of the
 same name in its directory. Each entry of `go_test_name_skip` is a directory or
 the path of one test file. A consumer puts a test file there when the file
-covers a concern that no production file owns, such as a round trip through a
-reader and a writer.
+covers a concern that no production file owns. An example is a round trip
+through a reader and a writer.
 
 `just` takes no configuration.
 
@@ -233,10 +235,11 @@ same formatters.
 
 Thus one tool and one version of each formatter decide the format, in each of
 the three recipes. Before 19 November 2026, golines and gofumpt ran as tools of
-their own. golangci-lint has a fork of golines, `github.com/golangci/golines`,
-and the fork breaks some long lines that `github.com/segmentio/golines` does not
-break. In osapi, 48 files had a different format. Two versions of one formatter
-make a file that one check accepts and the other check refuses.
+their own. The tool golangci-lint has a fork of golines,
+`github.com/golangci/golines`. The fork breaks some long lines that
+`github.com/segmentio/golines` does not break. In osapi, 48 files had a
+different format. Two versions of one formatter make a file that one check
+accepts and the other check refuses.
 
 A consumer of `go` does these things:
 
@@ -289,13 +292,16 @@ fix also changes the list. A consumer with no breaks has no such file. A test
 file states an exception with `//testshape:allow <rule> <reason>`, where the
 rule is `method` or `message`.
 
-`just testshape-test` checks the module. It fails when the module is not tidy,
-not formatted, or breaks its own rules, when `go vet` or a test fails, and when
-the coverage is less than 100%. `just test` runs it, and so does the workflow
-`go.yml`. CI installs the Go version that the `go.mod` of the module names. A
-consumer cannot have a lower Go version than that. Thus the `go.mod` names the
-first release of a Go minor, such as `1.27.0`, and not the patch release that
-the repositories build with.
+`just testshape-test` checks the module. It fails when:
+
+- the module is not tidy, not formatted, or breaks its own rules
+- `go vet` or a test fails
+- the coverage is less than 100%
+
+`just test` runs it, and so does the workflow `go.yml`. CI installs the Go
+version that the `go.mod` of the module names. A consumer cannot have a lower Go
+version than that. Thus the `go.mod` names the first release of a Go minor, such
+as `1.27.0`, and not the patch release that the repositories build with.
 
 The module has a release, and the recipes do not. Go finds a module in a
 subdirectory by a tag that starts with the path of that directory, such as
