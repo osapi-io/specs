@@ -29,8 +29,8 @@ and route each have one provider, for `linux`. Their write methods have no `.On`
 and no `.Limited`. Thus the rule `linux` of `behavior validate` holds. The
 integration suite runs the writes on each VM of the lab.
 
-The owner decided on 6 December 2026 that the family selects the program.
-gohai's `family.Detect` already gives the family, so the selection needs no new
+The owner decided on 6 December 2026 that the family selects the program. The
+`family.Detect` of gohai already gives the family, so the selection needs no new
 read.
 
 The package is `internal/behaviors/network/netconfig`. The directory `network/`
@@ -54,11 +54,11 @@ On `fedora-1` and `opensuse-1`, the profile that is active on the primary
 interface is `Wired connection 1`. NetworkManager made it in
 `/run/NetworkManager/system-connections`, so it is in memory only. Its
 `autoconnect-priority` is -999. The profile that cloud-init wrote in
-`/etc/NetworkManager/system-connections` is not active on either VM. cloud-init
-marks its profile with `org.freedesktop.NetworkManager.origin=cloud-init` in the
-`[user]` group of the file. NetworkManager has `CheckpointCreate`,
-`CheckpointDestroy`, `CheckpointRollback` and `CheckpointAdjustRollbackTimeout`
-on each of the two VMs.
+`/etc/NetworkManager/system-connections` is not active on either VM. In the
+`[user]` group of the file, cloud-init marks its profile with
+`org.freedesktop.NetworkManager.origin=cloud-init`. NetworkManager has
+`CheckpointCreate`, `CheckpointDestroy`, `CheckpointRollback` and
+`CheckpointAdjustRollbackTimeout` on each of the two VMs.
 
 ```sh
 cd ~/git/osapi-io/osapi-lab
@@ -177,11 +177,13 @@ second write reports `changed: false`.
 
 The profile of osapi replaces the profile that was active on the interface. That
 profile is the base profile. At the first write to an interface, the provider
-reads the type and the IP config of the base profile with `nmcli --get-values`,
-as the agent. NetworkManager does not give secrets to that read. The IP config
-of each family is the method, the addresses, the gateway, the DNS servers, the
-search domains, `ignore-auto-dns` and the routes. It also has the MTU and the
-MAC address.
+reads the type and the IP config of the base profile. It uses
+`nmcli --get-values`, as the agent does. NetworkManager does not give secrets to
+that read.
+
+The IP config of each family is the method, the addresses, the gateway, the DNS
+servers, the search domains, `ignore-auto-dns` and the routes. It also has the
+MTU and the MAC address.
 
 The keyfile keeps the base in its `[user]` group, and the input of each part
 next to it. NetworkManager keeps user data and does not use it. A round trip of
@@ -364,7 +366,7 @@ empty list would copy the servers of all interfaces into the profile of `eth0`.
 ## Audit and spans
 
 netconfig adds no audit entry. Each write is a request of dns, interface or
-route, with its audit entry and its chain, such as
+route, with its audit entry and its chain. An example chain is
 `dns update (changed) → netconfig update (changed) → managedfile update (changed)`.
 The confirm, the rollback and the rescue write `pending.confirm`,
 `pending.rollback` and `pending.rescue`, as on netplan. A rollback that
