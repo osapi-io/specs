@@ -218,8 +218,8 @@ connection, to osapi, as the next paragraph tells.
 
 **The effect of a change does not follow the size of the repository.**
 `osapi-justfiles` has one small Go module, and its recipes go to nine
-repositories. `nats-server` has twelve Go files, and it forces a logging
-decision on the largest repository.
+repositories. `nats-server` has few Go files, and it forces a logging decision
+on the largest repository.
 
 **Two repositories wrap the two ends of the same upstream library.** The
 reconnection policy and the logging that a consumer needs are decided in the

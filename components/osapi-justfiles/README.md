@@ -289,6 +289,14 @@ fix also changes the list. A consumer with no breaks has no such file. A test
 file states an exception with `//testshape:allow <rule> <reason>`, where the
 rule is `method` or `message`.
 
+`just testshape-test` checks the module. It fails when the module is not tidy,
+not formatted, or breaks its own rules, when `go vet` or a test fails, and when
+the coverage is less than 100%. `just test` runs it, and so does the workflow
+`go.yml`. CI installs the Go version that the `go.mod` of the module names. A
+consumer cannot have a lower Go version than that. Thus the `go.mod` names the
+first release of a Go minor, such as `1.27.0`, and not the patch release that
+the repositories build with.
+
 The module has a release, and the recipes do not. Go finds a module in a
 subdirectory by a tag that starts with the path of that directory, such as
 `go/testshape/v0.1.0`. A tag such as `v0.1.0` gives it no version. A change to
