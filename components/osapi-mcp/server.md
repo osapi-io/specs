@@ -75,6 +75,7 @@ sets it:
 | `telemetry.tracing.otlp_endpoint` | `--otlp-endpoint`   | none                    | the OTLP gRPC endpoint that gets the spans, such as `localhost:4317` |
 | `telemetry.tracing.tls.enabled`   | `--otlp-tls`        | `false`                 | connect to that endpoint with TLS                                    |
 | `callers.acting`                  | none, only the file | none                    | the callers of the tailnet that may use a tool that changes the lab  |
+| `callers.owners`                  | none, only the file | none                    | the callers of the tailnet that may approve a request                |
 
 The environment variable of a key has the key in upper case, with `_` for each
 `.`: `OSAPI_MCP_SERVER_PORT`. A path that is not absolute is from `lab.dir`.
@@ -123,6 +124,45 @@ has one audit line, with the refusal as its error.
 A name of a node belongs to one machine of the tailnet at a time. Remove the
 entry of a machine that you remove from the tailnet, because a different machine
 can then get its name.
+
+### Who may approve
+
+`teardown` records a request and runs nothing. The request has the session that
+holds the lab and the caller that made it. Its ID is the ID of a run, and it
+waits in `.lab/runs/<id>/run.json` with the status `requested`. The caller gives
+the ID to an owner.
+
+`approve` starts the run of a request. Only a caller of the tailnet that
+`callers.owners` lists may use it, in the form of `callers.acting`:
+
+```yaml
+callers:
+  owners:
+    - node: phone
+      login: alice@example.com
+```
+
+The list is empty by default, and then `teardown` makes no request. The server
+refuses an approval in each of these cases:
+
+- The caller is a process of the driver, because the agents run there. This is
+  true on loopback, and also when the process calls a tailnet address of the
+  driver itself.
+- The caller is the one that made the request.
+- The request is older than one hour, or its run started before. Its status is
+  then `expired`, or the status of the run.
+- The session of the request does not hold the lab any more, or a run is in
+  progress.
+
+`run_status` gives an owner the caller that made the request. No other caller
+gets it.
+
+An entry names a machine, and not a person. Each process of that machine can
+approve, also an agent that runs there. Thus an owner lists a machine with no
+agent, such as a phone, and not the hub.
+
+The approval is a limit for the callers of the tools. A process of the user on
+the driver can run `just teardown` without the server.
 
 Each call of a tool writes one line of JSON to the audit log. The line has the
 time, the caller, the address, the tool, the input, the outcome, the error and
@@ -184,7 +224,8 @@ tool.<name>                      each call of a tool, kind server
 ├─ feedback.add, feedback.list   the notes
 ├─ run.put, run.get              the record of a run, or of a command of vm_exec
 ├─ audit.write                   the audit line
-└─ run.bump, run.int             the run in the background
+└─ run.bump, run.int,            the run in the background
+   run.teardown
    ├─ exec mise                  each recipe, which mise runs with just
    └─ run.put                    the record of its end
 ```
@@ -232,19 +273,21 @@ not answer does not stop a call.
 | `lab_session`   | take or give back, name                  | the lock after the call                                                                                  |
 | `bump`          | session, targets, worktree of osapi      | the run, with its ID                                                                                     |
 | `int`           | session, VMs, clients, worktree of osapi | the run, with its ID                                                                                     |
-| `run_status`    | run ID                                   | the status of the run, its times, and the last 20 lines of its output                                    |
+| `run_status`    | run ID                                   | the status of the run or the request, its times, and the last 20 lines of its output                     |
 | `vm_exec`       | VM, command                              | the exit code, the first 64 KiB of the output, and the ID of the record of the command                   |
+| `teardown`      | session                                  | the request, with its ID; nothing runs                                                                   |
+| `approve`       | request ID                               | the run of the request                                                                                   |
 
 `lab_session`, `bump` and `int` change the lab. `vm_exec` runs a command on a
 VM, and the server handles it as a tool that changes the lab. `feedback` adds a
 note to its file and changes nothing else. Each other tool only reads.
 
-No tool runs `teardown` or changes a security setting of the lab, such as the
-firewall or the sudo rules. The tools for those come later
-(osapi-io/osapi-mcp#5), and only record a request. A request runs after an
-approve call from a caller that `callers.owners` lists, in the form of
-`callers.acting`. The list does not have the driver, and a call on loopback
-cannot approve. Thus an agent cannot approve its own request.
+`teardown` removes the lab only after [an owner approves it](#who-may-approve).
+
+No tool changes a security setting of the lab, such as the firewall or the sudo
+rules. The only recipe for one, `just firewall-sudoers`, asks for the sudo
+password of the driver. The server has no terminal and does not have that
+password. A person runs the recipe.
 
 `lab_status` reads the lock on the hub over `ssh -F .lab/ssh/config lab-hub`.
 The `client` role writes the `lab-hub` host into that config. A part that the
@@ -419,8 +462,8 @@ or the environment of a process of a different user. A secret in the arguments
 of a process is open to the command, as to each user of that VM. A secret in a
 file that is readable for all is open too.
 
-A command that needs root, the journal or the network waits for the approval of
-an owner (osapi-io/osapi-mcp#5).
+No tool runs a command that needs root, the journal or the network. A person
+does that with `just ssh`.
 
 ### The text of the command
 
