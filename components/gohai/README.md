@@ -12,10 +12,10 @@ collector has one category. `ls pkg/gohai/collectors` lists them.
 
 ## Where it sits
 
-gohai is the read layer of osapi: what osapi detects or reads on a host comes
-from gohai, and a read that osapi needs and gohai lacks goes into gohai.
+gohai is the read layer of osapi. What osapi detects or reads on a host comes
+from gohai. A read that osapi needs and gohai lacks goes into gohai.
 [How they fit together](../../ARCHITECTURE.md) has the decision and where the
-move is now. osapi imports gohai for the family of a host, and its other reads
+move is now. For the family of a host, osapi imports gohai, and its other reads
 follow.
 
 One more connection exists, and no `go.mod` records it. The build of gohai gets
@@ -153,10 +153,11 @@ the process that runs gohai.
 The registry adds the declared dependencies of each requested collector
 (`expandWithDeps`). It starts a collector when each of its dependencies has
 finished. It does not wait for a level of collectors to finish. Thus a dependent
-does not wait for a slow collector that it does not need, and collectors with no
-path between them run at the same time. `topoLevels` finds a dependency cycle
-and the collectors with no dependency, which start first. It does not set when
-the other collectors start.
+does not wait for a slow collector that it does not need. Collectors with no
+path between them run at the same time.
+
+`topoLevels` finds a dependency cycle and the collectors with no dependency,
+which start first. It does not set when the other collectors start.
 
 The order comes from `Dependencies`. It never comes from the order of
 registration or of the request. Thus a caller cannot put work in order with the
@@ -175,10 +176,10 @@ and run `just generate`. Do not edit `builtins.gen.go`, because the next
 `registerBuiltins` returns the error of a collector that does not register, and
 `gohai.New` returns it. `TestBuiltinCollectors` in `pkg/gohai` checks the lists
 that the generator does not write. It fails when a collector has no `Facts`
-field that `Facts.set` fills, when a field of `Facts` has no collector, or when
-a collector has no schema property or no page under `docs/collectors`. It also
-fails when a source field of a collector does not get the source that the caller
-gave.
+field that `Facts.set` fills, or when a field of `Facts` has no collector.
+Likewise it fails when a collector has no schema property or no page under
+`docs/collectors`. It also fails when a source field of a collector does not get
+the source that the caller gave.
 
 ## The SDK API (`pkg/gohai`)
 
@@ -206,18 +207,18 @@ collectors that finished.
 `New` takes one option type, and each option has a meaning for it.
 `WithCategory` takes `collector.Category` values.
 
-The description of each collector is not in the SDK. `internal/catalog` has it:
+The description of each collector is not in the SDK. `internal/catalog` has it.
 `Specs`, `Spec`, `Field` and `Reads` give its fields, how a caller builds it and
-what it reads on each platform, and `Registry` gives the sorted names and the
+what it reads on each platform. `Registry` gives the sorted names and the
 categories, for the flags of the CLI. A program gets the same output from the
 command, which it mounts with `cmd.NewCollectorCommand(path)`.
 
 `internal/spec` holds what each command group tells an author or an agent, as
 `internal/guide` of osapi does. The collector group and the extension group each
-declare a `Spec`, the terms of what the group describes, and `Checks`, each rule
-with its fix, one time. `spec get` prints the `Spec`, and the help and the
-problems of `validate` read the `Checks`. Thus the rules come from the binary,
-not from a page or a skill.
+declare two things one time: a `Spec` and `Checks`. The `Spec` has the terms of
+what the group describes. `Checks` has each rule with its fix. `spec get` prints
+the `Spec`, and the help and the problems of `validate` read the `Checks`. Thus
+the rules come from the binary, not from a page or a skill.
 
 Each collector package exports its `Info`, `New` and `NewWith`, which return a
 `collector.Collector`. Its variants, such as `linux` and `darwin`, are not
@@ -250,8 +251,8 @@ who adds it to the build, and by `go.sum` and the checksum database.
 ### Write and register it
 
 `collector.New(name, category, collect, opts...)` makes an extension, an
-`*Of[T]`. `collect` is a `func(ctx, src source.Sources, prior) (*T, error)`, so
-`T`, the type of the fact, comes from the function, and the compiler refuses a
+`*Of[T]`. `collect` is a `func(ctx, src source.Sources, prior) (*T, error)`.
+Thus `T`, the type of the fact, comes from the function. The compiler refuses a
 function that returns another type. The function reads the host only through
 `src`. gohai sets no field of the extension by reflection. `collector.OptIn()`
 and `collector.DependsOn(...)` change its default and its dependencies.
@@ -259,17 +260,21 @@ and `collector.DependsOn(...)` change its default and its dependencies.
 The `init` of the package of the extension calls `gohai.Register(ext)`. Then
 each `gohai.New` of the binary has the extension, and the CLI lists, collects
 and validates it. `Register` is the one global state of gohai, as `sql.Register`
-is the one of `database/sql`: an import that registers is how a binary gets a
+is the one of `database/sql`. An import that registers is how a binary gets a
 module that no code names. `Register` runs in `init`, so it returns no error,
-and gohai code does not panic. `gohai.New` checks each registered extension, and
-returns the error. For a nil extension, and for two registered extensions with
-one name, such as two modules that use one name, the error names
-`gohai.Register` as its cause. `gohai.WithExtension(ext)` adds an extension to
-one `Gohai` only. An extension that both register adds one time.
+and gohai code does not panic.
+
+`gohai.New` checks each registered extension, and returns the error. For a nil
+extension, and for two registered extensions with one name, the error names
+`gohai.Register` as its cause. An example is two modules that use one name.
+`gohai.WithExtension(ext)` adds an extension to one `Gohai` only. An extension
+that both register adds one time.
 
 The name is in lower case and has one dot. A built-in name has no dot, so the
-two cannot meet. `gohai.New` refuses a nil extension, a name of another form, a
-category that is not a `collector.Category` constant, a nil collect function,
+two cannot meet.
+
+`gohai.New` refuses a nil extension, a name of another form, and a category that
+is not a `collector.Category` constant. It also refuses a nil collect function,
 and a name that is already registered. It also refuses a dependency that is not
 registered, a dependency on the extension itself, and a dependency cycle. Thus
 `Collect` does not find these errors after it started, and it does not lose the
@@ -280,20 +285,21 @@ method, so only an `Of` that `New` made is one.
 
 A caller reads the fact typed, through the extension:
 `info, err := raid.From(facts)`. `From` gives nil and no error when the facts
-have no fact of the extension, and an error when the fact does not decode as a
-`T`. `From` reads by a `collector.Key`, and only `New` makes a key. Thus no
+have no fact of the extension. It gives an error when the fact does not decode
+as a `T`. `From` reads by a `collector.Key`, and only `New` makes a key. Thus no
 caller reads the fact of an extension by a string. `From` also reads facts that
 come back from JSON.
 
 `Facts` keeps the fact of an extension as JSON. Thus `From` gives a copy of the
 value that the collect function returned, after a JSON round trip, also in the
 process that ran it. A field with the tag `json:"-"` comes back empty, and a
-`time.Time` loses its monotonic clock reading. `From` decodes as `encoding/json`
-does: a field of the JSON that `T` does not have is ignored, and a field of `T`
-that the JSON does not have stays zero. Thus an extension with a different `T`
-over the same name reads that fact with no error, and gets zero values. The
-guard is the name: `gohai.New` refuses two extensions with one name, so a run
-has one `T` for each name.
+`time.Time` loses its monotonic clock reading.
+
+`From` decodes as `encoding/json` does. A field of the JSON that `T` does not
+have is ignored. A field of `T` that the JSON does not have stays zero. Thus an
+extension with a different `T` over the same name reads that fact with no error,
+and gets zero values. The guard is the name: `gohai.New` refuses two extensions
+with one name, so a run has one `T` for each name.
 
 The built-ins keep their typed fields of `Facts`. The JSON of `Facts` has the
 fact of an extension at the top level, under its name, next to the built-ins. A
@@ -317,26 +323,31 @@ runs them:
 
 The rules of an extension are `extensiontest.Rules`, and
 `extensiontest.Problems` applies them. They are the checks of `gohai.New`, and
-one more: the fact is a struct that has a JSON Schema, and each exported field,
-also in an embedded or a nested struct, has a json tag that is not `json:"-"`,
-because `From` gives the fact after a JSON round trip. Two rules are about the
-code of the extension, and `extensiontest.SourceProblems` checks them: no
-`panic` and no helper that panics, and no read of the host around `src`, such as
-a file read of `os`, `os/exec`, a client of `net/http`, a lookup of `net` or
-`time.Now`. It loads the code with `go/packages` and resolves each name with
-`go/types`. Thus a parameter called `time` is not a problem, and a dot import of
-`os` is. The rules are in the public `extensiontest` package so that the test of
-an extension checks them too: `extensiontest.Check(t, ext)` fails the test with
-the fix of each rule that the extension breaks. `go test` runs a test in the
+one more. The fact is a struct that has a JSON Schema. Each exported field, also
+in an embedded or a nested struct, has a json tag that is not `json:"-"`. The
+reason is that `From` gives the fact after a JSON round trip.
+
+Two rules are about the code of the extension, and
+`extensiontest.SourceProblems` checks them. The first rule is that the code has
+no `panic` and no helper that panics. The second rule is that the code has no
+read of the host around `src`. Examples are a file read of `os`, `os/exec`, a
+client of `net/http`, a lookup of `net` or `time.Now`. It loads the code with
+`go/packages` and resolves each name with `go/types`. Thus a parameter called
+`time` is not a problem, and a dot import of `os` is.
+
+The rules are in the public `extensiontest` package so that the test of an
+extension checks them too. `extensiontest.Check(t, ext)` fails the test with the
+fix of each rule that the extension breaks. `go test` runs a test in the
 directory of its package. `Check` reads the code of that package, and of each
-package of the same module that it or its tests import, and gives the file and
-line of each problem. `go list` picks the files, so a file that a build
-constraint leaves out, a package `main`, a test file and generated code are not
-read. Thus `go test` fails on a `panic` also when the module changes its lint
-config. Package `gohai` keeps only `Register`, `Extensions` and `BuiltinNames`
-for extensions, so the SDK that runs facts stays small. `internal/spec` gives
-the CLI the same rules. `cmd.NewExtensionCommand(path)` is exported, as
-`cmd.NewCollectorCommand` is.
+package of the same module that it or its tests import. It gives the file and
+line of each problem.
+
+`go list` picks the files. Thus a file that a build constraint leaves out, a
+package `main`, a test file and generated code are not read. Thus `go test`
+fails on a `panic` also when the module changes its lint config. Package `gohai`
+keeps only `Register`, `Extensions` and `BuiltinNames` for extensions, so the
+SDK that runs facts stays small. `internal/spec` gives the CLI the same rules.
+`cmd.NewExtensionCommand(path)` is exported, as `cmd.NewCollectorCommand` is.
 
 The binary has its skills. `gohai skill list|get|install` serves them, as
 `osapi skill` serves the skills of osapi. `install` writes them into a
@@ -359,9 +370,10 @@ is necessary. To upgrade gohai, a person changes its version in `go.mod`.
 
 The files come from `internal/skeleton/template/`. It is a directory of files
 that [gosod](https://github.com/leaanthony/gosod) renders with Go
-`text/template`: the name, the module, the package and the Go name of the
-extension, and the gohai version, or a `replace` for a checkout. The Go files of
-the template end in `.tmpl`, so the gohai module does not build them.
+`text/template`. The data are the name, the module, the package and the Go name
+of the extension. They also have the gohai version, or a `replace` for a
+checkout. The Go files of the template end in `.tmpl`, so the gohai module does
+not build them.
 
 Each file has one of three owners:
 
@@ -373,18 +385,18 @@ Each file has one of three owners:
 
 Thus init also works in a repository that has its own `README.md` or
 `AGENTS.md`. After it writes the files, init runs `go mod tidy` and
-`go tool gohai skill install --tool claude --tool codex` in the module, so the
+`go tool gohai skill install --tool claude --tool codex` in the module. Thus the
 gohai of `go.mod` writes the managed files. The CI workflow of the module runs
 `go test ./...`, golangci-lint and `go tool gohai skill install --check`.
-`TestInitBuildsAndTests` in gohai runs init with the `go` command, then the
-commands that a person runs next and each step of the CI workflow, with no
+`TestInitBuildsAndTests` in gohai runs init with the `go` command. Then it runs
+the commands that a person runs next and each step of the CI workflow, with no
 change to the module.
 
-init refuses a name whose Go package does not build or cannot be imported: a
-keyword, a name that Go declares, `main` and `init`, and a name that the code of
-the template already has. The CI workflow of the template pins its actions and
-golangci-lint. `TestTemplatePinsAgree` wants them to be the pins of gohai, and
-Dependabot bumps the actions of the template with those of gohai.
+init refuses a name whose Go package does not build or cannot be imported. Such
+a name is a keyword, a name that Go declares, `main` and `init`, and a name that
+the code of the template already has. The CI workflow of the template pins its
+actions and golangci-lint. `TestTemplatePinsAgree` wants them to be the pins of
+gohai, and Dependabot bumps the actions of the template with those of gohai.
 
 ### Its schema
 
@@ -396,10 +408,11 @@ A binary that does not have the extension compiled in can check its fact only
 from a schema file. `validate.WriteExtensionSchema` writes the schema of `T` to
 `<vendor>.<name>.schema.json`. `gohai validate --extension-schemas <path>` reads
 those files, from a file or a directory, and you can give the flag more than one
-time. `validate.WithExtensionSchemas` gives `validate.JSON` the same check. With
-an extension in the binary, the flag or the option, each extension fact must
-agree with the schema that has its name, and an extension fact with no schema is
-an error. Without them, an extension fact passes with each value.
+time. `validate.WithExtensionSchemas` gives `validate.JSON` the same check.
+
+With an extension in the binary, the flag or the option, each extension fact
+must agree with the schema that has its name. An extension fact with no schema
+is an error. Without them, an extension fact passes with each value.
 
 ## Output
 
@@ -418,9 +431,8 @@ There are two numbers. Each one is correct for a different question.
 **64 implemented.** `ls -d pkg/gohai/collectors/*/ | wc -l`.
 
 **67 in the catalog.** These are the 64 implemented rows, each with a link to a
-page, and three entries that are deliberately not implemented: `rackspace`,
-`softlayer` and `eucalyptus`. They have no link, a tombstone marker and no
-package.
+page. Three entries are deliberately not implemented: `rackspace`, `softlayer`
+and `eucalyptus`. They have no link, a tombstone marker and no package.
 
 ```sh
 grep -cE '^\| (\[|[a-z])' docs/collectors/README.md   # 67, both kinds of row
@@ -458,7 +470,7 @@ when that collector finished first. Which collector finishes first can change
 from one run to the next, and nothing warns about it. Declare what you read.
 
 **A default run has 21 of the 64 collectors, and says nothing about the
-others.** `DefaultEnabled` returns false for the other 43, such as ssh host
+others.** `DefaultEnabled` returns false for the other 43. Examples are ssh host
 keys, the full package inventory, the full service list and each cloud
 collector. A consumer who expects one of those in a default run gets no value
 and no error. Those collectors did not run, so they have no status.
