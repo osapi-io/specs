@@ -841,7 +841,8 @@ A run in the cluster mode does these steps:
 3. Three `nats-server` processes start on `hub-1`, at the version that `go.mod`
    of osapi pins. They have the `resolver.conf` of osapi, and a certificate of
    one CA that the role makes. The role deletes the key of the CA after it
-   signs.
+   signs. Both certificates are good for ten years. A new tailnet name of the
+   hub needs `just rebuild hub-1`, which makes new ones and joins each agent.
 4. The controller gets the three URLs, the CA and `nats.replicas: 3`, and the
    run calls `osapi nats setup`.
 5. Each agent joins again, with a join string that has the three addresses. It
