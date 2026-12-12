@@ -415,10 +415,12 @@ writes netplan. [The network config of a host](network-config.md) is the design
 of the writes of dns, interface and route on each family.
 
 **dns** (osapi-io/osapi#988). gohai reads it on each platform. It writes through
-`netplan`, an internal behavior that writes a file under `/etc/netplan`,
-validates it with `netplan generate`, and applies it (osapi-io/osapi#987). When
-`netplan generate` refuses the file, the file gets back its old content, or
-`netplan` removes a new file. An `update` takes servers or search domains, or
+`netconfig`, an internal behavior
+([The network config of a host](network-config.md)). On the Debian family, its
+netplan provider writes a file under `/etc/netplan`, validates it with
+`netplan generate`, and applies it (osapi-io/osapi#987, osapi-io/osapi#2229).
+When `netplan generate` refuses the file, the file gets back its old content, or
+the provider removes a new file. An `update` takes servers or search domains, or
 both. The rule `required_without` refuses an update with neither at the API
 (osapi-io/osapi#2273).
 
@@ -458,16 +460,16 @@ A `dummy` goes under `dummy-devices` in the file of osapi, such as
 `/etc/netplan/osapi-osapi0.yaml`, and `netplan apply` makes the link. Thus a
 `dummy` does not have to be on the host. A `create` of a dummy that osapi
 configures gives `changed: false`. `netplan status` gives the type
-`dummy-device` for a dummy, and the `netplan` behavior puts it in
-`dummy-devices`. Thus dns and route write on a dummy under the same section. If
-they wrote it under `ethernets`, `netplan generate` would refuse the file with
-"changes device type".
+`dummy-device` for a dummy, and the netplan provider puts it in `dummy-devices`.
+Thus dns and route write on a dummy under the same section. If they wrote it
+under `ethernets`, `netplan generate` would refuse the file with "changes device
+type".
 
 `delete` of a dummy removes the file, runs `netplan apply`, and then removes the
 link with `ip link delete`. On the lab, with netplan 1.1.2, `netplan apply` left
 the link after its file went. netplan 0.107 added `dummy-devices`, and Debian 12
 has netplan 0.106. On an older netplan, `netplan generate` refuses the key. The
-`netplan` behavior puts the output of `netplan generate` in its error. The
+netplan provider puts the output of `netplan generate` in its error. The
 interface behavior adds that the netplan of the host does not have
 `dummy-devices`. Each VM of the lab has netplan 1.1.2.
 
