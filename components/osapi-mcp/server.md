@@ -89,8 +89,19 @@ caller, the address, the tool, the input, the outcome, the error and the time
 that it took. For a tailnet caller, the caller is the login, the node and its
 tags. A tagged node has no login, and its tags name it. For a loopback caller,
 it is the local user, the process ID and the command. A call whose line the
-server cannot write fails. A call that the input schema refuses has no line
-(osapi-io/osapi-mcp#2).
+server cannot write fails.
+
+The line is for a call: the server writes it when MCP reads a `tools/call`
+request in a session. A request that is refused before that runs no tool and has
+no line.
+
+A call can reach the server and not its tool, because the input schema does not
+permit it or because no tool has its name. Its line has the caller, but nothing
+that the caller made up. Nobody knows what is in such a call, and it can be a
+secret. Thus the input is the names of the arguments that the tool has, and a
+count of the others. The error tells which of the two refusals it was, and does
+not repeat the schema error, which has the value. For a tool that the server
+does not have, the line has no tool and no input.
 
 ## The tools
 
