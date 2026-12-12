@@ -341,6 +341,8 @@ the state `pending` for the file, not `drifted`.
 
 - A behavior other than netplan. Each one that uses the rescue path declares
   what it snapshots and the command that applies the restored state.
+  [The network config of a host](network-config.md) has the design of the rescue
+  with NetworkManager.
 - The other declared calls of an agent that is not root.
   [Least privilege](least-privilege.md) has them. This page has the three calls
   of the rescue and check units.
