@@ -83,6 +83,18 @@ An entry whose write did not make its file is not sent. A file that does not
 parse goes to `audit.pending.bad`, with a warning in the log. `audit.Pending` in
 `internal/audit` does this for each process (osapi-io/osapi#2219, #2238).
 
+A process can write the same file again after its first start, such as a key
+that rotates. `Pending.Make` keys a first-start entry by its file alone.
+`Pending.Rewrite` keys an entry by the file and by the fingerprint of the file
+after the write. The fingerprint is `audit.Fingerprint`, the SHA-256 of the
+content. `Send` sends a rewrite entry only when the file has that fingerprint.
+Thus a second write keeps its own entry while the first waits, and a start does
+not send the entry of older content (osapi-io/osapi#2255).
+
+A running process sends the entry right after its write, with `Send`. The next
+start sends an entry that did not go. The follower of the controller's key in
+NATS keys each write of a key file by the fingerprint of its PEM.
+
 The switch of the controller to its next key writes `key.rotate`, of the actor
 `system`, the user `controller` and the target `controller`. The summary has the
 fingerprints of the previous key and the new key. The switch writes it after it
