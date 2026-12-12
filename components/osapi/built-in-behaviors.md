@@ -587,10 +587,11 @@ because a provider runs each command through `h.Exec`.
   the host can read.
 - A container or an image that the host has is not made or pulled again, and
   reports `changed: false`. A pull compares the image ID before and after it.
-- `exec` is an action with `.Always()`. The agent refuses it unless
-  `agent.command.enabled` is true: `h.CommandEnabled` has that setting.
-  `RunPrivilegedCmdFull` gives `exec` the standard output, the standard error
-  and the exit code. An exit code that is not 0 is a result, not a failure.
+- `exec` is an action with `.Always()`. The agent refuses it unless the enabled
+  list of the broker names `command`: `h.CommandEnabled` reads the list at each
+  call. `RunPrivilegedCmdFull` in the `exec` step gives `exec` the standard
+  output, the standard error and the exit code. An exit code that is not 0 is a
+  result, not a failure.
 - `exec` has `.PermitAs(types.VerbExec)`, so its permission is `docker:exec`,
   which only the admin role gets. `start` and `stop` keep `docker:execute`, and
   the `pull` of image has `image:execute`. The operator role gets both
@@ -710,13 +711,17 @@ permission is `command:execute`, for the admin role only. `shell` has
 under Command in the UI.
 
 The caller names the program, so `Runs(behavior.AnyProgram)` declares each
-program. `h.Exec.RunCmdFull` runs a program as the user of the agent, in a
-directory and with a timeout. It returns the output, the error output and the
-exit code apart. `Exits` gives the exit code of a command on the fake host. The
-provider refuses each command when `host.Host.CommandEnabled` is false, as
-docker `exec` does, with the same `host.ErrCommandDisabled`. The generated probe
-found that a command that starts with `-` got to `/bin/sh -c` as an option. Thus
-the command field of each method has `startsnotwith=-`.
+program. Each method sends the privileged step `run` to the broker with
+`host.Escalate`. Thus a command runs as root, never as the user of the agent
+([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
+The step runs the program with `h.Exec.RunCmdFull`, in a directory and with a
+timeout. It returns the output, the error output and the exit code apart.
+`Exits` gives the exit code of a command on the fake host. When the enabled list
+does not name `command`, `host.Host.CommandEnabled` is false. Then the provider
+refuses each command. docker `exec` does the same, with the same
+`host.ErrCommandDisabled`. The generated probe found that a command that starts
+with `-` got to `/bin/sh -c` as an option. Thus the command field of each method
+has `startsnotwith=-`.
 
 ## What this page does not cover
 
