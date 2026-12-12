@@ -154,9 +154,9 @@ repository, `just test` is fast, and it is the gate.
 Do not run checks while you edit. Run them one time, before the commit:
 
 - `go test -cover` on each package that you changed.
-- The format checks on the files that the branch changes against `origin/main`:
-  `gofumpt -l` and the `golines` dry run on Go files, and `md-fmt-check`,
-  `docs-fmt-check` and `react-fmt-check` for the other files. Run
+- The format checks of the kinds of file that the branch changes against
+  `origin/main`: `just go-fmt-check` for Go files, and `just md-fmt-check`,
+  `just docs-fmt-check` and `just react-fmt-check` for the other files. Run
   `go tool golangci-lint run` on the changed packages. CI found unformatted
   files that an edit script changed on osapi #710, #718, #721 and #887.
 - When you move or delete a route or a command in osapi, record the
