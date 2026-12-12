@@ -66,12 +66,13 @@ December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
   ([Validation](#validation-happens-before-the-process-starts)).
 
   The spec has the keys of each component in `config`, with the names of
-  `osapi config` ([The Cluster spec](reconcilers.md#the-cluster-spec)). The
-  request of `install update` has the keys of each role of the host. The agent
-  writes the file of each component from two parts: the NATS settings that the
-  file has now, and the keys of the spec. It validates the file as the start of
-  the component does. A file that fails the check stays as it was, and the job
-  fails with the error.
+  `osapi config` and each value as text
+  ([The Cluster spec](reconcilers.md#the-cluster-spec)). The request of
+  `install update` has the keys of each role of the host. The agent writes the
+  file of each component from two parts: the NATS settings that the file has
+  now, and the keys of the spec. It validates the file as the start of the
+  component does. A file that fails the check stays as it was, and the job fails
+  with the error.
 
 - **A key that applies at once.** Such a key is in a bucket that only the
   controller writes when NATS has users or an operator. The controller signs it.
