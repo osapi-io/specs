@@ -1026,10 +1026,23 @@ is not in the `docker` group. They return the fields that `list` and `get` show,
 and the names of the environment variables, never their values.
 
 A read step reads only the paths that its behavior writes, and opens no link.
-The `sum` step of file reads a path only when it matches a pattern of its
-`Writes`. It gives whether the path is there, whether it is a directory, and the
-SHA-256 of a regular file. It does not give the content. It streams the file, so
-a file larger than 1 MiB has a hash too.
+The `sum` step of file and the `stat` step of directory refuse each path that is
+not absolute and clean. The `sum` step reads a path only when it matches a
+pattern of its `Writes`. It gives whether the path is there, whether it is a
+directory, and the SHA-256 of a regular file. It does not give the content. It
+streams the file, so a file larger than 1 MiB has a hash too.
+
+The `sum` step also takes a SHA-256 to match, and gives `matches`: whether the
+content has that SHA-256. A path of `RootOnlyReads`, such as `/etc/ssl/private`
+or a path under `/root`, needs that SHA-256. For such a path, the step gives
+only `matches`, the mode and the owner, never the SHA-256 of the content. It
+refuses such a path with no SHA-256 (`ErrRootOnly`). The status of file gives
+the step the SHA-256 of its record, and compares by `matches`. Thus a file that
+file deployed to such a path is in sync or drifted, and a drifted one has no
+SHA-256 in the status.
+
+The `stat` step of directory gives only the mode and the owner. Thus it reads
+each clean path, also a path of `RootOnlyReads`.
 
 The `Writes` of file is `*`. Thus `file get` calls the step only for a path that
 file deployed, from its own record. An operator can call `file get`. For each
