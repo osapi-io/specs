@@ -112,7 +112,7 @@ each question. It has defaults for a user with no preference.
 The skill gives a procedure and decisions. It is not a catalog. The platform
 describes itself. Thus the skill sends an agent to `behavior list`,
 `behavior get` and `go doc` to learn what each behavior, building block and
-option is, and to believe them over the skill.
+option is. It tells the agent to believe them over the skill.
 
 The [MCP server](mcp.md), a design, has the same rule. It makes each tool from
 the registry when the controller starts, and keeps no copy that can become
@@ -132,11 +132,12 @@ the CLI, is in its own `references/`. The agent loads a reference only when a
 step sends it there. The docs site can move or change, and the skill does not
 see that. Thus the skill does not depend on the site.
 
-- `references/services.md` tells how a behavior uses the platform. It covers
-  each service that a provider gets (filesystem, commands, files that osapi
-  owns, secrets and settings), how the fake host replaces it in tests, which
-  provider to copy for each kind of state, and the input checks that the probes
-  enforce.
+- `references/services.md` tells how a behavior uses the platform. It covers:
+  - each service that a provider gets (filesystem, commands, files that osapi
+    owns, secrets and settings)
+  - how the fake host replaces it in tests
+  - which provider to copy for each kind of state
+  - the input checks that the probes enforce
 
 The docs site links to these files and does not keep a copy. `SKILL.md` adds the
 questions that select the pattern. Examples are: where is the truth about the
@@ -171,7 +172,7 @@ The requests cover these cases:
 The first run of the internal behavior found that the fake host could not model
 state that a program keeps. `PrintsAfter` now does this. The build of a behavior
 in a group found that `osapi dsl behavior create` could not write a behavior in
-its group, and `--group` did this. osapi-io/osapi#1258 removed the groups and
+its group. `--group` did this. Then osapi-io/osapi#1258 removed the groups and
 `--group`. The eval now builds a child of the interface, with `Of`.
 
 The tool loads `SKILL.md` when a request matches its description. A reference
@@ -250,11 +251,12 @@ of the CLI, so its tests run in memory.
 
 ## What will surprise somebody
 
-**The skill and the binary can be different on a different machine.** The skill
-in a repository comes from the `osapi` that last ran `skill install`. An agent
-that runs a newer `osapi` reads older advice until somebody runs `skill install`
-again. The section in the instructions file names the version that wrote it.
-That is the only signal.
+**The skill and the binary can be different on a different machine.**
+
+The skill in a repository comes from the `osapi` that last ran `skill install`.
+An agent that runs a newer `osapi` reads older advice until somebody runs
+`skill install` again. The section in the instructions file names the version
+that wrote it. That is the only signal.
 
 **Codex reads `.agents/skills`, not `.codex/`.** That is the path of the shared
 agent-skills layout. swamp also writes it for Codex.
