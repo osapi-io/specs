@@ -1,10 +1,10 @@
 # The network config of a host
 
-This page is the design of osapi-io/osapi#2002. osapi-io/osapi#2229 built
-`netconfig` with its netplan provider. osapi-io/osapi#2233 built the rescue with
-a checkpoint of NetworkManager. The rest is not built: the NetworkManager
-provider (osapi-io/osapi#2234). In parallel, it is osapi-io/gohai#846, then
-osapi-io/osapi#2235.
+This page is the design of osapi-io/osapi#2002. Most of it is built. The
+behavior `netconfig` and its netplan provider are osapi-io/osapi#2229. The
+rescue with a checkpoint of NetworkManager is osapi-io/osapi#2233. The
+NetworkManager provider is osapi-io/osapi#2234. The rest is not built:
+osapi-io/gohai#846, then osapi-io/osapi#2235.
 
 `netconfig` is an internal behavior. It writes the network config of an
 interface and applies it, with one provider for each family of Linux. The
@@ -24,13 +24,10 @@ provider of the host makes the files of its program. Thus each of the three has
 one provider, which calls `netconfig`, for `debian` and `linux`. The route
 behavior reads its routes with `netconfig get`, so it parses no netplan YAML.
 
-`netconfig` has a provider for the Debian family only, until the NetworkManager
-provider (osapi-io/osapi#2234). Until then, the eight write methods of the three
-behaviors keep `.On(behavior.PlatformDebian)` and `.Limited(netconfig.Limited)`.
-Thus on `fedora-1` and `opensuse-1` the agent reports `skipped` for each of
-them. With that provider, the write methods lose `.On` and `.Limited`, and the
-rule `linux` of `behavior validate` holds. The integration suite then runs the
-writes on each VM.
+`netconfig` has a provider for each family. The eight write methods of the three
+behaviors have no `.On` and no `.Limited`, and each has an example for each
+provider. Thus the rule `linux` of `behavior validate` holds, and the
+integration suite runs the writes on each VM.
 
 The owner decided on 6 December 2026 that the family selects the program. The
 `family.Detect` of gohai already gives the family, so the selection needs no new
@@ -152,10 +149,9 @@ puts a dummy in `dummy-devices`. After the delete of a dummy, it runs
 Its pending change uses the check unit and the rescue unit of
 [pending changes](pending-changes.md). The root calls `generate`, `apply`,
 `check` and `ip link delete` are `RootOnPlatform(behavior.PlatformDebian, ...)`,
-because the provider for `linux` comes with osapi-io/osapi#2234. The calls
-`rescue-start` and `rescue-stop` serve each provider. The rescue keys its
-rescuer by the platform of the provider, which it takes from the family of the
-host.
+because the provider for `linux` uses `nmcli`. The calls `rescue-start` and
+`rescue-stop` serve each provider. The rescue keys its rescuer by the platform
+of the provider, which it takes from the family of the host.
 
 ## The NetworkManager provider
 
@@ -216,10 +212,12 @@ profile can be in memory only, as on `fedora-1` and `opensuse-1`, and `/run` is
 empty after a reboot.
 
 The provider refuses a base profile with a setting that osapi does not copy.
-These are a type other than ethernet, a port of a bond or a bridge, and 802.1X.
-The error tells the operator to give the interface a config of osapi first, with
-`interface create`. The netplan provider refuses an interface that a match
-defines in the same way. A dummy that osapi makes has no base profile.
+These are a type other than ethernet or dummy, a port of a bond or a bridge, and
+802.1X. It also refuses a dns or a routes part of an interface with no active
+profile. A config part needs no base. The error tells the operator to give the
+interface a config of osapi first, with `interface create`. The netplan provider
+refuses an interface that a match defines in the same way. A dummy that osapi
+makes has no base profile.
 
 Thus the provider writes an ethernet interface and a dummy. The owner selected
 these two kinds for the first build on 11 December 2026. A bridge, a bond and a
@@ -233,14 +231,18 @@ After the write, the provider runs two root calls:
 1. `nmcli connection load /etc/NetworkManager/system-connections/osapi-<name>.nmconnection`
 2. `nmcli connection up id osapi-<name>`
 
-NetworkManager checks the profile when it loads it. When it refuses the profile,
-the provider puts back the old content of the file, or removes a new file. The
-netplan provider does the same when `netplan generate` refuses a netplan file.
-When the last part of an interface goes, the provider removes the keyfile and
-loads its path again. NetworkManager then drops the profile, removes a dummy
-that the profile made, and connects the interface with its next profile. A mutex
-holds one change at a time on the host, as `applying` does in the netplan
-provider.
+NetworkManager checks the profile when it loads it. `nmcli connection load`
+exits 0 when NetworkManager refuses a keyfile, and prints "Could not load file
+<path>" to its standard error. Thus the provider reads that text. When
+NetworkManager refuses the profile, the provider puts back the old content of
+the file, or removes a new file. The netplan provider does the same when
+`netplan generate` refuses a netplan file. The file code of netconfig takes the
+program of the family. Thus the pending flow, the put back and the records are
+the same on each family. When the last part of an interface goes, the provider
+removes the keyfile and loads its path again. NetworkManager then drops the
+profile, removes a dummy that the profile made, and connects the interface with
+its next profile. A mutex holds one change at a time on the host, as `applying`
+does in the netplan provider.
 
 The provider declares:
 
@@ -254,10 +256,12 @@ The provider declares:
 | `RunsOnPlatform(linux, "nmcli")`                                |                      | the agent and the integration test need it    |
 
 The argument of `load` and `up` is a literal and the `interface_name` classes,
-as the `ip link delete` call of interface has now. A call of `nmcli` needs no
-path of `/etc`: it talks to NetworkManager on the system bus, and the unit of a
-call permits `AF_UNIX`. The agent only reads from NetworkManager, with `nmcli`
-as its own user. The broker does each change
+as the `ip link delete` call of interface has. `nmcli` is in
+`internal/rootpath`, and in the program model of the policy of the agent, with
+the system bus of NetworkManager. A call of `nmcli` needs no path of `/etc`: it
+talks to NetworkManager on the system bus, and the unit of a call permits
+`AF_UNIX`. The agent only reads from NetworkManager, with `nmcli` as its own
+user. The broker does each change
 ([D-Bus and polkit](dbus-and-polkit.md#the-decision)), and `opensuse-1` has no
 polkit.
 
@@ -419,23 +423,21 @@ says they run on the Debian family only.
 - The `build-a-behavior` skill of osapi names `netplan` as an example of an
   internal behavior. It names `netconfig`.
 
-## What the build measures on the lab
+## What the build measured on the lab
 
-The design depends on these facts. Each one needs a write on `fedora-1` or
-`opensuse-1`, so the build measures each one before the code that uses it:
+osapi-io/osapi#2234 measured these on `fedora-1`, with Fedora 42, NetworkManager
+1.52 and SELinux enforcing:
 
-- `nmcli connection load` exits with an error for a keyfile that NetworkManager
-  refuses.
-- `nmcli connection load` of a removed keyfile drops its profile, and
-  NetworkManager connects the interface with its next profile.
-- `CheckpointRollback` puts back the profile that was active on the device, and
-  its addresses, routes and DNS.
-- `DELETE_NEW_CONNECTIONS` acts on each profile, not only on the devices of the
-  checkpoint.
-- The SELinux module of osapi lets the step write in
-  `/etc/NetworkManager/system-connections`, whose type is
-  `NetworkManager_etc_rw_t`. `ausearch -m avc` on `fedora-1` shows no denial.
+- `nmcli connection load` of a refused keyfile exits 0, and prints "Could not
+  load file <path>".
+- `nmcli connection load` of a removed keyfile drops its profile and its dummy.
+  The device goes back to its next profile in 5 s.
 - `ethernet.mtu` sets the MTU of a dummy.
+- `nmcli -g` writes each `:` of a value as `\:`.
+
+The same measures on `opensuse-1` are not done. `ausearch -m avc` after the
+writes of osapi, for the type `NetworkManager_etc_rw_t` of
+`/etc/NetworkManager/system-connections`, is not done either.
 
 osapi-io/osapi#2233 measured the checkpoint on a lab VM of Fedora 42, with
 NetworkManager 1.52 and a dummy. `CheckpointRollback` put back the address of
