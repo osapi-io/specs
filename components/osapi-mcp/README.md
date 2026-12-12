@@ -26,9 +26,9 @@ gets the `go`, `just` and `md` modules from
 
 ## Read about it
 
-| Subject                 | What it answers                                                              |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| [The server](server.md) | Where it runs, its config, who may call, the audit, and what each tool reads |
+| Subject                 | What it answers                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| [The server](server.md) | Where it runs, its config, who may call, the audit, the spans, and what each tool reads |
 
 ## The package layout
 
@@ -43,6 +43,7 @@ gets the `go`, `just` and `md` modules from
 | `internal/caller`    | The caller, as the audit records it                                       |
 | `internal/audit`     | The audit log                                                             |
 | `internal/feedback`  | The notes of the `feedback` tool                                          |
+| `internal/tracing`   | The spans, and the OTLP endpoint that gets them                           |
 | `internal/command`   | The commands that the tools run                                           |
 | `internal/pattern`   | The regular expressions, compiled one time                                |
 | `internal/cli`       | The theme, the banner and the help of the CLI, as in gohai                |
