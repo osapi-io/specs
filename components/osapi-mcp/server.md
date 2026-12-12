@@ -57,17 +57,18 @@ sets it: a flag, an environment variable with the prefix `OSAPI_MCP_`, the file
 that `--config` (`-f`) names, and the default. `--debug` and `--config` are
 flags of each command. The other flags are flags of `serve`.
 
-| Key                               | Flag              | Default                 | Is                                                                   |
-| --------------------------------- | ----------------- | ----------------------- | -------------------------------------------------------------------- |
-| `debug`                           | `--debug` (`-d`)  | `false`                 | log at the debug level                                               |
-| `lab.dir`                         | `--lab-dir`       | `.`                     | the checkout of osapi-lab, with its `.lab`                           |
-| `lab.hub_state`                   | `--hub-state`     | `.osapi-lab`            | the state directory of the lab on the hub                            |
-| `server.port`                     | `--port`          | `8765`                  | the port on each address                                             |
-| `github.owner`                    | `--github-owner`  | `osapi-io`              | the owner whose pull requests it reads                               |
-| `audit.path`                      | `--audit`         | `.lab/mcp/audit.log`    | the audit log, from `lab.dir`                                        |
-| `feedback.path`                   | `--feedback`      | `.lab/mcp/feedback.log` | the notes of `feedback`, from `lab.dir`                              |
-| `telemetry.tracing.otlp_endpoint` | `--otlp-endpoint` | none                    | the OTLP gRPC endpoint that gets the spans, such as `localhost:4317` |
-| `telemetry.tracing.tls.enabled`   | `--otlp-tls`      | `false`                 | connect to that endpoint with TLS                                    |
+| Key                               | Flag                | Default                 | Is                                                                   |
+| --------------------------------- | ------------------- | ----------------------- | -------------------------------------------------------------------- |
+| `debug`                           | `--debug` (`-d`)    | `false`                 | log at the debug level                                               |
+| `lab.dir`                         | `--lab-dir`         | `.`                     | the checkout of osapi-lab, with its `.lab`                           |
+| `lab.hub_state`                   | `--hub-state`       | `.osapi-lab`            | the state directory of the lab on the hub                            |
+| `server.port`                     | `--port`            | `8765`                  | the port on each address                                             |
+| `github.owner`                    | `--github-owner`    | `osapi-io`              | the owner whose pull requests it reads                               |
+| `audit.path`                      | `--audit`           | `.lab/mcp/audit.log`    | the audit log, from `lab.dir`                                        |
+| `feedback.path`                   | `--feedback`        | `.lab/mcp/feedback.log` | the notes of `feedback`, from `lab.dir`                              |
+| `telemetry.tracing.otlp_endpoint` | `--otlp-endpoint`   | none                    | the OTLP gRPC endpoint that gets the spans, such as `localhost:4317` |
+| `telemetry.tracing.tls.enabled`   | `--otlp-tls`        | `false`                 | connect to that endpoint with TLS                                    |
+| `callers.acting`                  | none, only the file | none                    | the callers of the tailnet that may use a tool that changes the lab  |
 
 The environment variable of a key has the key in upper case, with `_` for each
 `.`: `OSAPI_MCP_SERVER_PORT`. A path that is not absolute is from `lab.dir`.
@@ -86,6 +87,30 @@ caller cannot give itself a different name.
 Each process of the user on the driver can call on loopback. Thus for a tool
 that acts, the audit log is the only record of who called it. A tool that
 changes the lab tells that in its description.
+
+### Who may act
+
+Each caller may use a tool that only reads, and `feedback`. Only two kinds of
+callers may use a tool that changes the lab, such as `bump`. One is a process of
+the driver. The other is a caller of the tailnet that `callers.acting` lists:
+
+```yaml
+callers:
+  acting:
+    - node: laptop
+      login: alice@example.com
+    - tags: ["tag:ci"]
+```
+
+The list is empty by default. An entry names a node and its login, or the tags
+of a tagged node, which must have each of them. The login alone names no caller,
+because each node of a user has it. The server does not start with such an
+entry. Each other caller gets a refusal before the tool does anything. The call
+has one audit line, with the refusal as its error.
+
+A name of a node belongs to one machine of the tailnet at a time. Remove the
+entry of a machine that you remove from the tailnet, because a different machine
+can then get its name.
 
 Each call of a tool writes one line of JSON to the audit log: the time, the
 caller, the address, the tool, the input, the outcome, the error and the time
@@ -201,9 +226,9 @@ gives its output.
 No tool runs `teardown` or changes a security setting of the lab, such as the
 firewall or the sudo rules. The tools for those come later
 (osapi-io/osapi-mcp#5), and only record a request. A request runs after an
-approve call from a Tailscale identity on an allow list of owners. The list does
-not have the driver, and a call on loopback cannot approve. Thus an agent cannot
-approve its own request.
+approve call from a caller that `callers.owners` lists, in the form of
+`callers.acting`. The list does not have the driver, and a call on loopback
+cannot approve. Thus an agent cannot approve its own request.
 
 `lab_status` reads the lock on the hub over `ssh -F .lab/ssh/config lab-hub`.
 The `client` role writes the `lab-hub` host into that config. A part that the
@@ -281,6 +306,12 @@ A run continues after its call ends. The server keeps it in `.lab/runs/<id>/`:
 `int/` has the logs of the suite, which `LAB_INT_DIR` of `just int` puts there.
 The directory has the mode 0700, and `run.json` and `log` have the mode 0600. A
 record can have what a caller typed, and a log has what the recipe printed.
+
+Each caller that has the ID of a `bump` or an `int` can read that run with
+`run_status`. It gets the session, the targets, the path of the checkout, the
+status, the times and the last 20 lines of the output. The ID has a random part,
+so a caller cannot guess the ID of a run that a different caller started. But
+the ID is not a secret: the audit log has it.
 
 The server writes `run.json` before the recipe starts, and replaces it when the
 recipe ends. When the server stops, launchd stops its run too. Then its record
