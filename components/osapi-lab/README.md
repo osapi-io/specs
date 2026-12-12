@@ -291,16 +291,15 @@ this order:
   the run acts on.
 - **`lab_agent`** copies the linux build to `/usr/local/bin/osapi` on each VM
   that the run updates. On each VM that the run updates or clones, it then runs
-  `osapi install --agent --privileged <each behavior>` of the build, and
-  restarts `osapi-agent`, as [On each VM](#on-each-vm) says. It also restarts
-  the agent when the agent runs a binary that a copy replaced, which
-  `/proc/<pid>/exe` shows as deleted. Thus a run that stopped after the copy and
-  before the restart leaves the restart to the next run. In a `restart`, it only
-  restarts the agent.
+  `osapi install --agent --privileged <each behavior>` of the build, as
+  [On each VM](#on-each-vm) says. The install restarts the agent when the build
+  is new. The role restarts the agent when it runs a binary that a copy
+  replaced, which `/proc/<pid>/exe` shows as deleted. Thus a run that stopped
+  after the copy and before the restart leaves the restart to the next run. In a
+  `restart`, it only restarts the agent.
 - **`fleet_ready`** waits until the controller reports each agent of the run as
-  `Ready`. For an agent that `lab_agent` restarted, it waits for a process with
-  a new `started_at`. If an agent does not come back in 3 minutes, the run
-  fails.
+  `Ready`. For an agent that the run restarted, it waits for a process with a
+  new `started_at`. If an agent does not come back in 3 minutes, the run fails.
 - **`vm_check`** checks each VM of the run for a fault that a `Ready` agent does
   not show, as [Checks on each VM](#checks-on-each-vm) tells.
 - **`client`** writes the configs on your machine, and **`nats_consumers`**
@@ -511,14 +510,13 @@ the group `vms_install`, and the role runs there too. The role:
    bounding set), the socket and the service of the root broker
    ([The root broker](../osapi/least-privilege.md#the-root-broker)), the enabled
    list and the units of the rescue.
-3. Gives `osapi` the state of an older agent. A VM that upgrades in place, such
-   as `debian-lts`, has its keys where its old agent kept them: a root agent in
-   `/etc/osapi/pki/agent`, an earlier `osapi` agent in `/var/lib/osapi/pki` with
-   its pending changes in `/var/lib/osapi/pending`. The role moves them to
-   `/var/lib/osapi/agent`, which the controller admitted, and writes the new
-   path of the creds file in the join record. The key directory keeps the group
-   `osapi-admin` and mode 2750. Root keeps `/var/lib/osapi`.
-4. Restarts the agent.
+3. Reads from the JSON of the install if it changed the VM, and if it restarted
+   the agent. The install gives `osapi` the config that the image wrote as root.
+   It restarts the agent only when the binary, the config or a unit changed.
+   Thus a second `deploy` changes nothing on `debian-lts`
+   (osapi-io/osapi-lab#153).
+4. Restarts the agent in a `restart`, or when the agent still runs a binary that
+   a copy replaced.
 
 The broker starts from the binary on disk at each connection, so it has the
 declarations of the new build at once. The `osapi` user has no sudo rule. The
@@ -713,12 +711,14 @@ both:
   agent reports `ConsumersUnavailable` (osapi-io/osapi#1181)
 
 Thus `debian-lts` has `upgrade_in_place: true` in `group_vars/all.yml`. It is
-cloned one time. After that, each deploy copies the new build into it and
-restarts its agent, as an operator upgrades a host. It keeps its machine ID, the
-KV records of its agent, its file state, its consumers and its job history. This
+cloned one time. After that, each deploy copies a new build into it and restarts
+its agent, as an operator upgrades a host. It keeps its machine ID, the KV
+records of its agent, its file state, its consumers and its job history. This
 breaks the rule that a VM is its image, for one VM only. It keeps the config and
 the packages of its first image. A change to `packer/` does not get to it. The
-units of osapi do: `lab_agent` installs them with the build on each run.
+units of osapi do: `lab_agent` runs the install of the build on each deploy.
+When a build cannot use the state of the one before it, the install can refuse,
+and only `just rebuild debian-lts` helps (osapi-io/osapi-lab#144).
 `just rebuild debian-lts` bakes its image again and replaces it, so a person can
 reset it. `fleet_ready` and `nats_consumers` check it as they check the other
 VMs (osapi-io/osapi-lab#49).
