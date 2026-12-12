@@ -26,8 +26,8 @@ does not use swamp must also get this from osapi.
 
 ## The idea: a workflow is data, and the binary already knows the vocabulary
 
-The osapi binary has all of the behaviors in it: the name, the input type, the
-validation rules, the permission and the docs of each method.
+The osapi binary has all of the behaviors in it. It has the name, the input
+type, the validation rules, the permission and the docs of each method.
 `osapi dsl behavior get --json` prints them. Thus a workflow does not need to be
 code. It can be a file that names methods:
 
