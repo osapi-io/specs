@@ -23,10 +23,13 @@ A [behavior](behaviors.md) does not declare permissions. osapi makes the
 permission of each method from the definition:
 
 - the resource is the name of the behavior, or of its parent for a child
-- the verb is `read` for a `Read` method, `write` for a `Write` method,
-  `execute` for an `Action`, such as a service restart, and the verb of
-  `.PermitAs(verb)` for an `Action` that has it: `exec` for docker exec, and
-  `shell` for command shell, whose `.Shell()` is `.PermitAs(types.VerbShell)`
+- the verb is:
+  - `read` for a `Read` method
+  - `write` for a `Write` method
+  - `execute` for an `Action`, such as a service restart
+  - the verb of `.PermitAs(verb)` for an `Action` that has it: `exec` for docker
+    exec, and `shell` for command shell, whose `.Shell()` is
+    `.PermitAs(types.VerbShell)`
 
 The `get` of sysctl needs `sysctl:read`, and the `get` of dns needs `dns:read`.
 `osapi dsl behavior get --name <name>` lists them.
@@ -121,10 +124,10 @@ two short lists of `auditor` and `observer`.
 The verbs separate the two kinds of change. `write` changes what a host is
 configured to be: a file, a package, a sysctl value. `execute` makes something
 happen and changes no configuration: a restart, a signal, a reboot. An action of
-a behavior has the permission `<name>:execute`, and is a write in each other
-way: a modify job and an output that reports `changed`. Thus an operator
-restarts a service and cannot change its unit file, and automation changes the
-unit file and cannot restart it.
+a behavior has the permission `<name>:execute`. It is a write in each other way:
+a modify job and an output that reports `changed`. Thus an operator restarts a
+service and cannot change its unit file, and automation changes the unit file
+and cannot restart it.
 
 A permission is admin only when its verb is `shell` or `exec`, or when a method
 that needs it is marked `AdminOnly()`:
@@ -145,11 +148,12 @@ becomes admin only. A write or an action reaches root when its behavior, or a
 behavior that it uses, has a declared root call or a privileged step. The
 permissions that this adds, and what `automation` and `operator` lose, are in
 [Who may call a privileged write](least-privilege.md#who-may-call-a-privileged-write).
-Admin only is a property of the permission, not of the method: when one method
-of `sysctl:write` reaches root, `sysctl:write` is admin only, and
-`authtoken.Check` refuses methods of one permission with different marks. A
-permission that stays open to the other roles says why, with
-`.NotAdminOnly("<reason>")` on each method that uses it.
+
+Admin only is a property of the permission, not of the method. When one method
+of `sysctl:write` reaches root, `sysctl:write` is admin only. `authtoken.Check`
+refuses methods of one permission with different marks. A permission that stays
+open to the other roles says why, with `.NotAdminOnly("<reason>")` on each
+method that uses it.
 
 `schedule:write` is admin only from `AdminOnly()` on the create, update and
 delete methods of the schedule behavior (osapi-io/osapi#1106). `command:execute`
@@ -162,13 +166,14 @@ Each method that needs a permission marks `AdminOnly()` the same.
 admin only on one method and not on another.
 
 An action can have a verb of its own, with `.PermitAs(verb)`. The docker
-behavior needs it (osapi-io/osapi#1136). docker start and stop are actions of
-the `docker` behavior, so they share `docker:execute`, and the `operator` role
-gets it. docker exec runs any command in a container. With
-`.PermitAs(types.VerbExec)`, its permission is `docker:exec`, which only the
-admin role gets. Without it, exec shares `docker:execute`, and `authtoken.Check`
-makes start and stop admin only too, because one permission cannot be admin only
-on one method and not on another.
+behavior needs it (osapi-io/osapi#1136). The docker commands start and stop are
+actions of the `docker` behavior, so they share `docker:execute`. The `operator`
+role gets it. docker exec runs any command in a container.
+
+With `.PermitAs(types.VerbExec)`, its permission is `docker:exec`, which only
+the admin role gets. Without it, exec shares `docker:execute`, and
+`authtoken.Check` makes start and stop admin only too. This is because one
+permission cannot be admin only on one method and not on another.
 
 `.PermitAs` takes only a verb that only the admin role gets: `types.VerbShell`
 or `types.VerbExec`. A verb that a different role gets, such as
@@ -183,9 +188,13 @@ or a bind mount is also refused when `agent.command.enabled` is false, with
 `host.ErrCommandDisabled`, the same as docker exec.
 
 `file:write`, `package:write` and `sysctl:write` are with `automation` today.
-Each of them can reach root: a file can be a unit or a sudoers entry, a package
-runs install scripts, and a sysctl value can weaken the kernel. With
-osapi-io/osapi#1907 they become admin only, and `automation` loses them. A
+Each of them can reach root:
+
+- a file can be a unit or a sudoers entry
+- a package runs install scripts
+- a sysctl value can weaken the kernel
+
+With osapi-io/osapi#1907 they become admin only, and `automation` loses them. A
 deployment that trusts a program as root gives them back with a custom role that
 names them, and the audit log shows that grant.
 
@@ -209,12 +218,13 @@ action takes a secret ([Vaults](vaults.md#the-secret-endpoint-group)).
 `catalog:read` is in each built-in role. The UI loads the catalog after sign-in
 and shows no page without it ([the UI](ui.md#the-catalog)). Thus each role that
 uses the UI needs it, `observer` too. It is the default permission of the GET of
-the `catalog` group, so the rule gives it to `operator`, `automation` and
-`read`, and the lists of `auditor` and `observer` name it. Two other choices
-were possible. `health:read` is in each built-in role too, but it names a
-different resource, and a role that may read the health could then read the
-catalog. An option of the endpoint DSL that lets each token call a method needs
-no permission, but the DSL does not have it, and a custom role could then not
+the `catalog` group. Thus the rule gives it to `operator`, `automation` and
+`read`, and the lists of `auditor` and `observer` name it.
+
+Two other choices were possible. `health:read` is in each built-in role too, but
+it names a different resource. A role that may read the health could then read
+the catalog. An option of the endpoint DSL that lets each token call a method
+needs no permission, but the DSL does not have it. A custom role could then not
 refuse the catalog. A custom role that uses the UI names `catalog:read`.
 
 Not covered yet: a token limited to some hosts (osapi-io/osapi#1116), and a
@@ -251,7 +261,7 @@ removes that permission.
 `automation` and `read`. A custom role and the direct permissions of a token get
 each permission that they name, also an admin-only one. That is how a deployment
 gives a privileged write to a role other than `admin`. With osapi-io/osapi#1907,
-`role get` and `role list` mark such a permission as a privileged grant, and the
+`role get` and `role list` mark such a permission as a privileged grant. The
 controller audits the grant when it loads the role or issues the token.
 
 `HasPermission` is then a map lookup. There is no wildcard, no inheritance at
@@ -294,15 +304,17 @@ the catalog endpoint, at run time ([the UI](ui.md#the-catalog)).
 docs site from `RolePermissions`.
 
 Before osapi-io/osapi#1059, an endpoint group's permission reached a role only
-when a person added it to `builtinPermissions` and to `builtinRolePermissions`,
-and the admin-only set was the difference between two hand lists.
+when a person added it to `builtinPermissions` and to `builtinRolePermissions`.
+The admin-only set was the difference between two hand lists.
 `builtinRolePermissions` is gone. The roles that the rule makes are the same as
 those lists made. A test compared all three before and after the change.
 
 A permission that nothing declares gives no signal at runtime. A handler checks
 it, no role has it, and each call gets 403. Thus `authtoken.Check` fails a test
-when an endpoint method names a permission that nothing declares, or when one
-method marks a permission `AdminOnly()` and another method does not.
+when:
+
+- an endpoint method names a permission that nothing declares
+- one method marks a permission `AdminOnly()` and another method does not
 
 A custom role in `controller.api.security.roles` is a name and a list of
 permissions, for each deployment. The config does not load when a permission of
@@ -316,8 +328,8 @@ updated by hand. It now points to `osapi controller role list`. That command
 prints the list from the binary, so it cannot be out of date.
 
 **Select by the possible damage, not by the endpoint group.** If two operations
-can do different amounts of damage, they need two permissions, also if their
-shape is the same. That is why `command:shell` is separate from
+can do different amounts of damage, they need two permissions. This holds also
+if their shape is the same. That is why `command:shell` is separate from
 `command:execute`.
 
 ## A token's target scope
@@ -331,14 +343,19 @@ scope, because they are not hosts.
 
 `validation.InScope` compares a target with the scope:
 
-- **A label target** is in the scope when a label of the scope has the same key,
-  and its value is the same or above the value of the target. `group:web` covers
-  `group:web.dev`. It does not cover `group:webapp`. This is the same prefix
-  rule that routes a label target to the agents.
+- **A label target** is in the scope when both of these are true:
+
+  - a label of the scope has the same key
+  - its value is the same or above the value of the target
+
+  `group:web` covers `group:web.dev`. It does not cover `group:webapp`. This is
+  the same prefix rule that routes a label target to the agents.
+
 - **A host target** is in the scope when the scope names the host. It is also in
   the scope when the agent that the target resolves to has a label that a label
   of the scope covers. The resolution is `ResolveTarget`, so a machine ID and a
   hostname give the same result.
+
 - **`_all` and `_any`** are never in a scope. They reach each agent, or an agent
   that NATS selects, and a scope cannot limit them.
 
@@ -363,13 +380,12 @@ target and `authtoken.InScope` accepts that target:
   trace only when a span records a target and each target is in the scope.
 
 **The rule fails closed.** A record with no target, or with the target `_all` or
-`_any`, is hidden from a scoped token, because it can tell about hosts outside
-the scope. A list leaves out each hidden record, and its totals and status
-counts include only the records that the token sees. A get of a hidden record
-gets 404, the same as a record that does not exist. A delete or a retry of a
-hidden job also gets 404, because for the token the job does not exist. A retry
-checks its new target first, so its 403 does not tell whether the old job
-exists.
+`_any`, is hidden from a scoped token. It can tell about hosts outside the
+scope. A list leaves out each hidden record, and its totals and status counts
+include only the records that the token sees. A get of a hidden record gets 404,
+the same as a record that does not exist. A delete or a retry of a hidden job
+also gets 404, because for the token the job does not exist. A retry checks its
+new target first, so its 403 does not tell whether the old job exists.
 
 ## The keys that sign a token
 
@@ -388,13 +404,13 @@ controller:
 ```
 
 - **The first key signs.** `osapi controller token generate` signs with the
-  first key of the list, and puts its `id` in the `kid` header of the token.
-  Thus the newest key goes first.
+  first key of the list. It puts its `id` in the `kid` header of the token. Thus
+  the newest key goes first.
 - **Each key verifies.** The middleware reads the `kid` of the token and
   verifies the signature with the key that has that `id`. It does not try each
   key.
 - **A token with no `kid`, or with a `kid` that the list does not have, gets
-  401.** Thus a token stops when you remove its key. A token from before the
+  401**. Thus a token stops when you remove its key. A token from before the
   list had no `kid`, and the controller refuses it too.
 
 `osapi controller token validate` shows the `kid` with the claims, so you can
@@ -402,10 +418,14 @@ see which key signed a token before you remove the key. `internal/authtoken` has
 the two sides: `Generate` takes one `authtoken.Key`, and `Validate` takes
 `authtoken.Keys` and puts the `kid` in the claims as `KeyID`.
 
-The config does not load when the list is empty, when two keys have the same
-`id`, or when a key has fewer than 32 characters. The rules are `required`,
-`unique=ID` and `signing_key`. A problem names the key by its index, such as
-`controller.api.security.signing_keys[1].key`.
+The config does not load when:
+
+- the list is empty
+- two keys have the same `id`
+- a key has fewer than 32 characters
+
+The rules are `required`, `unique=ID` and `signing_key`. A problem names the key
+by its index, such as `controller.api.security.signing_keys[1].key`.
 
 To change the key with no outage:
 
