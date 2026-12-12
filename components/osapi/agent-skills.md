@@ -114,9 +114,9 @@ describes itself. Thus the skill sends an agent to `behavior list`,
 `behavior get` and `go doc` to learn what each behavior, building block and
 option is, and to believe them over the skill.
 
-osapi has no MCP server for the same reason. The registry makes one easy to
-write. But the CLI help and `behavior get` are sufficient for an agent, and a
-second interface is a second thing to keep consistent.
+The [MCP server](mcp.md), a design, has the same rule. It makes each tool from
+the registry when the controller starts, and keeps no copy that can become
+different from the routes.
 
 If a capability is not there, the agent reports the gap. The skill does not list
 gaps before they occur. For example, the `apptoken` eval found that
