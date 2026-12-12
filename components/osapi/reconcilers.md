@@ -7,32 +7,29 @@ behavior on an agent. The pattern of osapi is the same as the pattern of the
 controllers of Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
-The framework, the reconciler DSL, `osapi client reconciler` and six reconcilers
-are built: `hostname`, `revocation`, `conditions`, `stalemachine`,
-`controllerkey` and `pendingconfirm`. Cluster,
-[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and the move of the
-two other loops are not.
+The framework, the reconciler DSL, `osapi client reconciler`,
+[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and seven
+reconcilers are built. The reconcilers are `hostname`, `revocation`,
+`conditions`, `stale-machine`, `controller-key`, `pending-confirm` and
+`nats-cert`. Cluster and the move of the enrollment watcher are not.
 
 ## Why a framework
 
-The controller has eight loops that keep a state. Six are reconcilers. The
-controller starts each of the other two with `background`, in
-`internal/controller`. Each one is written by hand, and has its own way to
-watch, to retry and to stop:
+The controller has eight loops that keep a state. Seven are reconcilers. The
+controller starts the other one with `background`, in `internal/controller`. It
+is written by hand, and has its own way to watch, to retry and to stop:
 
-| Loop               | Package                            | Watches               |
-| ------------------ | ---------------------------------- | --------------------- |
-| NATS certificate   | `internal/controller/certrotation` | a timer of 10 seconds |
-| Enrollment watcher | `internal/controller/admission`    | the enrollment bucket |
+| Loop | Package | Watches |
+| ---- | ------- | ------- |
 
-These faults are common to them:
+| Enrollment watcher | `internal/controller/admission` | the enrollment bucket |
+
+It has these faults:
 
 - `background` logs the error of a loop that stops, and starts nothing again.
-- No loop has a leader. Each loop runs in each controller process, and two
-  controllers do the same work two times. Only the state of the NATS certificate
-  has a guard, which `KVCreate` makes one time.
-- A person cannot see a loop. No command lists the loops or tells what each one
-  did last.
+- It has no leader. It runs in each controller process, and two controllers do
+  the same work two times.
+- A person cannot see it. No command lists it or tells what it did last.
 
 The framework gives each reconciler the same queue, retry, lock, status and
 tests. A new reconciler then has only its own logic.
@@ -430,10 +427,12 @@ The owner decided these on 12 December 2026:
 
 ### osapi cluster apply
 
-osapi-io/osapi#1955 builds this. It is not built. `osapi cluster apply` puts an
-agent on each host of the file that has none, over SSH, and then writes the spec
-to the controller. SSH is the path only before a host has an agent. After that,
-the reconciler works through the agent. The model is k0sctl.
+osapi-io/osapi#2266 built the bootstrap over SSH. The write of the spec waits
+for the Cluster reconciler (osapi-io/osapi#2267).
+`osapi cluster apply --file <file>` puts an agent on each host of the file that
+has none, over SSH. Then it writes the spec to the controller. SSH is the path
+only before a host has an agent. After that, the reconciler works through the
+agent. The model is k0sctl.
 
 ```yaml
 url: https://ops.example.com
@@ -445,16 +444,18 @@ hosts:
 
 The command runs on the computer of a person, in this order:
 
-1. It validates the file before it connects to a host. Until osapi-io/osapi#1991
-   is built, the host with `controller` also has `nats`, and the command refuses
-   a file that puts them on two hosts.
+1. It validates the file before it connects to a host. One host has
+   `controller`, and until osapi-io/osapi#1991 is built, it also has `nats`. No
+   other host has `nats`, each host has `agent`, and no address is there two
+   times. A key that the file does not know is refused.
 2. It connects to each host with `golang.org/x/crypto/ssh`, which osapi already
-   has in `go.mod`. The key of each host must be in `~/.ssh/known_hosts`,
-   because the session carries a join string and an admin token. The user is
-   root, or has sudo with no password: the command runs `sudo -n`, and a prompt
-   fails it.
-3. It copies the binary of its own version to each host that does not have it.
-   The paragraph after these steps tells where the binary comes from.
+   has in `go.mod`, through the package `internal/sshexec`. The key of each host
+   must be in `~/.ssh/known_hosts`, because the session carries a join string
+   and an admin token. The user is root, or has sudo with no password: the
+   command runs `sudo -n`, and a prompt fails it.
+3. It copies its own binary to each host that does not have this build, as root,
+   from the standard input of the session. It refuses a host of a different OS
+   or CPU, until osapi-io/osapi#2269 is built.
 4. On the host with `controller`, it runs `sudo osapi install --url <url>`.
    Then, in the same session, it makes the first admin token and a join token
    with one use for each other host.
@@ -474,19 +475,32 @@ The command runs on the computer of a person, in this order:
    block: the controller does not connect to a host.
 9. It prints the URL, the admin token and the revision of the spec.
 
-The computer of the person often has a different OS or CPU from the host. Thus
-the command takes the binary from a `binaries` map in the file, from
-`linux/amd64` or `linux/arm64` to a path, when the file has one. Else it
-downloads the binary of the same release, and checks it against the
-`checksums.txt` of the release. A release thus needs no map, and a build of a
-branch still installs. The owner decided this on 11 December 2026. The same
-binaries go to the object store, for the upgrades that the reconciler makes
-([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+Steps 6 to 8 wait for osapi-io/osapi#2267. Until then, the command prints the
+URL, the admin token and the state of each host after step 5.
 
-A second run connects only to a host with no admitted agent. It writes the spec
-again, and the reconciler upgrades and fixes each other host through its agent.
-`osapi cluster reset` runs `sudo osapi uninstall --purge` over SSH on each host:
-the agents first, and the host of the controller last. It needs no controller.
+The computer of the person often has a different OS or CPU from the host. Thus a
+`binaries` map comes to the file with osapi-io/osapi#2269. It maps `linux/amd64`
+or `linux/arm64` to a path. The command then takes the binary from the map, when
+the file has one. Else it downloads the binary of the same release, and checks
+it against the `checksums.txt` of the release. A release thus needs no map, and
+a build of a branch still installs. The owner decided this on 11 December 2026.
+The same binaries go to the object store, for the upgrades that the reconciler
+makes ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+
+A second run skips a host that has the config of an agent, so it installs only a
+new host. The command reads that over SSH. An admission record has the hostname
+of an agent, not the address of the file, so the controller cannot tell it.
+After osapi-io/osapi#2267, the second run writes the spec again, and the
+reconciler upgrades and fixes each other host through its agent.
+
+`osapi cluster reset --file <file>` runs `sudo -n osapi uninstall --purge` over
+SSH on each host. It does the agents first, and the host of the controller last.
+It needs no controller, and it skips a host with no osapi. It prints whether it
+removed or skipped each host.
+
+The flag is `--file`, because `-f` is `--osapi-file` of the root. `cluster` is a
+root word of `command.RootGroups`, and `apply` and `reset` are in
+`command.Actions` ([The CLI](cli.md)).
 
 The command takes no other SSH library. `k0sproject/rig` gives more than the
 command needs, and `x/crypto/ssh` already runs a command with a standard input.
@@ -497,11 +511,13 @@ no connection to an audit log on the computer of the person. The controller
 records each new host when its agent joins, in the entries of the admission. The
 write of the spec goes through the API, with its audit entry.
 
-The command makes a span `cluster.apply`, with a child span for each command
-over SSH. The child span has the host, the words of the command and the exit
-code. No span has the standard input. The write of the spec is the child span
-`cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of the SDK
-is its child.
+The command makes a root span `cluster.apply`, and `reset` makes
+`cluster.reset`. Each command over SSH is a child span `cluster.ssh`, with
+`osapi.host`, `osapi.command` and `osapi.exit_code`. No span has the standard
+input. A test fails when the join string or the admin token is an attribute. The
+write of the spec is the child span `cluster.spec.write`, with
+`osapi.cluster.revision` (osapi-io/osapi#2267). The HTTP request of the SDK is
+its child.
 
 #### What a user learns without the source
 
@@ -516,16 +532,16 @@ names.
 
 Each loop moves in its own change:
 
-| Loop                  | Is                                                                                                                                                                                                                                                            |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Condition watcher     | built: the `conditions` reconciler of each component in the registry, in the leader only, with an `Every(10m)` source. A record in the `reconcile` bucket keeps what it sent, so a new leader sends nothing again (osapi-io/osapi#2119)                       |
-| Stale machine cleanup | built: the `stalemachine` reconciler of each admitted machine, in the leader only, with a requeue at its deadline. It deletes nothing when `pki.delete_after` is not above zero ([Admission](admission.md#machines-that-stop-reporting), osapi-io/osapi#2120) |
-| NATS user revocation  | built: the `revocation` reconciler, in [Revocation](agent-join.md#revocation)                                                                                                                                                                                 |
-| Controller key        | built: the `controllerkey` reconciler, in mode `each`, because the key files are on the host of each controller. Its one key, `tick`, comes from an `Every(10s)` source, because the resync of the framework is one minute at the least (osapi-io/osapi#2122) |
-| NATS certificate      | the `natscert` reconciler, with a resync of 10 seconds, in [the design](agent-join.md#nats-makes-its-own-next-certificate) where NATS makes its own certificate (osapi-io/osapi#2123)                                                                         |
-| Pending confirm       | built: the `pendingconfirm` reconciler of the marker of each pending change, which the agent writes. It runs in the leader only, with 32 workers ([Pending changes](pending-changes.md#audit-and-spans), osapi-io/osapi#2124)                                 |
-| Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                                                                                                |
-| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`) (osapi-io/osapi#2125)                                                                                                                                |
+| Loop                  | Is                                                                                                                                                                                                                                                                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Condition watcher     | built: the `conditions` reconciler of each component in the registry, in the leader only, with an `Every(10m)` source. A record in the `reconcile` bucket keeps what it sent, so a new leader sends nothing again (osapi-io/osapi#2119)                                                                                                        |
+| Stale machine cleanup | built: the `stale-machine` reconciler of each admitted machine, in the leader only, with a requeue at its deadline. It deletes nothing when `pki.delete_after` is not above zero ([Admission](admission.md#machines-that-stop-reporting), osapi-io/osapi#2120)                                                                                 |
+| NATS user revocation  | built: the `revocation` reconciler, in [Revocation](agent-join.md#revocation)                                                                                                                                                                                                                                                                  |
+| Controller key        | built: the `controller-key` reconciler, in mode `each`, because the key files are on the host of each controller. Its one key, `tick`, comes from an `Every(10s)` source, because the resync of the framework is one minute at the least (osapi-io/osapi#2122)                                                                                 |
+| NATS certificate      | built: the `nats-cert` reconciler, in mode `each`, because the certificate is a file on the host of a controller. Its one key, `tick`, comes from an `Every(10s)` source. Each step is a span `nats_cert.step` with `osapi.nats_cert.switched` ([The rotation](agent-join.md#a-rotation-of-the-nats-servers-certificate), osapi-io/osapi#2123) |
+| Pending confirm       | built: the `pending-confirm` reconciler of the marker of each pending change, which the agent writes. It runs in the leader only, with 32 workers ([Pending changes](pending-changes.md#audit-and-spans), osapi-io/osapi#2124)                                                                                                                 |
+| Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                                                                                                                                                                                 |
+| Enrollment watcher    | a reconciler in `each` mode, because each controller keeps the agent keys in memory (`SetAgentKeyStore`) (osapi-io/osapi#2125)                                                                                                                                                                                                                 |
 
 The conditions reconciler sends a notification when a condition of a component
 starts or ends, and when its heartbeat expires or comes back. Its record is
