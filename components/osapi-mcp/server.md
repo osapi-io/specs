@@ -79,6 +79,10 @@ sets it:
 The environment variable of a key has the key in upper case, with `_` for each
 `.`: `OSAPI_MCP_SERVER_PORT`. A path that is not absolute is from `lab.dir`.
 
+An unknown key in the file stops the start. Without that, a wrong name in
+`callers.acting` gives a list that is not the one that a person wrote, and no
+error shows it.
+
 ## Who calls
 
 A request on the tailnet goes to the local API of Tailscale with `WhoIs` on its
