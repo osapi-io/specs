@@ -295,11 +295,12 @@ not know is still a cause. Show it. Do not hide it.
 
 ### The status not_found
 
-This is the design of osapi-io/osapi#2209. Nobody built it yet. A read job ends
-in its own terminal status, `not_found`, when its provider answers that the host
-does not have the item. The job list, the dashboard and osapi-orchestrator do
-not count a `not_found` job as a failure, as they do not count a `skipped` job.
-The API still answers 404 for one host.
+This is the design of osapi-io/osapi#2209. Nobody built the part of osapi yet.
+osapi-orchestrator builds its part in osapi-io/osapi-orchestrator#219. A read
+job ends in its own terminal status, `not_found`, when its provider answers that
+the host does not have the item. The job list, the dashboard and
+osapi-orchestrator do not count a `not_found` job as a failure, as they do not
+count a `skipped` job. The API still answers 404 for one host.
 
 Now such an answer is a failed job with the cause `not_found`, and it looks like
 a fault. On 12 December 2026, 774 of 921 failed jobs on the lab were reads that
@@ -406,20 +407,11 @@ Thus the terminal and each page of the UI show it in the same color
 
 #### osapi-orchestrator
 
-`HostFailed` gives false for `not_found`, as for `skipped`. A `not_found` host
-comes only from a read.
-
-A read step of the orchestrator, a get or a list, can get a 404 of one host. The
-404 has the reason `not_found`, as a `client.NotFoundError` of the SDK. It
-becomes one host result with the status `not_found`, not an error of the step. A
-write or an action step keeps that 404 as a failure. osapi answers 404 for a
-write on an item that is not there too.
-
-Each step that reads says so when it is made, so the bridge knows the kind of
-the step. Thus the rule of the orchestrator and the rule of the job list are the
-same. The renderer prints `not found:` and the error. The change uses the string
-and the `Reason` of `APIError`, which SDK v0.3.0 has, so it does not wait for a
-release of osapi.
+osapi-orchestrator does not count a `not_found` host as a failure. A read step
+of one host makes a 404 with the reason `not_found` a `not_found` host. A write
+or an action step keeps that 404 as a failure. The page of
+[osapi-orchestrator](../osapi-orchestrator/README.md#guards-ask-what-happened-predicates-ask-what-a-host-is)
+has the rule.
 
 #### The audit entry and the spans
 
