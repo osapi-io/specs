@@ -33,6 +33,10 @@ Install the tools with [mise]:
 mise install
 ```
 
+<!-- Keep the Go item only in a repository that is written in Go. Change the
+text of an item when the repository uses that tool in a different way. Add
+what else the repository needs. -->
+
 - **[Go].** @@projectName@@ is written in Go. The project supports the two
   latest major versions of Go. Use one of them.
 - **[uv].** A Python package runner. `just md-fmt` uses it to run [mdformat]. It
@@ -289,9 +293,9 @@ target. Change the two together. Put the Codecov settings only in
 fails. The `threshold` of `.github/codecov.yml` absorbs the rounding of Codecov
 only. `just go-unit-cov-check` is the exact gate at the target.
 
-`.coverignore` leaves out only code that no test is for, such as the generated
-mocks and the examples. Do not add a file to it to make the total reach the
-target. Write a test.
+`.coverignore` names the code that the total does not count, such as the
+generated mocks or the examples. Do not add a file to it to make the total reach
+the target. Write a test.
 
 ### Test file conventions
 
@@ -320,8 +324,8 @@ target. Write a test.
 
 ## Before you commit
 
-Run `just ready` before you commit. It makes sure that generated code, package
-documentation, format and lint are current:
+Run `just ready` before you commit. It corrects what a tool can correct, such as
+the format of each file:
 
 ```bash
 just ready
