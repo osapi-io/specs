@@ -26,8 +26,8 @@ the failure as real.
 ## Use the lab
 
 [The lab](components/osapi-lab/README.md) runs osapi on a Mac hub and on Linux
-and macOS VMs. An agent can deploy the lab with no person present. The hub and
-the VMs have passwordless sudo, so no recipe asks for a password.
+VMs. An agent can deploy the lab with no person present. The hub and the VMs
+have passwordless sudo, so no recipe asks for a password.
 
 Deploy the lab when a change needs a real host: to run the integration tests, or
 to see that a read or a write operates on Linux.
