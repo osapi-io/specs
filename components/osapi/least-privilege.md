@@ -1,12 +1,12 @@
 # Least privilege
 
 A design, partly built. The agent runs as an `osapi` user that can do only what
-its enabled behaviors allow. osapi-io/osapi#1943 builds the declared calls and
-privileged steps, the rule for them, the root broker that runs them, and the
-checks. osapi-io/osapi#1945 builds a user for the NATS server and the
-controller. The sections without a mark describe those builds. A part that is
-not built yet is marked **Build now**, or **Later** when it waits for other work
-([Order of work](#order-of-work)).
+its enabled behaviors allow. The work in osapi-io/osapi#1943 builds the declared
+calls and privileged steps, the rule for them, the root broker that runs them,
+and the checks. The work in osapi-io/osapi#1945 builds a user for the NATS
+server and the controller. The sections without a mark describe those builds. A
+part that is not built yet is marked **Build now**, or **Later** when it waits
+for other work ([Order of work](#order-of-work)).
 
 **The agent never runs as root, and never gets root.** It has no sudo rule, no
 capability and no set-user-ID program. It asks a root broker to run one declared
@@ -52,12 +52,12 @@ For each operation that needs privilege, use the first that works:
 4. **`RootEquivalent()`.** The call or step is root whatever the checks, and the
    docs page of the behavior says so.
 
-osapi uses no sudo rule, no D-Bus request of the agent and no polkit rule. sudo
-rules are text that a different file on the host can widen, and their globs
-match a space. polkit is not on each minimal install, and most of its actions
-give a rule no way to check the input. [D-Bus and polkit](dbus-and-polkit.md)
-has the findings for each operation. The broker is one path, on each host, with
-one matcher in Go that the tests also run.
+osapi uses no sudo rule, no D-Bus request of the agent and no polkit rule. A
+sudo rule is text that a different file on the host can widen, and its globs
+match a space. Not each minimal install has polkit, and most of its actions give
+a rule no way to check the input. [D-Bus and polkit](dbus-and-polkit.md) has the
+findings for each operation. The broker is one path, on each host, with one
+matcher in Go that the tests also run.
 
 ## The root broker
 
@@ -92,8 +92,8 @@ a response.
 
 systemd starts at most 64 brokers at a time. It refuses a connection past that,
 and the call of the agent fails with the error of the connection. The job of
-that call fails, and the agent does not try again. systemd stops a socket that
-triggers more than its burst in its interval. The burst is high, 200 in one
+that call fails, and the agent does not try again. Also, systemd stops a socket
+that triggers more than its burst in its interval. The burst is high, 200 in one
 second, so a burst of calls from many jobs does not stop the socket.
 
 The broker trusts nothing that the `osapi` user can change:
@@ -109,14 +109,14 @@ The broker trusts nothing that the `osapi` user can change:
   or sends nothing, gets a refusal when the 5 seconds end.
 - It looks up the behaviors and the declaration in the registry compiled into
   its own binary. The request names the requester, which is the behavior whose
-  method runs, and the owner, which is the behavior that declares the call or
-  the step. It holds the call or the step, and the arguments or the input. It
-  never holds a program, a path or a sandbox setting.
+  method runs. It also names the owner, which is the behavior that declares the
+  call or the step. It holds the call or the step, and the arguments or the
+  input. It never holds a program, a path or a sandbox setting.
 - It refuses a requester that the enabled list does not name itself.
   [Enabled behaviors](#enabled-behaviors) has the list.
-- It finds the call or the step only among what the requester grants: its own
-  calls and steps, and those that it gets from the behaviors that it requires.
-  It refuses each other call and step.
+- It finds the call or the step only among what the requester grants. These are
+  its own calls and steps, and those that it gets from the behaviors that it
+  requires. It refuses each other call and step.
 - It matches the argument vector of a call against the declared shape, argument
   by argument and segment by segment. It never joins the arguments with a space
   and never expands a glob. For a step, it decodes the input into the typed
@@ -129,8 +129,8 @@ The broker trusts nothing that the `osapi` user can change:
   [The record of the broker](#the-record-of-the-broker) has its fields.
 
 The request carries the hash of the declarations of the agent's binary. The
-broker starts from the binary on disk at each connection, so after an upgrade it
-can have newer declarations than an agent that did not restart. The broker
+broker starts from the binary on disk at each connection. Thus after an upgrade
+it can have newer declarations than an agent that did not restart. The broker
 refuses a request with a different hash, and the error tells the admin to
 restart the agent.
 
@@ -143,11 +143,15 @@ fails, because its JSON is not complete.
 
 Each call and each step has a runtime: `.MaxRuntime(d)` in its declaration, or 5
 minutes. These declare 30 minutes, because a slow mirror or a large image can
-take longer: the install and remove calls of packages, the refresh calls of
-updatepackages, the `pull` step of image, and the `create` step of docker, which
-pulls an image that the host does not have. The transient unit gets
-`RuntimeMaxSec=` of that runtime, so systemd stops it. The broker waits the
-runtime and 10 seconds more. Then it stops the unit, as
+take longer:
+
+- the install and remove calls of packages
+- the refresh calls of updatepackages
+- the `pull` step of image
+- the `create` step of docker, which pulls an image that the host does not have
+
+The transient unit gets `RuntimeMaxSec=` of that runtime, so systemd stops it.
+The broker waits the runtime and 10 seconds more. Then it stops the unit, as
 [The unit over D-Bus](#the-unit-over-d-bus) tells, and gives the agent an error
 that says why. The runtime is in the hash of the declarations.
 
@@ -159,18 +163,22 @@ nobody waits for it.
 The unit of the broker has its own sandbox: `ProtectSystem=strict`,
 `ProtectHome=yes`, `PrivateTmp=yes`, `PrivateDevices=yes`,
 `NoNewPrivileges=yes`, `RestrictAddressFamilies=AF_UNIX`, `UMask=0077` and an
-empty `CapabilityBoundingSet=`. The broker writes no file. Each write happens in
-the transient unit. systemd accepts a request for a transient unit from the UID
-of root, not from a capability, and starts the unit with its own bounding set.
-Thus the broker needs no capability. The lab confirms that systemd starts the
-transient units from a broker with the empty set.
+empty `CapabilityBoundingSet=`. The broker writes no file.
+
+Each write happens in the transient unit. For a transient unit, systemd accepts
+a request from the UID of root, not from a capability. It starts the unit with
+its own bounding set. Thus the broker needs no capability. The lab confirms that
+systemd starts the transient units from a broker with the empty set.
 
 That sandbox is hygiene, not containment. The broker is root, and it can ask
 systemd for a transient unit with each setting. A root process that can do that
 can do what root can do. Thus the sandbox does not stop a broker that runs code
 of an attacker. The protection is in the checks before the broker asks systemd:
-the check of the peer, the declarations compiled into the binary, the exact
-match of each argument and each input, and the enabled list.
+
+- the check of the peer
+- the declarations compiled into the binary
+- the exact match of each argument and each input
+- the enabled list
 
 ### The record of the broker
 
@@ -256,10 +264,10 @@ keeps in a file, and each process that can read the file can send the token.
 Each such process runs as the agent's user already, so a token adds no check to
 the UID. It adds a file to protect and a secret to rotate.
 
-A process that runs as the agent's user gets what the agent gets: the calls and
-the steps of the behaviors that the admin enabled, with their declared shapes.
-The enabled list, the compiled-in declarations and the exact matching limit
-that, not the identity of the process.
+A process that runs as the agent's user gets what the agent gets. It gets the
+calls and the steps of the behaviors that the admin enabled, with their declared
+shapes. The enabled list, the compiled-in declarations and the exact matching
+limit that, not the identity of the process.
 
 ### The sandbox of a call
 
@@ -271,21 +279,24 @@ the behavior, the process ID of the broker, and a count in that broker. Thus
 have the same name. The name has no job ID, because the request does not carry
 one.
 
-The unit reads its standard input from a file and writes its standard output and
-error to files, in the runtime directory of the broker,
+The unit reads its standard input from a file, and writes its standard output
+and error to files. These files are in the runtime directory of the broker,
 `/run/osapi/privileged/<instance>`, with mode 0700. The broker unit sets
 `RuntimeDirectory=osapi/privileged/%i`. The broker writes the input file and
 makes the two output files empty. systemd opens each file itself, with `file:`.
+
 The broker reads the output, at most 1 MiB, and removes the files. The broker
 does not pass its own streams as descriptors. On openSUSE, systemd 257 closes
-the connection when a service passes it a pipe. On Fedora, SELinux keeps systemd
-from using a descriptor of the broker. On those hosts, a descriptor of the
-broker makes the start of each call and each step fail with "Connection reset by
-peer". The input is a file, not `StandardInputData=`, because each user of the
-host can read the properties of a unit, and the input can hold a secret.
+the connection when a service passes it a pipe.
 
-The broker needs systemd 239 or later, the systemd of RHEL 8, so each property
-of the unit has a form that 239 takes. systemd added `truncate:` in version 248.
+On Fedora, SELinux keeps systemd from using a descriptor of the broker. On those
+hosts, a descriptor of the broker makes the start of each call and each step
+fail with "Connection reset by peer". The input is a file, not
+`StandardInputData=`. The reason is that each user of the host can read the
+properties of a unit, and the input can hold a secret.
+
+The broker needs systemd 239 or later, the systemd of RHEL 8. Thus each property
+of the unit has a form that 239 takes. Version 248 of systemd added `truncate:`.
 Thus the broker empties the output files, and `file:` writes from the start of
 each file. systemd added `ProtectClock=` in version 245. In its place, the unit
 of a call or a step has no `CAP_SYS_TIME` and no `CAP_WAKE_ALARM`. A filter
@@ -293,12 +304,13 @@ fails each system call that sets a clock, with `EPERM`.
 
 `/run` is memory. While the unit runs, the broker checks the size of its two
 output files every 100 ms. When they hold more than 1 MiB together, it stops the
-unit, and the output is truncated, as a step reports it. When the stop fails,
-the broker kills each process of the unit with SIGKILL. A unit that systemd does
-not have ended already, and the stop and the kill take it as stopped: a tick
-just after the end of a unit does not fail a good run. The unit has no
-`LimitFSIZE=`, because that limit applies to each file that the program writes,
-such as a package that apt downloads.
+unit, and the output is truncated, as a step reports it.
+
+When the stop fails, the broker kills each process of the unit with SIGKILL. A
+unit that systemd does not have ended already, and the stop and the kill take it
+as stopped. Thus a tick just after the end of a unit does not fail a good run.
+The unit has no `LimitFSIZE=`, because that limit applies to each file that the
+program writes, such as a package that apt downloads.
 
 #### The unit over D-Bus
 
@@ -372,10 +384,10 @@ The unit gets these properties:
 | `BindPaths=`                                              | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
 | `InaccessiblePaths=`                                      | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
 
-The unit of a call runs as uid 0 with a small bounding set. uid 0 still reads
-each file that root owns and that has the read bit of its owner, with no
-capability. Thus the unit of a call that is not `RootEquivalent()` gets an
-allowlist of `/etc`, not a list of the secrets. `/etc` is an empty tmpfs, and
+The unit of a call runs as uid 0 with a small bounding set. A process with uid 0
+still reads each file that root owns and that has the read bit of its owner. It
+needs no capability. Thus the unit of a call that is not `RootEquivalent()` gets
+an allowlist of `/etc`, not a list of the secrets. `/etc` is an empty tmpfs, and
 the unit binds into it only these paths:
 
 - The files that each program reads, such as `/etc/passwd`, `/etc/hosts`,
@@ -390,10 +402,12 @@ the unit binds into it only these paths:
 The `-` before each path makes systemd skip a path that the host does not have,
 such as `/etc/pki/tls/certs` on openSUSE. Thus the password hashes, the host
 keys of SSH, `/etc/ssl/private`, the keys of WireGuard and the connections of
-NetworkManager are not in the unit, unless the call names them. A call that
-reads `/etc` or each path, or that writes a file directly in `/etc`, such as the
-account files of useradd, sees each file of `/etc`: a program writes such a file
-with a rename in `/etc`. `behavior.EtcBinds` gives the paths of a call.
+NetworkManager are not in the unit. The exception is a call that names them.
+
+A call that reads `/etc` or each path, or that writes a file directly in `/etc`,
+sees each file of `/etc`. The account files of useradd are examples of a file
+that a call writes directly in `/etc`. A program writes such a file with a
+rename in `/etc`. `behavior.EtcBinds` gives the paths of a call.
 
 A step does not get the allowlist. A step runs the code of osapi, and the read
 steps of user and sshkey must read the shadow file and the host keys.
@@ -402,49 +416,55 @@ steps of user and sshkey must read the shadow file and the host keys.
 
 systemd makes a mount point in the empty `/etc` for each path that the unit
 binds. The targeted policy of Fedora and openSUSE does not let `init_t` make a
-file of some types, such as `net_conf_t` (`/etc/hosts`, `/etc/resolv.conf`),
-`ld_so_cache_t`, `hostname_etc_t`, `machineid_t`, a `cert_t` directory and the
-`selinux_config_t` directory. The policy does not audit the refusal, so
-`ausearch` shows nothing. The unit fails with 226/NAMESPACE, and the journal has
+file of some types. Examples are `net_conf_t` (`/etc/hosts`,
+`/etc/resolv.conf`), `ld_so_cache_t`, `hostname_etc_t`, `machineid_t`, a
+`cert_t` directory and the `selinux_config_t` directory. The policy does not
+audit the refusal, so `ausearch` shows nothing. The unit fails with
+226/NAMESPACE, and the journal has
 `Failed to create destination mount point node`.
 
 Thus osapi loads its own SELinux module. The default policy of the host stays
 on, and the agent keeps its domain, `unconfined_service_t`.
 `internal/securitypolicy` writes the module in CIL from the behaviors, and
-`go generate` writes it to `internal/behaviors/all/gen/osapi.cil`, so
+`go generate` writes it to `internal/behaviors/all/gen/osapi.cil`. Thus
 `behavior-gen-check` fails a behavior that changes it without the file. The
 module has two sets of rules, each in an `optional` block, so a host whose
 policy does not have a type loads the rest:
 
 - For each type of each path that a unit binds, and of each directory above one:
-  `allow init_t <type>` to make the file or the directory and mount on it.
-  `etcLabels` gives the types of each path in the targeted policy of each
-  family, such as `ld_so_cache_t` on Fedora and `etc_t` on openSUSE for
-  `/etc/ld.so.cache`. A path of the allowlist with no entry stops `go generate`.
-- For each program that changes its domain when it starts, such as `dnf` and
+  `allow init_t <type>`. The rule lets `init_t` make the file or the directory
+  and mount on it. `etcLabels` gives the types of each path in the targeted
+  policy of each family, such as `ld_so_cache_t` on Fedora and `etc_t` on
+  openSUSE for `/etc/ld.so.cache`. A path of the allowlist with no entry stops
+  `go generate`.
+- A program can change its domain when it starts. Examples are `dnf` and
   `zypper` (`rpm_t`), `chronyc` (`chronyc_t`) and `docker`
-  (`container_runtime_t`): `nnp_transition` and `nosuid_transition` from the
-  domain that runs it. That is `init_t` for a declared call and
-  `unconfined_service_t` for a program that the agent runs.
+  (`container_runtime_t`). For each such program: `nnp_transition` and
+  `nosuid_transition` from the domain that runs it. That is `init_t` for a
+  declared call and `unconfined_service_t` for a program that the agent runs.
 
 The install of the agent, in `osapi install`, writes the module to
-`/var/lib/osapi/privileged/osapi.cil` and loads it with `semodule -i` on a host
+`/var/lib/osapi/privileged/osapi.cil`. It loads it with `semodule -i` on a host
 where SELinux is enabled. It loads the module when that file differs from the
 module of the binary, or when the store of the policy does not have it. It loads
 a staged copy, and writes `osapi.cil` only after `semodule` loaded it: a load
 that fails is tried again at the next install. `osapi uninstall` removes it with
-`semodule -r osapi`. The install reads the state of SELinux from files, not from
-a program: `/sys/fs/selinux/enforce` tells that SELinux is enabled and whether
-it enforces, and `/var/lib/selinux/<type>/active/modules/400/osapi` tells that
-the module is loaded, with the type from `/etc/selinux/config`. Thus its dry run
-runs no program. The install runs `semodule` in its own process, which runs as
-root, not through the broker, and declares it with `RunsIfPresent`: a host with
-no SELinux has no `semodule`. `osapi agent policy get` prints the module, and
-`osapi agent policy status` tells the mode of SELinux and whether the module is
-loaded. A new release changes the module when a behavior changes the allowlist,
-and the next `osapi install` loads it again. Debian and Ubuntu need no such
-rule: the default AppArmor of these hosts does not confine systemd. The profile
-of the agent is in [the policy of the agent](#the-policy-of-the-agent).
+`semodule -r osapi`.
+
+The install reads the state of SELinux from files, not from a program.
+`/sys/fs/selinux/enforce` tells that SELinux is enabled and whether it enforces.
+`/var/lib/selinux/<type>/active/modules/400/osapi` tells that the module is
+loaded, with the type from `/etc/selinux/config`. Thus its dry run runs no
+program. The install runs `semodule` in its own process, which runs as root, not
+through the broker. It declares it with `RunsIfPresent`: a host with no SELinux
+has no `semodule`.
+
+`osapi agent policy get` prints the module, and `osapi agent policy status`
+tells the mode of SELinux and whether the module is loaded. A new release
+changes the module when a behavior changes the allowlist, and the next
+`osapi install` loads it again. Debian and Ubuntu need no such rule: the default
+AppArmor of these hosts does not confine systemd. The profile of the agent is in
+[the policy of the agent](#the-policy-of-the-agent).
 
 ### The policy of the agent
 
@@ -457,10 +477,12 @@ Debian and Ubuntu.
 
 One generator writes both, so that each policy lets the agent do the same
 things. `internal/securitypolicy` first makes a model with no syntax of SELinux
-or AppArmor. Each rule of the model is a read or a write of a path, a program
-that the agent runs, or a connection to a Unix socket or to the network. Each
-rule names the declaration that it comes from. A policy takes the rules of the
-platforms of its family. The model comes from these declarations:
+or AppArmor.
+
+Each rule of the model is a read or a write of a path, a program that the agent
+runs, or a connection. The connection is to a Unix socket or to the network.
+Each rule names the declaration that it comes from. A policy takes the rules of
+the platforms of its family. The model comes from these declarations:
 
 | Declaration                                                        | Rules of the model  |
 | ------------------------------------------------------------------ | ------------------- |
@@ -478,13 +500,15 @@ limit them. A domain for each call is a different decision,
 Two renderers take the model. The SELinux renderer adds `osapi_agent_t` to the
 CIL module, with an `allow` rule for each rule of the model. A path gets its
 type from a table of labels, as the paths of `/etc` get theirs from `etcLabels`.
-A path with no label stops `go generate`. The AppArmor renderer writes the
-profile `osapi-agent`, with `<abstractions/base>` and a rule for each rule of
-the model. Each renderer also gives the list of the rules of the model that it
-wrote. A test makes the model from `behavior.All()` and the collectors, and
-fails when the list of a renderer is not equal to the model, for each platform.
-Thus the two policies cannot let the agent do different things. `go generate`
-writes both to `internal/behaviors/all/gen/`.
+A path with no label stops `go generate`.
+
+The AppArmor renderer writes the profile `osapi-agent`, with
+`<abstractions/base>` and a rule for each rule of the model. Each renderer also
+gives the list of the rules of the model that it wrote. A test makes the model
+from `behavior.All()` and the collectors. For each platform, it fails when the
+list of a renderer is not equal to the model. Thus the two policies cannot let
+the agent do different things. `go generate` writes both to
+`internal/behaviors/all/gen/`.
 
 The two policies start in complain mode: `typepermissive osapi_agent_t` in the
 module, and `flags=(complain)` in the profile. The kernel then records each
@@ -493,23 +517,25 @@ names the policy with `SELinuxContext=-` and `AppArmorProfile=-`. The `-` lets
 the agent start on a host that did not load the policy. `osapi install` writes
 the profile to `/etc/apparmor.d/osapi-agent` and loads it with
 `apparmor_parser -r`. It runs `apparmor_parser` as root in its own process, and
-declares it with `RunsIfPresent`, as it does `semodule`. `osapi uninstall` runs
-`apparmor_parser -R` and removes the file. `osapi install` loads each policy
-that the host has enabled, not by the family of the host. The model leaves out
-`/etc/shadow` and `/etc/gshadow`, which only root can read.
-`osapi agent policy get --kind selinux` prints the module, and `--kind apparmor`
-prints the profile. `osapi agent policy status` also tells whether AppArmor is
-enabled and whether the kernel has the profile. osapi reads both, and the
-modules of SELinux, through the `apparmor` and `selinux` collectors of gohai.
+declares it with `RunsIfPresent`, as it does `semodule`.
+
+`osapi uninstall` runs `apparmor_parser -R` and removes the file.
+`osapi install` loads each policy that the host has enabled, not by the family
+of the host. The model leaves out `/etc/shadow` and `/etc/gshadow`, which only
+root can read. `osapi agent policy get --kind selinux` prints the module, and
+`--kind apparmor` prints the profile. `osapi agent policy status` also tells
+whether AppArmor is enabled and whether the kernel has the profile. It reads
+both, and the modules of SELinux, through the `apparmor` and `selinux`
+collectors of gohai.
 
 The lab finds what the declarations do not have. After `just int` on each VM,
 `ausearch -m avc` shows the records of `osapi_agent_t` on fedora-1 and
-opensuse-1, and `journalctl -k` shows the `apparmor="ALLOWED"` records of
-`osapi-agent` on ubuntu-1 and debian-1. Each record is a collector read, a
-program or a label that has no declaration. The fix goes in the declaration, not
-in a renderer, so that the other policy gets it too. When one run of `just int`
-on the four VMs gives no record, a last change removes complain mode from the
-two policies.
+opensuse-1. On ubuntu-1 and debian-1, `journalctl -k` shows the
+`apparmor="ALLOWED"` records of `osapi-agent`. Each record is a collector read,
+a program or a label that has no declaration. The fix goes in the declaration,
+not in a renderer, so that the other policy gets it too. When one run of
+`just int` on the four VMs gives no record, a last change removes complain mode
+from the two policies.
 
 A call runs its program, at the absolute path of the table of osapi, with the
 matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
@@ -517,8 +543,8 @@ with the input on standard input. That command checks the input a third time,
 because it is a new process, and runs the step.
 
 A sandbox setting applies to one call or one step, for its run only. The cost of
-a relaxed setting thus falls on one program that the behavior declares, not on
-each process of the agent while the behavior is enabled. The costs:
+a relaxed setting thus falls on one program that the behavior declares. It does
+not fall on each process of the agent while the behavior is enabled. The costs:
 
 | What a unit adds or relaxes                | A behavior that needs it                       | What that call or step can then do                                                |
 | ------------------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -539,7 +565,7 @@ each process of the agent while the behavior is enabled. The costs:
 | `CAP_SYS_ADMIN`                            | a step that mounts                             | most of root: mount, namespaces and many ioctls                                   |
 
 A declared call names the files that its program writes itself, and the
-capabilities that it needs, with `.Writes(...)` and `.Needs(...)`, such as
+capabilities that it needs, with `.Writes(...)` and `.Needs(...)`. An example is
 `/etc/passwd` and `CAP_CHOWN` for `useradd`. A program that asks a daemon to
 write, as `systemctl` and `hostnamectl` do, writes nothing itself.
 `ReadWritePaths=` takes a directory, not a glob. A step enforces the glob of its
@@ -548,22 +574,24 @@ host does not have, such as `/etc/chrony/sources.d` on a host without chrony.
 
 A call can run as a user of the host, not as root, with `.As(user)`. Its unit
 gets `User=` and no capability. `chronyc reload sources` runs as `_chrony`, with
-`.Writes("/run/chrony/*")`. chronyc makes its client socket in `/run/chrony`,
-which has mode 0700 and belongs to chrony, and chronyd takes commands on that
-socket from root and from its own user. Without the socket, chronyc uses UDP,
-and chronyd refuses the command with "501 Not authorised". `CAP_DAC_OVERRIDE`
-also lets root make the socket, but it lets the unit read each file of root that
-is in the unit. Thus a call that a daemon trusts as the user of the daemon uses
-`.As`, not a capability. `behavior validate` refuses `.As("root")`.
+`.Writes("/run/chrony/*")`. The chronyc program makes its client socket in
+`/run/chrony`, which has mode 0700 and belongs to chrony. The chronyd program
+takes commands on that socket from root and from its own user.
+
+Without the socket, chronyc uses UDP, and chronyd refuses the command with "501
+Not authorised". `CAP_DAC_OVERRIDE` also lets root make the socket, but it lets
+the unit read each file of root that is in the unit. Thus a call that a daemon
+trusts as the user of the daemon uses `.As`, not a capability.
+`behavior validate` refuses `.As("root")`.
 
 netplan relaxes `ProtectKernelTunables`, because `netplan apply` runs `udevadm`,
 which writes under `/sys`. The lab confirms that `netplan apply` fails without
 it. If it does not fail, the build removes the setting.
 
 file relaxes `ProtectSystem`. It writes the path that its caller names, so its
-`Writes` is `*`, and no `ReadWritePaths=` can hold it to a directory. file is
-equal to root by design. Its limits are the enabled list and `AdminOnly` on each
-of its writes.
+`Writes` is `*`, and no `ReadWritePaths=` can hold it to a directory. Thus file
+is equal to root by design. Its limits are the enabled list and `AdminOnly` on
+each of its writes.
 
 A step can relax a setting for its own unit only, with `.Relaxes(...)` on the
 step. The `reload` step of sysctl relaxes `PrivateDevices`. That setting removes
@@ -574,17 +602,21 @@ private `/dev`. A step that relaxes `ProtectSystem` or `NoNewPrivileges` must be
 
 A call can relax a setting for its own unit too, with `.Relaxes(...)` on the
 call. On Fedora and openSUSE, SELinux moves a program such as `docker` to its
-own domain when it runs, and `NoNewPrivileges=yes` stops that: the program fails
-with "permission denied", or does not start. docker relaxes `NoNewPrivileges`
-for the behavior, which is `RootEquivalent()`. The `dnf` and `zypper` calls of
-`package` and `updates` relax it for their own units: each changes to the domain
-`rpm_t`, and on fedora-1 and opensuse-1 of the lab, systemd could not run them
-with `NoNewPrivileges=yes` (osapi-io/osapi#2001). Only a `RootEquivalent()` call
-or step may relax `NoNewPrivileges` or `ProtectSystem`. `behavior validate`
-refuses each other case. A unit cannot run as a different user to keep
-`NoNewPrivileges` off, such as with `DynamicUser=yes`: systemd sets
-`NoNewPrivileges=yes` for the unit of a user that is not root when the unit has
-a sandbox setting, such as `ProtectSystem=`.
+own domain when it runs. `NoNewPrivileges=yes` stops that, and the program fails
+with "permission denied", or does not start. The docker behavior relaxes
+`NoNewPrivileges` for itself, and it is `RootEquivalent()`.
+
+The `dnf` and `zypper` calls of `package` and `updates` relax it for their own
+units. Each changes to the domain `rpm_t`. On fedora-1 and opensuse-1 of the
+lab, systemd failed to run them with `NoNewPrivileges=yes`
+(osapi-io/osapi#2001).
+
+Only a `RootEquivalent()` call or step may relax `NoNewPrivileges` or
+`ProtectSystem`. `behavior validate` refuses each other case. A unit cannot run
+as a different user to keep `NoNewPrivileges` off, such as with
+`DynamicUser=yes`. For the unit of a user that is not root, systemd sets
+`NoNewPrivileges=yes` when the unit has a sandbox setting, such as
+`ProtectSystem=`.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
@@ -624,11 +656,14 @@ it gets from a behavior that it requires:
   has a name when its declaration has `.Named(name)`. Thus `netplan` names its
   calls `generate` and `apply`, and `dns`, `route` and `interface` name both.
 
-`behavior validate` refuses a `UsesSteps` or a `UsesCalls` that names a behavior
-that the behavior does not require, a step that is not a write step of it, or a
-call that it does not name. The broker never runs a call or a step under the
-name of a behavior that the requester uses, and never one that the requester
-does not get.
+`behavior validate` refuses a `UsesSteps` or a `UsesCalls` that names:
+
+- a behavior that the behavior does not require
+- a step that is not a write step of it
+- a call that it does not name
+
+The broker never runs a call or a step under the name of a behavior that the
+requester uses. It never runs one that the requester does not get.
 
 A behavior is root-equivalent when a call or a step that it declares or gets is
 `RootEquivalent()`. Thus `password` is root-equivalent, because it gets the
@@ -638,7 +673,7 @@ rule count the calls and the steps that a behavior gets.
 A behavior that declares a step of the same name as a step of a behavior that it
 requires replaces that step. Thus a behavior that writes through managedfile,
 with its own `write` and `remove` steps held to its own paths, never gets the
-`write` of managedfile, which takes each path.
+`write` of managedfile. That `write` takes each path.
 
 The agent cannot change the list. The admin, as root, decides which behaviors
 can reach root on the host, and the broker reads the decision at each request.
@@ -667,19 +702,23 @@ A request that the broker refuses is a failed root step. Its error is the reason
 of the refusal. The record holds each call and each step, read steps included,
 because a record costs one append for each request.
 
-The root steps show in `osapi client job get`, as the `Chain` field and with
-`--json` in `responses[].steps`, in the `CHAIN` column of
-`osapi client job list`, in the job view of the UI, and in the audit entry of
-the job. The journal entry of the broker ([The root broker](#the-root-broker))
-stays: it is the record on the host, and the chain is the record in the
-controller.
+The root steps show in these places:
+
+- `osapi client job get`, as the `Chain` field and with `--json` in
+  `responses[].steps`
+- the `CHAIN` column of `osapi client job list`
+- the job view of the UI
+- the audit entry of the job
+
+The journal entry of the broker ([The root broker](#the-root-broker)) stays. It
+is the record on the host, and the chain is the record in the controller.
 
 ## Declared calls
 
 A behavior declares each call that the broker runs for it: one program, and the
 exact shape of its arguments. The declaration is the one source. The broker
-matches each request against it, the fake host of the tests checks each command
-line against it, and the Least privilege page of the docs and
+matches each request against it. The fake host of the tests checks each command
+line against it. The Least privilege page of the docs and
 `osapi dsl behavior privileges get` print it.
 
 ```go
@@ -721,18 +760,18 @@ There is no regular expression and no `AnyArgs`. A shape has only literals,
 it. `behavior validate` refuses a call without a shape, with no exception. Work
 whose arguments no shape holds is a privileged step: the step builds the
 argument vector from its typed input, as root. Examples are `docker create` with
-the options of a container, and the pull, the removal and the inspection of an
-image, whose reference no class holds exactly.
+the options of a container. Other examples are the pull, the removal and the
+inspection of an image, whose reference no class holds exactly.
 
 `Reads(...)` names each path that the root program reads as input, such as the
 hooks and the certificates of `update-ca-certificates`. A path that the `osapi`
 user can write lets that user choose what root does. Thus `behavior validate`
-refuses a declared read path that the agent writes, and the lab fails a run when
-the `osapi` user can write a declared read path on a VM.
+refuses a declared read path that the agent writes. The lab fails a run when the
+`osapi` user can write a declared read path on a VM.
 
 Thus the agent does not write the input of such a call. The certificate behavior
-adds a CA in two parts. A privileged step gets the PEM as JSON, checks that it
-is one CA certificate, and writes it as root to
+adds a CA in two parts. A privileged step gets the PEM as JSON, and checks that
+it is one CA certificate. It writes the PEM as root to
 `/usr/local/share/ca-certificates/osapi-<name>.crt`, which it declares in
 `Writes`. Then the method runs the declared call `update-ca-certificates`, which
 reads that directory. The `osapi` user cannot write the directory, so it cannot
@@ -755,10 +794,15 @@ build-a-behavior skill and this page link to that command, and copy no text.
   a class with no `$` is a second guard.
 - A variable argument never starts with `-`. Thus its first segment is a literal
   that does not start with `-`, or a class that does not hold `-`.
-- Never declare a shell, an interpreter, an editor or a pager, a container
-  runtime, a package manager with free options, a file tool (`chown`, `chmod`,
-  `cp`, `mv`, `tee`, `install`, `dd`), a user or group tool, or a program that
-  starts a different program, such as `env`, `xargs` or `find`.
+- Never declare one of these:
+  - a shell
+  - an interpreter
+  - an editor or a pager
+  - a container runtime
+  - a package manager with free options
+  - a file tool (`chown`, `chmod`, `cp`, `mv`, `tee`, `install`, `dd`)
+  - a user or group tool
+  - a program that starts a different program, such as `env`, `xargs` or `find`
 - Work that needs one of those programs runs through a privileged step, or is
   marked `RootEquivalent()`, and the docs page of the behavior says so.
 - Each path that the root program reads as input is in `Reads`, and the `osapi`
@@ -835,12 +879,12 @@ journal entry then has the name and the length of that field, never its value.
 Each step refuses what gives root beyond its purpose, as root:
 
 - **sysctl** refuses the parameters that run a program as root or weaken the
-  protections of the kernel: `kernel.core_pattern`, `kernel.modprobe`,
-  `kernel.usermodehelper.*`, `kernel.poweroff_cmd`, `kernel.hotplug`,
-  `fs.binfmt_misc.*`, `kernel.yama.ptrace_scope`, `kernel.randomize_va_space`,
-  `vm.mmap_min_addr`, `fs.protected_*` and `fs.suid_dumpable`. The `apply` step
-  and the `write` step of the conf file make the same checks: the same refused
-  keys, and a value with no `/`.
+  protections of the kernel. It refuses `kernel.core_pattern`,
+  `kernel.modprobe`, `kernel.usermodehelper.*`, `kernel.poweroff_cmd`,
+  `kernel.hotplug`, `fs.binfmt_misc.*`, `kernel.yama.ptrace_scope`,
+  `kernel.randomize_va_space`, `vm.mmap_min_addr`, `fs.protected_*` and
+  `fs.suid_dumpable`. The `apply` step and the `write` step of the conf file
+  make the same checks: the same refused keys, and a value with no `/`.
 - **user and group** refuse UID 0 and GID 0, and each
   [group that gives root](#groups-that-give-root).
 - **sshkey** refuses the keys of root, and each user with UID 0.
@@ -870,9 +914,11 @@ new process between the check and the signal. Thus the step does not use `kill`.
 It opens the process with `pidfd_open`, makes the checks through that
 descriptor, and signals with `pidfd_send_signal`. When the process ended and its
 PID went to a new process, the descriptor still names the old one, and the
-signal fails. The step finds a kernel thread by the `PF_KTHREAD` flag in the
-flags field of `/proc/<pid>/stat`, not by its name, because a process can choose
-its own name.
+signal fails.
+
+The step finds a kernel thread by the `PF_KTHREAD` flag in the flags field of
+`/proc/<pid>/stat`, not by its name. The reason is that a process can choose its
+own name.
 
 ### Steps that write a file
 
@@ -881,8 +927,8 @@ Each behavior that writes a file through managedfile has its own `write` and
 `managedfile.Steps(rootEquivalent, paths...)` declares them, and
 `managedfile.Through` binds the managedfile of the behavior to them. Thus a
 behavior that writes `/etc/sysctl.d/osapi-*.conf` can write only there, and its
-steps are the lines that the broker runs for it. managedfile itself declares no
-step.
+steps are the lines that the broker runs for it. The behavior managedfile itself
+declares no step.
 
 - The content is a data field of the input, at most 48 KiB. The step writes it.
   It never copies a file that the agent names.
@@ -908,10 +954,10 @@ bit and the sticky bit on a directory, and each special bit on a file. The
 `directory` behavior sets the bit with its `make` step.
 
 A read through the guard opens only a regular file, with the same walk. It
-refuses a FIFO, a socket, a device, a directory, a link, a file with more than
-one link and a file with a special bit, and it reads at most 1 MiB. `Mkdir` and
-`MkdirAll` check each directory that they make: it must match a glob of
-`Writes`, or be a parent directory of one.
+refuses these kinds of path: a FIFO, a socket, a device, a directory and a link.
+It also refuses a file with more than one link and a file with a special bit. It
+reads at most 1 MiB. `Mkdir` and `MkdirAll` check each directory that they make:
+it must match a glob of `Writes`, or be a parent directory of one.
 
 The walk follows no link at all. It also moves a file with `renameat` and
 removes one with `unlinkat`, through the descriptor of the directory. The guard
@@ -933,30 +979,32 @@ behavior.Privileged("keys", ListKeys).
 ```
 
 A read step writes nothing and has no `Writes`. Its output type has only fixed
-fields, which hold no secret: `behavior validate` refuses a `secret.Value`
-field, and a field whose name is on the denylist of the audit, in the output of
-a read step. sshkey returns the public key lines. The users read returns
-`locked` as a bool, never the hash. docker and image read the containers and the
-images in a read step, because the agent is not in the `docker` group: they
-return the fields that `list` and `get` show, and the names of the environment
-variables, never their values.
+fields, which hold no secret. In the output of a read step, `behavior validate`
+refuses a `secret.Value` field, and a field whose name is on the denylist of the
+audit. The behavior sshkey returns the public key lines.
+
+The users read returns `locked` as a bool, never the hash. The behaviors docker
+and image read the containers and the images in a read step, because the agent
+is not in the `docker` group. They return the fields that `list` and `get` show,
+and the names of the environment variables, never their values.
 
 A read step reads only the paths that its behavior writes, and opens no link.
-file's `sum` step reads a path only when it matches a pattern of file's
+The `sum` step of file reads a path only when it matches a pattern of its
 `Writes`. It gives whether the path is there, whether it is a directory, and the
 SHA-256 of a regular file. It does not give the content. It streams the file, so
-a file larger than 1 MiB has a hash too. file's `Writes` is `*`, so `file get`
-calls the step only for a path that file deployed, from its own record. An
-operator can call `file get`. For each other path, such as `/etc/shadow`, it
-says `unmanaged` and root reads nothing.
+a file larger than 1 MiB has a hash too.
+
+The `Writes` of file is `*`. Thus `file get` calls the step only for a path that
+file deployed, from its own record. An operator can call `file get`. For each
+other path, such as `/etc/shadow`, it says `unmanaged` and root reads nothing.
 
 A read that declares no read step stays unprivileged. Each row of its output
 then has a `warnings` field, for two reasons:
 
 - gohai declares what each collector lacks when it does not run as root
   (osapi-io/gohai#817). A read that runs such a collector as the agent, and that
-  no read step covers, gives that text, such as "the agent does not run as root,
-  so locked is unset for each account on Linux".
+  no read step covers, gives that text. An example is "the agent does not run as
+  root, so locked is unset for each account on Linux".
 - A collector can give a partial fact with an error. The read gives the fact,
   with one warning for each error, and fails only when it has no fact.
 
@@ -1029,40 +1077,43 @@ of the broker before the agent, so the first request of the agent finds it.
 `SystemCallFilter=`, `SystemCallErrorNumber=` and `InaccessiblePaths=` do what
 `ProtectClock=yes` and `ProtectKernelLogs=yes` do, in a form that systemd 239
 takes. Those two settings need systemd 245 and 244, and 239 ignores them in a
-unit file. A system call that sets a clock or reads the kernel log fails with
-`EPERM`, and the unit hides `/proc/kmsg` and `/dev/kmsg`. Without
-`SystemCallErrorNumber=`, such a call kills the process with `SIGSYS`. The units
-of NATS and the controller have the same lines. systemd added
-`RestrictSUIDSGID=` in version 242, and the 239 of RHEL 8 has it too. A host
-with an older systemd ignores it.
+unit file.
+
+A system call that sets a clock or reads the kernel log fails with `EPERM`, and
+the unit hides `/proc/kmsg` and `/dev/kmsg`. Without `SystemCallErrorNumber=`,
+such a call kills the process with `SIGSYS`. The units of NATS and the
+controller have the same lines. Version 242 of systemd added
+`RestrictSUIDSGID=`, and the 239 of RHEL 8 has it too. A host with an older
+systemd ignores it.
 
 `Environment=HOME=` gives each program that the agent runs a home that it can
-write, the state directory of the agent. dnf5 on Fedora writes its state under
-`$HOME/.local/state`. The `osapi` user has no home, and `ProtectHome=yes` hides
-`/home`.
+write, the state directory of the agent. The program dnf5 on Fedora writes its
+state under `$HOME/.local/state`. The `osapi` user has no home, and
+`ProtectHome=yes` hides `/home`.
 
 A behavior that reads through a group, such as `Groups("systemd-journal")` for
-the logs, adds the group to the unit, as `SupplementaryGroups=`, when the admin
-enables it. `behavior validate` refuses a
-[group that gives root](#groups-that-give-root). A read that needs such a group
-is a read step.
+the logs, adds the group to the unit. It adds the group as
+`SupplementaryGroups=`, when the admin enables the behavior. `behavior validate`
+refuses a [group that gives root](#groups-that-give-root). A read that needs
+such a group is a read step.
 
 #### Groups that give root
 
 A member of these groups can get root, or each secret of the host, without the
-broker: `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`, `sudo`, `wheel`
-and `admin`. The list is `rootGroups` in `internal/behavior/systemd.go`. Three
-checks use it: `behavior validate` refuses such a group in `Groups(...)`, the
-user and group steps refuse it, and the preflight fails the start of an agent
-that is in one.
+broker. The groups are `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
+`sudo`, `wheel` and `admin`.
+
+The list is `rootGroups` in `internal/behavior/systemd.go`. Three checks use it.
+`behavior validate` refuses such a group in `Groups(...)`. The user and group
+steps refuse it. The preflight fails the start of an agent that is in one.
 
 `ProtectSystem=strict` keeps `ConfigurationDirectory=` read-only for the
 service. Thus each file that the agent writes while it runs is under
-`StateDirectory=`: its key and certificate in `/var/lib/osapi/agent/pki`, which
-it writes when it joins and when it rotates the key. `osapi pki key list` and
-`osapi pki key get` read that directory as the admin
-(`internal/cli/commands/pkikey/sources.go`), thus the modes let the admin read
-the public files and not the private ones:
+`StateDirectory=`. These are its key and certificate in
+`/var/lib/osapi/agent/pki`, which it writes when it joins and when it rotates
+the key. `osapi pki key list` and `osapi pki key get` read that directory as the
+admin (`internal/cli/commands/pkikey/sources.go`). Thus the modes let the admin
+read the public files and not the private ones:
 
 | Path                                        | Owner and group     | Mode | Why                                                                       |
 | ------------------------------------------- | ------------------- | ---- | ------------------------------------------------------------------------- |
@@ -1074,25 +1125,27 @@ the public files and not the private ones:
 
 The install makes `/var/lib/osapi/agent/pki` with mode 2750 and the group
 `osapi-admin`, `/var/lib/osapi/agent` with mode 0711, and `/var/lib/osapi` and
-`/var/lib/osapi/privileged` as root. It makes each one through descriptors: it
-opens the parent with `O_DIRECTORY|O_NOFOLLOW`, makes the directory with
-`mkdirat`, opens it with `openat` and `O_NOFOLLOW`, and sets the owner and the
-mode with `fchown` and `fchmod`. It refuses a link in the place of the
-directory. The agent is not in `osapi-admin`, and it cannot give a file that
-group itself. The set-group-ID bit of the directory gives the group to each file
-that the agent makes there, and the agent sets the mode of each file.
+`/var/lib/osapi/privileged` as root. It makes each one through descriptors. It
+opens the parent with `O_DIRECTORY|O_NOFOLLOW`, and makes the directory with
+`mkdirat`. Then it opens the directory with `openat` and `O_NOFOLLOW`, and sets
+the owner and the mode with `fchown` and `fchmod`. It refuses a link in the
+place of the directory. The agent is not in `osapi-admin`, and it cannot give a
+file that group itself.
+
+The set-group-ID bit of the directory gives the group to each file that the
+agent makes there. The agent sets the mode of each file.
 
 systemd changes the owner of the whole tree of `StateDirectory=` again when the
-owner of its top directory is not the user of the unit, and `UMask=` can then
-change the modes. The top is `osapi:osapi`, so systemd keeps the group and the
-mode of `pki`. The lab checks this on each platform, after a restart of the
-agent: `pki` is still `osapi:osapi-admin` with mode 2750, and each file in it
-keeps its group and its mode. If systemd changes one, the unit keeps
+owner of its top directory is not the user of the unit. Then `UMask=` can change
+the modes. The top is `osapi:osapi`, so systemd keeps the group and the mode of
+`pki`. The lab checks this on each platform, after a restart of the agent. `pki`
+is still `osapi:osapi-admin` with mode 2750, and each file in it keeps its group
+and its mode. If systemd changes one, the unit keeps
 `StateDirectory=osapi/agent` for the top only, and the install makes `pki`.
 
 `pki key list` and `pki key get` show a file that they cannot read as a row with
-the state `no access`, not as an error, and they do not leave the row out. Thus
-the admin sees that the private key is there (osapi#1986).
+the state `no access`. They show no error, and they do not leave the row out.
+Thus the admin sees that the private key is there (osapi#1986).
 
 The fingerprint of the agent covers its signing key and the public part of its
 encryption key, as its admission does. The agent writes `agent.epub`, the public
@@ -1109,12 +1162,18 @@ The default key directory of the agent is `/var/lib/osapi/agent/pki`, as
 ### Rendering the privileges
 
 `osapi dsl behavior privileges get --name sysctl` prints each call and each step
-of the behavior and of each behavior that it uses: the shape or the arguments,
-what it reads, writes, runs, needs and refuses, the properties of its transient
-unit, and whether it is root equivalent. `behavior get` stays a short summary:
-it lists the names of the steps and whether the behavior is root equivalent. The
-command reads no config. It renders for the platform of the host that runs it,
-and `--platform` names a different one.
+of the behavior and of each behavior that it uses. For each one it prints these
+things:
+
+- the shape or the arguments
+- what it reads, writes, runs, needs and refuses
+- the properties of its transient unit
+- whether it is root equivalent
+
+`behavior get` stays a short summary: it lists the names of the steps and
+whether the behavior is root equivalent. The command reads no config. It renders
+for the platform of the host that runs it, and `--platform` names a different
+one.
 
 **Build now** (osapi-io/osapi#1908). One page of the osapi docs tells the
 privileges of the agent and how to install and enable them. The generated page
@@ -1149,7 +1208,7 @@ writes a file declares the capabilities that let root do so:
 | packages                                   | `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SETFCAP`, `CAP_KILL` |
 
 netplan writes the files of networkd in `/run/systemd/network` with the mode
-0640 and the group `systemd-network`. networkd runs as the user
+0640 and the group `systemd-network`. The networkd service runs as the user
 `systemd-network`, so it reads the files through that group. The change of the
 group needs `CAP_CHOWN`. Without it, the files keep the group root. Then
 networkd cannot read them, and each link that netplan configures becomes
@@ -1164,19 +1223,22 @@ such a socket only to a group in `net.ipv4.ping_group_range`. The
 `50-default.conf` of systemd sets it to `0 2147483647` on Debian, Fedora and
 openSUSE. Ubuntu has no such file and keeps the kernel default, `1 0`, which is
 no group: ubuntu-1 showed this on 5 December 2026. Thus `osapi install` reads
-the range. When the range does not hold the gid of `osapi`, it calls
-`sysctl create` with the smallest range that holds the range and the gid. The
-sysctl behavior writes `/etc/sysctl.d/osapi-<key>.conf`, here
-`osapi-net.ipv4.ping_group_range.conf`, and applies it. The install never makes
-a range smaller. `osapi uninstall` calls `sysctl delete`, which removes the file
-and runs `sysctl --system`. Thus the range comes from the other files of the
-host again, and a value that the host set only at run time also goes back to the
-value of its file. No code reads the earlier `60-osapi-ping.conf`. When this
-step fails, uninstall still removes the units, and returns the error at the end.
-When the kernel refuses the socket, the ping fails with an error that names the
-parameter. The ping has no root fallback. A call of `ping` as root did not work:
-on Fedora and openSUSE, SELinux runs `ping` in the domain `ping_t`, which may
-not read or write the files of the broker in `/run/osapi/privileged`.
+the range.
+
+When the range does not hold the gid of `osapi`, it calls `sysctl create` with
+the smallest range that holds the range and the gid. The sysctl behavior writes
+`/etc/sysctl.d/osapi-<key>.conf`, here `osapi-net.ipv4.ping_group_range.conf`,
+and applies it. The install never makes a range smaller. `osapi uninstall` calls
+`sysctl delete`, which removes the file and runs `sysctl --system`. Thus the
+range comes from the other files of the host again. A value that the host set
+only at run time also goes back to the value of its file.
+
+No code reads the earlier `60-osapi-ping.conf`. When this step fails, uninstall
+still removes the units, and returns the error at the end. When the kernel
+refuses the socket, the ping fails with an error that names the parameter. The
+ping has no root fallback. A call of `ping` as root did not work. On Fedora and
+openSUSE, SELinux runs `ping` in the domain `ping_t`, which may not read or
+write the files of the broker in `/run/osapi/privileged`.
 
 Each other call and step declares no capability, so its unit has an empty
 bounding set. The write tests of `just int` run each of them in that unit.
@@ -1184,9 +1246,9 @@ bounding set. The write tests of `just int` run each of them in that unit.
 The user tools write a record to the audit log of the kernel, so the user steps
 need `CAP_AUDIT_WRITE`. The lab confirms that `useradd` fails without it, and
 whether the group tools need it too. The lab also reads `CapBnd` in
-`/proc/<pid>/status` of a process in a transient unit, to confirm that the unit
-has the declared set and no more. `osapi dsl behavior privileges get` prints the
-`Needs` of each call and step.
+`/proc/<pid>/status` of a process in a transient unit. This confirms that the
+unit has the declared set and no more. `osapi dsl behavior privileges get`
+prints the `Needs` of each call and step.
 
 Each capability that the agent held is a grant that no declaration limits:
 
@@ -1250,14 +1312,16 @@ empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
 runs on its host.
 
 The controller unit has no `StateDirectory=`. At each start, systemd gives a
-state directory its `StateDirectoryMode=`. When the owner or the group of the
-directory is not the user or the group of the unit, systemd also gives each file
-in it the user and the group of the unit. The files of the controller have the
-group `osapi-admin` ([the files](#the-files-of-each-component)). Thus a
-`StateDirectory=` changes them back at each start. The install makes
-`/var/lib/osapi/controller`, and `ReadWritePaths=` lets the controller write it
-(osapi-io/osapi#2075). The agent and NATS keep `StateDirectory=`, because the
-top of each of their state directories has the user and the group of the unit.
+state directory its `StateDirectoryMode=`. The owner or the group of the
+directory can be different from the user or the group of the unit. Then systemd
+also gives each file in it the user and the group of the unit.
+
+The files of the controller have the group `osapi-admin`
+([the files](#the-files-of-each-component)). Thus a `StateDirectory=` changes
+them back at each start. The install makes `/var/lib/osapi/controller`, and
+`ReadWritePaths=` lets the controller write it (osapi-io/osapi#2075). The agent
+and NATS keep `StateDirectory=`, because the top of each of their state
+directories has the user and the group of the unit.
 
 `UMask=0077` removes the group bits from the mode that a write gives a new file.
 Thus the controller sets the mode of a key that `osapi-admin` reads after it
@@ -1288,36 +1352,39 @@ Two agreements cross the two users. The install makes one, and a shared group
 makes the other. Neither component reads the private directory of the other.
 
 The credentials. In operator mode, NATS makes the operator, the account and the
-credentials of each role in `nats-auth` at its first start. The controller
-cannot read that directory. Thus `osapi install`, as root, copies the files that
-the controller uses into `/var/lib/osapi/controller/nats-auth`, with the owner
-`osapi-controller`, the group `osapi-admin` and mode 0640: `controller.creds`,
-`system.creds`, `agent-signing.nk`, `join-signing.nk`, `account.pub`,
-`operator-signing.nk` and `account.jwt`. Its config names each copy, and the
-controller reads `account.pub` beside `join-signing.nk`. `operator.nk`,
-`account.nk` and `setup.creds` stay with NATS. When NATS has no `nats-auth`,
-such as with static users, the install copies nothing, and the admin gives the
-controller its auth in its config.
+credentials of each role in `nats-auth` at its first start.
 
-The certificate. The controller rotates the certificate of NATS: it writes
+The controller cannot read that directory. Thus `osapi install`, as root, copies
+the files that the controller uses into `/var/lib/osapi/controller/nats-auth`,
+with the owner `osapi-controller`, the group `osapi-admin` and mode 0640. The
+files are `controller.creds`, `system.creds`, `agent-signing.nk`,
+`join-signing.nk`, `account.pub`, `operator-signing.nk` and `account.jwt`. Its
+config names each copy, and the controller reads `account.pub` beside
+`join-signing.nk`. `operator.nk`, `account.nk` and `setup.creds` stay with NATS.
+When NATS has no `nats-auth`, such as with static users, the install copies
+nothing, and the admin gives the controller its auth in its config.
+
+The certificate. The controller rotates the certificate of NATS. It writes
 `nats.next.crt` and `nats.next.key`, and renames them over `nats.crt` and
 `nats.key` when each agent trusts the next one. Thus the certificate is in its
 own directory, `tls` in `nats.server.key_dir`, with the group `osapi-nats` and
 mode 2770. The controller unit has `osapi-nats` as a supplementary group, and
-the directory in `ReadWritePaths=`. The set-group-ID bit gives each new file the
-group `osapi-nats`, and the key has mode 0640, so NATS reads a key that the
-controller wrote. The controller can then read and replace the key of NATS. That
-gives it nothing new. It already decides which certificate each agent trusts.
-`nats-auth` is not in `tls`, so the controller cannot rename it.
+the directory in `ReadWritePaths=`.
+
+The set-group-ID bit gives each new file the group `osapi-nats`, and the key has
+mode 0640, so NATS reads a key that the controller wrote. The controller can
+then read and replace the key of NATS. That gives it nothing new. It already
+decides which certificate each agent trusts. `nats-auth` is not in `tls`, so the
+controller cannot rename it.
 
 `nats.crt` has mode 0644, as the certificate of each server has. NATS writes it
 at its first start, and the controller writes it on each rotation
 (`internal/controller/certrotation`). `config.TrustLocal` gives it as the
-`ca_file` to a client on the same host that has no `ca_file`: the controller,
-and an agent with no NATS join string (`nats://` or `tls://`). An agent with an
-[`osapi://` join](agent-join.md#the-join-over-https) also gets this `ca_file`
-(osapi-io/osapi#2184). The agent cannot read `tls`, so the install refuses a
-config of the agent that gets this `ca_file`
+`ca_file` to a client on the same host that has no `ca_file`. These clients are
+the controller and an agent with no NATS join string (`nats://` or `tls://`). An
+agent with an [`osapi://` join](agent-join.md#the-join-over-https) also gets
+this `ca_file` (osapi-io/osapi#2184). The agent cannot read `tls`, so the
+install refuses a config of the agent that gets this `ca_file`
 ([A second run](install.md#a-second-run)).
 
 The controller opens each file in `tls` with no link-following.
@@ -1358,7 +1425,7 @@ is the design that removes this grant (osapi-io/osapi#1984).
   revocation.
 - `ConfigurationDirectory=` stays read-only for the service. Thus each file that
   a component writes while it runs, such as a key that it makes or a store, is
-  under `StateDirectory=`, or for the controller in `ReadWritePaths=`.
+  under `StateDirectory=`. For the controller, the file is in `ReadWritePaths=`.
 
 The pages `operate/nats.md`, `operate/controller.md` and `operate/join.md` of
 the osapi docs give the user, the files and the unit of each component. The lab
@@ -1368,8 +1435,8 @@ follows those pages, and does not make rules of its own.
 
 **The matcher decides, and the tests attack it.** The broker matches a request
 with one matcher in Go. `behavior validate` and `just test` run probes against
-that same matcher for each call: the real argument vector, which must match, and
-these, which must not:
+that same matcher for each call. They run the real argument vector, which must
+match, and these, which must not:
 
 - an extra argument
 - an option in a variable part
@@ -1391,7 +1458,7 @@ There is no copy of a matcher to differ from: the tests and the broker run the
 same code.
 
 **The write examples run as `osapi` in CI.** The integration job of CI runs
-`osapi install --agent` with each behavior enabled, and starts the agent with
+`osapi install --agent` with each behavior enabled. It starts the agent with
 `systemctl` under the real `osapi-agent.service`, with the broker on its socket.
 A GitHub runner has systemd, so the agent and each transient unit run in the
 same sandbox as on a host. Then the job runs each write example of the
@@ -1399,16 +1466,19 @@ integration tests. CI no longer runs them as root, and no longer runs the agent
 outside the unit. Thus a call that the broker refuses, or that the sandbox of
 its unit stops, fails in CI, not first on a host.
 
-The same run fails a call that breaks [the rule](#the-rule), a program on the
-denylist that is not in a privileged step or marked `RootEquivalent()`, and a
-declared read path that the agent writes.
+The same run fails these cases:
 
-**The fake host checks each call.** A behavior test fails when a method runs a
-program as root, and the command line does not match a declared call. It fails
-when a read makes a privileged call that is not a read step. It also fails when
-a method writes a path that only root can write, outside a privileged step, or
-runs a program that only root can run there. Thus the declaration and the code
-cannot become different.
+- a call that breaks [the rule](#the-rule)
+- a program on the denylist that is not in a privileged step or marked
+  `RootEquivalent()`
+- a declared read path that the agent writes
+
+**The fake host checks each call.** A behavior test fails when a method runs, as
+root, a command line that no declared call matches. It fails when a read makes a
+privileged call that is not a read step. It also fails when a method writes a
+path that only root can write, outside a privileged step. Likewise it fails when
+a method runs a program that only root can run there. Thus the declaration and
+the code cannot become different.
 
 **Build now** (osapi-io/osapi#1959): the tests also find a read that only root
 can do, and a program that does not go through `h.Exec`:
@@ -1474,8 +1544,8 @@ agent runs it:
   ([osapi-lab](../osapi-lab/README.md#checks-on-each-vm)).
 
 The faults of osapi-io/osapi#1943 showed first in the lab. SELinux refused the
-mounts over the shadow files, and it denied `ping` the files of the broker.
-systemd 257 on openSUSE closed the connection when the broker gave it a pipe. CI
+mounts over the shadow files, and it denied `ping` the files of the broker. On
+openSUSE, systemd 257 closed the connection when the broker gave it a pipe. CI
 has no SELinux host and no openSUSE host, so it could not find them. Also, a run
 does not give the author of one behavior a short answer. A failure is a test
 failure of the whole suite, not the declaration that the behavior does not have.
@@ -1524,19 +1594,23 @@ command. Thus `osapi dsl behavior verify` comes with extensions
 ## Who may call a privileged write
 
 A write that can reach root, or that makes a trust decision for the host, is
-`.AdminOnly()`. Such a write is each write and action of a behavior with a
-declared call or a privileged step, also through a behavior that it uses, each
-write of the trust store of the certificate behavior, and each write of docker
-and image.
+`.AdminOnly()`. Such a write is one of these:
+
+- each write and action of a behavior with a declared call or a privileged step,
+  also through a behavior that it uses
+- each write of the trust store of the certificate behavior
+- each write of docker and image
 
 The unit of admin only is the permission, not the method. In osapi today,
-`authtoken.AdminOnly(p)` is true when a method that needs `p` is marked, and
+`authtoken.AdminOnly(p)` is true when a method that needs `p` is marked.
 `authtoken.Check` fails with "`<permission>` is AdminOnly on `<a>` but not on
 `<b>`" when the methods of one permission do not agree. Thus each write method
 of sysctl shares `sysctl:write`, and when one of them reaches root, the whole
-permission is admin only. Each action of a behavior shares `<behavior>:execute`,
-so one action that reaches root makes each action of the behavior admin only,
-unless the action that reaches root has a verb of its own with `.PermitAs`.
+permission is admin only.
+
+Each action of a behavior shares `<behavior>:execute`. Thus one action that
+reaches root makes each action of the behavior admin only. The exception is an
+action that reaches root and has a verb of its own with `.PermitAs`.
 
 `.AdminOnly()` means what it means in osapi today: no built-in role but `admin`
 grants the permission. It does not stop an explicit grant.
@@ -1549,8 +1623,9 @@ not. The design keeps both paths, and makes the explicit grant visible:
   a custom role as a privileged grant. `behavior get` marks each admin-only
   method.
 - The controller writes an audit entry when it loads a custom role that names an
-  admin-only permission, and when it issues a token with an admin-only direct
-  permission. The entry names the role or the token and the permission.
+  admin-only permission. It also writes one when it issues a token with an
+  admin-only direct permission. The entry names the role or the token and the
+  permission.
 - `behavior validate` and the tests of `authtoken` cover both paths: a built-in
   role without the permission, and a custom role and a token with it.
 
@@ -1805,11 +1880,13 @@ The build removes these:
 
 CI and the lab install the agent with each behavior enabled. Thus the write
 tests run command exec and command shell as root in each run. The lab also
-removes the key from the agent config of its images. osapi does not refuse a key
-that it does not know (osapi-io/osapi#2243), so the key does nothing after the
-build. A test of the agent refuses a job when the list does not name `command`,
-and the error names the enable command. A test of the step gives a result with
-the line of the bytes not kept for 2 MiB of output.
+removes the key from the agent config of its images. A key that osapi does not
+know is not refused (osapi-io/osapi#2243). Thus the key does nothing after the
+build.
+
+A test of the agent refuses a job when the list does not name `command`, and the
+error names the enable command. A test of the step gives a result with the line
+of the bytes not kept for 2 MiB of output.
 
 ## Skills
 
@@ -1870,27 +1947,27 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     groups, the capabilities and the broker instead.
 02. Done: command exec and docker exec off by default (`agent.command.enabled`).
 03. Done, in osapi-io/osapi#1943 (osapi-io/osapi#1907): the root broker, the
-    declared calls, the privileged steps and the read steps, the enabled list,
-    the agent's unit, the install, the preflight, `privileges get`,
-    `.AdminOnly()` for each write that can reach root, and the integration write
-    examples as `osapi` under the real units in CI. The sections of this page
-    describe them.
+    declared calls, the privileged steps and the read steps, and the enabled
+    list. The same work has the agent's unit, the install, the preflight and
+    `privileges get`. It also has `.AdminOnly()` for each write that can reach
+    root, and the integration write examples as `osapi` under the real units in
+    CI. The sections of this page describe them.
 04. Done: gohai says what each collector needs privilege for
     (osapi-io/gohai#817, released in gohai v1.22.0). The agent reads it to add
     the warnings of a read.
 05. Done in osapi-io/osapi#1945: a user for the NATS server and the controller,
-    the install of NATS and the controller, the defaults under `/var/lib/osapi`,
-    and the pages of each component in the osapi docs. Done in fix-round 1: the
-    `no access` rows and `agent.epub` of `pki key list` and `pki key get`
-    (osapi-io/osapi#1986). Later: the admin reads of the keys of NATS and the
-    controller (osapi-io/osapi#1985), and a rotation of the certificate that
-    NATS does itself (osapi-io/osapi#1984).
+    and the install of NATS and the controller. The same work has the defaults
+    under `/var/lib/osapi`, and the pages of each component in the osapi docs.
+    Done in fix-round 1: the `no access` rows and `agent.epub` of `pki key list`
+    and `pki key get` (osapi-io/osapi#1986). Later: the admin reads of the keys
+    of NATS and the controller (osapi-io/osapi#1985), and a rotation of the
+    certificate that NATS does itself (osapi-io/osapi#1984).
 06. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
     page for the privileges of the agent. Build now: move the privilege part of
     `architecture/security.md` into it (osapi-io/osapi#1908).
 07. In osapi-lab: each agent of the lab runs as `osapi` with the broker
-    (osapi-io/osapi-lab#115), and NATS and the controller of the hub run as
-    their own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
+    (osapi-io/osapi-lab#115). NATS and the controller of the hub run as their
+    own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
     [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
     describes.
 08. Later: the `break-a-behavior` skill (osapi-io/osapi#1909), as
@@ -1925,8 +2002,8 @@ ______________________________________________________________________
 
 Written from `internal/agent/preflight.go`, `internal/exec/`,
 `internal/privileged/` and `internal/initsys/` in osapi-io/osapi#1943 (not on
-main yet), `internal/behaviors/sysctl/`, the declarations under
-`internal/behaviors/`, `cmd/root.go` (`skipConfigCmds`),
+main yet). Also written from `internal/behaviors/sysctl/`, the declarations
+under `internal/behaviors/`, `cmd/root.go` (`skipConfigCmds`),
 `docs/docs/sidebar/operate/secure/least-privilege.md`,
 `docs/docs/sidebar/operate/join.md` and a by-hand run on the lab's debian-1. The
 section [A user for each component](#a-user-for-each-component) is written from
