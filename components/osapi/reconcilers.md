@@ -3,8 +3,8 @@
 A reconciler is a loop in the controller that makes the observed state of osapi
 equal to a desired state. It reads the two and finds each difference. It fixes a
 difference with ordinary work: a write to a bucket, or a job that runs a
-behavior on an agent. osapi has the same pattern as the controllers of
-Kubernetes. The controller is the operator of osapi, as
+behavior on an agent. The pattern of osapi is the same as the pattern of the
+controllers of Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
 The framework, the reconciler DSL, `osapi client reconciler` and six reconcilers
@@ -144,12 +144,14 @@ process.
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
   one names the controller. `reconciler list` merges the status of each
-  controller: the sum of the queues, the most keys, the last run and the first
-  error, with its host. `reconciler get` shows each controller, and the result
-  of each key in each controller. A status that the NATS server stored more than
-  15 seconds before the newest one is of a controller that stopped. The two
-  commands leave it out. The commands use the times of the server, so they do
-  not compare the clocks of two hosts.
+  controller. It gives the sum of the queues, the most keys, the last run and
+  the first error, with its host. `reconciler get` shows each controller, and
+  the result of each key in each controller.
+
+  A status that the NATS server stored more than 15 seconds before the newest
+  one is of a controller that stopped. The two commands leave it out. The
+  commands use the times of the server, so they do not compare the clocks of two
+  hosts.
 
 - **The bucket.** The leases and the status go in a new bucket, `reconcile`,
   that only the controller role can write. They do not go in the state bucket,

@@ -11,8 +11,8 @@ The issue is osapi-io/osapi#900.
 
 ## Why
 
-When this plan was written, `cmd/` had 178 files. 121 of them were the commands
-of the node domains, which went as each domain became a
+When this plan was written, `cmd/` had 178 files. Of these, 121 were the
+commands of the node domains, which went as each domain became a
 [behavior](behaviors.md). A person wrote each of the other 57:
 
 | Kind                                    | Files | Examples                                                                                           |
@@ -22,19 +22,29 @@ of the node domains, which went as each domain became a
 
 Now `cmd/` has 14 files. Each local command is a group under
 `internal/cli/commands/`, and each node command comes from a behavior. `cmd/`
-keeps the root, the parents `agent`, `client`, `client node`,
-`client node network`, `controller`, `dsl` and `nats`, and the wiring that gives
-each local group its deps in `commands.go` and `process_deps.go`. It also keeps
-`reference.go`, which makes the reference pages of the docs site from the output
-of the list and get commands, the build version, and two tests of the command
-tree.
+keeps these:
+
+- the root
+- the parents `agent`, `client`, `client node`, `client node network`,
+  `controller`, `dsl` and `nats`
+- the wiring that gives each local group its deps in `commands.go` and
+  `process_deps.go`
+- `reference.go`, which makes the reference pages of the docs site from the
+  output of the list and get commands
+- the build version
+- two tests of the command tree
 
 The rest of this section tells why the layer was built.
 
-A command that a person wrote got no check. Nothing told that a required flag
-was marked, that the help had an example, that a value was checked, or that the
-name obeyed [the CLI rules](cli.md). An endpoint and a behavior got these checks
-from their definitions. A local command got none.
+A command that a person wrote got no check. Nothing told that:
+
+- a required flag was marked
+- the help had an example
+- a value was checked
+- the name obeyed [the CLI rules](cli.md)
+
+An endpoint and a behavior got these checks from their definitions. A local
+command got none.
 
 The skill had the same gap. An agent learned the endpoint DSL from
 `osapi controller endpoint spec` and `validate`, and the behavior DSL from
@@ -54,9 +64,9 @@ command DSL        internal/cli/command         a command: flags, help, checks, 
 ```
 
 Each layer embeds the layer above it. A behavior method is an endpoint method,
-and an endpoint method is a command. Thus a rule of the command layer, such as
-"a value is a flag, not a positional argument", holds for each command of the
-binary, and is written one time.
+and an endpoint method is a command. Thus a rule of the command layer holds for
+each command of the binary, and is written one time. An example is "a value is a
+flag, not a positional argument".
 
 A local command has no route. Its method runs in the CLI process, with the deps
 that the CLI gives it, such as the file system and the config. An endpoint
@@ -150,23 +160,31 @@ var Group = command.Register(command.Define(
 - **A group** is the first word of each command, such as `token`.
   `Under(command.ParentController)` puts a group under a different command. A
   parent is a `command.Parent` constant. Attach makes a word that has no
-  command, so a misspelled parent was a new command at the root, and
-  `osapi dsl command validate` refuses a word outside `KnownParents()`. `Flat()`
-  makes the group add no word: each method is a command under the group's
-  parent, the root or the words of `Under`. Thus `version` is a flat group at
-  the root, and its method `version` is `osapi version`. A command that stands
-  alone under a parent that holds other things, such as
+  command, so a misspelled parent was a new command at the root.
+  `osapi dsl command validate` refuses a word outside `KnownParents()`.
+
+  `Flat()` makes the group add no word: each method is a command under the
+  group's parent, the root or the words of `Under`. Thus `version` is a flat
+  group at the root, and its method `version` is `osapi version`. A command that
+  stands alone under a parent that holds other things, such as
   `osapi controller start`, is a flat group `Under` `controller`. The group's
   name stays its identity, for its package and for `dsl command get --name`.
   Where the command goes, `Under`, and whether the group adds a word, `Flat`,
   are two settings, so nothing is inferred from a name.
+
 - **An example** names the flags of its command. `osapi dsl command validate`
-  refuses a flag that the command does not have, under the rule `help`: the flag
-  of a field of the input (its `flag` tag, else its json name), its `short`
-  letter, a field of the struct that `in:"body"` names, a config key that `Flag`
-  names, or `--json`, `--debug` or `--osapi-file`. `command.InputFlags` lists
-  the flags of an input, as the command generator declares them. A misspelled
-  flag made a docs page show a command that fails.
+  refuses a flag that the command does not have, under the rule `help`. The
+  flags that the command has are:
+
+  - the flag of a field of the input (its `flag` tag, else its json name)
+  - its `short` letter
+  - a field of the struct that `in:"body"` names
+  - a config key that `Flag` names
+  - `--json`, `--debug` or `--osapi-file`
+
+  `command.InputFlags` lists the flags of an input, as the command generator
+  declares them. A misspelled flag made a docs page show a command that fails.
+
 - **A method** is one command, with its input and output types. `.Sub("roles")`
   puts it under a word of its own, so `list` above was `token roles list`. A
   method is its `Sub` and its name, so a group can have `get` and `spec get`.
@@ -177,15 +195,19 @@ var Group = command.Register(command.Define(
   the rules of `internal/validation/rule`, which endpoints and behaviors use. A
   value that breaks a rule is a usage error, exit code 2, before the handler
   runs.
+
 - **`.Fails(doc, input)`** gives an input that breaks a rule of the input. Each
   rule of each field needs one, as for an endpoint and a behavior. A test runs
   each one, and expects the usage error.
-- **`.Prints(sample)`** gives the example before it an output: a value of the
-  output type of the method, in `samples.go` of the group, with each time in
-  UTC. The CLI page of the command shows the sample as the CLI prints it, and as
-  JSON for `--json`. A method that prints a body needs one, and validate fails a
-  method without one. A method with no body needs none. Its page shows the one
-  line, such as `web-01 draining`, for the key flag of each example.
+
+- **`.Prints(sample)`** gives the example before it an output. The output is a
+  value of the output type of the method, in `samples.go` of the group, with
+  each time in UTC. The CLI page of the command shows the sample as the CLI
+  prints it, and as JSON for `--json`. A method that prints a body needs one,
+  and validate fails a method without one. A method with no body needs none. Its
+  page shows the one line, such as `web-01 draining`, for the key flag of each
+  example.
+
 - **`.Logs(lines...)`** gives the example of a process the lines that the
   process writes at the info level when it starts. Each line is a
   `command.LogLine`: a level, a message and its attributes. The lines are in
@@ -194,34 +216,47 @@ var Group = command.Register(command.Define(
   logs through, with color on. Thus the CLI page shows the lines as a terminal
   shows them, and then as JSON for `--json`. Validate fails a process with no
   `.Logs`, and `.Logs` on a method (osapi-io/osapi#1206).
+
 - **`.Handle(fn)`** sets the function, `func(ctx, Deps, In) (Out, error)`.
+
 - **`.Audits(actions...)`** names the actions that a method writes to the
   [audit trail](audit.md) with `audit.RecordLocal`, such as `token.generate`.
   **`.NoAudit(reason)`** tells why a method that changes something writes no
   entry, such as a file in a checkout that is not a state of osapi. A method
   that changes something declares one of the two. A read and a process declare
-  neither. The DSL has no flag for a read, so the last word of the method
-  decides: a read is a word of
+  neither.
+
+  The DSL has no flag for a read, so the last word of the method decides. A read
+  is a word of
   [`command.ReadVerbs`](https://github.com/osapi-io/osapi/blob/main/internal/cli/command/validate.go),
   the one list of them. Before osapi-io/osapi#1913, a group got its `Audit` dep
   in `cmd/commands.go` by hand. Thus a new command that changed state could
-  write no entry, and no check failed. `command.Run` fails a handler that
-  records an action that its method does not declare, and a method with
-  `.Audits` whose `Deps` gives no `Audit` recorder. `TestAuditsTested` in
-  `internal/cli/commands/all` fails when no test in the package of the group
-  runs the handler with a mockgen audit `Writer` and expects the action:
+  write no entry, and no check failed.
+
+  `command.Run` fails a handler that records an action that its method does not
+  declare, and a method with `.Audits` whose `Deps` gives no `Audit` recorder.
+  `TestAuditsTested` in `internal/cli/commands/all` fails when no test in the
+  package of the group runs the handler with a mockgen audit `Writer` and
+  expects the action. An example is
   `w.EXPECT().Write(gomock.Any(), audittest.Action("token.generate"))`.
+
 - **`Uses[Deps]()`** names what the methods use, as interfaces. The CLI gives
   them with `command.Provide(token.Group, func() token.Deps {...})` in
   `cmd/commands.go`, which then calls `command.AttachLocal`. A group whose Deps
   has fields and no Provide fails when it runs. An empty Deps needs no wiring.
   `dsl command spec get` lists each type that a `Deps` field has, under "What a
-  Deps takes", with how a test replaces it: `memfs.New()` for `avfs.VFS`,
-  `fstest.MapFS` for `fs.FS`, a value for the config, a function for a
-  `func(...)` field, and a mockgen mock for an interface. A test fails on a
-  field whose type has no entry. On 21 November 2026, three groups (agent,
-  controller and NATS server) and the process tests of the DSL tested with fakes
-  written by hand. They now use mockgen mocks.
+  Deps takes". It lists how a test replaces each type:
+
+  - `memfs.New()` for `avfs.VFS`
+  - `fstest.MapFS` for `fs.FS`
+  - a value for the config
+  - a function for a `func(...)` field
+  - a mockgen mock for an interface
+
+  A test fails on a field whose type has no entry. On 21 November 2026, three
+  groups (agent, controller and NATS server) and the process tests of the DSL
+  tested with fakes written by hand. They now use mockgen mocks.
+
 - **The output** prints from the output type of the method, with the tags of its
   fields. A renderer, `command.Render(Group, "method", fn).Because("...")`, is
   only for a shape that no output type gives. With `--json`, a command prints
@@ -276,16 +311,17 @@ the endpoints and the behaviors, and which layer made each one.
 - the last word of a command is not a CRUD verb or a listed action, as
   `TestCommandShape` checks today
 - the first word of a command is not a group of `command.RootGroups`, or the
-  group is under `client`, which is only the API; a command of the root is a
+  group is under `client`, which is only the API. A command of the root is a
   leaf of `command.RootGroups` (rule `root`, from the
   [placement rules](cli.md#where-a-command-goes))
 - a flag name is not the json name of its field
 - the handler does not have the signature of the method
 - a `.Sub` segment that makes a command of its own has no `SubDoc`, so its help
   would say `Roles commands`
-- a method that changes something declares neither `.Audits` nor `.NoAudit`, or
-  a read declares one of them, or a method declares `.Audits` in a group whose
-  `Deps` has no `Audit` recorder (rule `audit`)
+- one of these is true (rule `audit`):
+  - a method that changes something declares neither `.Audits` nor `.NoAudit`
+  - a read declares one of them
+  - a method declares `.Audits` in a group whose `Deps` has no `Audit` recorder
 
 Each check has its rule and its fix, as for endpoints.
 
@@ -293,61 +329,82 @@ Each check has its rule and its fix, as for endpoints.
 
 1. **Turn the runtime over.** Built (osapi-io/osapi#901). The runtime and its
    generator worked on `*endpoint.Group` and `*endpoint.Method`, so they could
-   not only move: the command layer would import the layer that embeds it. The
-   command layer has its own interfaces, `command.Group` and `command.Command`,
-   and the endpoint types implement them. The registry, `Attach`, the renderers,
-   the output and the generator are in `internal/cli/command`. The request to
-   the API (`Run`, `Build`, `Use`) stays in the endpoint layer, which hands its
-   answer to the command layer's output. No command changed.
+   not only move. The command layer would import the layer that embeds it.
+
+   The command layer has its own interfaces, `command.Group` and
+   `command.Command`, and the endpoint types implement them. The registry,
+   `Attach`, the renderers, the output and the generator are in
+   `internal/cli/command`. The request to the API (`Run`, `Build`, `Use`) stays
+   in the endpoint layer, which hands its answer to the command layer's output.
+   No command changed.
+
 2. **One local group.** Built (osapi-io/osapi#902). `token` moves to a
    definition. Its three commands keep their names, flags and output. Their help
    as JSON is compared with the hand-written commands, as the agent group's was.
+
 3. **The commands of the DSL, and its skill.** Built (osapi-io/osapi#902).
    `osapi cli command list`, `get`, `spec`, `validate` and `new`, with the
    tables in `internal/guide`. A dev skill, `build-a-command`, goes beside
    `build-a-behavior` and `build-an-endpoint`. It keeps only judgment, and sends
    the agent to `spec` and `validate` for each fact.
+
 4. **The other groups**, one in each pull request: `config`, `version`, `nats`,
    `skill`, `init`, `start`, `agent` and `controller`. `version` is built
    (osapi-io/osapi#914): a flat group at the root, with the build of the binary
    as its output type. `osapi version --json` has snake_case keys, such as
-   `version`, as the rest of the API does. `config` is built
-   (osapi-io/osapi#915). Its `validate` returns its report with
-   `command.Fail()`: the report prints, then the command exits 1. `command.Long`
-   is the help of a group's command, as `CommandLong` is for an endpoint group.
+   `version`, as the rest of the API does.
+
+   `config` is built (osapi-io/osapi#915). Its `validate` returns its report
+   with `command.Fail()`: the report prints, then the command exits 1.
+   `command.Long` is the help of a group's command, as `CommandLong` is for an
+   endpoint group.
+
    `skill` and `init` are built (osapi-io/osapi#916). `init` is a flat group at
    the root, and its path is `--path`, since each value is a flag. `skill get`
    prints a skill's file as it is: its `content` field is tagged
    `render:"body"`, which makes a field the whole output. `guide.go` holds the
    helpers of the commands that teach the DSLs, and moves with them. The long
-   running commands are [processes](#processes). `controller key fingerprint` is
-   built (osapi-io/osapi#918). It was `osapi client controller key fingerprint`,
-   but it reads the key pair on the disk of the host and calls no API.
-   `osapi client` is the commands that call the API, so the command is a local
-   group under `osapi controller`. `nats setup` and `agent admission get` are
-   built. `setup` is an action in `command.Actions`. `admission` is a noun, so
-   its command is `agent admission get`, as each noun has a verb under it. The
-   `cli command` commands are built (osapi-io/osapi#934): `list`, `get`,
+   running commands are [processes](#processes).
+
+   `controller key fingerprint` is built (osapi-io/osapi#918). It was
+   `osapi client controller key fingerprint`, but it reads the key pair on the
+   disk of the host and calls no API. `osapi client` is the commands that call
+   the API, so the command is a local group under `osapi controller`.
+
+   `nats setup` and `agent admission get` are built. `setup` is an action in
+   `command.Actions`. `admission` is a noun, so its command is
+   `agent admission get`, as each noun has a verb under it.
+
+   The `cli command` commands are built (osapi-io/osapi#934): `list`, `get`,
    `create`, `spec get` and `validate`. Two of them are named by the rules.
    `spec` is a noun, so its command is `spec get`, as `node hostname get` is.
    `new` wrote a new group, which `create` says, so it is `create`; an action is
    only for what a CRUD verb does not say. `controller endpoint` and `behavior`
-   have the same names. The `controller endpoint` commands are built:
-   `get --openapi` printed a different thing from `get`, so it is a command of
-   its own, `controller endpoint openapi get`. The `behavior` commands are
-   built, and the commands that teach the DSLs are done (osapi-io/osapi#934).
-   `get --method` printed one method in full where `get` prints the behavior, so
-   it is a command of its own, `behavior method get`. The last local command,
-   `cli-docs`, is `osapi cli docs generate`: a group under `cli` that gets the
-   root command as a dep and writes the CLI reference pages. Thus each local
-   command comes from a definition. `cmd/` keeps the root, the wiring and the
-   parents of hand-written commands. The `client node` commands come from
-   [behaviors](behaviors.md). On 24 November 2026 the
-   [placement rules](cli.md#where-a-command-goes) moved these local commands:
-   `token` is `controller token` and `controller role`, `init` is
-   `skill install`, `agent admission get` is `agent key fingerprint`,
-   `nats server start` is `nats start`, the DSL commands are under `dsl`, and
-   the three `cli docs` commands are one, `dsl docs generate`.
+   have the same names.
+
+   The `controller endpoint` commands are built. `get --openapi` printed a
+   different thing from `get`, so it is a command of its own,
+   `controller endpoint openapi get`. The `behavior` commands are built, and the
+   commands that teach the DSLs are done (osapi-io/osapi#934). `get --method`
+   printed one method in full where `get` prints the behavior, so it is a
+   command of its own, `behavior method get`.
+
+   The last local command, `cli-docs`, is `osapi cli docs generate`. It is a
+   group under `cli` that gets the root command as a dep and writes the CLI
+   reference pages. Thus each local command comes from a definition. `cmd/`
+   keeps the root, the wiring and the parents of hand-written commands. The
+   `client node` commands come from [behaviors](behaviors.md).
+
+   On 24 November 2026 the [placement rules](cli.md#where-a-command-goes) moved
+   these local commands:
+
+   - `token` is `controller token` and `controller role`
+   - `init` is `skill install`
+   - `agent admission get` is `agent key fingerprint`
+   - `nats server start` is `nats start`
+   - the DSL commands are under `dsl`
+   - the three `cli docs` commands are one, `dsl docs generate`
+
 5. **Output from the output type.** Built (osapi-io/osapi#903), as
    [the CLI](cli.md#output-comes-from-the-output-type) says. The behavior
    layer's `Columns` and its formats moved to the command layer, so a behavior's
@@ -356,14 +413,19 @@ Each check has its rule and its fix, as for endpoints.
    The hand-written renderers went, and five stay with their reason. Golden
    tests hold the output of each shape. The output of each command was compared
    before and after, from fixed data.
+
 6. **The last renderers.** Built (osapi-io/osapi#904). Each response that the
-   CLI reshaped changed instead: `agent list` (the API always gives `state` and
-   only the true conditions), the job commands (the operation is `{type, data}`,
-   the target is always set, and the responses and agent states are lists),
-   `health status` (each registry entry has its sub-components, and the checks
-   of NATS and KV are `checks`) and `trace get` (the controller answers the span
-   tree). `client health status --component` shows one type of component. No
-   command has a renderer.
+   CLI reshaped changed instead:
+
+   - `agent list`: the API always gives `state` and only the true conditions
+   - the job commands: the operation is `{type, data}`, the target is always
+     set, and the responses and agent states are lists
+   - `health status`: each registry entry has its sub-components, and the checks
+     of NATS and KV are `checks`
+   - `trace get`: the controller answers the span tree
+
+   `client health status --component` shows one type of component. No command
+   has a renderer.
 
 ## Processes
 
@@ -396,7 +458,7 @@ signal, before its `Stop` runs. A component whose goroutines must run until
 `Stop` makes their context itself, and cancels it in `Stop`.
 
 Each process is built (osapi-io/osapi#917): `nats server start`, `agent start`
-and `controller start`. A process's flags are config keys:
+and `controller start`. A process's flags are config keys.
 `.Flag("agent.max_jobs")` makes `--agent-max-jobs`, with the type, the default
 and the doc of the key, and binds it to the key. The DSL package cannot read the
 config, because the config imports the CLI through the behaviors. Thus the
@@ -404,7 +466,7 @@ generated command calls `config.BindFlags`.
 
 Each start has a `Components` function, which makes its parts and starts none.
 Each debug log of the config is still written in its setup. `osapi start`, which
-started the three in one process for a test, is deleted: `osapi install`
+started the three in one process for a test, is deleted. `osapi install`
 installs each as a service ([Install osapi on a host](install.md)).
 
 ## What this page does not cover

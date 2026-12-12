@@ -1,10 +1,10 @@
 # Built-in behaviors
 
 Each operation on a node of osapi is a [behavior](behaviors.md). This page has
-the decisions in the behaviors that osapi ships: why each one reads or writes as
-it does, and what a test on a real host found. The definition of a behavior, and
-the docs page that osapi generates from it, tell what the behavior does. This
-page tells why.
+the decisions in the behaviors that osapi ships. It tells why each one reads or
+writes as it does, and what a test on a real host found. The definition of a
+behavior, and the docs page that osapi generates from it, tell what the behavior
+does. This page tells why.
 
 Each behavior replaced a hand-written domain. sysctl was the first
 (osapi-io/osapi#731), and command was the last (osapi-io/osapi#1113). Where a
@@ -38,7 +38,7 @@ A `delete` puts back the value that the kernel held before osapi set the key
 (osapi-io/osapi#1968). A removal of the conf file alone does not do this. When
 no other file sets the key, the kernel keeps the value of osapi until a reboot.
 Thus a new conf file keeps the earlier value on a `# Before:` line above the
-`key = value` line. sysctl reads that line as a comment. A later `create` or
+`key = value` line. To sysctl, that line is a comment. A later `create` or
 `update` keeps the line. The write step allows one `# Before:` line, with a
 value that the apply step allows.
 
@@ -69,7 +69,7 @@ installed version installs: apt-get gets `--allow-downgrades`, and zypper gets
 
 apt-get waits 300 seconds for a lock that a different process holds. zypper and
 dnf do not wait. When zypper exits 7, or dnf cannot get the lock of the rpm
-transaction, the install, the remove and the refresh fail at once with
+transaction, the install, the remove and the refresh fail at once. The error is
 `<tool> is busy`. There is no retry (osapi-io/osapi#2006).
 
 zypper gets `--name`, so it installs the package with that name, and not a
@@ -80,13 +80,18 @@ architecture suffix, so `libc6:i386` checks as `libc6`, and `bc.x86_64` checks
 as `bc` (osapi-io/osapi#2007). The Go package is `packages`, because `package`
 is a Go keyword.
 
-`updates` lists and refreshes the package index: with apt on the Debian family,
-with zypper on SUSE, and with dnf5 on Fedora and the RHEL family. The list of
-dnf has no installed version, so the provider joins `dnf repoquery --upgrades`
-and `--installed` by name and architecture. The list of zypper is its
-`--xmlout list-updates`. Each list reads the cache that the last refresh wrote,
-and does not get the index. It is under the collection of `package`, with
-`behavior.Under`: `osapi client node package updates list|update`, at
+`updates` lists and refreshes the package index:
+
+- with apt on the Debian family
+- with zypper on SUSE
+- with dnf5 on Fedora and the RHEL family
+
+The list of dnf has no installed version, so the provider joins
+`dnf repoquery --upgrades` and `--installed` by name and architecture. The list
+of zypper is its `--xmlout list-updates`. Each list reads the cache that the
+last refresh wrote, and does not get the index. It is under the collection of
+`package`, with `behavior.Under`:
+`osapi client node package updates list|update`, at
 `/api/node/{hostname}/package/updates`. Its permissions are `package:read` and
 `package:write`, the parent's. The refresh stays a write, so `package:write`
 stays with `automation`. An `install` action would give it `package:execute`,
@@ -111,15 +116,21 @@ gohai reads the services of each Linux host with `systemctl`
 uploaded object, or the `content` of the input, as
 `/etc/systemd/system/osapi-<name>.service`, through the `object` and
 `managedfile` behaviors. A deploy of `content` reads no object
-([A host with no cluster](behaviors.md#a-host-with-no-cluster)). A name that
-ends in `@`, such as `app@`, is a template unit, `osapi-app@.service`. systemd
-starts a template only as an instance, so osapi only deploys it. A name that
-ends in `.socket`, such as `app.socket`, is a socket unit, `osapi-app.socket`.
-systemd starts its service when a client connects to the socket. A name that
-ends in `.timer`, such as `app.timer`, is a timer unit, `osapi-app.timer`.
-systemd starts its service at the times of its calendar. The `schedule` behavior
-deploys timers ([Schedules](#schedules)). `delete`, `start`, `stop`, `restart`,
-`enable` and `disable` are actions on a unit that osapi deployed.
+([A host with no cluster](behaviors.md#a-host-with-no-cluster)).
+
+A name that ends in `@`, such as `app@`, is a template unit,
+`osapi-app@.service`. systemd starts a template only as an instance. Thus osapi
+only deploys it.
+
+A name that ends in `.socket`, such as `app.socket`, is a socket unit,
+`osapi-app.socket`. systemd starts its service when a client connects to the
+socket.
+
+A name that ends in `.timer`, such as `app.timer`, is a timer unit,
+`osapi-app.timer`. systemd starts its service at the times of its calendar. The
+`schedule` behavior deploys timers ([Schedules](#schedules)). `delete`, `start`,
+`stop`, `restart`, `enable` and `disable` are actions on a unit that osapi
+deployed.
 
 `delete` disables and stops a unit before it removes the file of the unit. For a
 unit that is not a template, it runs `systemctl disable --now`. It runs it only
@@ -216,10 +227,12 @@ Then it reads no object, and its record has no object
 template with the facts of the agent, `.Vars` and `.Hostname`, and writes the
 file through `managedfile`. Thus `managedfile` runs on each Linux host, not only
 on the Debian family. Its record keeps the object and the content type, and the
-stale list of the controller reads the object from that record. The record has
-the machine ID of the host in its key. For each stale deploy, `file stale list`
-shows the hostname that the agent registry has for that machine ID, or the
-machine ID when no agent in the registry has it (osapi-io/osapi#2173).
+stale list of the controller reads the object from that record.
+
+The record has the machine ID of the host in its key. For each stale deploy,
+`file stale list` shows the hostname that the agent registry has for that
+machine ID. It shows the machine ID when no agent in the registry has it
+(osapi-io/osapi#2173).
 
 - An `update` that writes the same file again reports `changed: false`.
 - An undeploy removes the file through `managedfile`, which keeps the record and
@@ -310,8 +323,8 @@ WantedBy=timers.target
   a calendar that systemd refuses. `schedule` declares
   `Runs("systemd-analyze")`, so the security policies permit it.
 - The object is one command line, the `ExecStart=` of the service unit. The
-  first word is an absolute path, so a prefix of systemd, such as `-` or `+`, is
-  refused. systemd does not run the command through a shell. A command that
+  first word is an absolute path. Thus a prefix of systemd, such as `-` or `+`,
+  is refused. systemd does not run the command through a shell. A command that
   needs a shell starts with `/bin/sh -c`. A script is a file that a person
   deploys with `file`, and the schedule runs it.
 - `ExecStart=` has its own syntax. `schedule` writes each `%` as `%%` and each
@@ -371,11 +384,12 @@ command as each user that it names, root too.
 `certificate` manages the CA trust store (osapi-io/osapi#1108). The
 `ca_certificates` collector of gohai reads the trust store in the directories of
 the family. Each CA has its subject, its SHA-256 fingerprint and its expiry.
+
 `create` and `update` deploy an uploaded object as `osapi-<name>.crt` through
 the `object` and `managedfile` behaviors, and rebuild the trust store. This
 includes SUSE, which has its own provider: it writes to `/etc/pki/trust/anchors`
 and runs `update-ca-certificates` (osapi-io/osapi#1122). osapi does not support
-Alpine, where the writes also report `skipped`. The hand-written domain wrote
+Alpine. There the writes also report `skipped`. The hand-written domain wrote
 only on the Debian family, and listed only the names of the files.
 
 The routes do not have the `/ca` segment of the hand-written domain:
@@ -390,11 +404,12 @@ such as the Debian system CA `mozilla/ISRG_Root_X1`, is in `list` only. The rule
 The networking area has dns, interface, route and connectivity. Each is directly
 under `node`, and route is under interface. Until osapi-io/osapi#1258 they were
 under a `network` group, such as `/network/dns`. The rule `interface_name` is in
-the shared registry, because dns, interface and route each use it. The files of
-an interface are `osapi-<name>.yaml`, `osapi-dns-<name>.yaml` and
+the shared registry, because dns, interface and route each use it.
+
+The files of an interface are `osapi-<name>.yaml`, `osapi-dns-<name>.yaml` and
 `osapi-<name>-routes.yaml`. Thus `interface_name` refuses a name that starts
 with `dns-` or ends with `-routes`. Such a name would make the file of one
-behavior the file of a different behavior: the interface file of `eth0-routes`
+behavior the file of a different behavior. The interface file of `eth0-routes`
 would be the routes file of `eth0` (osapi#1804). No hand-written code reads or
 writes netplan. [The network config of a host](network-config.md) is the design
 of the writes of dns, interface and route on each family.
@@ -406,12 +421,12 @@ validates it with `netplan generate`, and applies it (osapi-io/osapi#987). When
 `netplan` removes a new file.
 
 A DNS write goes under the netplan ID of the definition that matches the
-interface, such as the `all` of cloud-init for `en*`. netplan ignores a second
-definition of the same interface. Thus on the Ubuntu image of the lab, a file
-under the name of the interface changed nothing. `netplan status` lists only the
-interfaces that netplan manages. Thus gohai, not netplan, tells if a host has an
-interface. On the lab, a dummy interface that netplan did not manage was not in
-the list of `netplan status`.
+interface. An example is the `all` of cloud-init for `en*`. netplan ignores a
+second definition of the same interface. Thus on the Ubuntu image of the lab, a
+file under the name of the interface changed nothing. `netplan status` lists
+only the interfaces that netplan manages. Thus gohai, not netplan, tells if a
+host has an interface. On the lab, a dummy interface that netplan did not manage
+was not in the list of `netplan status`.
 
 **interface** (osapi-io/osapi#989). Its Go package is `iface`, because
 `interface` is a Go keyword. gohai reads each interface on each platform. A
@@ -425,11 +440,18 @@ takes, now and later.
 section that `netplan status` gives for it. `netplan status` does not list an
 interface that netplan does not manage, and an older netplan has no `status`.
 For such an interface, the section comes from the kind that gohai reads from
-sysfs: a bridge goes in `bridges`, a bond in `bonds`, a Wi-Fi card in `wifis`, a
-VLAN in `vlans`, and a VXLAN or a WireGuard link in `tunnels`. An interface of a
-different kind goes in `ethernets`. Thus netplan does not make a second
-definition of a bridge, a bond or a Wi-Fi card under `ethernets`
+sysfs:
+
+- a bridge goes in `bridges`
+- a bond goes in `bonds`
+- a Wi-Fi card goes in `wifis`
+- a VLAN goes in `vlans`
+- a VXLAN or a WireGuard link goes in `tunnels`
+
+An interface of a different kind goes in `ethernets`. Thus netplan does not make
+a second definition of a bridge, a bond or a Wi-Fi card under `ethernets`
 (osapi-io/osapi#1647). An interface that the host does not have is "not found".
+
 A `dummy` goes under `dummy-devices` in the file of osapi, such as
 `/etc/netplan/osapi-osapi0.yaml`, and `netplan apply` makes the link. Thus a
 `dummy` does not have to be on the host. A `create` of a dummy that osapi
@@ -443,7 +465,7 @@ they wrote it under `ethernets`, `netplan generate` would refuse the file with
 link with `ip link delete`. On the lab, with netplan 1.1.2, `netplan apply` left
 the link after its file went. netplan 0.107 added `dummy-devices`, and Debian 12
 has netplan 0.106. On an older netplan, `netplan generate` refuses the key. The
-`netplan` behavior puts the output of `netplan generate` in its error, and the
+`netplan` behavior puts the output of `netplan generate` in its error. The
 interface behavior adds that the netplan of the host does not have
 `dummy-devices`. Each VM of the lab has netplan 1.1.2.
 
@@ -465,23 +487,30 @@ Each step changes nothing when the target has it. Then the suite waits for a
 heartbeat of the agent after the steps. The agent finds its missing programs
 again on each heartbeat (osapi-io/osapi#1290), so `TestPrograms` sees chrony. At
 the end, the suite puts back what it changed: the old value of the parameter,
-and no `osapi0`. It does not remove chrony. The CI job has only the steps of the
-toolchain and `just go-unit-int`. The job wait of the suite is 2m
-(osapi-io/osapi#1272), which is longer than the copy of the large `/etc/skel` of
-the runner for a new home.
+and no `osapi0`. It does not remove chrony.
+
+The CI job has only the steps of the toolchain and `just go-unit-int`. The job
+wait of the suite is 2m (osapi-io/osapi#1272). It is longer than the copy of the
+large `/etc/skel` of the runner for a new home.
 
 **route** (osapi-io/osapi#990, osapi-io/osapi#998) is under the interface, with
-`behavior.Of`: `osapi client node interface route`, at
+`behavior.Of`. Its command is `osapi client node interface route`, at
 `/api/node/{hostname}/interface/{name}/route`. gohai reads the routes of an
 interface on each platform. A write on the Debian family goes only under the own
 definition of the interface, as for interfaces. It refuses a default route,
 because the interface behavior sets the gateway.
 
-Each call is one route, as `ip route add` and `ip route del` are, with a flag
-for each value: `--destination` in CIDR notation, `--via` of the same family,
-and an optional `--metric`. Each flag has its own `validate` rule. Only the
-family of the gateway against the destination is for the provider to check. The
-first version took a route as a string, as `ip route` writes it, and a call took
+Each call is one route, as `ip route add` and `ip route del` are. It has a flag
+for each value:
+
+- `--destination`, in CIDR notation
+- `--via`, of the same family
+- an optional `--metric`
+
+Each flag has its own `validate` rule. Only the family of the gateway against
+the destination is for the provider to check.
+
+The first version took a route as a string, as `ip route` writes it. A call took
 a list of them that replaced all the routes of the interface. That needed a rule
 of its own to parse the string. The destination is in the body of an `update` or
 a `delete`, not in the path. The router cannot match an encoded slash in a path
@@ -516,9 +545,11 @@ password on the controller, so the job has only the hash
 ([a step on the controller](behaviors.md#a-step-on-the-controller)). The
 behavior reads through the users collector of gohai on each platform, and
 changes users on each Linux family. Its writes are `AdminOnly()`, because an
-account gets to root. `useradd` differs by family: its default shell is
-`/bin/sh` on the Debian family and `/bin/bash` on Fedora and SUSE, and Fedora
-and SUSE also make a mail spool. The examples of `create` show each family.
+account gets to root.
+
+`useradd` differs by family. Its default shell is `/bin/sh` on the Debian family
+and `/bin/bash` on Fedora and SUSE. Fedora and SUSE also make a mail spool. The
+examples of `create` show each family.
 
 `password` is under `user`, with `behavior.Of` (osapi-io/osapi#1258):
 `osapi client node user password update`, at
@@ -527,10 +558,12 @@ user, and sets the password with `chpasswd -e`, from the hash that its
 controller step makes. Its permission is `user:write`, the parent's, and it is
 `AdminOnly()`, as each write of `user` is. It was the action `user passwd`, at
 `POST /user/{name}/passwd`, with the permission `user:execute`, which went with
-it. An `update` must change nothing when it runs a second time with the same
-input. A password cannot do that: each call gets a new salt, so the hash is new,
-and the host cannot compare a password with its hash. Thus `behavior validate`
-permits `.Always()` on an `update`, as on an action, and the tests run it once.
+it.
+
+An `update` must change nothing when it runs a second time with the same input.
+A password cannot do that. Each call gets a new salt, so the hash is new. The
+host cannot compare a password with its hash. Thus `behavior validate` permits
+`.Always()` on an `update`, as on an action, and the tests run it once.
 
 `sshkey` is under `user`, with `behavior.Of` (osapi-io/osapi#993):
 `osapi client node user sshkey`. It reads through the ssh collector of gohai,
@@ -572,7 +605,7 @@ The log domain became two behaviors (osapi-io/osapi#1105): `log`, at
 `behavior.Under`, at `/api/node/{hostname}/log/source`. Until
 osapi-io/osapi#1258 the entries were the behavior `entry`, under a `log` group,
 at `/log/entry`. A query of the journal and a query of one unit are one `list`
-with a `unit` filter. journald gives the journal, so both behaviors read with
+with a `unit` filter. journald gives the journal. Thus both behaviors read with
 `journalctl`, and say so with `.NotAFact`. They run on each Linux host, and skip
 in a container. The hand-written domain ran on the Debian family only.
 
@@ -610,19 +643,19 @@ start.
 
 The stock `/etc/chrony.conf` of Fedora and RHEL reads no directory. Thus, on
 SUSE and the RHEL family, a `create` or an `update` first finds the config that
-chrony uses: `/etc/chrony.conf`, or `/usr/etc/chrony.conf` when the first is not
-there. If that config does not have a `confdir` line for `/etc/chrony.d`:
+chrony uses. It is `/etc/chrony.conf`, or `/usr/etc/chrony.conf` when the first
+is not there. If that config does not have a `confdir` line for `/etc/chrony.d`:
 
 - In `/etc/chrony.conf`, the privileged step `confdir` adds the line
   `confdir /etc/chrony.d` one time. The step writes a new config and replaces
-  the old one with `atomicfile.Replace`, which keeps the owner, the mode and the
-  SELinux label of the old config.
+  the old one with `atomicfile.Replace`. `atomicfile.Replace` keeps the owner,
+  the mode and the SELinux label of the old config.
 - In `/usr/etc/chrony.conf`, the write fails. osapi does not change a file under
   `/usr`, because a package update replaces it. The stock config of openSUSE has
   the line, so this occurs only when a person changed it.
 
 The step also makes `/etc/chrony.d` when the host does not have it, as on a
-stock Fedora host. The write of the drop-in cannot make it: the unit of that
+stock Fedora host. The write of the drop-in cannot make it. The unit of that
 write opens only `/etc/chrony.d` with `ReadWritePaths=-`, and systemd skips a
 directory that is not there. The step writes `/etc/chrony.conf`, so its unit
 opens `/etc`. The agent runs the step when the line or the directory is not

@@ -1,9 +1,14 @@
 # Secrets
 
-A plan, built in part. This page records where the secrets of osapi live, how
-the three DSLs take one, how a value gets to the agent that uses it, and how a
-secret rotates. Each part moves into the page of its subject when it is built,
-and this page goes when the last part is built.
+A plan, built in part. This page records:
+
+- where the secrets of osapi live
+- how the three DSLs take one
+- how a value gets to the agent that uses it
+- how a secret rotates
+
+Each part moves into the page of its subject when it is built, and this page
+goes when the last part is built.
 [osapi #1065](https://github.com/osapi-io/osapi/issues/1065) has the decision.
 
 ## What osapi has today
@@ -39,13 +44,14 @@ The built-in store protects against two attackers:
 It does not protect against the controller. The controller can read each secret
 in the built-in store, because it resolves references. An operator who needs a
 store that the controller cannot read uses a backend that keeps the secret in
-its own system, such as Vault, and gives the controller access to only the keys
-that it needs.
+its own system, such as Vault. The operator gives the controller access to only
+the keys that it needs.
 
-**To use a secret is to read it.** A caller that can put a secret into a file or
-an environment on a host can read it there. Thus the use of a reference has its
-own permission and its own limits. [Who may use a secret](#who-may-use-a-secret)
-has them.
+**To use a secret is to read it.**
+
+A caller that can put a secret into a file or an environment on a host can read
+it there. Thus the use of a reference has its own permission and its own limits.
+[Who may use a secret](#who-may-use-a-secret) has them.
 
 ## One reference syntax
 
@@ -73,9 +79,9 @@ names, and the metadata of a key
 
 Built in osapi-io/osapi#1240. A secret is the type `secret.Value`, not a tag.
 [The parts that each DSL shares](dsls.md#secrets) has what each part of the
-three DSLs does with it, and the limit until the controller seals a value.
-[Behaviors](behaviors.md#secret-inputs) has the rule `secret` of the behavior
-DSL.
+three DSLs does with it. It also has the limit until the controller seals a
+value. [Behaviors](behaviors.md#secret-inputs) has the rule `secret` of the
+behavior DSL.
 
 A command of the command DSL calls no API. Thus it resolves a reference itself,
 from the vaults of its config. Built for a value of the config:
@@ -121,11 +127,14 @@ behavior gives each agent credentials for the vault, and the agent then reads
 each secret that the vault has. The design gives an agent only the values of its
 job, so the vault stays on the controller.
 
-The rest is built in osapi-io/osapi#1240:
+The rest is built in osapi-io/osapi#1240.
 [Secrets in a chain](behaviors.md#secrets-in-a-chain) has how a value moves from
-a parent to a child, and the check of its type. Not built: the controller
-resolves and seals the value one time, for the top method, and the agent opens
-it one time, for each method of the chain.
+a parent to a child, and the check of its type.
+
+Not built:
+
+- the controller resolves and seals the value one time, for the top method
+- the agent opens it one time, for each method of the chain
 
 ## What the agent knows
 
@@ -175,10 +184,14 @@ Secrets page of the UI. Only `reveal`, with `secret:reveal`, gives a value
 
 ## A vault is a backend that you can replace
 
-Built. [Vaults](vaults.md) has the `Vault` interface, the registry of types, the
-`controller.secrets.vaults` config with `targets`, the default vault `default`
-whose key the controller makes at its first start, the `nats` type in the
-`osapi-secrets` bucket, and `osapi controller secret key create` and `rotate`.
+Built. [Vaults](vaults.md) has:
+
+- the `Vault` interface
+- the registry of types
+- the `controller.secrets.vaults` config with `targets`
+- the default vault `default`, whose key the controller makes at its first start
+- the `nats` type in the `osapi-secrets` bucket
+- `osapi controller secret key create` and `rotate`
 
 swamp has the same design. Its backend interface is `get`, `put`, `list` and
 `getName`, each vault has a name and a type, and only its local backend is built
@@ -199,8 +212,8 @@ is why the vault encrypts each value too.
 
 Built in osapi-io/osapi#1245.
 [Configuration](configuration.md#a-secret-can-be-a-reference-to-a-vault) has
-which fields take a reference, which process resolves each one, and the values
-that cannot be a reference: a NATS password and the vault key.
+which fields take a reference, and which process resolves each one. It also has
+the values that cannot be a reference: a NATS password and the vault key.
 
 ## What an AI agent learns
 
@@ -208,9 +221,11 @@ Built in osapi-io/osapi#1248. A coding agent learns about a secret from the same
 generated parts as a person. `method get` and the docs page of a method mark
 each secret field and its two forms. `osapi client secret list` gives the names
 to reference. Rule 5 of the skill in the binary tells it to put a value in with
-`osapi client secret create` from standard input, then use its reference
-([Agent skills](agent-skills.md#what-the-skill-tells-an-agent)). The Plans page
-of the UI has a picker of the references ([The UI](ui.md#plans)).
+`osapi client secret create` from standard input. The rule also tells it to use
+the reference after that
+([Agent skills](agent-skills.md#what-the-skill-tells-an-agent)).
+
+The Plans page of the UI has a picker of the references ([The UI](ui.md#plans)).
 
 ## Rotation
 

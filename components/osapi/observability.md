@@ -70,39 +70,47 @@ of a span that it never exports, each trace would show a parent that never
 arrives.
 
 `job.process` is under `job.publish`, not under the request. The context that
-goes with the job is the context of `nats.publish`, a child of `job.publish`,
-because that span sent the message. nats-client continues it in `nats.process`
-on the agent, and gives the handler that context. `job.collect` is a sibling of
-`job.publish`. Thus the time of the request is the time to publish, then the
-time to collect, then the time to encode, and the agents are under the publish.
+goes with the job is the context of `nats.publish`, a child of `job.publish`.
+That span sent the message. nats-client continues it in `nats.process` on the
+agent, and gives the handler that context.
+
+`job.collect` is a sibling of `job.publish`. Thus the time of the request is the
+time to publish, then the time to collect, then the time to encode. The agents
+are under the publish.
 
 Two spans follow the handler. `response.encode` is the encode of the answer as
 JSON, from the moment the handler has its answer to the status line.
 `response.write` is the write of the body, from the status line to the last
 write, with `http.response.body.size`. For a broadcast to many hosts, the encode
-can be a large part of the request: in the lab, 37ms of 75ms for a 148 KB
-package list. The write waits on the network, so it is a separate span. The
-first version had one span to the last write, and a slow moment of the network
-showed as 4.7s of "encode".
+can be a large part of the request. In the lab, the encode took 37ms of 75ms for
+a 148 KB package list.
+
+The write waits on the network, so it is a separate span. The first version had
+one span to the last write, and a slow moment of the network showed as 4.7s of
+"encode".
 
 The code that oapi-codegen generates encodes after every middleware has
 returned, so no middleware can open a span around it.
 `internal/telemetry/respspan` times both from three marks instead:
-`ScopeMiddleware`, which each domain uses, marks when the handler returns;
-echo's `Response.Before` gives the status line, which goes out after the encode;
-and `Response.After` gives the last write. The spans are made after the fact,
-with those times. A behavior marks before its own `c.JSON`. The first mark wins:
-a behavior runs inside `ScopeMiddleware`, which would mark again after the
-behavior wrote its answer. A response that osapi writes without the mark, such
-as a 401, has no spans, and no span ends before it starts.
+
+- `ScopeMiddleware`, which each domain uses, marks when the handler returns
+- echo's `Response.Before` gives the status line, which goes out after the
+  encode
+- `Response.After` gives the last write
+
+The spans are made after the fact, with those times. A behavior marks before its
+own `c.JSON`. The first mark wins: a behavior runs inside `ScopeMiddleware`,
+which would mark again after the behavior wrote its answer. A response that
+osapi writes without the mark, such as a 401, has no spans, and no span ends
+before it starts.
 
 A store or a client operation that makes more than one call has its own span,
 from `internal/telemetry/opspan`, and its calls are its children. Outside a
 trace, such as a metrics refresh or a health probe, `opspan` opens no span, as
-nats-client does for a call. The first version opened one, and each refresh of
-the health metrics started a trace of its own: on the lab, a `job.summary` or an
-`agent.list` root every few seconds. A request that sends no job has one of
-these spans instead of `job.publish`:
+nats-client does for a call. The first version opened one. Each refresh of the
+health metrics started a trace of its own. On the lab, there was a `job.summary`
+or an `agent.list` root every few seconds. A request that sends no job has one
+of these spans instead of `job.publish`:
 
 | Span                                                                | From                            | DETAIL                    |
 | ------------------------------------------------------------------- | ------------------------------- | ------------------------- |
@@ -115,20 +123,22 @@ these spans instead of `job.publish`:
 | `traces.read`                                                       | `internal/telemetry/traces`     | the trace ID              |
 
 Without them, `trace get` showed `GET /api/job` with only the two response
-spans, because it leaves out the NATS calls, and the trace did not tell what the
+spans, because it leaves out the NATS calls. The trace did not tell what the
 time of the request was for (osapi-io/osapi#866). `traces.read` is the HTTP call
 to Jaeger, which no other span showed. An operation of one call, such as a file
 `info`, has no span of its own: the span of its NATS call is enough. An
 `agent.get` for a hostname, not a machine ID, has an `agent.list` under it,
-because it scans the registry. The controller takes DETAIL from two tables,
-`opCounts` and `opDetail` in `internal/controller/endpoints/telemetry/tree.go`.
-`trace get` and the Traces page show what it answers. Each had a copy of the
-rules, `internal/cli/trace.go` and `trace-tree.ts`, until osapi-io/osapi#904.
+because it scans the registry.
 
-`trace get` and the Traces page show what ran each span in the `ON` column, the
-role of the service that made it: `controller`, `agent` or `cli`. A blank cell
-had stood for the controller, and a reader had to know that. DETAIL names each
-value as `key=value`, so a value says what it is: `host=debian-1` on a
+The controller takes DETAIL from two tables, `opCounts` and `opDetail` in
+`internal/controller/endpoints/telemetry/tree.go`. `trace get` and the Traces
+page show what it answers. Each had a copy of the rules, `internal/cli/trace.go`
+and `trace-tree.ts`, until osapi-io/osapi#904.
+
+`trace get` and the Traces page show what ran each span in the `ON` column. This
+is the role of the service that made it: `controller`, `agent` or `cli`. A blank
+cell had stood for the controller, and a reader had to know that. DETAIL names
+each value as `key=value`, so a value says what it is: `host=debian-1` on a
 `job.process`, `target=_all`, `agents=3`, `op=` and `target=` of a job. A failed
 span leads with `error=`, and a value with a space is quoted, as in logfmt.
 `--json` gives each span's whole `attributes` map instead.
@@ -138,22 +148,26 @@ on the lab the hub and the VMs were up to 30 ms apart. A span cannot start
 before the span that caused it. Thus an agent's `job.process` that starts before
 the controller's `job.publish` shows that the clock of the agent's host is
 behind. The Traces page drew its bar to the left of its cause, and the trace was
-longer than the request. `tree` now moves such a span, and the spans under it,
-forward to the start of its parent. It moves only a span of a different service
-from its parent, because spans of one process share a clock. The answer gives
-the move as `clock_skew` on the span, against the parent that the tree shows,
-and the Traces page shows it in amber beside the name. Jaeger's clock skew
-adjuster does the same for a child that lasts longer than its parent, as a job
-lasts longer than its publish. Better NTP makes the skew smaller, but it does
-not remove it: a span such as `exec hostname` lasts about 1 ms.
+longer than the request.
+
+`tree` now moves such a span, and the spans under it, forward to the start of
+its parent. It moves only a span of a different service from its parent, because
+spans of one process share a clock. The answer gives the move as `clock_skew` on
+the span, against the parent that the tree shows. The Traces page shows it in
+amber beside the name. Jaeger's clock skew adjuster does the same for a child
+that lasts longer than its parent, as a job lasts longer than its publish.
+Better NTP makes the skew smaller, but it does not remove it: a span such as
+`exec hostname` lasts about 1 ms.
 
 `trace get` shows the size on `response.write`. The request span has the size
 too, from otelecho, but its DETAIL stays the status. On `job.publish`, DETAIL is
 the operation and the target that the caller gave, such as
-`behavior.sysctl.get to debian-1`. The NATS subject names one host by its
-machine ID, such as `osapi.jobs.query.host.d530664e…`, so that a renamed host
-still gets its jobs, and the subject stays in `messaging.destination.name`. A
-trace from before shows the subject.
+`behavior.sysctl.get to debian-1`.
+
+The NATS subject names one host by its machine ID, such as
+`osapi.jobs.query.host.d530664e…`. Thus a renamed host still gets its jobs. The
+subject stays in `messaging.destination.name`. A trace from before shows the
+subject.
 
 These choices are deliberate:
 
@@ -187,7 +201,7 @@ These choices are deliberate:
   outside a trace, such as a heartbeat, makes no span.
   [The transport](../../ARCHITECTURE.md#the-transport) has the rule.
 
-- **A first-start write has a root span and an audit entry.** A start of NATS,
+- **A first-start write has a root span and an audit entry**. A start of NATS,
   of the controller or of an agent makes certificates, keys and credentials. No
   request starts it, so no trace holds the work. Each write runs in a root span
   that names the file, and it writes one audit entry
@@ -209,33 +223,37 @@ These choices are deliberate:
   content differs, so the span is a change.
 
 - **The health endpoints and the files of the UI have no spans.** A probe and
-  the UI call them each few seconds, and their traces hide the traces of the
-  jobs.
+  the UI call them each few seconds. Their traces hide the traces of the jobs.
 
 Two tests hold the tree at the one place where it crosses a process: the headers
-of the NATS message. The test in `internal/job/client` checks that `job.publish`
-and `job.collect` are under the request, and that the context that goes with the
-job is under `job.publish`, with the watch for the answers under `job.collect`.
-It also checks that each read span is under the request, with its NATS calls
-under it, and has the error status when the call fails. The test in
-`internal/agent` gives the handler the context that nats-client reads from the
-headers, and checks that `job.process` is a child of it, with the host and the
-status.
+of the NATS message. The test in `internal/job/client` checks that:
+
+- `job.publish` and `job.collect` are under the request
+- the context that goes with the job is under `job.publish`, with the watch for
+  the answers under `job.collect`
+
+The test also checks that each read span is under the request, with its NATS
+calls under it. It checks that a read span has the error status when the call
+fails. The test in `internal/agent` gives the handler the context that
+nats-client reads from the headers. It checks that `job.process` is a child of
+it, with the host and the status.
 
 ### Reading a trace through the controller
 
 `osapi client telemetry trace get --id <trace>` and the Traces page of the UI
 show the span tree of a trace. They ask the controller, at
 `GET /api/telemetry/trace/{id}`, with `trace:read`. The controller answers the
-summary of the trace and its spans as a tree: each span with ON, STATUS, DETAIL,
-the span as the backend has it, and its children. Without the query parameter
-`all`, it leaves out the NATS calls, moves the spans under them up, and counts
-them. `--all` and the check box of the Traces page send it. The controller asks
-the tracing backend. Thus the machine of the CLI needs no access to the backend,
-as with the trace ID. A token with a target scope gets a trace only when each
-`osapi.target` that its spans record is in the scope, and gets 404 for a
-different trace. [Permissions](permissions.md#a-tokens-target-scope) has the
-rule.
+summary of the trace and its spans as a tree. Each span has ON, STATUS, DETAIL,
+the span as the backend has it, and its children.
+
+Without the query parameter `all`, it leaves out the NATS calls, moves the spans
+under them up, and counts them. `--all` and the check box of the Traces page
+send it. The controller asks the tracing backend. Thus the machine of the CLI
+needs no access to the backend, as with the trace ID.
+
+A token with a target scope gets a trace only when each `osapi.target` that its
+spans record is in the scope. It gets 404 for a different trace.
+[Permissions](permissions.md#a-tokens-target-scope) has the rule.
 
 OpenTelemetry has no standard API to read a trace. The controller reads the
 query API of Jaeger, `/api/v3/traces/{id}`, which answers OTLP JSON, at
@@ -254,15 +272,16 @@ behavior write, and `ok` or `error` on the other spans. DETAIL is the error of a
 failed span, or what the span acted on: the inputs that a behavior records, a
 file or a subject.
 
-The NATS calls are the bookkeeping of the job queue, and they are most of the
-spans: 34 of the 42 of a package list on three hosts. The CLI leaves them out by
+The NATS calls are the bookkeeping of the job queue. They are most of the spans:
+34 of the 42 of a package list on three hosts. The CLI leaves them out by
 default and counts them, and a span under one moves up to the span above it.
 Thus the tree shows the work: the request, each agent, each behavior, command
-and file change. `--all` shows the NATS calls, and DETAIL says what each key is
-for, from the shape of the key: `status: started`, `response`, `file record`,
-`registration`, `drain flag`. The raw key stays in `--json` and in the backend.
-The UI shows the same tree with a timing bar, and a check box for the NATS
-calls.
+and file change.
+
+`--all` shows the NATS calls. DETAIL says what each key is for, from the shape
+of the key: `status: started`, `response`, `file record`, `registration`,
+`drain flag`. The raw key stays in `--json` and in the backend. The UI shows the
+same tree with a timing bar, and a check box for the NATS calls.
 
 `NewTraceHandler` wraps `slog`, so that a log line has its trace and span IDs.
 This connects a log to a trace without a separate correlation ID. For the same
@@ -313,8 +332,8 @@ registry entry, as `components`, sorted by name. The heartbeat names them
 `controller.api`, `agent.metrics` and `nats.server`. Under its component, a
 sub-component is `api`, `metrics` or `server`. `osapi client health status`
 prints each component with its sub-components under it, as a tree. The answer
-had them in one map of the whole fleet, keyed `controller.api`, and the CLI and
-the UI each matched the prefix to find the component (osapi-io/osapi#904).
+had them in one map of the whole fleet, keyed `controller.api`. The CLI and the
+UI each matched the prefix to find the component (osapi-io/osapi#904).
 
 `GET /api/health/status?component=controller|nats|agent` answers the health
 status with only the components of that type in the registry, each with its
@@ -342,12 +361,13 @@ address.
 osapi does not calculate `url`. Only the operator knows the path from a person
 to the process: a tailnet name, a reverse proxy or an SSH tunnel. Thus `url`
 comes only from the config. When the key is empty, the response does not include
-`url`, and the output is the same as before. osapi checks that each `url` is an
-absolute `http` or `https` URL with a host when it loads the config, with the
-`http_url` rule of the validator. The port and the path are optional.
-`nats.server.url` is different: it must start with `nats://` or `tls://`,
-because a person reaches NATS with a client, not a browser. osapi does not send
-a request to a URL.
+`url`. The output is the same as before.
+
+osapi checks that each `url` is an absolute `http` or `https` URL with a host.
+It checks this when it loads the config, with the `http_url` rule of the
+validator. The port and the path are optional. `nats.server.url` is different. A
+person reaches NATS with a client, not a browser. Thus it must start with
+`nats://` or `tls://`. osapi does not send a request to a URL.
 
 | Sub-component        | `address` from                         | `url` from                |
 | -------------------- | -------------------------------------- | ------------------------- |
@@ -387,28 +407,31 @@ Each registration has the build version of the component's binary, such as
 `v0.2.1-0.20261119003517-f6bc5af55ceb`, which ends with the commit. `cmd` has it
 from `appVersion()` and gives it to the agent (`SetVersion`), to the controller
 (`controller.WithVersion`) and to the NATS server (`StartHeartbeat`). The health
-status has it on each registry entry as `version`, `health status` prints a
-VERSION column, and the dashboard shows it on each component row. The top-level
-`version` of the health status is the controller's, which is also the UI's: the
-controller serves the UI from its own binary. The controller and the NATS server
-had a literal `0.1.0` (osapi-io/osapi#878).
+status has it on each registry entry as `version`. `health status` prints a
+VERSION column. The dashboard shows it on each component row.
+
+The top-level `version` of the health status is the controller's, which is also
+the UI's: the controller serves the UI from its own binary. The controller and
+the NATS server had a literal `0.1.0` (osapi-io/osapi#878).
 
 Each registration also has the process metrics of the component itself, as
 `process`: its CPU share, its RSS and its goroutine count. The process
-conditions, such as memory pressure, come from them. gohai reads the process:
+conditions, such as memory pressure, come from them. gohai reads the process.
 `Read` of its process collector, with the component's own PID, reads that one
-process and not the others (osapi-io/gohai#305). The CPU share is the difference
-of gohai's `cpu_seconds` between two heartbeats, over the time between them, so
-a spike shows in the next heartbeat and an average since start does not hide it.
-The goroutine count comes from the Go runtime (osapi-io/osapi#960).
-osapi-io/osapi#1680 adds the NATS server that the process is on, as `nats`. It
-is not built yet, and
+process and not the others (osapi-io/gohai#305).
+
+The CPU share is the difference of gohai's `cpu_seconds` between two heartbeats,
+over the time between them. Thus a spike shows in the next heartbeat, and an
+average since start does not hide it. The goroutine count comes from the Go
+runtime (osapi-io/osapi#960). osapi-io/osapi#1680 adds the NATS server that the
+process is on, as `nats`. It is not built yet, and
 [the message bus](transport.md#the-server-that-each-process-is-on) has its
 design.
 
 An agent's row in the registry takes the agent's scheduling state from its
-registration, as `agent list` does: a drained agent is `Draining` or `Cordoned`,
-in amber, and an agent with no state is `Ready`. The API always gives `state`.
+registration, as `agent list` does. A drained agent is `Draining` or `Cordoned`,
+in amber. An agent with no state is `Ready`. The API always gives `state`.
+
 The agent had a `status` field too, which was always `Ready`. It is removed. The
 entry had the literal `Ready`, so `health status` showed a drained agent as
 ready while `agent list` showed it as cordoned (osapi-io/osapi#879). The
@@ -424,28 +447,32 @@ jobs (osapi-io/osapi#884). The UI's card waits for `Cordoned` before it clears
 the feedback of a drain.
 
 The `agents` count of the health status, the dashboard's Agents tile, follows
-the same state: `ready` counts the agents whose state is `Ready`, and `total`
+the same state. `ready` counts the agents whose state is `Ready`, and `total`
 counts each registered agent. A drained agent is in `total` and not in `ready`.
 The count had `ready` equal to `total`, so the tile said `3/3 ready` with an
 agent cordoned.
 
 The agent takes jobs only when it is `Ready`, with one set of consumers.
 `startConsumers` at startup starts them only in `Ready`, because the heartbeat
-starts first and can find the drain flag and cordon the agent before startup
-reaches the consumers. Starting consumers while a set runs does nothing, and
-stopping them clears the set, so a drain always stops every consumer it waits
-for. Before osapi-io/osapi#876, an agent that started with its drain flag set
-took jobs while cordoned, the undrain started a second set over the first, and
-the next drain waited for the first set forever, inside the heartbeat: the agent
+starts first. The heartbeat can find the drain flag and cordon the agent before
+startup reaches the consumers. Starting consumers while a set runs does nothing,
+and stopping them clears the set, so a drain always stops every consumer it
+waits for.
+
+Before osapi-io/osapi#876, an agent that started with its drain flag set took
+jobs while cordoned. The undrain started a second set over the first. The next
+drain waited for the first set forever, inside the heartbeat. Thus the agent
 stopped heartbeating and dropped out of the registry, though the process ran.
 
 A drain never holds the heartbeat. It cancels the consumers, moves the agent to
 `Draining` and returns, and a goroutine waits for the cancelled set and moves
 the agent to `Cordoned`. Each set has its own wait group, so a drain waits only
-for the set it cancelled. When the consumers have not stopped after a minute,
-the agent logs a warning and reports the `DrainStuck` condition, amber in the
-CLI and the UI, and goes on heartbeating. An undrain that comes while the agent
-is still `Draining` applies once the drain has finished.
+for the set it cancelled.
+
+When the consumers have not stopped after a minute, the agent logs a warning. It
+also reports the `DrainStuck` condition, amber in the CLI and the UI. It goes on
+heartbeating. An undrain that comes while the agent is still `Draining` applies
+once the drain has finished.
 
 An agent that cannot make or bind its job consumers reports the
 `ConsumersUnavailable` condition and stays `Ready`. Refer to
@@ -455,7 +482,7 @@ An agent that cannot make or bind its job consumers reports the
 and `nats`, print the components from their type, as each command does
 ([the CLI](cli.md#output-comes-from-the-output-type)). Each sub-component is a
 row under its component, as a tree. The address and the URL are columns, so a
-long URL is not cut, and a column with no value in any row is left out:
+long URL is not cut. A column with no value in any row is left out:
 
 ```
 Components (1):
@@ -534,12 +561,12 @@ Each condition has the numbers that made it true, for example
 the numbers to decide if the condition is important.
 
 **The API gives only the conditions that are true.** `agent list` and
-`agent get` leave out a condition that is false, and a condition in the answer
-has no `status` field. The health status gives the same set, as a list of names.
-The agent's registration keeps all three, with the time of each change. The
-notifier reads them from there, and thus it sees when a condition becomes false.
-The UI, the CLI and the health registry each removed the false conditions by
-themselves (osapi-io/osapi#904).
+`agent get` leave out a condition that is false. A condition in the answer has
+no `status` field. The health status gives the same set, as a list of names. The
+agent's registration keeps all three, with the time of each change. The notifier
+reads them from there, and thus it sees when a condition becomes false. The UI,
+the CLI and the health registry each removed the false conditions by themselves
+(osapi-io/osapi#904).
 
 ## Where this connects
 

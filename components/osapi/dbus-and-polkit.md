@@ -20,15 +20,15 @@ the broker handles a cancel and a unit that systemd does not have
 (osapi-io/osapi#1962, osapi-io/osapi#1971).
 
 The broker uses `github.com/godbus/dbus/v5` on the private socket of systemd,
-not `coreos/go-systemd` on the system bus. godbus is already a module of osapi,
-and go-systemd adds a module. The private socket is the path that `systemctl`
-uses for root, so the policy of the broker allows it.
+not `coreos/go-systemd` on the system bus. This is because godbus is already a
+module of osapi, and go-systemd adds a module. The private socket is the path
+that `systemctl` uses for root, so the policy of the broker allows it.
 
 ## The research
 
 The owner set this condition on 6 December 2026. If most root operations of
 osapi have a D-Bus service that polkit guards, osapi uses that service for them.
-polkit must also be on minimal installs. The broker keeps the other operations.
+Also, polkit must be on minimal installs. The broker keeps the other operations.
 
 The lab checked the facts on 8 December 2026, on the images of the lab. Each
 check was a read: `busctl list`, `busctl introspect`, `pkaction --verbose` and

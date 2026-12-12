@@ -52,7 +52,7 @@ gives the same sources to each collector.
 `sha256.New` returns `hash.Hash`. The variant is unexported, and the family of
 `src` selects it when the collector is made. A concrete type for each package
 would only forward the methods of the variant. A read that the collector does
-not give is a function of the package that takes the sources, such as
+not give is a function of the package that takes the sources. An example is
 `process.Read(ctx, src, pid)`, which reads one process.
 
 A variant always has each source, because `NewWith` sets a zero source to the
@@ -63,11 +63,13 @@ such as `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives
 a transport that answers the metadata URLs, so a test reads no network. The
 tests of gohai use `pkg/gohai/sourcetest.HTTP`. A zero `HTTP` is one transport
 that all the cloud collectors share. It uses no proxy, because the metadata
-addresses are link-local. Some cloud collectors also read the host: azure reads
-the waagent binary and the dhclient leases, linode reads the apt sources and
-runs `ip -o -4 addr show`, openstack reads `/etc/passwd`, and scaleway reads
-`/proc/cmdline`. They read through `FS` and `Exec`. linode has no metadata
-service, so it reads only the host.
+addresses are link-local.
+
+Some cloud collectors also read the host. The azure collector reads the waagent
+binary and the dhclient leases. The linode collector reads the apt sources and
+runs `ip -o -4 addr show`. The openstack collector reads `/etc/passwd`, and the
+scaleway collector reads `/proc/cmdline`. They read through `FS` and `Exec`.
+linode has no metadata service, so it reads only the host.
 
 osapi gives the sources of `host.Host`. Thus a behavior of osapi calls a
 collector, and the example of the behavior runs on the fake host.
@@ -78,8 +80,8 @@ gohai has facts about the host: what is installed, what the hardware is, and how
 the host is configured. The resolver configuration, the accounts and their
 authorized keys, the installed packages, and the certificate authorities that
 the host trusts (\`ca_certificates\`) are facts. So are the services: each unit,
-its description, and whether it starts at boot. "Enabled" is the state of the
-unit file, not whether the unit runs now.
+its description, and whether it starts at boot. In this case, "Enabled" is the
+state of the unit file, not whether the unit runs now.
 
 The list has each installed unit, also one that systemd has not loaded, such as
 a stopped and disabled unit. Such a unit comes from `systemctl list-unit-files`,
@@ -104,7 +106,7 @@ The live state of a service that osapi manages is not a fact. Examples are the
 sync status of chrony, and the package updates that the repository index has.
 That state stays in the osapi domain that manages the service, next to the
 writes that change it. It still runs on each family, because the family selects
-only writes. Ohai is the test when it is not clear: a read that Ohai has no
+only writes. Ohai is the test when it is not clear. A read that Ohai has no
 plugin for, and that a daemon or a remote index answers, is not gohai's.
 
 Thus a read belongs in gohai when all of these are true:
@@ -119,35 +121,37 @@ A read stays in osapi when one of these is true:
 - The caller gives it a query or a filter, or it is a stream. The log entries of
   `journalctl` are an example, and so is a file at a path that the caller
   selects.
-- It reads osapi itself: the process of the agent, such as `/proc/self/status`,
-  or a file that osapi wrote, such as the `stat` of a managed file.
+- It reads osapi itself. This is the process of the agent, such as
+  `/proc/self/status`, or a file that osapi wrote, such as the `stat` of a
+  managed file.
 - It is part of a write: the command that changes the host.
 
 A check before a write, and a read after it, are reads. When gohai has the fact,
 they read it through gohai, not with a second command. Thus each fact has one
-parser. The timezone and the hostname are examples: `timedatectl set-timezone`
-and `hostnamectl set-hostname` are writes in osapi, and the value that they
-compare with comes from gohai.
+parser. The timezone and the hostname are examples. `timedatectl set-timezone`
+and `hostnamectl set-hostname` are writes in osapi. The value that they compare
+with comes from gohai.
 
-A fact that gohai does not have yet goes in gohai first: the kind of a network
-interface (ethernet, bridge, wifi, vlan or bond), or whether launchd has a
-daemon loaded. osapi uses it after a release of gohai.
+A fact that gohai does not have yet goes in gohai first. Examples are the kind
+of a network interface (ethernet, bridge, wifi, vlan or bond), or whether
+launchd has a daemon loaded. After a release of gohai, osapi uses it.
 
 The `docker` collector is an exception to this rule. The Docker daemon answers
 it, and Ohai has no plugin for it, but the owner of osapi decided that osapi
 reads containers through gohai (osapi-io/osapi#994). The reason is that a
-container on a host is a fact for each caller of gohai, as a package is, not
-only state that osapi manages. One collector also gives one shape and one fake
-host for the tests, and the docker and image behaviors of osapi read it. The
-collector runs `docker version`, `docker ps -a --no-trunc`, one `docker inspect`
-for all the containers, and `docker images`. It returns the names of the
-environment variables of a container, never their values, because the values
-often hold secrets (osapi-io/gohai#327). A host without the `docker` command has
-no docker facts, with the status `absent`. A host where the daemon is stopped,
-or where `docker version` fails for a different reason, has no docker facts,
-with the status `failed`. When `docker version` works and `docker ps` or
-`docker images` fails, the collector keeps the version and the other list, with
-the status `partial`.
+container on a host is a fact for each caller of gohai, as a package is. It is
+not only state that osapi manages. One collector also gives one shape and one
+fake host for the tests, and the docker and image behaviors of osapi read it.
+
+The collector runs `docker version`, `docker ps -a --no-trunc`, one
+`docker inspect` for all the containers, and `docker images`. It returns the
+names of the environment variables of a container, never their values, because
+the values often hold secrets (osapi-io/gohai#327). A host without the `docker`
+command has no docker facts, with the status `absent`. A host where the daemon
+is stopped, or where `docker version` fails for a different reason, has no
+docker facts, with the status `failed`. When `docker version` works and
+`docker ps` or `docker images` fails, the collector keeps the version and the
+other list, with the status `partial`.
 
 ## What each collector is, from the binary
 
@@ -171,14 +175,15 @@ The constructor is `<package>.NewWith(src)` for each collector. The fields come
 from the field of `gohai.Facts` whose JSON name is the name of the collector.
 
 The reads are not written by hand. `catalog.Specs()` runs each collector on an
-empty host of debian, rhel and darwin, through `internal/readlog`, which logs
-each file that the collector opens or looks at and each command that it runs.
-Thus the list agrees with the code, and it cannot be stale. The empty host is
-the limit: a collector reads under these paths when they have content, such as
-each device under `/sys/class/net`, and the list does not show those reads. A
-cloud collector also runs, with an `HTTP` that does not connect, and `readlog`
-does not log HTTP. Thus the list has its reads of the host, and its `network`
-entry names the metadata service.
+empty host of debian, rhel and darwin, through `internal/readlog`. This package
+logs each file that the collector opens or looks at and each command that it
+runs. Thus the list agrees with the code, and it cannot be stale.
+
+The empty host is the limit. A collector reads under these paths when they have
+content, such as each device under `/sys/class/net`. The list does not show
+those reads. A cloud collector also runs, with an `HTTP` that does not connect,
+and `readlog` does not log HTTP. Thus the list has its reads of the host, and
+its `network` entry names the metadata service.
 
 ### The reads of a host with content
 
@@ -195,8 +200,8 @@ two (osapi-io/osapi#2079):
 osapi makes the SELinux domain and the AppArmor profile of its agent from the
 list ([Least privilege](../osapi/least-privilege.md)). A read that the list does
 not show is a record of the policy in complain mode, and a refusal when the
-policy enforces. osapi does not keep its own copy of a read of gohai. Thus the
-list of gohai names these reads.
+policy enforces. Also, osapi does not keep its own copy of a read of gohai. Thus
+the list of gohai names these reads.
 
 A collector that reads more on a host with content declares the reads of each
 platform with an optional method of `pkg/gohai/collector`. The method is
@@ -277,8 +282,8 @@ only the modes of the files keep a private key closed to the agent. An example
 of a behavior in osapi does not give a `~/` file on its fake host, and the
 allowlist of commands takes only `Commands`.
 
-A test fails a read that the list does not name. 47 of the 65 collector packages
-have host fixtures from real hosts, `testdata/<host>/fs` and
+A test fails a read that the list does not name. Of the 65 collector packages,
+47 have host fixtures from real hosts, `testdata/<host>/fs` and
 `testdata/<host>/exec`. This command counts them:
 
 ```sh
@@ -319,22 +324,27 @@ Thus as the agent, `ssh` reads the authorized keys of the service users only.
 files that the user can read.
 
 **Build now** (osapi-io/gohai#817). Each collector also says what it reads that
-only root can read, and what a run that is not root gives: the facts that it
-lacks, and its status. The status is `ok` when the collector leaves those fields
-empty, or `partial`, `failed` or `absent`. A collector returns
-`collector.NeedsPrivilege(needs, without, status)` or `collector.NoPrivilege()`
-from `Privilege()`. An extension gives `collector.Privileged(...)` or
-`collector.Unprivileged()`. `gohai collector get` and `gohai extension get`
-print it. osapi runs its agent as a user that is not root
-([Least privilege](../osapi/least-privilege.md)). It reads this to tell an
+only root can read. It also says what a run that is not root gives: the facts
+that it lacks, and its status. The status is `ok` when the collector leaves
+those fields empty, or `partial`, `failed` or `absent`.
+
+A collector returns `collector.NeedsPrivilege(needs, without, status)` or
+`collector.NoPrivilege()` from `Privilege()`. An extension gives
+`collector.Privileged(...)` or `collector.Unprivileged()`. `gohai collector get`
+and `gohai extension get` print it. osapi runs its agent as a user that is not
+root ([Least privilege](../osapi/least-privilege.md)). It reads this to tell an
 operator which facts that agent cannot have, and does not guess.
 
-`validate` checks four rules: a name of lowercase letters, digits and
-underscores, with no two the same; a category of the roster; a field of
-`gohai.Facts` for the facts; and dependencies that are other registered
-collectors. With osapi-io/gohai#817, it also fails a collector that does not say
-what it needs privilege for, and `gohai extension validate` fails such an
-extension. A program that needs the list mounts the command, as osapi does.
+`validate` checks four rules:
+
+- a name of lowercase letters, digits and underscores, with no two the same
+- a category of the roster
+- a field of `gohai.Facts` for the facts
+- dependencies that are other registered collectors
+
+With osapi-io/gohai#817, it also fails a collector that does not say what it
+needs privilege for, and `gohai extension validate` fails such an extension. A
+program that needs the list mounts the command, as osapi does.
 
 ## Choosing what to read
 
@@ -345,8 +355,8 @@ covers what it needs.
 2. **A command**, through `Exec`, such as `sysctl`, `ioreg`, `system_profiler`,
    `ps` and `df` on macOS, and `ip`, `lscpu` and `ethtool` on Linux. On macOS
    the users and the ssh collectors read the accounts and their homes from the
-   directory service with `dscl`, because `/etc/passwd` has only the system
-   accounts (gohai v1.12.1).
+   directory service with `dscl`. The reason is that `/etc/passwd` has only the
+   system accounts (gohai v1.12.1).
 3. **A library**, only when it reads through the sources, or reads nothing from
    the host. Official provider SDKs, or plain `net/http`, are for the cloud
    collectors.
@@ -356,7 +366,7 @@ covers what it needs.
 A library that reads the host itself cannot read a fake host. For this reason,
 gohai stopped using gopsutil (osapi-io/gohai#292), then ghw, pcidb and
 go-sysconf (osapi-io/gohai#295). These changes kept the value of each fact that
-the library gave, for example `cached` with `SReclaimable` in it, and
+the library gave. Examples are `cached` with `SReclaimable` in it, and
 `"unknown"` for a DMI string that cannot be read. The cost is that gohai keeps
 these parsers, including one for `pci.ids`, and gets no bug fixes from a
 library.
@@ -364,9 +374,9 @@ library.
 Every host collector now reads through its sources. A user lookup reads
 `/etc/passwd`, the current user is `id -u`, and a program on the `PATH` is
 `sh -c 'command -v <name>'`. The FQDN of the hostname collector comes from the
-`Resolver`, as Ohai and Ansible get it from the system resolver: the canonical
-name of the host, then a reverse lookup. Only the FQDN needs it. The hostname is
-the output of `hostname`, with no lookup (osapi-io/gohai#316).
+`Resolver`, as Ohai and Ansible get it from the system resolver. The steps are
+the canonical name of the host, then a reverse lookup. Only the FQDN needs it.
+The hostname is the output of `hostname`, with no lookup (osapi-io/gohai#316).
 
 **A `Collect` method never uses `os.ReadFile`, `exec.Command` or `time.Now`.**
 It uses `FS`, `Exec` and `Now`. A test gives the files and the command output
@@ -379,25 +389,26 @@ collector breaks this rule most often. A reviewer must look for it first.
 
 Two facts changed on purpose, to follow Ohai. On Linux, `machine_id` reads
 `/etc/machine-id` first, then `/var/lib/dbus/machine-id`, then DMI
-`product_uuid`. gopsutil read `product_uuid` first, so on a VM the ID is now the
-machine ID, not the DMI UUID. The `opts` of a mount have each option of
-`/proc/mounts`, as Ohai's `mount` reports them, not only the options of the
-mount point. The other Linux facts are the same as v1.2.0 on an Ubuntu host
-(osapi-io/gohai#300).
+`product_uuid`. The gopsutil library read `product_uuid` first. Thus on a VM the
+ID is now the machine ID, not the DMI UUID. The `opts` of a mount have each
+option of `/proc/mounts`, as Ohai's `mount` reports them, not only the options
+of the mount point. The other Linux facts are the same as v1.2.0 on an Ubuntu
+host (osapi-io/gohai#300).
 
 On Linux, `shard` seeds from the machine name and the machine ID of
 `machine_id`, not from the DMI serial and UUID. Only root can read the DMI
 serial and UUID, so a run as a different user got a different seed for the same
 host (osapi-io/gohai#824). Each user can read `/etc/machine-id`, so a host gets
 one seed. `shard` takes the ID only from `/etc/machine-id` or
-`/var/lib/dbus/machine-id`, never from the DMI fallback of `machine_id`. A host
-with neither file gets no seed, and `shard` has the status `failed`. Ohai also
-gives no seed when it cannot read its inputs, and never seeds from fewer inputs
-(osapi-io/gohai#827). Ohai's default inputs are the machine name, the serial and
-the UUID, and it can take `machine_id` as an input. Thus the seed of a host
-differs from Ohai's, as it already did, because gohai hashes with SHA-256 and
-Ohai uses MD5 when FIPS is off. macOS keeps its inputs, which a user that is not
-root can read.
+`/var/lib/dbus/machine-id`, never from the DMI fallback of `machine_id`.
+
+A host with neither file gets no seed, and `shard` has the status `failed`. Ohai
+also gives no seed when it cannot read its inputs, and never seeds from fewer
+inputs (osapi-io/gohai#827). Ohai's default inputs are the machine name, the
+serial and the UUID, and it can take `machine_id` as an input. Thus the seed of
+a host differs from Ohai's, as it already did. The reason is that gohai hashes
+with SHA-256 and Ohai uses MD5 when FIPS is off. On macOS, gohai keeps its
+inputs, which a user that is not root can read.
 
 ## Compiling everywhere
 
@@ -516,9 +527,10 @@ does different things for the two: it shows no fact for the first, and it
 reports a problem for the second.
 
 - **The source is absent.** The file does not exist (`fs.ErrNotExist`), or the
-  command is not on the host. The collector gives an empty result: an empty list
-  or map, or no fact at all when the whole subsystem is absent, as docker with
-  no `docker` command and grub2 with no `grubenv`. This is not an error.
+  command is not on the host. The collector gives an empty result. It is an
+  empty list or map, or no fact at all when the whole subsystem is absent.
+  Examples are docker with no `docker` command and grub2 with no `grubenv`. This
+  is not an error.
 - **The source is there, but the read failed.** For example, permission is
   denied, the command exits with an error, or its output does not parse. A
   stopped Docker daemon is an example: `docker version` exits with an error. The

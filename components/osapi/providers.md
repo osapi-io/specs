@@ -46,9 +46,10 @@ A get, an update or an action on an item that is not on the host returns
 a user, a unit, a container and a PID. A delete of an item that is not there
 returns no change and no error, as the idempotency rule says.
 
-**A command that says "not found" gave an answer. It did not fail.** Many
-commands tell that an item is absent with an exit code or with output that does
-not look like an error. Read that answer, and return `ErrNotFound`. Do not
+**A command that says "not found" gave an answer. It did not fail.**
+
+Many commands tell that an item is absent with an exit code or with output that
+does not look like an error. Read that answer, and return `ErrNotFound`. Do not
 return the exit status:
 
 | Command              | For an absent item                               |
@@ -59,8 +60,8 @@ return the exit status:
 | `userdel`, `usermod` | exit 6                                           |
 
 A raw exit status tells the user only that something failed. On 19 November
-2026, `package get` on a host without nginx answered `exit status 1`, and
-`systemctl show` made an `inactive` service from a unit that did not exist.
+2026, `package get` on a host without nginx answered `exit status 1`. On that
+day, `systemctl show` made an `inactive` service from a unit that did not exist.
 
 **The sentinel is how the API knows.** The agent names the cause of a failure as
 a code (`classifyProviderError`): `not_found`, `not_managed`, `not_installed`,
@@ -151,22 +152,24 @@ deleted when the container behaviors replaced it (osapi-io/osapi#994).
 ## Platform selection happens outside the provider
 
 A provider does not decide if it applies. gohai's `family.Detect` selects by OS
-family, and the `InContainer` of gohai's virtualization collector by whether the
-process is in a container: docker, podman, lxc, nspawn and the others of Ohai's
-cascade, not only `/.dockerenv`. `agent.Setup` in `internal/agent/setup.go`
-reads them one time, and the methods of `hostEnv` in
+family. The `InContainer` of gohai's virtualization collector selects by whether
+the process is in a container. It finds docker, podman, lxc, nspawn and the
+others of Ohai's cascade, not only `/.dockerenv`. `agent.Setup` in
+`internal/agent/setup.go` reads them one time, and the methods of `hostEnv` in
 `internal/agent/providers.go` select the provider.
 
 **A read is not selected by family.** gohai reads the host on every Linux
-family, so an operation that only reads, such as disk usage, memory, load or the
-process list, comes from gohai on each of them. Fedora, RHEL and Arch get the
-same reads as Debian. The family selects only an operation that changes the
-host, such as a package or a service. When gohai does not have a read that an
-operation needs, and the read is a fact about the host, it goes into gohai
-first: the process list's CPU and memory shares did (osapi-io/osapi#960). The
-live state of a service that a domain manages, such as NTP sync or package
-updates, stays in that domain's provider, next to its writes, and also runs on
-each family (osapi-io/osapi#964).
+family. Thus an operation that only reads, such as disk usage, memory, load or
+the process list, comes from gohai on each of them. Fedora, RHEL and Arch get
+the same reads as Debian. The family selects only an operation that changes the
+host, such as a package or a service.
+
+Sometimes gohai does not have a read that an operation needs. When the read is a
+fact about the host, it goes into gohai first. The process list's CPU and memory
+shares did (osapi-io/osapi#960). The live state of a service that a domain
+manages, such as NTP sync or package updates, stays in that domain's provider.
+It is next to the writes of the provider. It also runs on each family
+(osapi-io/osapi#964).
 
 **A family that a domain does not implement has a stub. It is not missing.**
 Thus the selection always finds something, and that thing returns the
@@ -305,8 +308,9 @@ exists for this.
 
 ## Where this connects
 
-[The job system](job-system.md) tells how work gets to a provider, what occurs
-when the same job comes two times, and what the four result statuses mean.
+[The job system](job-system.md) tells how work gets to a provider. It also tells
+what occurs when the same job comes two times, and what the four result statuses
+mean.
 
 [Behaviors](behaviors.md) tells what a contributor writes for a new behavior,
 and what osapi generates from its definition.

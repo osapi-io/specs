@@ -32,16 +32,28 @@ not say again what they say.
 Operate has the setup in order: 1. Plan, 2. NATS, 3. Controller, 4. Join hosts.
 Each of them ends with a "Check it" part, the commands that show that the step
 worked. Then it has Run the fleet, Secure, Observe and Troubleshoot. Its index
-page has a decision map (one host or a fleet, osapi's NATS or yours, the auth,
-TLS, the join) and a table of the commands that show the state.
+page has a decision map and a table of the commands that show the state. The
+decision map covers:
 
-Before osapi-io/osapi#1451 the setup was on 14 pages in 5 sections: Home,
-`fleet.md`, `your-nats.md`, Usage's configuration page, Architecture's
-deployment and NATS pages, and seven platform feature pages. Three of them told
-the NATS setup, each in a different way, and no page told how a host starts at
-boot. A person who started at Home could not find the order. The DSL pages are
-under Development, because only a person who builds osapi reads the grammar of a
-DSL.
+- one host or a fleet
+- osapi's NATS or yours
+- the auth
+- TLS
+- the join
+
+Before osapi-io/osapi#1451 the setup was on 14 pages in 5 sections:
+
+- Home
+- `fleet.md`
+- `your-nats.md`
+- Usage's configuration page
+- Architecture's deployment and NATS pages
+- seven platform feature pages
+
+Three of them told the NATS setup, each in a different way, and no page told how
+a host starts at boot. A person who started at Home could not find the order.
+The DSL pages are under Development, because only a person who builds osapi
+reads the grammar of a DSL.
 
 ## A reference page is the output of a command
 
@@ -56,22 +68,27 @@ shows the same thing, written as markdown:
 | CLI, and each local group    | `osapi dsl command list`; `osapi dsl command get`                                     |
 
 `osapi dsl docs generate` calls the handler of each command with the same
-dependencies that the CLI gives it, then prints the output with `command.Render`
-and a markdown printer, `cli.Markdown`. The terminal prints through the same
-`Render` with its own printer. Thus a page and its command show the same
-headings, key-value blocks and tables, and a field that a command adds is on its
-page with no other change. The first version of the behavior pages was a
-separate page builder. It showed less than `behavior get`, and nothing held the
-two together.
+dependencies that the CLI gives it. Then it prints the output with
+`command.Render` and a markdown printer, `cli.Markdown`. The terminal prints
+through the same `Render` with its own printer. Thus a page and its command show
+the same headings, key-value blocks and tables. A field that a command adds is
+on its page with no other change.
+
+The first version of the behavior pages was a separate page builder. It showed
+less than `behavior get`, and nothing held the two together.
 
 A page links what it names. The rule of each page says which column or label is
-a link: the name of a behavior to its page, the behaviors that it uses or that
-use it, a behavior to its chain, and a command to its page in the CLI reference.
+a link:
+
+- the name of a behavior to its page
+- the behaviors that it uses or that use it
+- a behavior to its chain
+- a command to its page in the CLI reference
 
 A landing page, such as `reference/behaviors/behaviors.mdx`, is written by hand.
 It explains the section and imports the generated table, `_catalog.mdx`. The
 generator removes a generated page that no command writes now, such as the page
-of a behavior that was removed, and keeps a page that a person wrote.
+of a behavior that was removed. It keeps a page that a person wrote.
 
 The pages of the behaviors, the chains and the endpoint groups are in a folder
 for each area ([areas](endpoints.md#areas)), as the SDK pages are:
@@ -143,22 +160,25 @@ it names.
 
 Before osapi-io/osapi#1037 the site had a theme of its own. Green was the color
 of each link, of the navbar and of the cards, and a purple rule was under the
-navbar. "Getting Started" and "Usage" in the navbar were active on each page,
-because a doc item of the navbar is active on each page of its sidebar. The
-languages in `additionalLanguages`, bash among them, were in a nested `prism`
-key that Docusaurus does not read, so bash was not highlighted.
+navbar. The items "Getting Started" and "Usage" in the navbar were active on
+each page. This is because a doc item of the navbar is active on each page of
+its sidebar. The languages in `additionalLanguages`, bash among them, were in a
+nested `prism` key that Docusaurus does not read, so bash was not highlighted.
 
 The dev server and the build do not apply the CSS in the same order. The build's
-minifier merges rules that have the same declarations, and that can move a rule
-of `custom.css` before a rule of Docusaurus or of the OpenAPI plugin that has
-the same weight. Then the other rule wins in production only. After
-osapi-io/osapi#1037, three rules lost this way: the underline of a link under
-the pointer showed on a card, a link in an admonition had the text color and an
-underline, and each language tab of an API page had the plugin's line, not the
-dark-blue one. Docusaurus' `.cardContainer_*` is on the same element as `.card`,
-so in the build it can also give a card a bright border, and the white of the
-text under the pointer. Thus a rule of `custom.css` that must win over a rule of
-the same weight is `!important`. Do not depend on its place in the file.
+minifier merges rules that have the same declarations. This can move a rule of
+`custom.css` before a rule of Docusaurus or of the OpenAPI plugin that has the
+same weight. Then the other rule wins in production only. After
+osapi-io/osapi#1037, three rules lost this way:
+
+- the underline of a link under the pointer showed on a card
+- a link in an admonition had the text color and an underline
+- each language tab of an API page had the plugin's line, not the dark-blue one
+
+Docusaurus' `.cardContainer_*` is on the same element as `.card`. In the build,
+this can also give a card a bright border, and the white of the text under the
+pointer. Thus a rule of `custom.css` that must win over a rule of the same
+weight is `!important`. Do not depend on its place in the file.
 
 ## The output of a command
 
@@ -178,39 +198,45 @@ code into a colored span. Thus the page shows what a terminal shows, and
 `cli-docs-gen-check` fails when the printer changes and the page does not. The
 page stays a `.md` file, because the build drops raw HTML in a `.md` page.
 
-A page that a person wrote shows the same screens with a marker, which
-`osapi dsl docs generate` fills from the first example of a behavior's method:
+A page that a person wrote shows the same screens with a marker.
+`osapi dsl docs generate` fills the marker from the first example of a
+behavior's method:
 
 ```markdown
 <!-- osapi:output sysctl list web-01 arch-01:skipped web-02:failed -->
 <!-- /osapi:output -->
 ```
 
-The words after the method are the hosts: `host` answers the example,
-`host:skipped` skips as a host of a family with no provider does, and
-`host:failed` fails. One host is `--target host`, and more hosts are
-`--target _all`. `--json` last gives the response body, which the CLI prints
-with no table and no color. The output page, `usage/cli/output.md`, is made of
-these screens. Before, it wrote them by hand in `text` blocks, which have no
-colors. In a fleet screen, a value that is the example's host becomes the host's
-own, so `hostname get` shows each host's own name.
+The words after the method are the hosts:
+
+- `host` answers the example
+- `host:skipped` skips as a host of a family with no provider does
+- `host:failed` fails
+
+One host is `--target host`, and more hosts are `--target _all`. `--json` last
+gives the response body, which the CLI prints with no table and no color. The
+output page, `usage/cli/output.md`, is made of these screens. Before, it wrote
+them by hand in `text` blocks, which have no colors. In a fleet screen, a value
+that is the example's host becomes the host's own, so `hostname get` shows each
+host's own name.
 
 osapi-io/osapi#725 removed this output with the pages of each method. Before
 then, the same three things were on each method's page, as raw HTML in an `.mdx`
-page. osapi-io/osapi#1044 brought back only the screen for one host. The fleet
+page. Only the screen for one host came back with osapi-io/osapi#1044. The fleet
 and the JSON came back after it.
 
 A command of an endpoint group shows its output too. `.Prints(out)` gives an
 `.Example` the answer of the API, a value of the method's output type. The
 command generator, `internal/cli/command/gen`, prints the value through
-`command.Derive`, as the CLI prints the answer, and writes the screen and the
+`command.Derive`, as the CLI prints the answer. It writes the screen and the
 JSON in the Result section of the page. An endpoint method runs on the
-controller, not on a host, so its page has no screen for the fleet. The
-generator fixes the time that an age is from to 2026-01-15 10:00 UTC, and prints
-each time in UTC. Thus a page is the same on each run and in each time zone, and
-`cli-docs-gen-check` does not fail from the clock. A hand-written command of
-`cmd/` has no example output yet. It gets one when it becomes a behavior
-(osapi-io/osapi#1049).
+controller, not on a host, so its page has no screen for the fleet.
+
+The generator fixes the time that an age is from to 2026-01-15 10:00 UTC, and
+prints each time in UTC. Thus a page is the same on each run and in each time
+zone, and `cli-docs-gen-check` does not fail from the clock. A hand-written
+command of `cmd/` has no example output yet. It gets one when it becomes a
+behavior (osapi-io/osapi#1049).
 
 ## The navbar
 
@@ -221,22 +247,29 @@ in the order of their `sidebar_position`, with the title of each page.
 - **Features** has a section for each folder of `sidebar/features`, with the
   pages of the folder by title. The label and the order of a section come from
   the `_category_.json` of its folder ([the feature pages](#the-feature-pages)).
-- **SDK** has a section for each folder of `sidebar/sdk`, as Features has: an
-  area with the page of each service in it, then the client library (the
-  client's overview, the guidelines and platform detection), then the link to
-  the orchestrator. The label and the order of an area come from the
-  `_category_.json` of its folder, which `internal/sdk/gen` writes from the
-  areas of the spec ([areas](endpoints.md#areas)). The `library` folder is
-  written by hand, and its `_category_.json` puts it last. The SDK page uses the
-  `FeatureIndex` component of the feature pages, so its areas are headings in
-  the colors of the other pages, with a card for each service.
-- **Behaviors** has a section for each folder of `reference/behaviors`, with the
-  page of each behavior in it, and the page of each behavior that is nested
-  under another behavior. The label and the order of a section come from the
-  `_category_.json` of its folder, as in the SDK dropdown. Thus the two
-  dropdowns have the same areas in the same order. The internal behaviors are
-  the last section, "Internal". The site has no Endpoints dropdown and no Chains
-  dropdown.
+
+- **SDK** has a section for each folder of `sidebar/sdk`, as Features has. The
+  sections are, in order:
+
+  - an area with the page of each service in it
+  - the client library (the client's overview, the guidelines and platform
+    detection)
+  - the link to the orchestrator
+
+  The label and the order of an area come from the `_category_.json` of its
+  folder, which `internal/sdk/gen` writes from the areas of the spec
+  ([areas](endpoints.md#areas)). The `library` folder is written by hand, and
+  its `_category_.json` puts it last. The SDK page uses the `FeatureIndex`
+  component of the feature pages. Thus its areas are headings in the colors of
+  the other pages, with a card for each service.
+
+- **Behaviors** has a section for each folder of `reference/behaviors`. A
+  section has the page of each behavior in it, and the page of each behavior
+  that is nested under another behavior. The label and the order of a section
+  come from the `_category_.json` of its folder, as in the SDK dropdown. Thus
+  the two dropdowns have the same areas in the same order. The internal
+  behaviors are the last section, "Internal". The site has no Endpoints dropdown
+  and no Chains dropdown.
 
 Thus a new page shows in the navbar with no edit, and a page that is gone leaves
 it. Before osapi-io/osapi#1014 the config had 65 doc IDs written by hand. The
@@ -248,13 +281,14 @@ the navbar.
 The feature pages are in a folder of `sidebar/features` for each area that has a
 feature page, such as `features/networking/`, and in `features/platform/`. The
 platform pages are the job system, the dashboard and behavior chains. The pages
-that tell how to run osapi are under Operate: authentication, agent hardening,
-audit logging and secrets in `operate/secure/`, and health checks, metrics,
-tracing and notifications in `operate/observe/`. Agent identity and the agent
-lifecycle tell how osapi works, so they are under Architecture. The
-`_category_.json` of a folder of an area has the label of the area and its order
-in `area.All`. Platform is last. A person writes these files, because the
-feature pages are written by hand.
+that tell how to run osapi are under Operate. Authentication, agent hardening,
+audit logging and secrets are in `operate/secure/`. Health checks, metrics,
+tracing and notifications are in `operate/observe/`.
+
+Agent identity and the agent lifecycle tell how osapi works, so they are under
+Architecture. The `_category_.json` of a folder of an area has the label of the
+area and its order in `area.All`. Platform is last. A person writes these files,
+because the feature pages are written by hand.
 
 A feature page has no `sidebar_position`. Thus the pages of a folder are in the
 order of their titles. Before osapi-io/osapi#1215, the 30 pages were in one
@@ -273,10 +307,11 @@ The OpenAPI plugin writes the pages of the API reference and their sidebar,
 `docs/docs/gen/api/sidebar.ts`, from the full spec. It groups the pages by the
 `x-tagGroups` of the spec (`groupPathsBy: 'tagGroup'`). The spec has a group for
 each area, with the label of the area ([areas](endpoints.md#areas)). Each tag is
-a category in the group of its area, with the title of its group or behavior as
-its `x-displayName`, such as "Package updates". The plugin puts the info page of
-the spec in each group. `docs/sidebars.ts` removes it from the groups, and puts
-it first, one time.
+a category in the group of its area. Its `x-displayName` is the title of its
+group or behavior, such as "Package updates".
+
+The plugin puts the info page of the spec in each group. `docs/sidebars.ts`
+removes it from the groups, and puts it first, one time.
 
 Before osapi-io/osapi#1215, the sidebar had a category for each tag, with names
 such as "Node/Dns" and "Node/Updatepackages", and `x-tagGroups` had a group for
@@ -295,9 +330,9 @@ after the generated comment, and showed the file name in the sidebar.
 ## The config tables
 
 A page under Features, Operate or Architecture that has settings shows them in a
-table that `config.Keys` writes: each key, its type, its default, the
-environment variable that sets it, and its doc. The page marks where the table
-goes, with the key prefixes that it shows:
+table that `config.Keys` writes. The table has each key, its type, its default,
+the environment variable that sets it, and its doc. The page marks where the
+table goes, with the key prefixes that it shows:
 
 ```markdown
 <!-- osapi:config agent.facts nats.facts -->
@@ -341,11 +376,15 @@ how. The role table is generated, as the config tables are, between
 page had the markers, so the table was not on the site (osapi#1229). The UI
 pages link to it, and keep no table of their own.
 
-A feature page explains a feature, and links to the generated page of each
+A feature page explains a feature. It links to the generated page of each
 behavior that it uses for the permission, the platforms and the route of each
 method. It does not copy them. Before osapi-io/osapi#1010, seven feature pages
-had their own tables of operations, platforms and permissions, and four were
-wrong: the update checks asked for `package:*`, the node status for `node:read`,
-the timezone read was "skipped" on hosts where it runs, and the network page
-listed a route get that no longer exists. A copy goes stale the first time its
-behavior changes, and no check reads it.
+had their own tables of operations, platforms and permissions. Four of them were
+wrong:
+
+- the update checks asked for `package:*`
+- the node status asked for `node:read`
+- the timezone read was "skipped" on hosts where it runs
+- the network page listed a route get that no longer exists
+
+A copy goes stale the first time its behavior changes, and no check reads it.

@@ -1,8 +1,8 @@
 # Pending changes and the rescue path
 
 A change that can cut a host off from osapi does not become managed at once. It
-is pending. The host keeps a copy of what the change replaces, and a systemd
-unit puts that copy back if the controller does not confirm the change in time.
+is pending. The host keeps a copy of what the change replaces. A systemd unit
+puts that copy back if the controller does not confirm the change in time.
 netplan is the first behavior that uses this. A firewall or a NATS credential
 change can use it too.
 
@@ -27,7 +27,7 @@ standard input. osapi does not use `netplan try`.
 ## The rule
 
 **osapi's record of a change becomes managed only after the controller confirms
-the change.** Until then the record keeps the managed version that was there,
+the change**. Until then the record keeps the managed version that was there,
 and it shows the pending version next to it. A rollback does not change the
 managed version. Thus nothing deploys the rolled-back change again. A person
 sends a new change to try again.
@@ -58,16 +58,21 @@ that breaks either direction is rolled back.
 
 There is no remote command to confirm or to roll back by hand. When NATS is
 down, nobody can reach the agent. A person who has root on the host can run
-`osapi agent rescue --job <job>` or `osapi agent rescue --all`, which rolls the
-change back at once. Otherwise the person waits for the rescue unit.
+`osapi agent rescue --job <job>` or `osapi agent rescue --all`. Each command
+rolls the change back at once. Otherwise the person waits for the rescue unit.
 
 ## The snapshot
 
 The snapshot is in `/var/lib/osapi/agent/pending/<job>/`:
 
-- `change.json`: the job, the host, the behavior and the requester, a summary of
-  the change, the time it started, the time of the rescue, and the name of each
-  file that the change touches.
+- `change.json`, with these fields:
+  - the job
+  - the host
+  - the behavior and the requester
+  - a summary of the change
+  - the time it started
+  - the time of the rescue
+  - the name of each file that the change touches
 - `result.json`: the result of the job, which the confirm writes as the final
   result.
 - `state/`: a copy of the config that the change tried, which the rescue makes
@@ -83,23 +88,26 @@ The snapshot is in `/var/lib/osapi/agent/pending/<job>/`:
   final result, and removes the directory.
 
 The snapshot has no old content, because the agent writes it. Root keeps the old
-content: when the rescue unit starts, before it tells systemd that it is ready,
+content. When the rescue unit starts, before it tells systemd that it is ready,
 it copies each `/etc/netplan/osapi-*.yaml` file to
-`/var/lib/osapi/privileged/rescue/<job>/before`, which root owns with mode 0700.
+`/var/lib/osapi/privileged/rescue/<job>/before`. Root owns that directory with
+mode 0700.
+
 The rescue puts each file back from that copy, with mode 0600, or removes a file
 that the copy does not have. It accepts only the names that match
-`osapi-*.yaml`, the files that the netplan behavior declares, and refuses a link
+`osapi-*.yaml`, the files that the netplan behavior declares. It refuses a link
 and a file that is not a regular file.
 
 The directory of a job has four names, and the name shows the stage. `<job>` is
 a pending change. `<job>.confirm` is a confirm that is not finished.
 `<job>.rescue` is a rescue that started and did not finish: the rescue renames
 `<job>` to it before it changes a file. `<job>.rolled-back` is a rescue that the
-agent did not report yet. A file, `<job>.reported`, is the marker that the agent
-wrote for a rescue that it reported. A directory `<job>.check` holds the request
-of a check of a new config. Only a lowercase UUID is a job ID: the ID is a
-directory name and the instance of a unit that root starts, so it has no `.`,
-`/` or `@`.
+agent did not report yet.
+
+A file, `<job>.reported`, is the marker that the agent wrote for a rescue that
+it reported. A directory `<job>.check` holds the request of a check of a new
+config. Only a lowercase UUID is a job ID. The ID is a directory name and the
+instance of a unit that root starts. Thus it has no `.`, `/` or `@`.
 
 ## A confirm that does not finish
 
@@ -107,16 +115,19 @@ A confirm does not remove the snapshot first. The agent renames `<job>` to
 `<job>.confirm`, stops the unit, settles the records, writes the final result,
 and only then removes `<job>.confirm`. A step that fails leaves it. A confirm
 job that comes again finds `<job>.confirm` and finishes from it: it settles the
-records again and writes the result. The agent also finishes each
-`<job>.confirm` at its start and at each pass of its reporter, so an agent that
-restarted between the steps finishes without a second confirm.
-`osapi agent rescue --all` at boot leaves a `<job>.confirm`: the change is
-confirmed, and it is not rolled back. A confirm job whose change is already
-finished answers with success and writes nothing. The same holds for a change
-that the rescue rolled back: when the agent loses NATS, the confirm that the
-controller sent reaches it after the rescue. The job that made the change has
-the failure, `rolled_back`, so the confirm has nothing to add and does not fail.
-Thus the latest failed job is the job of the change, and not a confirm.
+records again and writes the result.
+
+The agent also finishes each `<job>.confirm` at its start and at each pass of
+its reporter. Thus an agent that restarted between the steps finishes without a
+second confirm. `osapi agent rescue --all` at boot leaves a `<job>.confirm`: the
+change is confirmed, and it is not rolled back.
+
+A confirm job whose change is already finished answers with success and writes
+nothing. The same holds for a change that the rescue rolled back. When the agent
+loses NATS, the confirm that the controller sent reaches it after the rescue.
+The job that made the change has the failure, `rolled_back`, so the confirm has
+nothing to add and does not fail. Thus the latest failed job is the job of the
+change, and not a confirm.
 
 ## A rescue that the agent cannot remove
 
@@ -126,20 +137,28 @@ there. The rescue writes its outcome, `rolled-back.json`, and its copy of the
 tried config in `/var/lib/osapi/privileged/rescue/<job>`, a directory of root
 (mode 0755, files 0644). Root owns each directory above it:
 `/var/lib/osapi/privileged` with mode 0711, and `/var/lib/osapi` with mode 0755.
-Before it writes, the rescue refuses a path with a directory that is a link,
-that root does not own, or that a group or other users can write. Thus the agent
-cannot rename a directory on the path. Root writes each file with `atomicfile`:
-it opens a temporary file with `O_CREATE|O_WRONLY|O_TRUNC` and renames it over
-the name. Thus the directory, which only root can write, is what protects the
-files: the agent cannot plant a link in it. The agent can read it and cannot
-write it. The agent reads the outcome and writes the final result one time: it
-makes the file `<job>.reported` in `/var/lib/osapi/agent/pending`, which it
-owns, after it wrote the result. A pass of the reporter that finds the marker
-does not write a second result. Root removes the directories of a job that the
-agent reported when a rescue finishes, and only then: the cleanup runs at the
-end of the rescue of a change. Thus the boot unit removes them only when a
-change was pending at boot, and a host that boots with no pending change keeps
-them until the next rescue.
+Before it writes, the rescue refuses a path that has a directory with one of
+these properties:
+
+- the directory is a link
+- root does not own the directory
+- a group or other users can write the directory
+
+Thus the agent cannot rename a directory on the path. Root writes each file with
+`atomicfile`: it opens a temporary file with `O_CREATE|O_WRONLY|O_TRUNC` and
+renames it over the name. Thus the directory, which only root can write, is what
+protects the files: the agent cannot plant a link in it. The agent can read it
+and cannot write it.
+
+The agent reads the outcome and writes the final result one time. After the
+agent writes the result, it makes the file `<job>.reported` in
+`/var/lib/osapi/agent/pending`, which it owns. A pass of the reporter that finds
+the marker does not write a second result.
+
+Root removes the directories of a job that the agent reported when a rescue
+finishes, and only then. The cleanup runs at the end of the rescue of a change.
+Thus the boot unit removes them only when a change was pending at boot. A host
+that boots with no pending change keeps them until the next rescue.
 
 The rescue reads only this directory and the host. It does not need NATS or a
 running agent.
@@ -147,14 +166,15 @@ running agent.
 ## An interface that a change adds
 
 osapi never runs `ip link`. A plain `netplan apply` does not delete a virtual
-interface that the config no longer defines. A lab test showed it: after a
+interface that the config no longer defines. A lab test showed it. After a
 rescue removed a file with a dummy interface, the route through the interface
-went away and NATS came back, but the interface stayed. Thus the rescue first
-copies the config that the change tried, `/etc/netplan`, to `state/etc/netplan`
-in its own directory. Then it puts the files back and runs
-`netplan apply --state <rescue directory>/state`. netplan reads the tried config
-from that directory and deletes each virtual interface that it defines and the
-restored config does not. The revert of `netplan try` does the same. On
+went away and NATS came back. The interface stayed.
+
+Thus the rescue first copies the config that the change tried, `/etc/netplan`,
+to `state/etc/netplan` in its own directory. Then it puts the files back and
+runs `netplan apply --state <rescue directory>/state`. netplan reads the tried
+config from that directory. It deletes each virtual interface that it defines
+and the restored config does not. The revert of `netplan try` does the same. On
 ubuntu-1, with netplan 1.1.2, the dummy interface went away and NATS answered
 within 2 s.
 
@@ -163,10 +183,10 @@ within 2 s.
 The unit of a job does not survive a reboot: the template has no `[Install]`
 section, so nothing starts an instance at boot. `osapi install` installs one
 more unit, `osapi-rescue-boot.service`. At boot it runs
-`osapi agent rescue --all`, which rolls back each change that has a snapshot,
-and finishes each rescue that a reboot or a kill stopped half way. After a
-reboot the controller can no longer confirm a change from before it, so each one
-is rolled back.
+`osapi agent rescue --all`. This command rolls back each change that has a
+snapshot. It also finishes each rescue that a reboot or a kill stopped half way.
+After a reboot the controller can no longer confirm a change from before it, so
+each one is rolled back.
 
 ## A path that has a pending change
 
@@ -174,21 +194,25 @@ While a job's change is pending on a path, the netplan behavior does not change
 the path for another job. The same change again, with the same content or the
 same removal, follows the first change: nothing runs and no record changes. The
 job writes the status `pending` with `changed: false` and the rescue time of the
-first job, and its job ID is kept in the `followers` directory of the snapshot
-of the first job, with its result. When the controller confirms the first
-change, the agent writes the final result of the repeat as `completed` with
-`changed: false`. When the rescue rolls the first change back, the agent fails
-the repeat with the error code `rolled_back`, in the same pass that fails the
-first job. The agent writes the pending result of the repeat and records it in
-the snapshot under one lock, the same lock that the confirm and the report of a
-rollback hold. Thus a confirm or a rollback sees a repeat only after its pending
-result is written, and a pending result never replaces a final one. If the first
-change ended and was reported before the repeat was recorded, the repeat fails
-and the caller sends it again. A different change fails with the path, the job
-that holds it and the time of its rescue, and writes nothing. The caller sends
-it again after the confirm or the rescue. Without this rule, the snapshot of the
-second change would hold the file that the first one wrote, and the rescue of
-the second would put that file back after the rescue of the first removed it.
+first job. The `followers` directory of the snapshot of the first job has the
+job ID of the repeat, with its result.
+
+When the controller confirms the first change, the agent writes the final result
+of the repeat as `completed` with `changed: false`. When the rescue rolls the
+first change back, the agent fails the repeat with the error code `rolled_back`.
+It does this in the same pass that fails the first job. The agent writes the
+pending result of the repeat and records it in the snapshot under one lock. The
+confirm and the report of a rollback hold the same lock. Thus a confirm or a
+rollback sees a repeat only after its pending result is written, and a pending
+result never replaces a final one.
+
+If the first change ended and was reported before the repeat was recorded, the
+repeat fails and the caller sends it again. A different change fails with the
+path, the job that holds it and the time of its rescue, and writes nothing. The
+caller sends it again after the confirm or the rescue. Without this rule, the
+snapshot of the second change would hold the file that the first one wrote. Then
+the rescue of the second would put that file back after the rescue of the first
+removed it.
 
 ## The rescue unit and its broker calls
 
@@ -211,58 +235,79 @@ runs them for each of the three. The agent stores the behavior that made the
 change with it. A confirm is a job of the agent, not a method of a behavior. It
 names that behavior to the broker when it stops the unit.
 
-The shape of `<job>` is the lowercase UUID of the job, made of bracket classes
-with fixed lengths: 8, 4, 4, 4 and 12 characters of `[0-9a-f]`, with a literal
-`-` between them, then the literal `.service`. A class never holds a space, so
-no extra unit name fits the shape. The broker matches each argument by itself,
-and never joins them with a space. The agent passes exactly this form, and a job
-ID of any other form is refused. The probes of the matcher in
-`behavior validate` try each call with an extra argument, an option and each
-literal changed, and each probe must be refused.
+The shape of `<job>` is the lowercase UUID of the job. It is made of bracket
+classes with fixed lengths: 8, 4, 4, 4 and 12 characters of `[0-9a-f]`. A
+literal `-` is between them. The literal `.service` follows.
+
+A class never holds a space, so no extra unit name fits the shape. The broker
+matches each argument by itself, and never joins them with a space. The agent
+passes exactly this form, and a job ID of any other form is refused. The probes
+of the matcher in `behavior validate` try each call with an extra argument, an
+option and each literal changed. Each probe must be refused.
 
 The template has `Restart=on-failure`, so a rescue that ends with an error runs
 again, and the run finds the job and finishes it. A rescue is a series of steps
-that each run again without harm: the rescue renames `<job>` to `<job>.rescue`,
+that each run again without harm. The rescue renames `<job>` to `<job>.rescue`,
 copies the tried config, puts each file back, runs `netplan apply --state`, and
 writes its outcome. `osapi agent rescue --wait`, `--all` and the boot unit find
-a `<job>.rescue` directory and go on from the last step that finished, so a kill
-at any step ends with the same result. A pending change in `<job>.confirm` or
-`<job>.rescue` is held: another change of its path is refused, and the same
-change follows it. The unit is `Type=notify` and sends `READY=1` only after it
-loaded and checked the job. A unit that fails to start, for a wrong config path
-or a job that is gone, fails `systemctl start`, so the change does not run and
-the agent removes the snapshot. A confirm stops the unit with SIGTERM, and the
-unit ends with exit code 0, so it does not end as `failed`.
+a `<job>.rescue` directory and go on from the last step that finished. Thus a
+kill at any step ends with the same result.
+
+A pending change in `<job>.confirm` or `<job>.rescue` is held: another change of
+its path is refused, and the same change follows it. The unit is `Type=notify`
+and sends `READY=1` only after it loaded and checked the job. A unit that fails
+to start, for a wrong config path or a job that is gone, fails
+`systemctl start`. Thus the change does not run, and the agent removes the
+snapshot. A confirm stops the unit with SIGTERM, and the unit ends with exit
+code 0, so it does not end as `failed`.
 
 The rescue runs as root and reads a snapshot that the agent owns, so it does not
 trust the snapshot. It takes the command and the config directory from the
 behavior, not from the snapshot. For each file it writes or removes a path only
-when the path is clean, with no `..`, directly in the config directory of the
-behavior (`/etc/netplan` for netplan), and a regular file or absent. It does not
-follow a link: it looks at the config directory, at the path and at the old
-content with `Lstat`, and refuses a link. A path in another directory, such as
-`/etc/sudoers.d/x`, a behavior that has no rescue, and an old content that is a
-link are errors of the rescue, which it records in the outcome and does not
-write. It opens the pending root and the directory of the job with `O_DIRECTORY`
-and `O_NOFOLLOW`, then opens each component below it with `openat` relative to
+when the path is clean:
+
+- it has no `..`
+- it is directly in the config directory of the behavior (`/etc/netplan` for
+  netplan)
+- it is a regular file or absent
+
+It does not follow a link. It looks at the config directory, at the path and at
+the old content with `Lstat`, and refuses a link. Each of these is an error of
+the rescue:
+
+- a path in another directory, such as `/etc/sudoers.d/x`
+- a behavior that has no rescue
+- an old content that is a link
+
+The rescue records the error in the outcome and does not write.
+
+It opens the pending root and the directory of the job with `O_DIRECTORY` and
+`O_NOFOLLOW`. Then it opens each component below it with `openat` relative to
 the descriptor before it and `O_NOFOLLOW`. Thus a link that the agent swaps in
 between two steps does not send root elsewhere. Each directory has root or the
-agent as its owner. It opens the last component with `O_NONBLOCK`, so a FIFO
-that the agent plants does not make root wait for a writer. It checks with
-`Fstat` on the open file that it is a regular file of at most 1 MiB, and clamps
-the mode to 0600. It writes into `/etc/netplan` through a temporary file that it
-makes in the same directory, and renames the file over the target. The copy of
-the tried config also skips each entry that is not a regular file. A test plants
-a link at each of these paths.
+agent as its owner.
+
+It opens the last component with `O_NONBLOCK`, so a FIFO that the agent plants
+does not make root wait for a writer. It checks with `Fstat` on the open file
+that it is a regular file of at most 1 MiB, and clamps the mode to 0600. It
+writes into `/etc/netplan` through a temporary file that it makes in the same
+directory, and renames the file over the target. The copy of the tried config
+also skips each entry that is not a regular file. A test plants a link at each
+of these paths.
 
 The check of a new config runs as root, too, because an agent that is not root
-cannot read all of `/etc/netplan` and cannot make a directory under `/run`. The
-unit `osapi-netplan-check@.service` (`Type=oneshot`, command
+cannot read all of `/etc/netplan`. Such an agent also cannot make a directory
+under `/run`. The unit `osapi-netplan-check@.service` (`Type=oneshot`, command
 `osapi agent rescue --check --job %i`) reads the request that the agent wrote in
-`<job>.check` through a no-follow open. It confines the path as the rescue does,
-builds the tree under `/run/osapi/rescue-check`, copies `/etc/netplan`, puts the
-new content on the copy, and runs `netplan generate --root-dir` on it. A link
-among the config files fails the check, because a check that skips a link
+`<job>.check` through a no-follow open. It does these steps:
+
+- It confines the path as the rescue does.
+- It builds the tree under `/run/osapi/rescue-check`.
+- It copies `/etc/netplan`.
+- It puts the new content on the copy.
+- It runs `netplan generate --root-dir` on the tree.
+
+A link among the config files fails the check, because a check that skips a link
 validates another config than the one that netplan reads. When the command
 fails, the unit writes its output, cut to 64 KiB, in
 `/run/osapi/rescue-check/<job>.output`, a file in a directory of root. The agent
@@ -340,22 +385,26 @@ of the other hosts toward their rescue. A rollback with no marker gets no entry.
 ## See what is pending
 
 `osapi client node pending list` gives each pending change of the targeted
-hosts: the job, the behavior, the summary, the time of the rescue and the time
-that is left. `osapi client node pending get --job <job>` also gives what the
-rescue will do: each file it puts back and the command it runs. The data comes
-from the snapshot on the host, not from the controller. The API, the SDK and the
-dashboard give the same data. A confirmed or a rolled-back change leaves the
-list. Its job keeps the final result.
+hosts. For each change it gives the job, the behavior, the summary, the time of
+the rescue and the time that is left.
+`osapi client node pending get --job <job>` also gives what the rescue will do:
+each file it puts back and the command it runs.
+
+The data comes from the snapshot on the host, not from the controller. The API,
+the SDK and the dashboard give the same data. A confirmed or a rolled-back
+change leaves the list. Its job keeps the final result.
 
 ## Timing
 
 The rescue delay is 90 s by default. `agent.pending.rescue_after` changes it for
 an agent. `--rescue-after` on an interface, route or DNS write changes it for
-one change, from 15 s to 10 min: less leaves the controller no time to confirm,
-and more outlives the 15 minutes of a job. The controller confirms within a few
-seconds of the `pending` result, so 90 s leaves room for a slow reconnect. A lab
-test showed the route and NATS back within 2 s of `netplan apply` on the
-restored files.
+one change. The value is from 15 s to 10 min. Less than 15 s leaves the
+controller no time to confirm. More than 10 min outlives the 15 minutes of a
+job.
+
+The controller confirms within a few seconds of the `pending` result, so 90 s
+leaves room for a slow reconnect. A lab test showed the route and NATS back
+within 2 s of `netplan apply` on the restored files.
 
 ## A file that waits is not drifted
 

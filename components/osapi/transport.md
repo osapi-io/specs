@@ -83,13 +83,18 @@ without a credential that the account signed.
 
 On the server of osapi, `auth.type: operator` takes two files:
 
-- `resolver_file`: the server half of the operator. It has the JWT of the
-  operator, the system account and the JWT of each account, as
-  `nsc generate config --mem-resolver` writes it. osapi reads it with the config
-  parser of NATS. It starts the server from the options that the parser returns,
-  and then sets host, port and JetStream on them. It does not copy the fields
-  one by one, because NATS keeps the preloaded account JWTs in a field that
-  osapi cannot get to.
+- `resolver_file`: the server half of the operator. It has these, as
+  `nsc generate config --mem-resolver` writes them:
+
+  - the JWT of the operator
+  - the system account
+  - the JWT of each account
+
+  osapi reads it with the config parser of NATS. It starts the server from the
+  options that the parser returns, and then sets host, port and JetStream on
+  them. It does not copy the fields one by one, because NATS keeps the preloaded
+  account JWTs in a field that osapi cannot get to.
+
 - `creds_file`: the user for the setup and heartbeat connections of the server.
   The setup connection makes the streams and buckets. Thus it must authenticate,
   as each other connection does.
@@ -121,20 +126,20 @@ key. Thus you can limit the NATS permissions of a host to its subjects and those
 buckets, and not more.
 
 **Not built yet: osapi gives credentials itself.** Now an operator must learn
-`nsc`. osapi can give credentials itself, with commands such as
-`osapi nats operator init` and `osapi nats creds add --name agent-web-01`. Then
-a user does not need `nsc`. This work waits until the lab runs operator mode
-with `nsc`.
+`nsc`. With commands such as `osapi nats operator init` and
+`osapi nats creds add --name agent-web-01`, osapi can give credentials itself.
+Then a user does not need `nsc`. This work waits until the lab runs operator
+mode with `nsc`.
 
 ## A NATS cluster that an admin runs
 
 This section is the design of osapi-io/osapi#1673. It is not built yet.
 
 The embedded server is one server, for a small install. osapi does not make it a
-cluster, because osapi would then manage the routes, the replicas and the
-recovery of the cluster. The owner decided this on 27 Nov 2026. When the jobs
-must continue after a server stops, an admin runs a NATS cluster, and the
-controller and the agents connect to it.
+cluster. If it did, osapi would manage the routes, the replicas and the recovery
+of the cluster. The owner decided this on 27 Nov 2026. When the jobs must
+continue after a server stops, an admin runs a NATS cluster, and the controller
+and the agents connect to it.
 
 | NATS                | A stop of one server                                           | Who runs NATS                                                 |
 | ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
@@ -219,7 +224,7 @@ The heartbeat of each process shows the server that it moved to
 ([the server that each process is on](#the-server-that-each-process-is-on)).
 
 One DNS name with an address for each server also operates as a list. nats.go
-looks up each address of a name, and tries them in a random order (`createConn`
+looks up each address of a name. It tries them in a random order (`createConn`
 in nats.go v1.56.0).
 
 The local audit entry of `osapi nats setup`, `nats.setup`, has the URLs as its
@@ -278,10 +283,10 @@ The first contact changes for a certificate that a root of the system issued.
 Now the string pins its leaf. With this design, the agent trusts it by its CA
 and its name at the join, as at each later connection.
 
-A server can announce an IP address to the clients. nats.go checks the
-certificate of that server with the name of the server that announced it. A
-`server_name` applies to each server. Thus each certificate names the name that
-the clients use, or each server announces its own name with `client_advertise`.
+A server can announce an IP address to the clients. nats.go checks that server's
+certificate with the name of the server that announced it. A `server_name`
+applies to each server. Thus each certificate names the name that the clients
+use, or each server announces its own name with `client_advertise`.
 
 ### The replicas of each stream and bucket
 
@@ -314,7 +319,7 @@ stops, and the jobs with it.
 ### The auth of osapi on the cluster
 
 The files of `osapi nats auth operator create` load on each server of the
-cluster, as on one server that osapi does not run
+cluster. They load as on one server that osapi does not run
 ([operator mode](agent-join.md#what-each-nats-setup-needs)). The config of each
 server includes `resolver.conf` and has `max_control_line: 32KB`.
 
@@ -372,13 +377,18 @@ it.
 off by default. The shapes are the same as each other server and connection of
 osapi ([TLS](configuration.md#tls)).
 
-Without TLS, the integrity of a job still holds: the controller signs each job,
-it verifies each answer, and a secret is sealed to its agents. But the payload
-of a job, the output of a command, the facts and the content of a file cross the
-network readable, and `user_pass` sends its password in the clear. Operator mode
-sends no seed: the client signs a nonce. Turn TLS on when an agent reaches the
-server over a network that you do not control. In the lab, Tailscale encrypts
-the traffic.
+Without TLS, the integrity of a job still holds. The controller signs each job,
+it verifies each answer, and a secret is sealed to its agents. These parts cross
+the network readable:
+
+- the payload of a job
+- the output of a command
+- the facts
+- the content of a file
+
+`user_pass` sends its password in the clear. Operator mode sends no seed: the
+client signs a nonce. Turn TLS on when an agent reaches the server over a
+network that you do not control. In the lab, Tailscale encrypts the traffic.
 
 nats-server needed no change: its options embed the upstream options, so
 `TLSConfig` reaches the server as osapi sets it. nats-client takes a
@@ -398,13 +408,15 @@ nats:
 ```
 
 `server.New` reads the file and sets `JetStreamKey` in the options of the
-server. NATS derives a key for each account from it, and encrypts each file
-store with AES-256-GCM: `bus.ServerOptions` sets `JetStreamCipher` to `AES`,
+server. NATS derives a key for each account from it. NATS encrypts each file
+store with AES-256-GCM. `bus.ServerOptions` sets `JetStreamCipher` to `AES`,
 because FIPS 140-3 approves AES-256-GCM and not the server's default,
-ChaCha20-Poly1305. The server does not open a stream with no messages that
-ChaCha20-Poly1305 encrypted, so a store from before osapi-io/osapi#1528 is
-removed, and each agent joins again. In FIPS 140-3 only mode the server still
-does not make an encrypted stream, because it makes the GCM with a nonce that it
+ChaCha20-Poly1305.
+
+The server does not open a stream with no messages that ChaCha20-Poly1305
+encrypted. Thus a store from before osapi-io/osapi#1528 is removed, and each
+agent joins again. In FIPS 140-3 only mode the server still does not make an
+encrypted stream. The cause is that it makes the GCM with a nonce that it
 selects (osapi-io/osapi#1549). With no `key_file`, the server does not encrypt.
 
 `key_file` has no default, so encryption is opt-in. NATS makes the key at its
@@ -427,7 +439,7 @@ refuses the JetStream key.
 
 Four things can surprise you:
 
-- **A store with no encryption becomes encrypted.** When a server with a key
+- **A store with no encryption becomes encrypted**. When a server with a key
   starts on a `store_dir` that has plain files, NATS encrypts each block as it
   loads it. You do not delete the store first.
 - **Only the accounts that the server loads become encrypted.** NATS keeps each
@@ -436,14 +448,14 @@ Four things can surprise you:
   before it used operator mode, with plain JSON in it, after each other
   directory was encrypted. Remove such a directory yourself.
 - **Only file storage is encrypted.** A stream or a bucket with
-  `storage: memory` is not on the disk, so the key does not apply to it.
+  `storage: memory` is not on the disk. Thus the key does not apply to it.
 - **The key is the data.** If the key is lost, or a different key is set, NATS
-  cannot load the streams, and the setup of osapi fails to create them again.
+  cannot load the streams. The setup of osapi then fails to create them again.
   The server does not start, and the files stay on the disk. Keep a copy of the
   key apart from the backup of `store_dir`.
 
-**osapi does not rotate the key.** The rotation of NATS is `JetStreamOldKey`:
-the server starts with the new key and the old key, and writes the store again
+**osapi does not rotate the key.** The rotation of NATS is `JetStreamOldKey`.
+The server starts with the new key and the old key, and writes the store again
 with the new key. In NATS v2.15.3, the store of a durable consumer opens its key
 only with the new key. Thus a stream with a durable consumer does not load, and
 the `JOBS` stream has durable consumers. A KV bucket rotates, and `JOBS` does
@@ -473,14 +485,20 @@ changes a key, and that is true.
 ## How the bus logs and reconnects
 
 The two wrapper repositories once decided three things that osapi could not
-change: trace logging was always on, the startup log went to the default logger
-of NATS, and a dropped connection gave no notification. nats-server v1.2.0 and
-nats-client v1.5.0 changed all three, and osapi sets them as follows.
+change:
+
+- trace logging was always on
+- the startup log went to the default logger of NATS
+- a dropped connection gave no notification
+
+nats-server v1.2.0 and nats-client v1.5.0 changed all three. osapi sets them as
+follows.
 
 **The embedded server logs its debug lines only at debug.** `server.New` in
-`internal/bus/server` sets `Debug` when the logger of osapi is at debug, as
-`--debug` or `debug: true` sets it. It never sets `Trace`. A trace line is each
-protocol message with its payload, such as a sealed job or a credential.
+`internal/bus/server` sets `Debug` when the logger of osapi is at debug.
+`--debug` or `debug: true` puts the logger at debug. It never sets `Trace`. A
+trace line is each protocol message with its payload, such as a sealed job or a
+credential.
 
 **The startup log goes to the logger of osapi.** nats-server attaches the logger
 before the server starts. Thus a port that is in use, or a bad TLS file, is in
@@ -499,14 +517,14 @@ connection made each agent write millions of log lines in each 30 seconds.
 
 **A start with NATS down exits.** The agent and the controller connect, then
 open their buckets at once, so `RetryFirstConnect` is off. A process that starts
-before NATS fails, and its service manager starts it again: the unit that
-`osapi install` writes has `Restart=always`, and its plist and the plists of the
-lab have `KeepAlive`. A one-time command, such as `osapi nats setup`, fails at
-once on a wrong address.
+before NATS fails, and its service manager starts it again. The unit that
+`osapi install` writes has `Restart=always`. Its plist and the plists of the lab
+have `KeepAlive`. A one-time command, such as `osapi nats setup`, fails at once
+on a wrong address.
 
 **An agent runs up to `agent.max_jobs` jobs of each consumer at the same time.**
-Before nats-client v1.5.0, `MaxInFlight` did nothing, and each consumer ran one
-job at a time. There is no queue group: a JetStream pull consumer has none.
+Before nats-client v1.5.0, `MaxInFlight` did nothing. Each consumer ran one job
+at a time. There is no queue group: a JetStream pull consumer has none.
 
 ## The server that each process is on
 
@@ -565,8 +583,8 @@ the config refuses it when osapi loads the config, and the error names the key.
 nats-client reads the connection, and `Client.Connection()` returns it
 ([nats-client](../nats-client/README.md#what-a-consumer-reads-about-the-connection)).
 osapi calls NATS only through nats-client
-([ARCHITECTURE.md](../../ARCHITECTURE.md#the-transport)), so nats-client changes
-first. osapi copies the value into `bus.Connection`, in
+([ARCHITECTURE.md](../../ARCHITECTURE.md#the-transport)). Thus nats-client
+changes first. osapi copies the value into `bus.Connection`, in
 `internal/bus/connection.go`. That one type is the field in the registrations
 and in the answers of the API, as `cryptoreport.Report` is. Thus the API, the
 SDK and the UI use the same names:
@@ -662,12 +680,13 @@ controller, as its header reads the other fields of that entry.
 nats-client makes each URL from a host and a port, and gives the credentials as
 options. Thus no URL has a user, a password or a token now. `Connection()` also
 removes the user part of each URL that it gives. nats.go reads the user of a URL
-with no password as a token, and `ConnectedUrlRedacted` replaces only a
-password. Thus without the removal, a token URL from the list of
-osapi-io/osapi#1673 puts the token in each heartbeat. A test of nats-client
-connects with a user and a password, and with a token in the URL, and checks
-that no field has either. A test of osapi checks the registration of each
-process for the credentials of its config.
+with no password as a token. `ConnectedUrlRedacted` replaces only a password.
+
+Thus without the removal, a token URL from the list of osapi-io/osapi#1673 puts
+the token in each heartbeat. A test of nats-client connects with a user and a
+password, and with a token in the URL, and checks that no field has either. A
+test of osapi checks the registration of each process for the credentials of its
+config.
 
 The change adds no write. It adds a field to the registration that each
 heartbeat writes now, and fields to three answers. Thus it adds no audit entry.
@@ -708,7 +727,7 @@ A new integration scenario reads `health status --json` and `agent get --json`
 of the target. `server_name` is the host name that `os.Hostname` gives to the
 test. In CI and in the lab, the test runs on the host of the NATS server, and
 neither config sets `nats.server.name`. `addr` and each `configured` URL have a
-value, and `server_id` starts with `N`. osapi-io/osapi#2230 has the check in the
+value. `server_id` starts with `N`. osapi-io/osapi#2230 has the check in the
 lab, with the value that each process of the lab shows.
 
 ## Where this connects

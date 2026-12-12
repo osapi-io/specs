@@ -42,8 +42,15 @@ the key.
 
 ## A type plugs in through a registry
 
-A type registers its name, one line that tells what it is, the Go struct of its
-`config` block, a check of the vault spec, and a constructor:
+A type registers:
+
+- its name
+- one line that tells what it is
+- the Go struct of its `config` block
+- a check of the vault spec
+- a constructor
+
+For example:
 
 ```go
 var Type = vault.Register(vault.Define(
@@ -67,8 +74,8 @@ The struct does the same work as each other config block of osapi:
   names its key, such as `controller.secrets.vaults[0].config.address`.
 - **The docs table.** `config.VaultKeys` walks the spec of a vault, then the
   struct of each registered type, under `controller.secrets.vaults[]`. A
-  `<!-- osapi:config controller.secrets -->` table on the docs site shows them,
-  with the type in front of the doc of each setting of a type.
+  `<!-- osapi:config controller.secrets -->` table on the docs site shows them.
+  It puts the type in front of the doc of each setting of a type.
 
 `vault.Env` is what the controller gives each constructor: the NATS client, the
 secrets bucket with its namespace, the file system and `os.LookupEnv`. A type
@@ -128,16 +135,23 @@ The route enforces `targets` when it resolves a reference
 
 The controller opens each vault at startup, in `internal/controller/vaults.go`,
 after it connects to NATS. Before that, it makes the `key_file` of each `nats`
-vault when the file is not there, as `controller secret key create` does, with
-the mode 0600, and logs `vault key created` with the name, the file and the key
-ID. It never replaces a file that is there, because each value under the old key
+vault when the file is not there. It uses the mode 0600, as
+`controller secret key create` does. It logs `vault key created` with the name,
+the file and the key ID.
+
+It never replaces a file that is there, because each value under the old key
 would then not decrypt. A vault with `key_env` gets no file. Only the controller
 makes a key: a command that resolves a reference of the config reads the key,
 and does not write it.
 
-A type that is not registered, a block that does not decode, a check that fails,
-a bucket that is not there, a key that the controller cannot make or a key that
-does not load stops the controller, with the name of the vault:
+Each of these stops the controller, with the name of the vault:
+
+- a type that is not registered
+- a block that does not decode
+- a check that fails
+- a bucket that is not there
+- a key that the controller cannot make
+- a key that does not load
 
 ```
 start the controller: vault "default": make its key: make the directory of
@@ -202,7 +216,7 @@ starts with `#` are not keys. `key_env` holds the same text in an environment
 variable.
 
 The two commands run on the controller host, under `osapi controller`, because
-the key is a file there and the API does not give it or change it. They read the
+the key is a file there. The API does not give it or change it. They read the
 config of the controller:
 
 | Command                                            | What it does                                                      |
@@ -282,8 +296,8 @@ sealed to its target agents
 The `secret` endpoint group reads the vaults and writes a key through the API
 (osapi-io/osapi#1243). It is in `internal/controller/endpoints/secret`, in the
 area `secrets`. A secret is data that an operator adds at run time, as a file in
-the Object Store is. Thus it is a group of the endpoint DSL, not a new DSL, and
-it gets each generated part: the spec, the routes, the SDK service, the CLI
+the Object Store is. Thus it is a group of the endpoint DSL, not a new DSL. It
+gets each generated part: the spec, the routes, the SDK service, the CLI
 commands and their pages.
 
 | Method | Path                              | Permission      | CLI                              |
@@ -296,10 +310,10 @@ commands and their pages.
 | DELETE | `/api/secret/{vault}/{key}`       | `secret:write`  | `osapi client secret delete`     |
 | GET    | `/api/secret/{vault}/{key}/value` | `secret:reveal` | `osapi client secret reveal`     |
 
-**Only `reveal` gives a value.** Each other answer is the metadata of a key: its
-vault, its key, its version, when it changed and who changed it. `get` finds the
-key in `List`, not with `Get`, so the controller does not decrypt a value to
-answer.
+**Only `reveal` gives a value.** Each other answer is the metadata of a key. It
+has its vault, its key, its version, when it changed and who changed it. `get`
+finds the key in `List`, not with `Get`, so the controller does not decrypt a
+value to answer.
 
 `reveal` is for a tool that needs the value itself, such as ansible, as
 `swamp vault get` and the read of HashiCorp Vault are (osapi-io/osapi#1309):
@@ -355,10 +369,10 @@ osapi client secret update --vault default --key registry-token --value - < new-
 osapi client secret list --vault default
 ```
 
-The commands are under `osapi client`, because they go through the API: they
-work from each host, and each call has a permission check and an audit entry.
-The vault key is a file on the controller host, which the API does not give or
-change, so its two commands are under `osapi controller`.
+The commands are under `osapi client`, because they go through the API. They
+work from each host. Each call has a permission check and an audit entry. The
+vault key is a file on the controller host, which the API does not give or
+change. Thus its two commands are under `osapi controller`.
 
 The endpoint DSL got two refinements for the group. `.Key("vault", "key")` names
 the path fields of a key in order, for `/api/secret/{vault}/{key}`.

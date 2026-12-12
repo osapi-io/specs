@@ -62,10 +62,10 @@ osapi-io/osapi#1788, 0 was 30 seconds.
 
 ## Output stops at 1 MiB
 
-Each run keeps at most `MaxCommandOutput`, 1 MiB, of the output of a command:
-the combined output of `run`, and each of stdout and stderr of a full run. The
-command runs to its end. osapi counts the bytes that it does not keep, and adds
-a last line: `[N more bytes of output not kept]`.
+Each run keeps at most `MaxCommandOutput`, 1 MiB, of the output of a command.
+The limit applies to the combined output of `run`, and to each of stdout and
+stderr of a full run. The command runs to its end, and osapi counts the bytes
+that it does not keep. It adds a last line: `[N more bytes of output not kept]`.
 
 Without the limit, `command exec -- yes` could fill the memory of the agent
 before the timeout. The answer of a job goes into a NATS message, which cannot
@@ -74,8 +74,8 @@ hold more than that.
 ## A stopped command is an error
 
 When the caller's context ends while the command runs, osapi kills the process
-group, and the run returns the error of the context, with exit code -1. A
-command that osapi killed does not look like a command that ran.
+group. The run returns the error of the context, with exit code -1. A command
+that osapi killed does not look like a command that ran.
 
 ## A secret never reaches a command through its arguments
 
