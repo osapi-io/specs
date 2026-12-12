@@ -276,7 +276,9 @@ working.
 ### NATS makes its own next certificate
 
 This section is the design of osapi-io/osapi#1984, with osapi-io/osapi#2105 and
-osapi-io/osapi#2123. It is not built yet.
+osapi-io/osapi#2123. Two parts are built. The `nats-cert` reconciler runs the
+rotation of today (osapi-io/osapi#2123). NATS has the key of the controller, and
+follows it (osapi-io/osapi#2257). NATS does not make its own certificate yet.
 
 Today the controller writes the next certificate into the `tls` directory of
 NATS, and renames it into place. For that, the controller unit has the group
@@ -383,13 +385,19 @@ that an older signed record has no effect:
 NATS keeps the public key of the controller as `controller.pub` in
 `nats.server.key_dir`, with mode 0644. On one host, `osapi install` copies it
 from the key directory of the controller, after the controller makes it. The
-install already copies the NATS files to the controller in the same way.
+install waits up to a minute for the key. A controller that does not make its
+key in time fails the install with `ErrControllerNotReady`. The install copies
+the NATS files to the controller in the same way.
 
 NATS follows the record of the rotation of the controller's key at
 `pki.controller`, as each agent does
 ([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
-The code that follows the record moves out of `internal/agent`, so the agent and
-NATS use one copy. On two hosts, NATS gets the key at the NATS join of the
+The code that follows the record is a `Follower` in `internal/controllerkey`, so
+the agent and NATS use one copy. NATS keeps the next key as
+`controller.next.pub`, and follows the record every 10 seconds while its
+heartbeat runs. Each change of a key file has a span. NATS keeps its audit entry
+through `audit.Pending`, with the actor `system`, the user `nats` and the file,
+and never the key. On two hosts, NATS gets the key at the NATS join of the
 controller (osapi-io/osapi#1991). That is the remaining work of
 osapi-io/osapi#2105.
 
