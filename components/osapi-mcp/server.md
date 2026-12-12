@@ -53,9 +53,15 @@ to admit it through the macOS firewall. The
 ## The config
 
 viper reads the config, as in osapi. A value comes from the first of these that
-sets it: a flag, an environment variable with the prefix `OSAPI_MCP_`, the file
-that `--config` (`-f`) names, and the default. `--debug` and `--config` are
-flags of each command. The other flags are flags of `serve`.
+sets it:
+
+- a flag
+- an environment variable with the prefix `OSAPI_MCP_`
+- the file that `--config` (`-f`) names
+- the default
+
+`--debug` and `--config` are flags of each command. The other flags are flags of
+`serve`.
 
 | Key                               | Flag                | Default                 | Is                                                                   |
 | --------------------------------- | ------------------- | ----------------------- | -------------------------------------------------------------------- |
@@ -77,10 +83,12 @@ The environment variable of a key has the key in upper case, with `_` for each
 
 A request on the tailnet goes to the local API of Tailscale with `WhoIs` on its
 remote address. A request on loopback goes to `lsof`, which names the process of
-this machine that holds the other end of the connection: its user, its process
-ID and its command. macOS gives no peer credentials for TCP, so `lsof` is the
-source. A request from an address that is not a peer, or that no local process
-holds, gets 403. The server writes the caller into the request in the header
+this machine that holds the other end of the connection. The result has the user
+of that process, its process ID and its command. On macOS, TCP gives no peer
+credentials, so `lsof` is the source.
+
+A request from an address that is not a peer, or that no local process holds,
+gets 403. The server writes the caller into the request in the header
 `X-Osapi-Mcp-Caller`, and first deletes the header that the client sent. Thus a
 caller cannot give itself a different name.
 
@@ -112,12 +120,12 @@ A name of a node belongs to one machine of the tailnet at a time. Remove the
 entry of a machine that you remove from the tailnet, because a different machine
 can then get its name.
 
-Each call of a tool writes one line of JSON to the audit log: the time, the
-caller, the address, the tool, the input, the outcome, the error and the time
-that it took. For a tailnet caller, the caller is the login, the node and its
-tags. A tagged node has no login, and its tags name it. For a loopback caller,
-it is the local user, the process ID and the command. A call whose line the
-server cannot write fails.
+Each call of a tool writes one line of JSON to the audit log. The line has the
+time, the caller, the address, the tool, the input, the outcome, the error and
+the time that it took. For a tailnet caller, the caller is the login, the node
+and its tags. A tagged node has no login, and its tags name it. For a loopback
+caller, it is the local user, the process ID and the command. A call whose line
+the server cannot write fails.
 
 The line is for a call: the server writes it when MCP reads a `tools/call`
 request in a session. A request that is refused before that runs no tool and has
@@ -238,10 +246,10 @@ the other parts stay.
 `int_summary` reads `.lab/int/<vm>-<client>.log`, where `just int` writes, or
 `.lab/runs/<id>/int/` for the ID of a run of `int`. A failed test that has a
 failed subtest names nothing new, so the tool reports only the deepest failures.
-`known-failures.yaml` of the osapi-lab checkout names each known failure: a
-test, which also covers its subtests, the URL of its issue, and VMs and clients
-that limit it. A failure with no failed test, such as a build error, gives the
-last 20 lines of the log.
+`known-failures.yaml` of the osapi-lab checkout names each known failure. Each
+failure has a test, which also covers its subtests, the URL of its issue, and
+VMs and clients that limit it. A failure with no failed test, such as a build
+error, gives the last 20 lines of the log.
 
 `denials` reads each VM in parallel, with `ausearch --input-logs` where auditd
 runs and with `journalctl -k`. It counts a record that both have one time. The
@@ -269,7 +277,7 @@ write no secret in a note.
 
 The file of the notes has 10 MiB at most. `feedback` refuses a note that goes
 over it, so a caller in a loop cannot fill the disk, and the owner empties the
-file. A line that a crash cut does not stop `feedback_list`: it reads past each
+file. A line that a crash cut does not stop `feedback_list`. It reads past each
 line that is not a note, and gives the count as `skipped`. The next note starts
 on a new line.
 
