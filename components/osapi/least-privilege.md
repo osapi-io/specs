@@ -1834,7 +1834,10 @@ these settings:
 Thus a command sees its own `/tmp`, not the `/tmp` of the host. It cannot write
 a cgroup, and it cannot open a packet socket, so `tcpdump` fails. Its directory
 is `/` when `cwd` is empty. Its environment is `HOME=/tmp` and the `PATH` that
-systemd gives a service, not the environment of the agent.
+systemd gives a service, not the environment of the agent. When the command
+exits, systemd stops its unit, and ends each process that the command started,
+also a process in the background. To keep a process, start it in a unit of its
+own, such as with `systemd-run`.
 
 The broker keeps 1 MiB of the standard output of the unit, and the step writes
 its result there as JSON. The JSON of 1 MiB of output is more than 1 MiB. Then
