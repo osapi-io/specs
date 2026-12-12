@@ -25,9 +25,10 @@ A hand-written domain was slow to add, because most of its code connected layers
 and had no logic. A measurement on `main` on 12 November 2026, before sysctl
 moved, found:
 
-- `sysctl get` had 59 lines of logic in `debian.go`, and 312 hand-written lines
-  around it: handler 153, validator 10, agent processor 28, SDK 56, CLI 63,
-  operation constants 2. Its spec was 104 more lines of hand-written YAML.
+- `sysctl get` had 59 lines of logic in `debian.go`. It also had 312
+  hand-written lines around it: handler 153, validator 10, agent processor 28,
+  SDK 56, CLI 63, operation constants 2. Its spec was 104 more lines of
+  hand-written YAML.
 - In the full repository, the handlers, agent processors, SDK and CLI were
   47,792 hand-written lines, against 15,189 lines of provider.
 - The last three domain additions changed 130 files (`service`), 75
@@ -146,10 +147,10 @@ Thus `dns` under `network` needs `dns:read`.
 
 The names of the methods are verbs, because they become the commands.
 `behavior validate` refuses a read with a name that is not `list`, `get` or
-`status`, and a write with a name that is not `create`, `update` or `delete`. A
-write with a different name is an action, such as `restart`, and its name must
-be one of the actions of the CLI. For a synonym, such as `remove` or `add`, the
-refusal gives the standard verb.
+`status`. It also refuses a write with a name that is not `create`, `update` or
+`delete`. A write with a different name is an action, such as `restart`, and its
+name must be one of the actions of the CLI. For a synonym, such as `remove` or
+`add`, the refusal gives the standard verb.
 
 Thus no method creates an item and also updates it. `create` is `POST`, and
 `update` is `PUT`. The split gives 404 a meaning. When `update` answers 404, the
@@ -209,31 +210,34 @@ things from the parent:
 
 - **The path.** The route is the parent's item, then the child:
   `/api/node/{hostname}/user/{name}/sshkey`. `Method.PathKeys()` is the parent's
-  key, then the method's own key, and each generator reads it: the request
-  fields that go in the path, the decoder, the generated API tests and the span
-  attributes.
+  key, then the method's own key. Each generator reads it for these outputs: the
+  request fields that go in the path, the decoder, the generated API tests and
+  the span attributes.
 - **The command.**
   `osapi client node user sshkey delete --name alice --fingerprint SHA256:...`.
   The endpoint layer already reads a path field in the prefix of a group, as it
-  does `{hostname}`, so the child's group has the prefix
+  does `{hostname}`. Thus the child's group has the prefix
   `node/{hostname}/user/{name}`.
 - **The permissions.** The keys of a user need `user:read` and `user:write`.
 
 The parent's key is the key of its keyed methods, such as `name` for a user.
-Each input of the child has a field of that name, which `behavior validate`
-holds to the `key` rule as it does the method's own key. The `parent` rule
+Each input of the child has a field of that name. `behavior validate` holds that
+field to the `key` rule, as it does the method's own key. The `parent` rule
 refuses `Of` with a parent that has no keyed method, and a parent that is not
-registered. The `key` rule also refuses a key whose name in the spec is the name
-of a row type: the request parameter of the key `part` of a behavior `zzpart`
-and a row type `Part` are both `ZzpartPart`, and oapi-codegen fails on the full
-spec. A throwaway parent and child found that before any real child existed.
+registered.
+
+The `key` rule also refuses a key whose name in the spec is the name of a row
+type. Take the key `part` of a behavior `zzpart`, and a row type `Part`. The
+request parameter of the key and the row type are both `ZzpartPart`. In that
+case oapi-codegen fails on the full spec. A throwaway parent and child found
+that before any real child existed.
 
 The `route` behavior is the first child: a route is under its interface,
 `/api/node/{hostname}/interface/{name}/route`. A child's names in the spec start
 with its parent's, `InterfaceRoute`, as its path does. Its route keeps its
 destination in the body, because a CIDR's slash cannot go in a path segment. The
 integration test's reset deletes an example's item with each field that the
-delete takes, so it resets a route by its interface and its destination, as it
+delete takes. Thus it resets a route by its interface and its destination, as it
 resets an item by its key.
 
 A child that needs the parent's provider, such as to check that the user exists,
@@ -259,24 +263,24 @@ the example's own item.
 one item. The path has no key of the parent: the sources of the log are at
 `/api/node/{hostname}/log/source`, and the updates of the packages at
 `/api/node/{hostname}/package/updates`. The command and the permissions come
-from the parent, as with `Of`: `osapi client node log source list` needs
-`log:read`, and `osapi client node package updates update` needs
+from the parent, as with `Of`. For example, `osapi client node log source list`
+needs `log:read`, and `osapi client node package updates update` needs
 `package:write`. The names in the spec start with the parent's, `LogSource` and
 `PackageUpdates`.
 
 The `parent` rule refuses a child whose name is the name of an action of the
-parent, because the action and the child have one route. A static route comes
+parent. Otherwise the action and the child have one route. A static route comes
 before a route with a key. Thus a child of a parent with a keyed read hides one
-item of the parent: `GET /package/updates` is the updates, and a package with
-the name `updates` cannot be read by its name. The packages of Debian do not
-have that name.
+item of the parent. For example, `GET /package/updates` is the updates, and a
+package with the name `updates` cannot be read by its name. The packages of
+Debian do not have that name.
 
 A behavior is directly under `node`, by its own name, unless it is the child of
 a parent. No word in its path sorts it into a category. Until
 osapi-io/osapi#1258 a behavior could go under a group, such as `network` for
 `dns`, with `Under(GroupNetwork)`. The group gave the path and the command a
 word that was not a resource, against the [placement rules](cli.md#the-rules).
-The area of the behavior sorts it now: it is the heading of its command in
+The area of the behavior sorts it now. It is the heading of its command in
 `osapi client node --help`, and its section in the UI, the docs and the SDK.
 
 ## Types become JSON Schema
@@ -286,7 +290,8 @@ describes it. `validate` gives the constraints. The standard tags map directly:
 
 - `required`, `min`, `max` and `len`, by the type of the field
 - `enum` to the values of the field's type, a closed set with `Values()` and
-  `Valid()`, and `oneof` to its values on a field with no such type
+  `Valid()`
+- `oneof` to its values on a field with no such type
 - `ip`, `url`, `email`, `hostname`, `uuid` and `cidr` to formats
 - the rules after `dive` to the `items` of an array or the
   `additionalProperties` of a map
@@ -324,17 +329,17 @@ cancelled request stops it. Before osapi-io/osapi#868 the lookup used
 `context.Background()`, and no trace showed it. A caller with no request, such
 as the generator or a config check, passes `context.Background()`.
 
-A refresh of the target checks' cache of agents opens `validate.target`, or
-`target.resolve` when a hostname is resolved to a machine ID, with the target as
-its DETAIL. The `agent.list` of the refresh is under it, so a trace tells it
-from the `agent.list` of `job.publish`. A read from the cache calls nothing and
-opens no span.
+A refresh of the target checks' cache of agents opens `validate.target`, with
+the target as its DETAIL. When the refresh resolves a hostname to a machine ID,
+it opens `target.resolve` with the same DETAIL. The `agent.list` of the refresh
+is under it, so a trace tells it from the `agent.list` of `job.publish`. A read
+from the cache calls nothing and opens no span.
 
 Each input field has a validate tag. A field with no limit has
 `validate:"omitempty"`. `behavior validate` and `dsl endpoint validate` refuse
 an input field with no tag, with the same words. The spec carries the whole tag
-in `x-oapi-codegen-extra-tags`, on a parameter and on each property of a body,
-so a Go client made from the spec validates as the server does.
+in `x-oapi-codegen-extra-tags`, on a parameter and on each property of a body.
+Thus a Go client made from the spec validates as the server does.
 
 ## A refusal runs as the agent runs it
 
@@ -342,7 +347,7 @@ The tests of a behavior run each refusal as the agent and `behavior.Call` do:
 the method's `validate` rules first, then the method. A refusal that a rule
 refuses holds with the rule's text, so the provider need not check what a tag
 already says. A refusal that no tag can say, such as "not found", holds with the
-provider's error. Before, the tests called the provider alone, so a rule
+provider's error. Before, the tests called the provider alone. Thus a rule
 declared only as a tag looked accepted, and each behavior checked its rules a
 second time in the provider.
 
@@ -368,13 +373,14 @@ only, and a hand-written endpoint could still send `""` (osapi-io/osapi#974).
 
 The behavior's own rules cover what only a behavior has. The name and the group
 are lowercase letters and digits, with no dash, because the generators make Go
-names of them (osapi-io/osapi#976). An input field has a `json` name and a
-`doc`, no `default`, which the server does not apply, and is not named
-`hostname` or `target`, which every request has (osapi-io/osapi#975,
-osapi-io/osapi#978, osapi-io/osapi#980, osapi-io/osapi#981). A key is required,
-because it is a path segment. A struct that an output holds is named in one spec
-for every behavior, so two behaviors cannot each have a different `Usage`
-(osapi-io/osapi#979).
+names of them (osapi-io/osapi#976).
+
+An input field has a `json` name and a `doc`. It has no `default`, because the
+server does not apply one. It is not named `hostname` or `target`, because every
+request has those fields (osapi-io/osapi#975, osapi-io/osapi#978,
+osapi-io/osapi#980, osapi-io/osapi#981). A key is required, because it is a path
+segment. A struct that an output holds is named in one spec for every behavior,
+so two behaviors cannot each have a different `Usage` (osapi-io/osapi#979).
 
 An audit of the three DSLs on 20 November 2026 found these: each was an
 assumption of a generator that no rule checked. The `version` of
@@ -393,32 +399,39 @@ The platform, not the schema, reads these tags:
 - `render` tells how an output field shows in a table (`-` hides it, `bytes`,
   `age`, `status`). Thus the output of each behavior renders through one layout,
   not through formatting for each command.
+
 - `telemetry:"attr"` records an input field on the span of the method. The span
   also records the field that the method names with `.Key`, without the tag.
   Thus a trace shows the item that each call changed, such as
   `key=vm.swappiness`. osapi records no other field. Thus by default, a password
   or the content of a file cannot get into a trace. A `secret.Value` field is
   never recorded, and `behavior validate` refuses it as the key.
+
 - `form:"text"` marks a string input as text of several lines, such as the
-  `content` of `file update`. The catalog gives it the kind `text`, and the form
-  of a step in the UI takes it in a text area, which keeps its line breaks.
+  `content` of `file update`. The catalog gives it the kind `text`. The form of
+  a step in the UI takes it in a text area, which keeps its line breaks.
   `behavior validate` refuses another value, and the tag on a field that is not
   a string.
+
 - `template:"vars"` marks a string input as a Go template. Its `.Vars` are in
   the input field `vars`, a `map[string]string`, which the CLI takes as
   `--vars key=value`. A template reads `.Facts`, `.Vars` and `.Hostname`, the
   fields of `behavior.TemplateData`, and the provider renders it with
-  `behavior.Render`. Before osapi queues a job, `server.Valid` parses each
-  template and refuses one that reads a different field, or a var that the
-  request does not give. Thus an error in a template is a 400, not a failure on
-  each host. Facts are known only on each host, so the API does not check them.
-  `behavior spec get` lists the fact keys from `job.FactsRegistration`. The
-  `template` rule of `validate` checks the types, and the generated API tests of
+  `behavior.Render`.
+
+  Before osapi queues a job, `server.Valid` parses each template. It refuses a
+  template that reads a different field, or a var that the request does not
+  give. Thus an error in a template is a 400, not a failure on each host. Facts
+  are known only on each host, so the API does not check them.
+  `behavior spec get` lists the fact keys from `job.FactsRegistration`.
+
+  The `template` rule of `validate` checks the types. The generated API tests of
   each such method send a template with a missing var and expect a 400. File
   deploy uses it when it moves to a behavior. A template that reads a fact that
-  a host does not have fails on that host, with the error in its result. osapi
-  does not check facts before it sends the job: that would change how it sends
-  jobs to hosts, for a small gain (osapi-io/osapi#768, not planned).
+  a host does not have fails on that host, with the error in its result. The
+  controller does not check facts before it sends the job. Such a check changes
+  how osapi sends jobs to hosts, for a small gain (osapi-io/osapi#768, not
+  planned).
 
 ## How a behavior is served
 
@@ -440,17 +453,21 @@ target is a field of the request, so the route checks it with the other tags.
 The handler of each method calls `internal/behavior/dispatch`, which is written
 one time. It queues the job, on one host or each host of the target, and makes
 the `{job_id, results[]}` envelope. A host that runs the job and fails it is a
-row with `status: failed` and the error of the provider, on one host as on a
-broadcast. A job that osapi cannot send is a 500. On one host, the API answers
-`ErrNotFound` with 404 on each method, `ErrNotManaged` and `ErrNotInstalled`
-with 409, and `ErrInvalid` with 400; `ErrUnsupported` is a `skipped` row.
-`ErrInvalid` is an input that the host refuses and that the validate tags cannot
-see, such as a path that is a directory where `file get` reads a file. Before
-osapi-io/osapi#1021, a not found on a method with no key, such as a create whose
-object is not in the Object Store, was a 500, and not managed and not installed
-were a 404 that said "not found". Until osapi-io/osapi#989, a single host that
-failed a job was a 500 that said the job could not be sent. Thus the agent's
-message did not get to the caller.
+row with `status: failed` and the error of the provider. This is the same on one
+host and on a broadcast.
+
+A job that osapi cannot send is a 500. On one host, the API answers
+`ErrNotFound` with 404 on each method. It answers `ErrNotManaged` and
+`ErrNotInstalled` with 409, and `ErrInvalid` with 400. `ErrUnsupported` is a
+`skipped` row. `ErrInvalid` is an input that the host refuses and that the
+validate tags cannot see. An example is a path that is a directory where
+`file get` reads a file.
+
+Before osapi-io/osapi#1021, a not found on a method with no key was a 500. An
+example is a create whose object is not in the Object Store. Not managed and not
+installed were a 404 that said "not found". Until osapi-io/osapi#989, a single
+host that failed a job was a 500 that said the job could not be sent. Thus the
+agent's message did not get to the caller.
 
 An earlier version served each method through one handler that read the
 definition when osapi started. It worked. But you could not open, debug or test
@@ -467,18 +484,19 @@ A platform matches exactly first. If no platform matches, the host gets the
 provider declared for `linux`, because each platform of `family.Detect` but one
 is a Linux distribution. `darwin` is that one: it gets no Linux provider. A
 behavior that declares no provider for `darwin` has none there, and `Build`
-returns nil with no error (osapi-io/osapi#2200). The platform comes from
-`family.Detect` of gohai: a family as Ohai names it, such as `debian`, `rhel`,
-`fedora` or `amazon`, or the distribution's own name when it has no family.
-Without the fallback, a behavior that works the same on each distribution needs
-a line for each distribution.
+returns nil with no error (osapi-io/osapi#2200).
+
+The platform comes from `family.Detect` of gohai. It is a family as Ohai names
+it, such as `debian`, `rhel`, `fedora` or `amazon`. When the distribution has no
+family, it is the distribution's own name. Without the fallback, a behavior that
+works the same on each distribution needs a line for each distribution.
 
 osapi runs each behavior on each Linux family that it supports: the Debian
 family, SUSE, Fedora and the RHEL family. `behavior.LinuxFamilies()` names them,
 and the lab has a VM of each. Most behaviors declare one provider, for `linux`.
 A behavior declares a provider of a family only where the family differs. `ntp`
 writes its servers to a different file on the Debian family than on SUSE and the
-RHEL family, so it declares `debian`, `suse` and `linux`.
+RHEL family. Thus it declares `debian`, `suse` and `linux`.
 
 One method can run on fewer platforms than its behavior, but only with a reason.
 The `update` and `delete` of `dns` have `.On(behavior.PlatformDebian)`, because
@@ -497,15 +515,19 @@ integration test skipped them on Fedora and openSUSE, and nobody saw that
 `osapi install` could not make users there (osapi-io/osapi#2000). The methods
 with a reason now are the writes of the network behaviors (osapi-io/osapi#2002).
 
-The builder gets a `host.Host` from `internal/behavior/host`: the platform, the
-filesystem, the command runner, the file state store, the hostname, the machine
-ID, the facts, the clock and the settings of the behavior. A provider gets the
-time from `h.Time()`, not from `time.Now`. Thus the fake host can give an
-example a fixed time, and an output that the time changes, such as the uptime,
-is the same each run. If a behavior has no provider on the platform, or its
-builder returns `behavior.ErrUnsupported`, its methods report `skipped`. The
-agent logs which providers it built. The built providers go into the registry of
-the agent. A provider reads the facts of the agent from `h.Facts`.
+The builder gets a `host.Host` from `internal/behavior/host`. It holds the
+platform, the filesystem, the command runner and the file state store. It also
+holds the hostname, the machine ID, the facts, the clock and the settings of the
+behavior.
+
+A provider gets the time from `h.Time()`, not from `time.Now`. Thus the fake
+host can give an example a fixed time. An output that the time changes, such as
+the uptime, is the same each run. If a behavior has no provider on the platform,
+or its builder returns `behavior.ErrUnsupported`, its methods report `skipped`.
+The agent logs which providers it built.
+
+The built providers go into the registry of the agent. A provider reads the
+facts of the agent from `h.Facts`.
 
 **The CLI.** The commands of a behavior come from its endpoint group, as the
 commands of an endpoint do. `internal/controller/endpoint/gen/commandgen`, the
@@ -545,6 +567,7 @@ Inside, the same conventions apply:
 - `host.Exec` is the part of the command runner that a provider calls. It is
   declared in `host`, where providers use it. Thus the runner of the agent and
   the generated mock of the fake host both satisfy it.
+
 - The errors that a provider returns and that the API answers differently are in
   `internal/behavior`: `ErrUnsupported`, `ErrNotFound`, `ErrNotManaged`,
   `ErrNotInstalled` and `ErrInvalid`. `internal/provider` gives the same values
@@ -552,73 +575,93 @@ Inside, the same conventions apply:
   under `internal/provider/node`. `behavior spec get` lists each one, with what
   the API answers and when to return it, under "Errors a provider returns". A
   test fails on an exported error with no entry there.
+
 - The file-state record, `managedfile.State`, and its key,
   `managedfile.StateKey`, belong to `managedfile`, the behavior that owns
   managed files. The file endpoints of the controller read them from there. The
   key is the machine ID of the host and the SHA-256 of the path. A rename does
   not change the machine ID, so the records stay with the host
-  (osapi-io/osapi#2173). The agent settles a pending change with the same key. A
-  write of a file changes when the content, the mode or the owner changes. It
-  also changes when osapi deployed the path with other metadata: then only the
+  (osapi-io/osapi#2173). The agent settles a pending change with the same key.
+
+  A write of a file changes when the content, the mode or the owner changes. It
+  also changes when osapi deployed the path with other metadata. Then only the
   record changes, as for a schedule with a new calendar and the same content
-  (osapi-io/osapi#1106). A write of a path that osapi does not manage, with no
-  record or an undeployed record, writes the record before the file, with the
-  `Unapplied` mark. The record after the file removes the mark. Thus a write
-  that stops between the two, or whose last record fails, leaves a record that
-  service, schedule and certificate accept as their own, and the next write
-  completes it. When the write of the file fails, the record goes back to what
-  it was, or to an undeployed record, so a file that the write did not change
-  has no record (osapi-io/osapi#1808). The time of a record is the host's clock,
-  `host.Host.Time`, so an example has one answer.
+  (osapi-io/osapi#1106). A write of a path that osapi does not manage writes the
+  record before the file, with the `Unapplied` mark. This applies when the path
+  has no record or an undeployed record.
+
+  The record after the file removes the mark. A write can stop between the two,
+  or its last record can fail. Then it leaves a record that service, schedule
+  and certificate accept as their own. The next write completes it. When the
+  write of the file fails, the record goes back to what it was, or to an
+  undeployed record. Thus a file that the write did not change has no record
+  (osapi-io/osapi#1808).
+
+  The time of a record is the host's clock, `host.Host.Time`, so an example has
+  one answer.
 
 Permissions and root work also come from the definitions. `internal/authtoken`
-makes the known permissions, and those of each built-in role, from a short list
-in `internal/authtoken`, the methods of each endpoint group and the methods of
-each registered behavior. The persona roles get a behavior's permissions by a
-rule: `admin` gets each one, `read` gets each read, `automation` gets each read
-and write, and `operator` gets each read and execute, except the permissions
-that are admin only. [Permissions](permissions.md) has each role, and the
-permissions that are admin only and why.
+makes the known permissions, and those of each built-in role. It uses three
+sources: a short list in `internal/authtoken`, the methods of each endpoint
+group and the methods of each registered behavior.
+
+The persona roles get a behavior's permissions by a rule:
+
+- `admin` gets each one
+- `read` gets each read
+- `automation` gets each read and write
+- `operator` gets each read and execute, except the permissions that are admin
+  only
+
+[Permissions](permissions.md) has each role, and the permissions that are admin
+only and why.
 
 The agent has no list of programs of its own (osapi-io/osapi#1180). At startup,
 the agent finds each program that a behavior declares with `Runs` or `Root` and
-that the host does not have. It looks for a `Runs` program on its `PATH`, and
-for a `Root` program on its `PATH` and in `/usr/local/sbin`, `/usr/sbin` and
-`/sbin`, because those programs are often there. The agent logs a warning for
-each missing program, and reports the list as `missing_programs` in its
-registration. `agent get` and `agent list` show it (osapi-io/osapi#1139). The
-agent finds the list again on each heartbeat (osapi-io/osapi#1290). Thus a
-program that a person installs after the start, also with
-`osapi client node package create`, leaves the list at the next heartbeat, and
-the agent does not have to restart. The agent logs a warning for a program that
-goes missing, and an info line for a program that it finds. The check is a look
-up on the `PATH` and in three directories for each program, so it costs little
-at the interval of the heartbeat. A program declared on a method counts only on
-a platform where the method runs. A behavior that has no provider for a platform
-runs nothing there, so it needs no program there. Thus an agent on Fedora does
-not ask for the `apt-get` of a behavior that has only a Debian provider. A
-program that `RunsOnPlatform(PlatformLinux, ...)` declares holds only on the
-hosts that the linux provider serves, as `RootOnPlatform` does. Thus a Debian
-agent does not ask for the `dnf` of `updates`. A missing program fails only that
-behavior, so it does not stop the agent. Nobody edits either list for a
-behavior. The fake host fails an example that runs a program without its
-declaration, and counts the programs that the required behaviors declare. The
-integration test `TestPrograms` reads `missing_programs` from each agent that
-the suite targets, and fails when one is not empty. Thus on CI it checks the
-runner, and against the lab it checks each VM, not the machine that runs
-`go test`.
+that the host does not have. It looks for a `Runs` program on its `PATH`. It
+looks for a `Root` program on its `PATH` and in `/usr/local/sbin`, `/usr/sbin`
+and `/sbin`, because those programs are often there. The agent logs a warning
+for each missing program, and reports the list as `missing_programs` in its
+registration. `agent get` and `agent list` show it (osapi-io/osapi#1139).
 
-The paths and the records that a behavior changes are declared the same way. The
-fake host fails an example that writes, removes or changes the mode of a path
-that `Writes` does not cover, or uses the `file-state` bucket without
-`KeepsState`. A behavior's own `Writes` counts, and the `Writes` of the
-behaviors it requires does not. Thus each behavior declares the paths that it
-changes, also through `managedfile`. `managedfile` writes the path that its
-caller names, so it declares `"*"`, and sysctl declares
+The agent finds the list again on each heartbeat (osapi-io/osapi#1290). Thus a
+program that a person installs after the start, also with
+`osapi client node package create`, leaves the list at the next heartbeat. The
+agent does not have to restart. The agent logs a warning for a program that goes
+missing, and an info line for a program that it finds. The check is a look up on
+the `PATH` and in three directories for each program. Thus it costs little at
+the interval of the heartbeat.
+
+A program declared on a method counts only on a platform where the method runs.
+A behavior that has no provider for a platform runs nothing there, so it needs
+no program there. Thus an agent on Fedora does not ask for the `apt-get` of a
+behavior that has only a Debian provider. A program that
+`RunsOnPlatform(PlatformLinux, ...)` declares holds only on the hosts that the
+linux provider serves, as `RootOnPlatform` does. Thus a Debian agent does not
+ask for the `dnf` of `updates`. A missing program fails only that behavior, so
+it does not stop the agent.
+
+Nobody edits either list for a behavior. The fake host fails an example that
+runs a program without its declaration, and counts the programs that the
+required behaviors declare. The integration test `TestPrograms` reads
+`missing_programs` from each agent that the suite targets, and fails when one is
+not empty. Thus on CI it checks the runner, and against the lab it checks each
+VM, not the machine that runs `go test`.
+
+The paths and the records that a behavior changes are declared the same way.
+
+The fake host fails an example that writes, removes or changes the mode of a
+path that `Writes` does not cover. It also fails an example that uses the
+`file-state` bucket without `KeepsState`. A behavior's own `Writes` counts, and
+the `Writes` of the behaviors it requires does not. Thus each behavior declares
+the paths that it changes, also through `managedfile`. `managedfile` writes the
+path that its caller names, so it declares `"*"`, and sysctl declares
 `/etc/sysctl.d/osapi-*.conf`. `KeepsState` counts from a required behavior,
-because the record belongs to it. `behavior validate` fails a `Writes` pattern
-that is not `"*"` or an absolute path. The least-privilege plan uses the same
-paths for the write access of a privileged step.
+because the record belongs to it.
+
+`behavior validate` fails a `Writes` pattern that is not `"*"` or an absolute
+path. The least-privilege plan uses the same paths for the write access of a
+privileged step.
 
 osapi serves a behavior under `/api` and `osapi client node`. Its jobs are in
 their own `behavior` category, with operations `behavior.<name>.<method>`. Its
@@ -659,14 +702,17 @@ all of a behavior is in its directory, and `gen/` has nothing written by hand.
 
 The generator makes Go with jen (`github.com/dave/jennifer`), not with text
 templates. Templates join strings. A template can render code that does not
-parse, or forget an import, and that fails only when the output compiles. jen
-makes the code as statements and manages the imports. goimports puts the imports
-in their groups, and the output gets no other format. Each generated file starts
-with a `Code generated` line, so golangci-lint skips it in the format check and
-in the lint. golangci-lint keys on that line, not on the directory: the
-generators themselves are in directories named `gen` (`internal/behavior/gen`,
-`internal/controller/endpoint/gen`), and a person writes them, so they get the
-format check and the lint.
+parse, or forget an import. That fails only when the output compiles.
+
+With jen, the generator makes the code as statements and manages the imports.
+Then goimports puts the imports in their groups. The output gets no other
+format.
+
+Each generated file starts with a `Code generated` line. Thus golangci-lint
+skips the file in the format check and in the lint. That skip keys on the line,
+not on the directory. The generators themselves are in directories named `gen`
+(`internal/behavior/gen`, `internal/controller/endpoint/gen`). A person writes
+them, so they get the format check and the lint.
 
 The other candidate was the code-generator of Kubernetes. It was not used. It
 reads comment markers on type declarations, and the examples and refusals of a
@@ -697,7 +743,7 @@ two more checks do it:
   with the spec fails the run. A request that no operation describes fails only
   when the server serves it. The first runs found an object `example` written as
   a string, and DNS that answered `null` where its spec has a list.
-- `just spec-client-check`, one of the slow checks of `just test`, runs
+- `just spec-client-check` is one of the slow checks of `just test`. It runs
   oapi-codegen with its default options on the full spec into a scratch package,
   and compiles the client. Thus the spec also works for the generator of a
   different person.
@@ -720,15 +766,17 @@ no group and for a behavior under a group, each file was the same, byte for
 byte.
 
 `gen/cli.go` puts the docs of each method on its cobra command. `.Describe` is
-the `Short`, `.Explain` is the `Long`, and the `Example`s are the command lines
+the `Short`, and `.Explain` is the `Long`. The `Example`s are the command lines
 of the `Example`, each under its doc as a `#` line: the group's
-`.Example(flags, doc)`. The `reference.Permission` annotation has the permission
-of the method, and the `reference.Result` annotation has what each example does
-on the host and the refusals. Thus `just cli-docs-generate` writes the CLI page
-of a behavior command as it writes the page of each other command, and a
-behavior has no page of its own for each method. The output of a command is not
-on the page: the same renderer prints each result, and the `output.md` page of
-the CLI reference shows it one time.
+`.Example(flags, doc)`.
+
+The `reference.Permission` annotation has the permission of the method, and the
+`reference.Result` annotation has what each example does on the host and the
+refusals. Thus `just cli-docs-generate` writes the CLI page of a behavior
+command as it writes the page of each other command. A behavior has no page of
+its own for each method. The output of a command is not on the page. The same
+renderer prints each result, and the `output.md` page of the CLI reference shows
+it one time.
 
 `just behavior-gen-check`, which `just test` runs, generates the files again. It
 fails if any of them changed. Thus a behavior that somebody edits without
@@ -764,12 +812,13 @@ They are made on the meter provider of the agent. Thus they export to the same
 location as the other metrics of the agent. The span of the API request records
 the behavior, method and target that it ran.
 
-The work inside a method is traced by the shared code that it goes through, not
-by the behavior: `exec <program>` from the executor, `file.write`, `file.remove`
-and `file.chmod` from `internal/atomicfile`, and `kv.get` and `kv.put` from
-nats-client. A new kind of work on a host gets its span in the shared code,
-once, never in each behavior. The declarations above tell which of these spans a
-behavior can make, and `behavior get` lists them as its child spans.
+The shared code that a method goes through traces the work inside the method,
+not the behavior. The spans are `exec <program>` from the executor,
+`file.write`, `file.remove` and `file.chmod` from `internal/atomicfile`, and
+`kv.get` and `kv.put` from nats-client. A new kind of work on a host gets its
+span in the shared code, once, never in each behavior. The declarations above
+tell which of these spans a behavior can make, and `behavior get` lists them as
+its child spans.
 
 ## Inspecting behaviors from the CLI
 
@@ -802,12 +851,12 @@ Each one takes `--json`. Values come as flags, as in all of the [CLI](cli.md).
   that it writes
 
 `behavior spec get` lists each option, method, refinement, part of an example,
-call in a provider and field tag, with what it does and when to use it. It also
-lists the generated paths, and what the platform cannot do yet. The table is
-`Spec` in `internal/behavior/spec.go`. How to build on other behaviors, and the
-building blocks in the binary, are in `dsl chain spec get`, which the chain
-layer owns. A test fails on an option, method, part of an example or field tag
-of the package without a term in one of the two.
+call in a provider and field tag. For each one it gives what it does and when to
+use it. It also lists the generated paths, and what the platform cannot do yet.
+The table is `Spec` in `internal/behavior/spec.go`. How to build on other
+behaviors, and the building blocks in the binary, are in `dsl chain spec get`,
+which the chain layer owns. A test fails on an option, method, part of an
+example or field tag of the package without a term in one of the two.
 
 `behavior create` writes `internal/behaviors/<name>/` as a working behavior that
 keeps a value in a file, with each standard file. It adds its import to
@@ -831,12 +880,13 @@ what it requires and its fix. Thus an agent reads the rules before it breaks
 one. A test fails on a `Rule` constant without a check.
 
 The rules cover the names, the placement, the descriptions, the methods, the
-verbs, the routes, the keys, the schemas, the outputs, `changed`, the surfaces,
-the examples, the settings, the platforms, the Linux families, the requirements,
-internal behaviors, `Writes` and secrets. The `span` rule fails a write that
-records nothing on its span: no `.Key`, and no field tagged `telemetry:"attr"`.
-Thus a trace always tells what a write changed. A write whose input has no field
-that a span can record is exempt.
+verbs, the routes and the keys. They also cover the schemas, the outputs,
+`changed`, the surfaces, the examples and the settings. In addition, they cover
+the platforms, the Linux families, the requirements, internal behaviors,
+`Writes` and secrets. The `span` rule fails a write that records nothing on its
+span: no `.Key`, and no field tagged `telemetry:"attr"`. Thus a trace always
+tells what a write changed. A write whose input has no field that a span can
+record is exempt.
 
 It exits 1 when any rule fails. An agent runs this check after it writes a
 behavior, before the tests.
@@ -889,22 +939,24 @@ the process that runs the methods of a behavior. Thus the flags go on
 The one setting of sysctl is `behaviors.sysctl.dir`, the directory where it
 writes its conf files. Before, this was a constant in the Debian provider. A
 provider builder reads settings from the host that it gets,
-`host.Settings[Settings](h)`, because the builder cannot name the variable of
-the behavior in its own initializer.
+`host.Settings[Settings](h)`. The reason is that the builder cannot name the
+variable of the behavior in its own initializer.
 
 ## The host a provider gets
 
-A builder gets a `host.Host`, and the provider uses only its services: `h.FS`
-for files, `h.Exec` for programs, `h.Sources()` for gohai, `h.Objects`,
-`h.FileState`, `h.Facts`, `h.Time()`, `h.Name()`, `h.ID()`, the settings and the
-required providers. `h.Hostname` is a `func() string` that gives the hostname of
-the agent now, and `h.Name()` calls it. A rename changes the hostname and does
-not restart the agent. Thus a provider reads `h.Name()` in each job, not in its
-builder. `h.MachineID` is a `func() string` that gives the machine ID of the
-agent, and `h.ID()` calls it. A rename does not change the machine ID. Thus a
-record that stays with the host, such as the record of a managed file, has the
-machine ID in its key. The agent reads its machine ID after it builds the
-providers, so a provider also reads `h.ID()` in each job.
+A builder gets a `host.Host`. The provider uses only its services. These are
+`h.FS` for files, `h.Exec` for programs and `h.Sources()` for gohai. The others
+are `h.Objects`, `h.FileState`, `h.Facts`, `h.Time()`, `h.Name()`, `h.ID()`, the
+settings and the required providers. `h.Hostname` is a `func() string` that
+gives the hostname of the agent now, and `h.Name()` calls it.
+
+A rename changes the hostname and does not restart the agent. Thus a provider
+reads `h.Name()` in each job, not in its builder. `h.MachineID` is a
+`func() string` that gives the machine ID of the agent, and `h.ID()` calls it. A
+rename does not change the machine ID. Thus a record that stays with the host,
+such as the record of a managed file, has the machine ID in its key. The agent
+reads its machine ID after it builds the providers, so a provider also reads
+`h.ID()` in each job.
 
 The fake host of `behaviortest` replaces each one. It gives an in-memory
 filesystem, a generated mock of the command runner, an in-memory store and the
@@ -924,29 +976,37 @@ author with only the binary learns the types. `TestSpecHasEveryHostService`
 reads each field and each method of `host.Host` with its type, and fails when no
 term has it.
 
-A read of a fact of the host goes through gohai: a collector with `h.Sources()`,
-such as `services.NewWith(h.Sources())`. gohai's runner marks the context of
-each command that it runs (`host.FromGohai`), and the `gohai` test check fails a
-read whose command does not have the mark. Two reads say `.NotAFact`: the
-updates of the package index, which are what the repositories have, and the
-definition that netplan has of an interface, which is the configuration of
-netplan. A write runs its programs with `h.Exec`. A fact that gohai does not
-read is a change to gohai first. A provider takes the result of a collector with
-`host.Collected[T](got, err, what)`. It returns an error, not a panic, when the
-collector fails or returns a result of a different type.
+A read of a fact of the host goes through gohai. It uses a collector with
+`h.Sources()`, such as `services.NewWith(h.Sources())`. The runner of gohai
+marks the context of each command that it runs (`host.FromGohai`). The `gohai`
+test check fails a read whose command does not have the mark.
 
-`behavior spec get` lists gohai's collectors, under "gohai collectors", from the
-output of `list --json` of gohai's collector command, which osapi mounts as
-`osapi agent collector`. gohai keeps the description of its collectors out of
-its SDK (gohai v1.22.0). Each entry says what the collector returns, how a
-provider builds it, such as `dns.NewWith(h.Sources())`, and the files and
-commands that it reads on debian and rhel. gohai also reads macOS, and the
-section leaves those reads out, because the agent runs only on Linux. An example
-gives those with `Exists` and `Prints`. gohai records the reads on an empty
-host, so a collector also reads under those paths when they have content. An
-example that the host cannot hold, such as a file under a path that is a file,
-fails with that reason. `internal/behavior/collectors` makes the section, and
-the generated Behavior DSL page has it too.
+Two reads say `.NotAFact`. One is the updates of the package index, which are
+what the repositories have. The other is the definition that netplan has of an
+interface, which is the configuration of netplan. A write runs its programs with
+`h.Exec`.
+
+A fact that gohai does not read is a change to gohai first. A provider takes the
+result of a collector with `host.Collected[T](got, err, what)`. It returns an
+error, not a panic, when the collector fails or returns a result of a different
+type.
+
+`behavior spec get` lists gohai's collectors, under "gohai collectors". It takes
+them from the output of `list --json` of gohai's collector command, which osapi
+mounts as `osapi agent collector`. The SDK of gohai does not hold the
+description of its collectors (gohai v1.22.0).
+
+Each entry says what the collector returns, and how a provider builds it, such
+as `dns.NewWith(h.Sources())`. It also gives the files and commands that the
+collector reads on debian and rhel. The collectors of gohai also read macOS. The
+section leaves those reads out, because the agent runs only on Linux.
+
+An example gives the files and the commands with `Exists` and `Prints`. On an
+empty host, gohai records the reads. Thus a collector also reads under those
+paths when they have content. An example that the host cannot hold, such as a
+file under a path that is a file, fails with that reason.
+`internal/behavior/collectors` makes the section, and the generated Behavior DSL
+page has it too.
 
 ### A host with no cluster
 
@@ -956,27 +1016,29 @@ store. The behaviors that write files operate there with two changes
 (osapi-io/osapi#1990):
 
 - **A local file state.** `localstate.New(fs, dir)` in
-  `internal/provider/localstate` is a `provider.FileState` that keeps each
-  record in a file on the host: `<dir>/<bucket>/<key>`, with the JSON of the
-  record and its revision. The default directory is `/var/lib/osapi/state`. Root
-  owns it, with mode 0700, and each record has mode 0600. A key that has a
-  character other than a letter, a digit, `.`, `_` or `-` is refused, so a key
-  cannot name a path outside its bucket. A record that is not there gives
-  `jetstream.ErrKeyNotFound`, as the bucket does. A write goes to a temporary
-  file and a rename. Thus `managedfile`, `sysctl`, `file` and `service` operate
-  on this host with no change to their providers.
+  `internal/provider/localstate` is a `provider.FileState`. It keeps each record
+  in a file on the host: `<dir>/<bucket>/<key>`, with the JSON of the record and
+  its revision. The default directory is `/var/lib/osapi/state`. Root owns it,
+  with mode 0700, and each record has mode 0600.
+
+  A key that has a character other than a letter, a digit, `.`, `_` or `-` is
+  refused. Thus a key cannot name a path outside its bucket. A record that is
+  not there gives `jetstream.ErrKeyNotFound`, as the bucket does. A write goes
+  to a temporary file and a rename. Thus `managedfile`, `sysctl`, `file` and
+  `service` operate on this host with no change to their providers.
+
 - **The content in the input.** `file update` and `service create` and `update`
-  take `content`, the whole text of the file, as an alternative to an object of
-  the object store. The input has `content` or the object, not both, and not
+  take `content`, the whole text of the file. It is an alternative to an object
+  of the object store. The input has `content` or the object, not both, and not
   neither. The content is 1 MiB or less. A deploy of content reads no object, so
   it operates with no object store. Its record has no object, and its content
   type is the content type of the input.
 
 The agent does not use the local file state. When NATS exists, the agent keeps
 the `file-state` bucket and the object store, as before. A host that
-`osapi install` set up thus has two sets of records: the install's, in the local
-file state, and the agent's, in the bucket. Each set records only the files that
-its own writer deployed.
+`osapi install` set up thus has two sets of records. They are the install's, in
+the local file state, and the agent's, in the bucket. Each set records only the
+files that its own writer deployed.
 
 ## Tests a behavior gets from its definition
 
@@ -1042,7 +1104,7 @@ from the stack of the call. The fix sends a behavior that manages a file to
 managedfile, and a building block to `atomicfile.Write`, `Remove` or `Chmod`.
 
 The generated HTTP tests split the cases of each method as the handler tests of
-the hand-written domains did: `Test<Method>` for the answers,
+the hand-written domains did. They use `Test<Method>` for the answers,
 `Test<Method>ValidationHTTP` for the 400s and `Test<Method>RBACHTTP` for the
 tokens. `internal/behavior/dispatch/servertest` runs the rows. Fix a failed
 generated test in the definition or the generator, never in `gen/`.
@@ -1085,16 +1147,17 @@ program.
 
 Declared refusals cover only the inputs that an author thought of. The probes
 cover the three most common ways that a string becomes an injection, for each
-behavior, and the author does not need to think of them. An internal behavior
-gets no probes, because its input comes from other behaviors. The free-text case
-is permitted. A file whose full content is the value, as a message of the day
-is, can have any line.
+behavior. The author does not need to think of them. An internal behavior gets
+no probes, because its input comes from other behaviors. The free-text case is
+permitted. A file whose full content is the value, as a message of the day is,
+can have any line.
 
 A method declares what it refuses with `.Fails(doc, input, errorText)`, with the
-same host options: bad input, or state that it cannot act on, for example a
-parameter that osapi stopped managing. The provider test checks that each one
-fails with that text. The API test checks that a refusal whose input breaks a
-`validate` tag gets a 400, and that no job is queued. The docs page lists them.
+same host options. It refuses bad input, or state that it cannot act on, for
+example a parameter that osapi stopped managing. The provider test checks that
+each one fails with that text. The API test checks that a refusal whose input
+breaks a `validate` tag gets a 400, and that no job is queued. The docs page
+lists them.
 
 Each rule of each input field needs a refusal that breaks it, such as a key with
 a slash for `sysctl_key`. `behavior validate` names a rule that has none. The
@@ -1173,18 +1236,22 @@ Behaviors that call outside APIs are osapi-io/osapi#1064.
   runs the method inside its own span, with its metrics, so the trace shows
   `behavior.managedfile.update` as a step under `behavior.sysctl.create`. `Call`
   also checks the input against its validate tags before the method runs, as the
-  API does for a served method. An internal behavior is not served, so without
-  this check its tags would only describe its rules. The agent checks a job's
-  input in the same way, with `Method.Check`, before it runs the method: a job
-  can reach NATS without the API. Thus the API, the agent and `Call` hold each
-  method to its tags, and the author writes no check. `behaviortest` fails a
-  `.Fails` input that breaks a rule when `Method.Check` passes it, so an
-  internal behavior proves its rules hold, as a served one does with its HTTP
-  tests. A direct call of `managedfile.Update` works but has no span and no
-  check. `behaviortest.Run` reads the Go files of the behavior and fails such a
-  call. The agent and the fake host in `behaviortest` both build through it.
-  Thus the examples of a behavior run through its requirements exactly as they
-  do on an agent.
+  API does for a served method.
+
+  An internal behavior is not served, so without this check its tags would only
+  describe its rules. The agent checks a job's input in the same way, with
+  `Method.Check`, before it runs the method: a job can reach NATS without the
+  API. Thus the API, the agent and `Call` hold each method to its tags, and the
+  author writes no check. `behaviortest` fails a `.Fails` input that breaks a
+  rule when `Method.Check` passes it. Thus an internal behavior proves its rules
+  hold, as a served one does with its HTTP tests.
+
+  A direct call of `managedfile.Update` works but has no span and no check.
+  `behaviortest.Run` reads the Go files of the behavior and fails such a call.
+  The agent and the fake host in `behaviortest` both build through it. Thus the
+  examples of a behavior run through its requirements exactly as they do on an
+  agent.
+
 - **Unsupported spreads.** A required behavior can have no provider on a
   platform, or it can refuse the host. Then the requiring builder does not get
   it. The builder answers `behavior.ErrUnsupported`, and its methods report
@@ -1197,15 +1264,18 @@ Behaviors that call outside APIs are osapi-io/osapi#1064.
   stored a nil provider, and a call stopped the agent with a panic. If a
   required builder fails, the requiring builder fails too, with the two names in
   the error.
+
 - **Internal.** `behavior.Internal` marks a behavior that only other behaviors
   use. It has no route, no command, no spec and no permissions.
   `behavior validate` fails an internal behavior that also declares `API` or
   `CLI`. It still has examples, refusals, tests and a docs page, and
   `behavior list` marks it.
+
 - **Local.** `behavior.Local()` marks an internal behavior that a local command
-  of the binary runs in its own process, such as `install`, which
+  of the binary runs in its own process. An example is `install`, which
   `osapi install` runs ([Install osapi on a host](install.md)). The rule
   `internal` accepts it with no behavior that requires it.
+
 - **Checks.** `behavior validate` fails a requirement that is not registered,
   and a cycle, under the rule `requires`. It fails an internal behavior that no
   behavior requires and that is not local, under the rule `internal`, because
@@ -1215,53 +1285,63 @@ Behaviors that call outside APIs are osapi-io/osapi#1064.
   a table of each behavior with the two lists, generated from the registry.
 
 `object` is the second internal behavior. It reads an object of the Object
-Store: a file that a person uploads one time with `osapi client file upload`,
-with its content type, `raw` or `template`, and its SHA-256. It does not render
-a template. The behavior that deploys the object renders it. The agent gives the
-Object Store to each behavior as `host.Host.Objects`. An agent with no Object
-Store has none, and `object` reports `skipped` there. `schedule` reports
-`skipped` too. `file` and `service` refuse a deploy of an object, and deploy
-`content` (osapi-io/osapi#1802). An example says what the store has with
-`behavior.Stored(name, content, contentType)`, and the fake host of
-`behaviortest` serves it.
+Store. The object is a file that a person uploads one time with
+`osapi client file upload`. The object has its content type, `raw` or
+`template`, and its SHA-256. It does not render a template. The behavior that
+deploys the object renders it.
+
+The agent gives the Object Store to each behavior as `host.Host.Objects`. An
+agent with no Object Store has none, and `object` reports `skipped` there.
+`schedule` reports `skipped` too. `file` and `service` refuse a deploy of an
+object, and deploy `content` (osapi-io/osapi#1802). An example says what the
+store has with `behavior.Stored(name, content, contentType)`, and the fake host
+of `behaviortest` serves it.
 
 `service` is the first behavior that requires the two. Its create gets the
 object with `object`, and writes it as the unit file
 `/etc/systemd/system/osapi-<name>.service` with `managedfile`. Thus a unit file
 goes to the fleet in two steps: upload it one time, then deploy it by its name
-to each host. The service writes and acts only on a unit file that `managedfile`
-has a record of. The prefix alone is not sufficient: the agent's own unit is
-`osapi-agent.service`, and on the lab a delete of the service `agent` would have
-stopped the agent.
+to each host.
+
+The service writes and acts only on a unit file that `managedfile` has a record
+of. The prefix alone is not sufficient. The agent's own unit is
+`osapi-agent.service`. With the prefix alone, a delete of the service `agent` on
+the lab stops the agent.
 
 `certificate` is the second (osapi-io/osapi#1108). It writes the PEM of an
-object as `osapi-<name>.crt` in the local directory of the family, the directory
-that gohai's `ca_certificates` collector reads:
+object as `osapi-<name>.crt` in the local directory of the family. This is the
+directory that gohai's `ca_certificates` collector reads. It is
 `/usr/local/share/ca-certificates` on the Debian family,
 `/etc/pki/trust/anchors` on SUSE, and `/etc/pki/ca-trust/source/anchors` on the
 RHEL family. Then it rebuilds the trust store: with `update-ca-certificates` on
-the Debian family and SUSE, and with `update-ca-trust` on the others. The
-directory comes from gohai's `cacertificates.LayoutFor`, so a CA that osapi
+the Debian family and SUSE, and with `update-ca-trust` on the others.
+
+The directory comes from gohai's `cacertificates.LayoutFor`, so a CA that osapi
 writes is a CA that gohai reads. A CA that osapi deployed reads by its name,
 with `managed`, as a service does. Thus `managedfile` has a provider for
 `PlatformLinux` too, not only for the Debian family: its writes are the same on
-each Linux family. The behavior declares a provider for `PlatformDebian`,
-`PlatformSUSE` and `PlatformLinux`, and each program with `RootOnPlatform`. Thus
-a Debian or SUSE host is not asked for `update-ca-trust`, and a RHEL host is not
-asked for `update-ca-certificates` (osapi-io/osapi#1122). A delete runs
+each Linux family.
+
+The behavior declares a provider for `PlatformDebian`, `PlatformSUSE` and
+`PlatformLinux`, and each program with `RootOnPlatform`. Thus a Debian or SUSE
+host is not asked for `update-ca-trust`, and a RHEL host is not asked for
+`update-ca-certificates` (osapi-io/osapi#1122). A delete runs
 `update-ca-certificates --fresh` on the Debian family and SUSE, because without
-`--fresh` the links of the CA stay in `/etc/ssl/certs`. osapi does not support
-Alpine. There the writer is the reader, and the writes report `skipped`.
+`--fresh` the links of the CA stay in `/etc/ssl/certs`. Alpine is not a
+supported platform of osapi. There the writer is the reader, and the writes
+report `skipped`.
 
 A read takes the same name as a write. `list` and `get` show a service that
-osapi deployed by the name it was deployed with, such as `app`, not by the name
-of its unit, `osapi-app`, and set `managed`. `get` finds it by either name. A
-unit with the prefix that osapi did not deploy, such as `osapi-agent`, keeps its
-name and is not managed. If the host has a unit `app.service` of its own too,
-`get app` gives the service that osapi deployed, because the writes act on that
-one. Before osapi-io/osapi#1028 the reads came from gohai with the names of the
-units. Thus a `get app` after `create app` was not found, and a person had to
-know the prefix.
+osapi deployed by the name it was deployed with, such as `app`. They do not use
+the name of its unit, `osapi-app`. They also set `managed`. `get` finds it by
+either name.
+
+A unit with the prefix that osapi did not deploy, such as `osapi-agent`, keeps
+its name and is not managed. If the host has a unit `app.service` of its own
+too, `get app` gives the service that osapi deployed. The reason is that the
+writes act on that service. Before osapi-io/osapi#1028 the reads came from gohai
+with the names of the units. Thus a `get app` after `create app` was not found,
+and a person had to know the prefix.
 
 `managedfile` is the first internal behavior. It writes files on a host, and
 keeps a record of them in `file-state`. It operates on each Linux family. A
@@ -1280,11 +1360,14 @@ step that operated correctly. `certificate`, `file`, `ntp`, `schedule` and
 `service` read through `status`.
 
 The record keeps two checksums. `sha256` is the SHA-256 of the file. `file get`
-compares the file on the host with it, and with the mode, the owner and the
-group in the record, to find drift (osapi-io/osapi#1822). `object_sha256` is the
-SHA-256 of the object that the file came from, when the caller names an object.
-`file stale list` compares the object in the object store with it. For a
-template, the file is the rendered object, so the two checksums are different.
+compares the file on the host with it. It also compares the file with the mode,
+the owner and the group in the record, to find drift (osapi-io/osapi#1822).
+
+`object_sha256` is the SHA-256 of the object that the file came from, when the
+caller names an object. `file stale list` compares the object in the object
+store with it. For a template, the file is the rendered object, so the two
+checksums are different.
+
 Before osapi-io/osapi#1131 the stale list compared the object with `sha256`.
 Thus it showed each template deploy as stale. A record without `object_sha256`,
 from a deploy before that change, is stale until the next deploy. A record that
@@ -1304,8 +1387,8 @@ They did not change, except two marshal-failure cases that moved with the code.
 A behavior is internal when two things are true. An operator would never call it
 from the CLI or the API. It is a piece of work that other behaviors share, such
 as writing a file or reloading a service. `osapi dsl behavior create` always
-writes a behavior that an operator calls, because a new internal behavior has
-nothing that requires it yet, and `behavior validate` would fail it.
+writes a behavior that an operator calls. A new internal behavior has nothing
+that requires it yet, and `behavior validate` fails it.
 
 Shared work becomes an internal behavior at its second use. When one behavior
 does something, that is its own code. When a second behavior needs the same
@@ -1322,8 +1405,8 @@ the next, is a workflow. It stays with osapi-orchestrator.
 
 ### Chains
 
-The behaviors that a behavior calls, and the ones that they call, are a chain:
-`dns → netplan → managedfile`,
+The behaviors that a behavior calls, and the ones that they call, are a chain.
+Two examples are `dns → netplan → managedfile` and
 `status → (hostname, uptime, os, load, memory, disk)`. The chain has the name of
 the behavior at its top. It is not declared on its own. `Requires` on each
 behavior makes it (osapi-io/osapi#1000).
@@ -1338,19 +1421,21 @@ behavior makes it (osapi-io/osapi#1000).
 | `chain spec get`              | what a chain is, how to build one, what occurs when a step fails, and the building blocks |
 
 `chain get` does not read a record. It runs each example of the behavior on the
-fake host that `go test` uses, and `behavior.Call` records each call under the
-call that made it: the behavior, the method, the input, and the output or the
-error. `behavior.Record` gives the context that collects the steps. Thus the
-tree shows what the code does now, and it cannot be stale. A `secret.Value`
-field shows as its reference, or `[redacted]`. `behaviortest.Chains` runs the
-examples, in the binary as in the tests.
+fake host that `go test` uses. `behavior.Call` records each call under the call
+that made it. The record has the behavior, the method, the input, and the output
+or the error.
+
+`behavior.Record` gives the context that collects the steps. Thus the tree shows
+what the code does now, and it cannot be stale. A `secret.Value` field shows as
+its reference, or `[redacted]`. `behaviortest.Chains` runs the examples, in the
+binary as in the tests.
 
 A real job records its chain with the same mechanism. The job handler of the
 agent gives the processor a context from `behavior.Record`, so each
 `behavior.Call` of the method adds its step. The response of the job has the
-tree as `types.Step`: the behavior, the method, `changed`, the error, the
-duration in milliseconds, and the calls of the step. The agent records the tree
-also when a step fails, because a failed job is where the tree helps most.
+tree as `types.Step`. A step has the behavior, the method, `changed`, the error,
+the duration in milliseconds, and the calls of the step. The agent records the
+tree also when a step fails, because a failed job is where the tree helps most.
 `osapi client job get` prints a line for each host:
 
 ```text
@@ -1374,8 +1459,10 @@ has why the entry records the tree at request time.
 A chain does not roll back. A step that fails returns its error to the step that
 called it, and the job fails on that host. The writes before the failure stay on
 the host. Only a building block undoes its own change: netplan puts its file
-back when `netplan generate` refuses it. When `netplan apply` fails, the new
-file stays in `/etc/netplan`, and the job shows the line
+back when `netplan generate` refuses it.
+
+When `netplan apply` fails, the new file stays in `/etc/netplan`. The job shows
+the line
 `netplan update (failed) → (managedfile update (changed), managedfile update (changed))`.
 A test of the netplan provider records this chain through `behavior.Record` and
 checks the line. The `Behavior chains` feature page of the osapi docs tells a
@@ -1384,32 +1471,36 @@ caller this story.
 The second `managedfile update` puts a mark in the record of the file:
 `managedfile.MarkUnapplied` adds the metadata key `osapi.unapplied`. No caller
 writes that key. Thus a retry with the same input does not agree with the
-record, and `managedfile update` reports a change and writes the record without
+record. Then `managedfile update` reports a change and writes the record without
 the mark. Then netplan runs `netplan apply` again. After an apply that succeeds,
-the same input reports no change. Before osapi-io/osapi#1194, a retry found the
-same content on disk, reported no change and did not apply the file.
-`certificate` and `service` mark the record in the same way when the command
-after the write fails: `update-ca-certificates`, `update-ca-trust` or
-`systemctl daemon-reload`. When the command fails after a delete, the behavior
-puts the file back with the mark, so a retry deletes it and runs the command
-again. The record keeps the metadata of a file that osapi stopped managing, and
-`managedfile get` gives its `object_sha256`. Thus the file comes back with the
-record that it had, and `file stale list` does not change.
+the same input reports no change.
+
+Before osapi-io/osapi#1194, a retry found the same content on disk, reported no
+change and did not apply the file. `certificate` and `service` mark the record
+in the same way when the command after the write fails:
+`update-ca-certificates`, `update-ca-trust` or `systemctl daemon-reload`. When
+the command fails after a delete, the behavior puts the file back with the mark.
+Thus a retry deletes it and runs the command again. The record keeps the
+metadata of a file that osapi stopped managing, and `managedfile get` gives its
+`object_sha256`. Thus the file comes back with the record that it had, and
+`file stale list` does not change.
 
 netplan does not make a change managed at once. A write is a pending change,
 with a snapshot and a rescue timer on the host, and the controller confirms it.
 A change that cuts the agent off from NATS is rolled back by the rescue, and its
-job fails. [Pending changes](pending-changes.md) has the steps. osapi does not
-use `netplan try`: it reverts the network but leaves the new file in
-`/etc/netplan`, so the next `netplan apply` or the next boot makes the change
-again (osapi-io/osapi#1707). The examples of netplan run without a job, so they
-show `netplan apply` with no snapshot.
+job fails.
+
+[Pending changes](pending-changes.md) has the steps. `netplan try` reverts the
+network but leaves the new file in `/etc/netplan`. Thus the next `netplan apply`
+or the next boot makes the change again (osapi-io/osapi#1707). For this reason,
+osapi does not use `netplan try`. The examples of netplan run without a job, so
+they show `netplan apply` with no snapshot.
 
 The mark keeps the file that the caller asked for. A rollback would also make a
 retry apply. But `netplan apply` can fail after it applied a part of the file.
 Then the host would use a part of a file that is not on disk. A check of the
-host, as sysctl does with the runtime value, is not available for each command:
-no command tells whether `systemctl daemon-reload` or `update-ca-certificates`
+host, as sysctl does with the runtime value, is not available for each command.
+No command tells whether `systemctl daemon-reload` or `update-ca-certificates`
 ran after the last write.
 
 Only an author composes behaviors, in Go, with `Requires`. A user does not
@@ -1442,11 +1533,13 @@ fails with not found. A method gives an answer as its output, as
 `managedfile status` gives the state of a path. A call fails only when a read or
 a write fails.
 
-There is no chain DSL. The glue between two steps is logic, not a field that
-goes from one output to the next input. dns reads the current resolvers and the
-netplan ID of the interface before it writes, and netplan puts its file back
-when `netplan generate` refuses it. A declarative chain would be too weak for
-that, or it would become a programming language. That is what osapi-orchestrator
+There is no chain DSL.
+
+The glue between two steps is logic, not a field that goes from one output to
+the next input. For example, dns reads the current resolvers and the netplan ID
+of the interface before it writes. Also, netplan puts its file back when
+`netplan generate` refuses it. A declarative chain would be too weak for that,
+or it would become a programming language. That is what osapi-orchestrator
 workflows are for, across hosts. A declarative `behavior.Chain` is worth it when
 two or more behaviors only pass the output of one building block to the next,
 with no logic.
@@ -1508,12 +1601,14 @@ child as each other field does. The chain records show the reference, or
 `[redacted]`, at each depth of the input.
 
 A parent must give a secret to a child field that is a `secret.Value` too. A
-child field of a different type, such as a `string`, records the value: in its
-chain record, in its span, or in the audit of a different route. The examples
-show what a parent gives. Thus when `behaviortest.Chains` runs them, a value of
-a secret field of the parent in a field of a child that is not a secret fails
-under the rule `secret`. `chain validate` reports it, and the tests of the
-behavior fail on it.
+child field of a different type, such as a `string`, records the value. The
+value then appears in its chain record, in its span, or in the audit of a
+different route.
+
+The examples show what a parent gives. A value of a secret field of the parent
+in a field of a child that is not a secret fails under the rule `secret`.
+`behaviortest.Chains` finds it when it runs the examples. `chain validate`
+reports it, and the tests of the behavior fail on it.
 
 ## A step on the controller
 
@@ -1526,7 +1621,7 @@ declares a controller step with `.Before(fn)`. The function is
 The generated route calls the step through `dispatch.Run`, on the controller,
 before it queues the job. The step runs in a span of its own,
 `behavior.<name>.<method>.before`. It changes what the caller sent into what the
-agent gets: a user's `password` becomes `password_hash` with
+agent gets. For example, a user's `password` becomes `password_hash` with
 `passwordhash.Hash`, the SHA-512 crypt hash that `chpasswd -e` takes.
 `internal/passwordhash` has the hash, and `passwordhash.Check`, which the agent
 uses to refuse a hash that is not valid (osapi-io/osapi#1811). The `create` of
@@ -1548,10 +1643,10 @@ Under the rule `before`, `behavior validate` checks the step:
 
 An example of the method has the password and its hash. The route test and the
 integration test send the password, as a caller does. The route test then checks
-that the job has a hash and no password, and not the same hash, because each
-hash has a new salt. The provider test gets the hash, as the agent does. The
-audit log records the request, with the secret redacted, as for each other
-method.
+that the job has a hash and no password. It does not check that the hash is the
+same, because each hash has a new salt. The provider test gets the hash, as the
+agent does. The audit log records the request, with the secret redacted, as for
+each other method.
 
 A secret field cannot have the rule `required`. The agent checks the input
 again, and the step has cleared the field. Thus the provider refuses a call with
@@ -1562,13 +1657,14 @@ no hash, and an example under `Fails` shows the refusal.
 A value that the DSL selects from a fixed set is a named type with constants, as
 `types.Verb` is. A platform is a `PlatformName`: `PlatformLinux`,
 `PlatformDebian` or `PlatformSUSE`. `Platform`, `On`, `RunsOnPlatform`,
-`RootOnPlatform` and `OnPlatform` take one. Go converts an untyped string
-literal to a named type. Thus `Platform("debain", ...)` compiles, and
-`behavior validate` is the guard: under the rule `platform`, it fails a name
-outside `KnownPlatforms()`. Before this rule, `Platform("debain", ...)` fell
-back to the linux provider, and a behavior with no linux provider skipped each
-method on Debian with no error. To name a new family of gohai, add its constant
-to `KnownPlatforms` first.
+`RootOnPlatform` and `OnPlatform` take one.
+
+Go converts an untyped string literal to a named type. Thus
+`Platform("debain", ...)` compiles, and `behavior validate` is the guard: under
+the rule `platform`, it fails a name outside `KnownPlatforms()`. Before this
+rule, `Platform("debain", ...)` fell back to the linux provider. A behavior with
+no linux provider skipped each method on Debian with no error. To name a new
+family of gohai, add its constant to `KnownPlatforms` first.
 
 The other typed values:
 
@@ -1596,8 +1692,9 @@ DSL, the endpoint DSL and the command DSL:
   `internal/cli/commands`. It fails a string literal where a typed value of a
   DSL goes: an argument, a conversion or a field of a composite literal. Thus
   `behavior.Area("hardwar")` fails before a test runs, and the constants are the
-  only way to name a value. Generated files are exempt: a generator writes each
-  permission as a literal, because the constant of a new permission is written
-  after the routes, from the registry that the routes register in.
+  only way to name a value. Generated files are exempt. A generator writes each
+  permission as a literal. The reason is that a generator writes the constant of
+  a new permission after the routes, from the registry that the routes register
+  in.
 
 `behavior new` writes `Area(area.Config)`.
