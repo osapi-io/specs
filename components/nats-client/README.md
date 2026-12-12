@@ -32,8 +32,8 @@ library. It adds these things:
   helpers.
 - Each call to NATS is a method of `Client`. The method takes `ctx` first, and
   then the name of the bucket or the stream. A consumer keeps no JetStream
-  handle. `Client` keeps one handle for each bucket and each stream, and asks
-  the server for it one time only, and again when the server says that it is
+  handle. `Client` keeps one handle for each bucket and each stream. It asks the
+  server for the handle one time only, and again when the server says that it is
   gone.
 - Each of these methods can make a span and records a metric. Thus a consumer
   that calls NATS only through `Client` gets all of its NATS calls in its traces
@@ -138,10 +138,12 @@ and does not get it, it fails at connect time, not at construction.
 `CredsAuth` connects a client to a NATS server in operator mode (decentralized
 JWT). In that mode, the JWT of each user has its permissions and expiry, and a
 new user needs no change on the server. `Creds` is for credentials that the
-consumer keeps in memory and does not write to a file, such as the bootstrap
-credentials of an osapi join. `Connect` refuses a `CredsAuth` with `CredsFile`
-and `Creds` together. `nats.UserCredentials` reads the file on each connect.
-Thus `Connect` first checks that the file exists. It reports a missing file as
+consumer keeps in memory, such as the bootstrap credentials of an osapi join.
+The consumer does not write them to a file. `Connect` refuses a `CredsAuth` with
+`CredsFile` and `Creds` together.
+
+`nats.UserCredentials` reads the file on each connect. Thus `Connect` first
+checks that the file exists. It reports a missing file as
 `failed to read creds file`, not as the authorization error of the server.
 
 The log of `Connect` names each URL, with no user part, the mode and the name of
@@ -190,7 +192,7 @@ it.
 
 A key, an object, a message or a consumer that is not there is the answer of a
 read, not a failure. A key that exists, or a revision that is not the last one,
-is the answer of `KVCreate` or `KVUpdate`: it is the compare that the caller
+is the answer of `KVCreate` or `KVUpdate`. It is the compare that the caller
 asked for. These answers do not mark the span as an error
 (osapi-io/nats-client#232).
 
@@ -203,10 +205,16 @@ fails. Before, the upstream default applied: 60 tries, 2 seconds apart. Thus an
 outage of approximately two minutes stopped an osapi agent or controller from
 NATS until it started again (osapi-io/nats-client#231).
 
-`Connect` registers a handler for each change of the connection: a drop, a
-reconnect, the close, and an error that the server sends, such as a permissions
-violation or a slow consumer. Each handler logs through the logger of the
-client. There is no callback to a consumer.
+`Connect` registers a handler for each change of the connection:
+
+- a drop
+- a reconnect
+- the close
+- an error that the server sends, such as a permissions violation or a slow
+  consumer
+
+Each handler logs through the logger of the client. There is no callback to a
+consumer.
 
 `RetryFirstConnect` makes `Connect` succeed when the server is not there yet,
 and try again in the background. It is off by default. Then `Connect` returns
@@ -224,8 +232,8 @@ after `Close`, returns `ErrNotConnected`, and a second `Connect` returns
 ## What a consumer reads about the connection
 
 `Connection()` returns the state of the connection as one value, from
-`connection.go`. osapi reads all the fields at the same time, in the heartbeat
-and in the health status (osapi-io/nats-client#311). Thus it is one value, not
+`connection.go`. In the heartbeat and in the health status, osapi reads all the
+fields at the same time (osapi-io/nats-client#311). Thus it is one value, not
 one method for each field. Each interface of osapi that reads it has one method,
 and each mock has one call.
 
