@@ -8,8 +8,9 @@ Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
 The framework, the reconciler DSL, `osapi client reconciler` and two
-reconcilers, `hostname` and `revocation`, are built. Cluster, the Reconcilers
-page of the UI and the move of the other six loops are not.
+reconcilers, `hostname` and `revocation`, are built. Cluster,
+[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and the move of the
+other six loops are not.
 
 ## Why a framework
 
@@ -176,9 +177,9 @@ A person manages the reconcilers that run with `osapi client reconciler`:
 - `run --name <name> [--key <key>]` puts one key, or each key, in the queue now.
   It does not wait for the resync.
 
-Each command has a permission, as the other commands of `osapi client` have. A
-Reconcilers page of the UI, with the same status and the same three actions, is
-osapi-io/osapi#2109.
+Each command has a permission, as the other commands of `osapi client` have.
+[The Reconcilers page](ui.md#the-reconcilers-page) of the UI shows the same
+status and has the same three actions (osapi-io/osapi#2109).
 
 ## Cluster, the first new reconciler
 
