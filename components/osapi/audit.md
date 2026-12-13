@@ -51,7 +51,11 @@ kind of who made it:
 - `local`: a command on the host
 
 Its `user` is the name of the actor, such as `nats` or `controller`. Its
-`action` and `target` tell what changed.
+`action` and `target` tell what changed. The `user` of a `local` entry is the
+user of the operating system that ran the command. Under `sudo`,
+`audit.LocalUser` gives `SUDO_USER` when the user is root. Thus an entry of a
+command that `osapi cluster apply` runs over SSH names the user of the SSH
+connection.
 
 No entry has a key or a credential, and a test checks it. `audittest.Leaks`
 finds each piece of 16 characters of each line of a key in an entry or in a
