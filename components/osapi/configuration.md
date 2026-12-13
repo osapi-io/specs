@@ -53,10 +53,10 @@ key, and nothing reported it.
 A host needs only a join string, and the local file that the install writes:
 what the host must know before it connects to NATS. The rest of the config of a
 component comes from the Cluster spec, in two ways. The owner decided this on 11
-December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the first way
-in ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)). It is not
-built. [A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) is its
-design. The second way is built for the agent.
+December 2026 (osapi-io/osapi#1953). The Cluster reconciler does the work of the
+first way ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)).
+[A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) tells how. The
+second way is built for the agent.
 
 - **A key that applies at a start.** The Cluster reconciler writes the config
   file of each component from the spec. It does this with the install through
@@ -69,11 +69,16 @@ design. The second way is built for the agent.
   The spec has the keys of each component in `config`, with the names of
   `osapi config` and each value as text
   ([The Cluster spec](reconcilers.md#the-cluster-spec)). The request of
-  `install update` has the keys of each role of the host. The agent writes the
-  file of each component from two parts: the NATS settings that the file has
-  now, and the keys of the spec. It validates the file as the start of the
-  component does. A file that fails the check stays as it was, and the job fails
-  with the error.
+  `install update` has `managed`, and the keys of each component of the host:
+  `nats_keys`, `controller_keys` and `agent_keys`. With `managed`, the agent
+  writes the file of each component from three parts. The first part is a new
+  config of the install. The second part is the NATS settings that the file has
+  now: `nats.server.auth`, `controller.nats`, `agent.nats` and `agent.join`. The
+  third part is the keys of the spec, each as the type of its key. The agent
+  checks the file as the start of the component does, with each default, but
+  with no environment variable. A file that fails the check stays as it was. The
+  job then fails with `ErrConfig` and each problem. Without `managed`, as for
+  `osapi install`, the install writes a config only when the host has none.
 
 - **A key that applies at once.** The controller keeps such a key in the
   `reconcile` bucket, at `agent-config.<machine-id>`, and signs it
