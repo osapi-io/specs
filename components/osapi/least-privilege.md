@@ -454,9 +454,9 @@ The install reads the state of SELinux from files, not from a program.
 `/sys/fs/selinux/enforce` tells that SELinux is enabled and whether it enforces.
 `/var/lib/selinux/<type>/active/modules/400/osapi` tells that the module is
 loaded, with the type from `/etc/selinux/config`. Thus its dry run runs no
-program. The install runs `semodule` in its own process, which runs as root, not
-through the broker. It declares it with `RunsIfPresent`: a host with no SELinux
-has no `semodule`.
+program. The install runs `semodule` as root, in its own process or in the
+privileged step of the install. A host with no SELinux has no `semodule`, and
+the install runs none there.
 
 `osapi agent policy get` prints the module, and `osapi agent policy status`
 tells the mode of SELinux and whether the module is loaded. A new release
@@ -509,14 +509,14 @@ list of a renderer is not equal to the model. Thus the two policies cannot let
 the agent do different things. `go generate` writes both to
 `internal/behaviors/all/gen/`.
 
-The two policies start in complain mode: `typepermissive osapi_agent_t` in the
-module, and `flags=(complain)` in the profile. The kernel then records each
-access that the policy does not let, and does not stop it. The unit of the agent
+The two policies enforce (osapi-io/osapi#2079). Thus the kernel refuses each
+access that a declaration does not have, and records it. The unit of the agent
 names the policy with `SELinuxContext=-` and `AppArmorProfile=-`. The `-` lets
 the agent start on a host that did not load the policy. `osapi install` writes
 the profile to `/etc/apparmor.d/osapi-agent` and loads it with
-`apparmor_parser -r`. It runs `apparmor_parser` as root in its own process, and
-declares it with `RunsIfPresent`, as it does `semodule`.
+`apparmor_parser -r`. It runs `apparmor_parser` and `semodule` as root, in its
+own process or in the privileged step of the install
+([Through the controller](install.md#through-the-controller)).
 
 `osapi uninstall` runs `apparmor_parser -R` and removes the file.
 `osapi install` loads each policy that the host has enabled, not by the family
@@ -528,13 +528,12 @@ enabled and whether the kernel has the profile. It reads both, and the modules
 of SELinux, through the `apparmor` and `selinux` collectors of gohai.
 
 The lab finds what the declarations do not have. After `just int` on each VM,
-`ausearch -m avc` shows the records of `osapi_agent_t` on fedora-1 and
-opensuse-1. On ubuntu-1 and debian-1, `journalctl -k` shows the
-`apparmor="ALLOWED"` records of `osapi-agent`. Each record is a collector read,
-a program or a label that has no declaration. The fix goes in the declaration,
-not in a renderer, so that the other policy gets it too. When one run of
-`just int` on the four VMs gives no record, a last change removes complain mode
-from the two policies.
+`ausearch -m AVC,USER_AVC` shows the denials of `osapi_agent_t` on fedora-1 and
+opensuse-1. On ubuntu-1 and debian-1, `journalctl -k` shows the `apparmor=`
+lines of `osapi-agent`. Each record is a collector read, a program or a label
+that has no declaration. The fix goes in the declaration, not in a renderer, so
+that the other policy gets it too. The policies enforce since one run of
+`just int` on the four VMs left no record.
 
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
 osapi-io/osapi#2274). A read that starts with `~/` is a read in the home of each
@@ -1614,19 +1613,19 @@ Verify adds these to the integration suite:
   `ubuntu-latest` runner has no `/dev/kvm`, CI has no SELinux host, and the lab
   stays the only one.
 
-| Evidence                                                                 | Where the suite reads it                                                                                                 | What it points to                                                              |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| A root step that the broker refused                                      | the chain of the job, which `noFailedSteps` reads                                                                        | the call or the step that the reason names                                     |
-| A call or a step whose unit failed, such as exit 226 (`NAMESPACE`)       | the error of the root step                                                                                               | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
-| A record of the policy of the agent in complain mode, during the example | `ausearch -m avc` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
+| Evidence                                                           | Where the suite reads it                                                                                                 | What it points to                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| A root step that the broker refused                                | the chain of the job, which `noFailedSteps` reads                                                                        | the call or the step that the reason names                                     |
+| A call or a step whose unit failed, such as exit 226 (`NAMESPACE`) | the error of the root step                                                                                               | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
+| A denial of the policy of the agent, during the example            | `ausearch -m avc` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
 
 The SELinux VMs are in the job, not on a self-hosted runner, because the
 repository is public. A self-hosted runner runs the code of a pull request on a
 machine of the owner. A container cannot run them, because SELinux is in the
 kernel of the host, and the runner is Ubuntu.
 
-The records of the policy are also the input of osapi-io/osapi#2079. When one
-run of each behavior gives no record, the two policies leave complain mode.
+The two policies enforce (osapi-io/osapi#2079). Thus a record of the policy is a
+denial, and the example fails.
 
 Verify adds no route and no change of state of its own. Each request of the
 suite goes through the API. Thus the audit log has an entry for it, and the
@@ -2029,9 +2028,9 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
 09. Done in osapi-io/osapi#2244: command exec through the broker, as
     [Command exec through the broker](#command-exec-through-the-broker) has it.
     Docker exec is one (osapi-io/osapi#994).
-10. Done in osapi-io/osapi#2045:
-    [the policy of the agent](#the-policy-of-the-agent), in complain mode.
-    Later: enforce mode after a clean run in the lab (osapi-io/osapi#2079).
+10. Done in osapi-io/osapi#2045 and osapi-io/osapi#2079:
+    [the policy of the agent](#the-policy-of-the-agent), which enforces after a
+    clean run in the lab.
 11. Done for osapi-io/osapi#1959: the checks of a read and of a program in
     [Checks](#checks) (osapi-io/osapi#2247, osapi-io/osapi#2248), and the text
     of [the rule](#the-rule) (osapi-io/osapi#2249, osapi-io/osapi#2250).
