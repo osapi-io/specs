@@ -478,9 +478,8 @@ same for the load of a refused keyfile:
 On `opensuse-1`, `nmcli connection add` showed the refusal of DNS on a family
 that NetworkManager does not configure
 ([Each field on each family](#each-field-on-each-family)). After `just int`, the
-audit log of `fedora-1` has no denial of `nmcli`, of NetworkManager or of its
-keyfiles. The domain of the agent is permissive there, so the log records what
-an enforced policy would deny.
+audit log of `fedora-1` has no record of `nmcli`, of NetworkManager or of its
+keyfiles.
 
 osapi-io/osapi#2233 measured the checkpoint on a lab VM of Fedora 42, with
 NetworkManager 1.52 and a dummy. `CheckpointRollback` put back the address of
