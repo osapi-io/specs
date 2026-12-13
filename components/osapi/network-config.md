@@ -193,9 +193,16 @@ second write reports `changed: false`.
 
 The profile of osapi replaces the profile that was active on the interface. That
 profile is the base profile. At the first write to an interface, the provider
-reads the type and the IP config of the base profile. It uses
-`nmcli --get-values`, as the agent does. NetworkManager does not give secrets to
-that read.
+reads the type and the IP config of the base profile, as the agent.
+NetworkManager does not give secrets to that read. The read uses `nmcli -t -f`,
+and takes each value by the name of its field. The read of the profile of a
+device uses `-t -f` too.
+
+A read of values by their place, with `nmcli -g`, gives wrong values. The nmcli
+program prints no line for a field that the type cannot have, such as
+`802-1x.eap` of a bridge. Thus each value after it moves up one place. On
+`fedora-1`, that read refused each bridge, bond and VLAN as a profile with
+802.1X.
 
 The IP config of each family is the method, the addresses, the gateway, the DNS
 servers, the search domains, `ignore-auto-dns` and the routes. It also has the
@@ -221,12 +228,23 @@ profile can be in memory only, as on `fedora-1` and `opensuse-1`, and `/run` is
 empty after a reboot.
 
 The provider refuses a base profile with a setting that osapi does not copy.
-These are a type other than ethernet, dummy, bridge, bond or VLAN, such as
-Wi-Fi, a port of a bond or a bridge, and 802.1X. It also refuses a dns or a
-routes part of an interface with no active profile. A config part needs no base.
-The error tells the operator to give the interface a config of osapi first, with
-`interface create`. The netplan provider refuses an interface that a match
-defines in the same way. A dummy that osapi makes has no base profile.
+These are:
+
+- a type other than ethernet, dummy, bridge, bond or VLAN, such as Wi-Fi
+- a port of a bond or a bridge
+- 802.1X
+- a route with an attribute
+
+An interface with no active profile has no base. A dns or a routes part needs
+the base, so the provider refuses it in each of these cases. The error tells the
+operator to give the interface a config of osapi first, with `interface create`.
+
+A config part sets each field of the IP config itself. Thus a config part goes
+on without a base, but only when osapi does not copy the base, as in the cases
+above. Other errors refuse a config part too. These are a port that names a
+bridge or a bond by UUID, a VLAN parent with no name, and a read that fails. The
+netplan provider refuses an interface that a match defines in the same way. A
+dummy that osapi makes has no base profile.
 
 Thus the provider writes an ethernet interface, a dummy, a bridge, a bond and a
 VLAN (osapi-io/osapi#2236). The profile of osapi replaces the base on the
@@ -239,7 +257,8 @@ interface. Thus it keeps the settings of the kind with the IP config:
 
 The keyfile writes them in the group of the kind, `[bridge]`, `[bond]` or
 `[vlan]`. The user data keeps them in the base. A config part of type ethernet
-on a bridge keeps the bridge a bridge.
+on a bridge keeps the bridge a bridge. A config part of type dummy on a bridge
+writes no group of the bridge.
 
 A VLAN whose base names its parent by the UUID of a profile gets the interface
 name of the parent. Then a profile of osapi on the parent keeps the VLAN.
@@ -473,7 +492,24 @@ same for the load of a refused keyfile:
 - `nmcli connection load` of a removed keyfile drops its profile and its dummy.
   The device goes back to its next profile in 5 s.
 - `ethernet.mtu` sets the MTU of a dummy.
-- `nmcli -g` writes each `:` of a value as `\:`.
+- In terse mode, `nmcli -g` and `nmcli -t`, nmcli writes each `:` of a value as
+  `\:`. The provider removes the escape from each value.
+
+osapi-io/osapi#2236 checked the kinds on `fedora-1`, with Fedora 42 and
+NetworkManager 1.52, on profiles that nmcli made:
+
+- `osapi client node dns update` on a bridge, with a port that names it by name,
+  made `osapi-osbr0` active. It had `[bridge]` with `ageing-time=300`,
+  `forward-delay=15`, `hello-time=2`, `max-age=20`, `priority=4096` and
+  `stp=false`. The port stayed attached.
+- On a bond of two dummies, `osapi-osbond0` had `[bond]` with `miimon=100` and
+  `mode=active-backup`. The two ports stayed attached.
+- On a VLAN with a dummy parent, `osapi-osvp0.7` had `[vlan]` with `id=7` and
+  `parent=osvp0`, and came up with its address.
+- On a bridge whose port names it by UUID, the write failed with the fix, and
+  wrote no keyfile.
+- `dns delete` put each interface back on its own profile, with its ports. The
+  cleanup left no profile, link, keyfile or failed unit.
 
 On `opensuse-1`, `nmcli connection add` showed the refusal of DNS on a family
 that NetworkManager does not configure
