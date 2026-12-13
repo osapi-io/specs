@@ -256,6 +256,10 @@ config:
   SHA-256. A platform with no entry gets no upgrade.
 - Each host has its address, its machine ID, its roles, its labels and its
   enabled list. The machine ID connects the host to its agent.
+- A host can be `external: true`. Such a host has no role `agent`, no machine ID
+  and no enabled list. Only the host of NATS and the controller can be external,
+  as the hub of the lab is. The reconciler skips the host. The owner decided
+  this on 12 December 2026.
 - `config` has the keys of each component that apply at a start, each with its
   value as text. A key that holds a list or a map is not in the spec.
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
@@ -291,9 +295,10 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - `version` has 1 to 128 characters.
 - Each platform of `binaries` is `linux/amd64` or `linux/arm64`, one time. Each
   entry has an object name and a SHA-256 of 64 hex digits.
-- Each host has a unique address and a unique machine ID of 32 hex digits.
-- Each host has the role `agent`, because the reconciler works only through an
-  agent. The roles are `nats`, `controller` and `agent`.
+- Each host has a unique address. Each host that is not external has a unique
+  machine ID of 32 hex digits.
+- Each host that is not external has the role `agent`, because the reconciler
+  works only through an agent. The roles are `nats`, `controller` and `agent`.
 - One host has `controller`. Until osapi-io/osapi#1991, that host also has
   `nats`, as the cluster file requires.
 - Each host has at most 5 labels, as an agent has.
@@ -444,17 +449,20 @@ The command runs on the computer of a person, in this order:
 
 1. It validates the file before it connects to a host. One host has
    `controller`, and until osapi-io/osapi#1991 is built, it also has `nats`. No
-   other host has `nats`, each host has `agent`, and no address is there two
-   times. A key that the file does not know is refused.
+   other host has `nats`, each host that is not external has `agent`, and no
+   address is there two times. A key that the file does not know is refused.
 2. It connects to each host with `golang.org/x/crypto/ssh`, which osapi already
    has in `go.mod`, through the package `internal/sshexec`. The key of each host
    must be in `~/.ssh/known_hosts`, because the session carries a join string
    and an admin token. The user is root, or has sudo with no password: the
    command runs `sudo -n`, and a prompt fails it.
-3. It copies osapi of this build to each host that does not have it, as root,
-   from the standard input of the session. A host of a different OS or CPU gets
-   the path of `binaries` for its platform, `linux/amd64` or `linux/arm64`. With
-   no path, it gets the binary of the release of this build.
+3. It copies osapi to each host, as root, from the standard input of the
+   session, when the SHA-256 differs. It compares the SHA-256 of the binary that
+   the host gets with `sha256sum /usr/local/bin/osapi` on the host. It copies on
+   a difference, or when the host has no binary. The platform comes from
+   `uname -sm` on each host. A host of a different OS or CPU gets the path of
+   `binaries` for its platform, `linux/amd64` or `linux/arm64`. With no path, it
+   gets the binary of the release of this build.
 4. On the host with `controller`, it runs `sudo osapi install --url <url>`.
    Then, in the same session, it makes the first admin token and a join token
    with one use for each other host.
@@ -485,7 +493,15 @@ command takes the binary from the map, when the file has one. Else it downloads
 the binary of the same release, and checks it against the `checksums.txt` of the
 release. The check finds a damaged download. It does not prove who made the
 release. A release thus needs no map, and a build of a branch still installs.
-The owner decided this on 11 December 2026.
+The owner decided this on 11 December 2026. The same binaries go to the object
+store, for the upgrades that the reconciler makes
+([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+
+The SHA-256 of a binary on this computer is the hash of the file. The SHA-256 of
+a binary of the release comes from `checksums.txt` of the release. Thus a host
+that has it needs no download past `checksums.txt`. A run reads or downloads
+each binary, and `checksums.txt`, at most one time. Each download is a span
+`cluster.download`, with its URL and its size.
 
 `ssh.jump` names a jump host, as `ProxyJump` of OpenSSH does: its address, and a
 user and a key. With no user or key, the jump host uses those of `ssh`. The
@@ -499,20 +515,38 @@ first. Then it offers the keys of the SSH agent at `SSH_AUTH_SOCK`. Thus a host
 does not stop at its `MaxAuthTries` on the keys of an agent. `ssh.key` is
 optional: with no key, a connection offers only the keys of the agent. A key
 with a passphrase needs the agent. With no agent, the run stops, and the error
-says to add the key to an agent. The same binaries go to the object store, for
-the upgrades that the reconciler makes
-([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+says to add the key to an agent.
 
-A second run skips a host that has the config of an agent, so it installs only a
-new host. The command reads that over SSH. An admission record has the hostname
-of an agent, not the address of the file, so the controller cannot tell it.
-After osapi-io/osapi#2267, the second run writes the spec again, and the
-reconciler upgrades and fixes each other host through its agent.
+A second run updates a host that has the config of an agent, over SSH. It copies
+the build of this run when the host has a different build. Then it runs
+`osapi install` again with no join token. That is `osapi install --url` on the
+host of the controller, and `osapi install --agent` with the labels of the file
+on each other host. The install restarts each component whose binary changed.
+The command reads the config of the agent over SSH. An admission record has the
+hostname of an agent, not the address of the file, so the controller cannot tell
+it. After osapi-io/osapi#2267, the second run writes the spec again, and the
+reconciler upgrades and fixes each host through its agent.
+
+A host of the file can have `external`, with the absolute paths of its binary
+and of the config of its controller. Only the host of the controller can have
+it. The hub of the lab is such a host. It is a Mac, where launchd runs NATS and
+the controller. `osapi install` runs only on Linux with systemd.
+
+```yaml
+  - address: hub.example.com
+    roles: [nats, controller]
+    external: { binary: /opt/osapi/bin/osapi, config: /opt/osapi/hub.yaml }
+```
+
+`apply` installs nothing on an external host, and runs no `sudo` there. It makes
+the admin token and each join token with that binary and that config, as the
+user of the file. The host needs no agent. In the spec, the host is
+`external: true`.
 
 `osapi cluster reset --file <file>` runs `sudo -n osapi uninstall --purge` over
 SSH on each host. It does the agents first, and the host of the controller last.
-It needs no controller, and it skips a host with no osapi. It prints whether it
-removed or skipped each host.
+It needs no controller. It skips a host with no osapi, and an external host,
+with no connection. It prints whether it removed or skipped each host.
 
 The flag is `--file`, because `-f` is `--osapi-file` of the root. `cluster` is a
 root word of `command.RootGroups`, and `apply` and `reset` are in
