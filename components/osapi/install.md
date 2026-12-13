@@ -131,11 +131,12 @@ The install writes the content of the config file of a component only when the
 file is not there. After that, the content is the admin's, and a second run does
 not replace an edit, with two exceptions:
 
-- In a config of the agent that the host has, the install sets `agent.labels` to
-  the labels of the input. It removes the key when the input has none. Each
-  other key stays, and a config whose labels agree stays byte for byte. Thus
-  `osapi cluster apply` gives a host with an agent the labels of the cluster
-  file. The config of NATS and of the controller stay as they are.
+- In a config of the agent that the host has, the install sets `agent.labels`
+  and `telemetry.tracing` from the input. It removes a key when the input has
+  none. Each other key stays, and a config whose labels agree stays byte for
+  byte. Thus `osapi cluster apply` gives a host with an agent the labels and the
+  tracing of the cluster file. The config of NATS and of the controller stay as
+  they are.
 - `install update` with `managed`, which the Cluster reconciler sends, writes
   the config of each component from the spec again
   ([The config from the cluster](configuration.md#the-config-from-the-cluster),
