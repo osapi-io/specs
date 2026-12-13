@@ -7,9 +7,7 @@ This page is the design of osapi-io/osapi#2002, and it is built:
 - the NetworkManager provider (osapi-io/osapi#2234)
 - the read of the DNS of each link from NetworkManager, in gohai v1.27.0
   (osapi-io/gohai#846, osapi-io/osapi#2235)
-
-A bridge, a bond and a VLAN on NetworkManager are not built
-(osapi-io/osapi#2236).
+- a bridge, a bond and a VLAN on NetworkManager (osapi-io/osapi#2236)
 
 `netconfig` is an internal behavior. It writes the network config of an
 interface and applies it, with one provider for each family of Linux. The
@@ -223,17 +221,39 @@ profile can be in memory only, as on `fedora-1` and `opensuse-1`, and `/run` is
 empty after a reboot.
 
 The provider refuses a base profile with a setting that osapi does not copy.
-These are a type other than ethernet or dummy, a port of a bond or a bridge, and
-802.1X. It also refuses a dns or a routes part of an interface with no active
-profile. A config part needs no base. The error tells the operator to give the
-interface a config of osapi first, with `interface create`. The netplan provider
-refuses an interface that a match defines in the same way. A dummy that osapi
-makes has no base profile.
+These are a type other than ethernet, dummy, bridge, bond or VLAN, such as
+Wi-Fi, a port of a bond or a bridge, and 802.1X. It also refuses a dns or a
+routes part of an interface with no active profile. A config part needs no base.
+The error tells the operator to give the interface a config of osapi first, with
+`interface create`. The netplan provider refuses an interface that a match
+defines in the same way. A dummy that osapi makes has no base profile.
 
-Thus the provider writes an ethernet interface and a dummy. The owner selected
-these two kinds for the first build on 11 December 2026. A bridge, a bond and a
-VLAN have settings outside the model of osapi, such as their ports or their
-parent. The profile of osapi does not copy them. osapi-io/osapi#2236 adds them.
+Thus the provider writes an ethernet interface, a dummy, a bridge, a bond and a
+VLAN (osapi-io/osapi#2236). The profile of osapi replaces the base on the
+interface. Thus it keeps the settings of the kind with the IP config:
+
+- a bridge: `bridge.stp`, and its priority, forward delay, hello time, maximum
+  age and ageing time
+- a bond: `bond.options`, where an option such as `arp_ip_target` keeps its list
+- a VLAN: `vlan.parent` and `vlan.id`
+
+The keyfile writes them in the group of the kind, `[bridge]`, `[bond]` or
+`[vlan]`. The user data keeps them in the base. A config part of type ethernet
+on a bridge keeps the bridge a bridge.
+
+A VLAN whose base names its parent by the UUID of a profile gets the interface
+name of the parent. Then a profile of osapi on the parent keeps the VLAN.
+
+A port names its bridge or its bond by the interface, or by the UUID of a
+profile. On `fedora-1`, with NetworkManager 1.52, a port added with
+`master measbr0` keeps the name. It stays attached when a second profile takes
+the bridge. A port whose `connection.master` is the UUID of the first profile
+becomes disconnected. The provider changes only the profiles of osapi, so it
+does not change a port. Thus it refuses a bridge or a bond that an active port
+names by the UUID of its base. The error gives the fix:
+`nmcli connection modify <port> connection.master <interface>`. The other option
+was a change of the profiles of the ports. It was not taken, because they are
+not the files of osapi, and a delete would have to put them back.
 
 ### Apply and delete
 
@@ -364,9 +384,14 @@ second time, and changes no setting.
   connects the interface with its next profile. When there is none,
   NetworkManager makes its own default profile, with DHCP, as it did on
   `fedora-1` and `opensuse-1`.
-- The NetworkManager provider writes an ethernet interface and a dummy. It
-  refuses a bridge, a bond, a VLAN, Wi-Fi and a tunnel. The netplan provider
-  writes each of them.
+- The NetworkManager provider writes an ethernet interface, a dummy, a bridge, a
+  bond and a VLAN. It refuses Wi-Fi and a tunnel. The netplan provider writes
+  each of them.
+- NetworkManager gives systemd-resolved no server of a dummy. Thus on Fedora,
+  `dns get` of a dummy shows no server after a write, and the integration
+  example uses `NoReadBack`. On `fedora-1`, three dummies each had the server in
+  NetworkManager and none in resolved. A real interface gives its servers to
+  resolved.
 
 ## Reads
 
@@ -452,9 +477,10 @@ same for the load of a refused keyfile:
 
 On `opensuse-1`, `nmcli connection add` showed the refusal of DNS on a family
 that NetworkManager does not configure
-([Each field on each family](#each-field-on-each-family)). `ausearch -m avc`
-after the writes of osapi, for the type `NetworkManager_etc_rw_t` of
-`/etc/NetworkManager/system-connections`, is not done.
+([Each field on each family](#each-field-on-each-family)). After `just int`, the
+audit log of `fedora-1` has no denial of `nmcli`, of NetworkManager or of its
+keyfiles. The domain of the agent is permissive there, so the log records what
+an enforced policy would deny.
 
 osapi-io/osapi#2233 measured the checkpoint on a lab VM of Fedora 42, with
 NetworkManager 1.52 and a dummy. `CheckpointRollback` put back the address of
@@ -469,7 +495,6 @@ rollback, and a destroy of the same checkpoint, fail with `InvalidArguments`
   start that it has no `nmcli`.
 - A host of the Debian family with no netplan, such as one with ifupdown. Its
   write fails as it does now.
-- Wi-Fi, 802.1X, bridges, bonds, VLANs and tunnels on NetworkManager. Bridges,
-  bonds and VLANs are osapi-io/osapi#2236.
+- Wi-Fi, 802.1X and tunnels on NetworkManager.
 - The D-Bus API of NetworkManager from the agent. The broker does each root
   operation.
