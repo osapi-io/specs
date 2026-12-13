@@ -336,8 +336,30 @@ nats: error: nats: API error: code=500 err_code=10074 description=replicas > 1 n
 
 On a cluster of three, the admin sets `nats.replicas: 3`, and runs
 `osapi nats setup`. `osapi config get` and `config list` show `nats.replicas`
-with the source `default` when the file does not set it. A stream or a bucket
-with one replica stops when its server stops, and the jobs with it.
+with the source `default` when the file does not set it.
+
+A bucket with more than one replica gives a different error for a lost compare
+and swap. The client nats.go v1.56 gives `jetstream.ErrKeyExists` for a `Create`
+of a key that is there. It gives `jetstream.ErrKeyRevisionMismatch` for an
+`Update` at a revision that is not the last one. A bucket with one replica
+answers the server error 10071 for each, and 10071 also matches `ErrKeyExists`.
+A replicated bucket answers 10164 to most losers of a race, and 10164 does not
+match `ErrKeyExists`. Three nats-server v2.15.3 servers in one cluster, with a
+bucket of three replicas and eight writers of one key, showed it.
+
+Thus `kvconflict.Is`, in `internal/bus/kvconflict`, matches each form of the
+conflict. These sites use it to retry a lost swap:
+
+- the consume and the release of a join token
+- the version of the config of an agent
+- the rotation of a vault key
+- the claim of the audit entry of a rollback
+
+Some sites take each error as a failed write, and change nothing. These are the
+lease of the reconcilers, the records of the rotations and the serial of the
+NATS certificate. A row of a replicated bucket fails with a check of
+`ErrKeyExists` only. A stream or a bucket with one replica stops when its server
+stops, and the jobs with it.
 
 ### The auth of osapi on the cluster
 
