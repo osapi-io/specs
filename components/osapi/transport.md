@@ -125,6 +125,12 @@ reads and writes. NATS controls key-value access for each bucket, not for each
 key. Thus you can limit the NATS permissions of a host to its subjects and those
 buckets, and not more.
 
+Each agent and each join user has an inbox of its own, `_INBOX_<role>_<id>`, and
+subscribes only to it. The controller and setup keep `_INBOX`.
+[What each NATS setup needs](agent-join.md#what-each-nats-setup-needs) tells the
+template of the inbox, and how the NATS server of osapi signs its account again
+at its start.
+
 **Not built yet: osapi gives credentials itself.** Now an operator must learn
 `nsc`. With commands such as `osapi nats operator init` and
 `osapi nats creds add --name agent-web-01`, osapi can give credentials itself.
