@@ -1,10 +1,15 @@
 # The network config of a host
 
-This page is the design of osapi-io/osapi#2002. Most of it is built. The
-behavior `netconfig` and its netplan provider are osapi-io/osapi#2229. The
-rescue with a checkpoint of NetworkManager is osapi-io/osapi#2233. The
-NetworkManager provider is osapi-io/osapi#2234. The rest is not built:
-osapi-io/gohai#846, then osapi-io/osapi#2235.
+This page is the design of osapi-io/osapi#2002, and it is built:
+
+- the behavior `netconfig` and its netplan provider (osapi-io/osapi#2229)
+- the rescue with a checkpoint of NetworkManager (osapi-io/osapi#2233)
+- the NetworkManager provider (osapi-io/osapi#2234)
+- the read of the DNS of each link from NetworkManager, in gohai v1.27.0
+  (osapi-io/gohai#846, osapi-io/osapi#2235)
+
+A bridge, a bond and a VLAN on NetworkManager are not built
+(osapi-io/osapi#2236).
 
 `netconfig` is an internal behavior. It writes the network config of an
 interface and applies it, with one provider for each family of Linux. The
@@ -128,12 +133,18 @@ context, as the netplan provider does today.
 | `mac_address`          | `macaddress`                                                | `ethernet.cloned-mac-address`                                           |
 | `wakeonlan`            | `wakeonlan: true`                                           | `ethernet.wake-on-lan=magic`                                            |
 | dns `servers`          | `nameservers.addresses`                                     | `ipv4.dns` and `ipv6.dns`, by family                                    |
-| dns `search_domains`   | `nameservers.search`                                        | `ipv4.dns-search`                                                       |
+| dns `search_domains`   | `nameservers.search`                                        | `ipv4.dns-search`, or `ipv6.dns-search` when IPv4 has no config         |
 | dns `override_dhcp`    | `use-dns: false` in `dhcp4-overrides` and `dhcp6-overrides` | `ipv4.ignore-auto-dns` and `ipv6.ignore-auto-dns`                       |
 | a route                | an item of `routes`: `to`, `via`, `metric`                  | an item of `ipv4.routes` or `ipv6.routes`                               |
 
 `ipv6.method=ignore` lets the kernel accept router advertisements, as netplan
 does when `dhcp6` is false.
+
+NetworkManager refuses `ipv4.dns` and `ipv4.dns-search` when `ipv4.method` is
+`disabled`. It refuses `ipv6.dns` when `ipv6.method` is `ignore`. Thus the
+provider refuses a server of such a family. The error says to give the interface
+an address or DHCP of that family first. It puts the search domains on IPv6 when
+IPv4 has no config.
 
 ## The netplan provider
 
@@ -372,10 +383,13 @@ no resolvers for each interface. NetworkManager gives them to each user:
 nmcli -t -f GENERAL.DEVICE,IP4.DNS,IP6.DNS,IP4.DOMAIN,IP6.DOMAIN device show
 ```
 
-The `dns` collector of gohai reads that output when NetworkManager runs and
-systemd-resolved does not. Without it, `dns get --interface-name eth0` on
-`opensuse-1` gives the servers of all interfaces. Also `override_dhcp` with an
-empty list would copy the servers of all interfaces into the profile of `eth0`.
+The `dns` collector of gohai v1.27.0 reads that output when NetworkManager runs
+and systemd-resolved does not (osapi-io/gohai#846). Thus
+`dns get --interface-name eth0` on `opensuse-1` gives the servers of `eth0`
+only, not those of `resolv.conf`. Also `override_dhcp` with an empty list keeps
+the servers of that interface only. The collector declares the command. Thus the
+policy of the agent lets the agent run `nmcli` and read the properties of
+NetworkManager on the system bus.
 
 ## Audit and spans
 
@@ -426,7 +440,8 @@ says they run on the Debian family only.
 ## What the build measured on the lab
 
 osapi-io/osapi#2234 measured these on `fedora-1`, with Fedora 42, NetworkManager
-1.52 and SELinux enforcing:
+1.52 and SELinux enforcing. `opensuse-1`, with NetworkManager 1.52, gave the
+same for the load of a refused keyfile:
 
 - `nmcli connection load` of a refused keyfile exits 0, and prints "Could not
   load file <path>".
@@ -435,9 +450,11 @@ osapi-io/osapi#2234 measured these on `fedora-1`, with Fedora 42, NetworkManager
 - `ethernet.mtu` sets the MTU of a dummy.
 - `nmcli -g` writes each `:` of a value as `\:`.
 
-The same measures on `opensuse-1` are not done. `ausearch -m avc` after the
-writes of osapi, for the type `NetworkManager_etc_rw_t` of
-`/etc/NetworkManager/system-connections`, is not done either.
+On `opensuse-1`, `nmcli connection add` showed the refusal of DNS on a family
+that NetworkManager does not configure
+([Each field on each family](#each-field-on-each-family)). `ausearch -m avc`
+after the writes of osapi, for the type `NetworkManager_etc_rw_t` of
+`/etc/NetworkManager/system-connections`, is not done.
 
 osapi-io/osapi#2233 measured the checkpoint on a lab VM of Fedora 42, with
 NetworkManager 1.52 and a dummy. `CheckpointRollback` put back the address of
