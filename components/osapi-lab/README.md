@@ -470,8 +470,8 @@ The work on the root broker found two failures that only SELinux shows:
 On a VM with SELinux, the role also fails when a file of a local file system has
 the type `unlabeled_t`. The kernel gives this type to a file with no label, or
 with a label that the policy does not know. The policy of the agent must not
-allow it. In complain mode, each read of such a file makes a record. When the
-policy enforces, the read fails.
+allow it, and the policy enforces. Thus each read of such a file fails, and
+makes a record.
 
 Two base images ship such a file, and the bake repairs each one:
 
