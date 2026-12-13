@@ -30,9 +30,11 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
 - `osapi nats auth password create` and `operator create` (osapi-io/osapi#1420):
   a credential for each role, made by osapi. `operator update`
   (osapi-io/osapi#1531) signs the account and each role's credentials again with
-  the same keys. It is for an upgrade that adds a subject to a role. The
-  account's JWT holds the agents' permissions as the template of their signing
-  key. Each credentials file holds the permissions of its role
+  the same keys. It is for an upgrade that adds a subject to a role, on a server
+  that osapi does not run. The NATS server of osapi does the same at its start
+  ([What each NATS setup needs](#what-each-nats-setup-needs)). The account's JWT
+  holds the agents' permissions as the template of their signing key. Each
+  credentials file holds the permissions of its role
 
 - the labels of a join token: the agent takes them, and its own `agent.labels`
   win
@@ -622,6 +624,38 @@ change a stream or a bucket, and cannot write the secrets, the enrollment
 records or the object store. A scoped signing key's template and the static
 agent user take the agent's set. The join's bootstrap set is part of
 osapi-io/osapi#1416.
+
+Each agent and each join user has an inbox of its own, `_INBOX_<role>_<id>`
+(osapi-io/osapi#2256). It subscribes only to that inbox, not to `_INBOX.>`. The
+ID is the username of the user, the public key of its nkey or of its JWT, or the
+ID of its join token. The controller and setup keep `_INBOX`.
+
+- The template of a scoped signing key has `_INBOX_<role>_{{subject()}}.>`. The
+  server puts in the public key of each user that the key signs.
+- For each other user, `Permissions.ForUser` puts in the ID. These users are a
+  user or an nkey of the server config, a JWT that the controller mints, and a
+  callout user.
+- The function `bus.SetInbox` gives each connection of the agent and of the join
+  the inbox prefix of its user, as `Options.InboxPrefix` of
+  [nats-client](../nats-client/README.md#the-inbox). That is the connection of
+  the agent, its renewal and its rotation, and the join.
+- The join, the renewal and the rotation answer only in the inbox of the role
+  that sends them, `bus.Inbox(role)`.
+- The command `osapi nats permissions get` prints the template, and its help
+  tells what `{{subject()}}` is.
+
+A test on a NATS server shows that an agent gets its answer in its own inbox.
+
+The credentials of `operator create` have the subjects of the version that made
+them. The template of the signing key of the agents has them too. At each start,
+the NATS server of osapi compares the templates of the scoped signing keys in
+`account.jwt` with those of its version, `natsauth.Current`. When they differ,
+it signs the account and the credentials again with the same keys, before it
+reads `resolver.conf`. Thus no agent joins again. The update writes the audit
+entry `natsauth.update`, which names the fingerprint of the new account JWT, and
+the span `nats.operator.update`. Restart the controller after that, for its new
+credentials. On a server that osapi does not run,
+`osapi nats auth operator update` signs them again.
 
 In each setup, the NATS credential is not the identity of the agent. The
 controller verifies each answer and each registration with the key that it
