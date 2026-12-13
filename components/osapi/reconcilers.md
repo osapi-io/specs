@@ -550,11 +550,17 @@ A second run updates a host that has the config of an agent, over SSH. It copies
 the build of this run when the host has a different build. Then it runs
 `osapi install` again with no join token. That is `osapi install --url` on the
 host of the controller, and `osapi install --agent` with the labels of the file
-on each other host. The install restarts each component whose binary changed.
-The command reads the config of the agent over SSH. An admission record has the
-hostname of an agent, not the address of the file, so the controller cannot tell
-it. After osapi-io/osapi#2267, the second run writes the spec again, and the
-reconciler upgrades and fixes each host through its agent.
+on each other host. The install restarts each component whose binary changed. It
+sets the labels and the tracing in the config file of the agent
+([A second run](install.md#a-second-run)). The command reads the config of the
+agent over SSH. An admission record has the hostname of an agent, not the
+address of the file, so the controller cannot tell it. After
+osapi-io/osapi#2267, the second run writes the spec again, and the reconciler
+upgrades and fixes each host through its agent. A run also writes the labels in
+the config that the controller signs
+([The labels in the signed config](#the-labels-in-the-signed-config)). For a new
+build, it signs the NATS permissions again
+([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
 A host of the file can have `external`, with the absolute paths of its binary
 and of the config of its controller. Only the host of the controller can have
@@ -588,15 +594,82 @@ The command writes no audit entry for its SSH steps, as `osapi install` writes
 none. The controller of the first host does not run yet. Also, the command has
 no connection to an audit log on the computer of the person. The controller
 records each new host when its agent joins, in the entries of the admission. The
-write of the spec goes through the API, with its audit entry.
+write of the spec goes through the API, with its audit entry. So does the `PUT`
+of the config of an agent, with the version of the config. The update of the
+NATS permissions writes its local entry, `natsauth.update`. Its user is the user
+of the SSH connection ([The audit trail](audit.md)).
 
 The command makes a root span `cluster.apply`, and `reset` makes
 `cluster.reset`. Each command over SSH is a child span `cluster.ssh`, with
 `osapi.host`, `osapi.command` and `osapi.exit_code`. No span has the standard
-input. A test fails when the join string or the admin token is an attribute. The
-write of the spec is the child span `cluster.spec.write`, with
+input or output. A test fails when the join string or the admin token is an
+attribute. The write of the labels is a span `cluster.agent.labels` for each
+host, with `osapi.host`, `osapi.agent` and `osapi.changed`. The SDK carries the
+trace. The write of the spec is the child span `cluster.spec.write`, with
 `osapi.cluster.revision` (osapi-io/osapi#2267). The HTTP request of the SDK is
 its child.
+
+#### The labels in the signed config
+
+The labels that an agent applies at once come from the config that the
+controller keeps for it and signs
+([The config from the cluster](configuration.md#the-config-from-the-cluster)).
+Thus `apply` writes the labels there too. A new host gets them on its join
+token, with `--labels`, and its agent takes them at the join.
+
+For each host that had an agent, `apply` does these steps:
+
+1. It reads the name of the agent over SSH, with `hostname`. Two hosts with one
+   name stop the run.
+2. It reads the agent with `GET /api/agent/{name}`. The agent must have the name
+   or an address of its host. The name of the host is the hostname or the FQDN
+   of the agent. Else an address of the host, or of its name, is an address of
+   an interface of the agent.
+3. It reads the config with `GET /api/agent/config/{name}`. It writes the config
+   with `PUT` only when its labels are not those of the file. The write keeps
+   the maximum of jobs, the log level and the interval of the facts.
+
+The agent applies the config at once, with no restart, also when its build is
+the same. The read of the agent asks again up to 60 times, 2 seconds apart. It
+does this while the controller does not answer or answers 5xx, as while NATS
+restarts after a new build. A 4xx ends it at once.
+
+The client of the controller is the SDK, with the URL of the file and the admin
+token that `apply` makes. For an `https` URL, it trusts only one certificate.
+The host of the controller reports its fingerprint with
+`osapi pki cert get --name api --json` over SSH, which `known_hosts` checks.
+Thus a self-signed controller works, and the computer of the person needs no CA
+file. A different certificate stops the run, and so does a 4xx.
+
+#### The NATS permissions of a new build
+
+NATS signs the permissions of each role at its first start, with the build of
+that time. A later build can add a subject or a bucket to a role. That change
+does not reach NATS by itself, and NATS refuses the new subject or bucket. Thus
+on the host of the controller, `apply` signs them again for a new build. It uses
+the same keys, so no agent joins again. The lab does the same for each build
+(osapi-io/osapi-lab#94).
+
+After the copy of the binary and before the install, `apply` reads `signed-with`
+in `/var/lib/osapi/nats/pki/nats-auth`. When it names a different build, and
+NATS has its keys there:
+
+1. `sudo -n mktemp -d` makes a directory of root.
+2. `osapi-nats`, which owns `nats-auth`, reads each key and `resolver.conf`.
+   Root writes them into that directory, with mode 0600.
+3. Root runs `osapi nats auth operator update --out <directory> --json` with the
+   config of the controller. Thus the command writes its audit entry through the
+   connection of the controller to NATS.
+4. Root reads each file that the update names, and `osapi-nats` writes it into
+   `nats-auth`.
+5. Root removes the directory, also after an error.
+
+The install then restarts NATS and the controller on the new binary, and copies
+the new credentials of the controller. After the install, `osapi-nats` writes
+the SHA-256 of the build to `signed-with`. A run that stops between the copy and
+the install signs at its next run. Each read and write in `nats-auth` runs as
+`osapi-nats`. A new host has no keys before its install, so `apply` only writes
+`signed-with`. An external host signs itself, as the lab does.
 
 #### What a user learns without the source
 
