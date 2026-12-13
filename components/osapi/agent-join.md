@@ -132,9 +132,10 @@ has `ca` and `sn` in place of `fp` (osapi-io/osapi#2258).
 has the checks.
 
 `join token create` makes the NATS string by default, and the HTTPS string with
-`--transport https`. For a `tls://` server, it reads the fingerprint when it
-connects as the bootstrap user. Thus a string that it prints has a user that
-connects. The NATS string names the host and the port of each URL of
+`--transport https`. For a `tls://` server, it reads the chain of the NATS
+server with a TLS handshake only. It sends no credentials to the server. It
+takes the chain of a server of the list that answers, also when the last server
+is down. The NATS string names the host and the port of each URL of
 `controller.join.urls`, or port 4222 when a URL has none (osapi-io/osapi#2204).
 When the list is empty, the string names `nats.server.url`.
 
