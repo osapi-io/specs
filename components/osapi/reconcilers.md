@@ -365,12 +365,14 @@ The framework gets three additions for this reconciler:
 - `reconciler.Buckets()` gets `cluster`, so `Validate` takes a watch of it.
 - A key of a source that names no mapping is the changed key, as now. A key that
   a map gave is not a key of a bucket. Thus the framework never forgets it, and
-  the handler decides.
+  the handler decides. A handler returns `Result{Forget: true}` for such a key
+  when the desired state no longer names it.
 
 A reconcile of a key does these steps:
 
-1. It reads the spec. A machine ID that is not in the spec is done. The first
-   build removes no host.
+1. It reads the spec. A machine ID that is not in the spec goes: the handler
+   returns `Result{Forget: true}`, and the framework removes the key and its
+   result. The first build removes nothing from the host.
 2. It finds the admitted agent with that machine ID in the registry. A host with
    no admitted agent requeues after one minute, because `osapi cluster apply`
    installs it.
@@ -380,7 +382,9 @@ A reconcile of a key does these steps:
    to that list, because a list without it refuses the next reconcile. When the
    version that the agent reports is not the version of the spec, the input also
    has the binary of the agent's platform. That binary is its object and its
-   SHA-256. osapi-io/osapi#2271 adds the config of each component.
+   SHA-256. The input also has `managed`, and the keys of the config of each
+   component of the host
+   ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
 4. It ends the key as `Fix` sorts the result. `osapi cluster apply` enables
    `install` on each host, and each reconcile keeps it in the enabled list. A
    host where `install` is not enabled, such as after a person disabled it,
