@@ -198,7 +198,9 @@ list. [osapi cluster apply](#osapi-cluster-apply) shows the file.
 Cluster works only through an agent. A host with no agent has no path for a job,
 and no key for a sealed secret. Thus a new host gets its first agent from
 outside the controller. A person runs `sudo osapi install --agent` with the
-agent join, or `osapi cluster apply` runs it over SSH.
+agent join, or `osapi cluster apply` runs it over SSH. An external host is the
+exception. It runs NATS and the controller itself, such as a Mac under launchd,
+and Cluster skips it.
 
 After that, the reconcile of a host reads what its agent reports. It fixes each
 role that is missing and each version that is not the version of the spec. It
@@ -251,15 +253,17 @@ config:
 
 - `url` is where a person reaches the controller.
 - `version` is the version of osapi on each host. It is the version that the
-  binary of `osapi cluster apply` reports, with no `v`, such as `0.3.0`.
+  binary of `osapi cluster apply` reports, and that each agent reports. A
+  release has no `v`, such as `0.3.0`. A build of a branch has a Go
+  pseudo-version, such as `v0.3.1-0.20261212000000-0123456789ab`.
 - `binaries` names the binary of each platform in the object store, with its
   SHA-256. A platform with no entry gets no upgrade.
 - Each host has its address, its machine ID, its roles, its labels and its
   enabled list. The machine ID connects the host to its agent.
-- A host can be `external: true`. Such a host has no role `agent`, no machine ID
-  and no enabled list. Only the host of NATS and the controller can be external,
-  as the hub of the lab is. The reconciler skips the host. The owner decided
-  this on 12 December 2026.
+- A host can be `external`: the host of NATS and the controller runs osapi
+  itself, such as a Mac under launchd. It has no agent, no machine ID and no
+  enabled list, and the reconciler skips it. The owner decided this on 12
+  December 2026 (osapi-io/osapi#1956).
 - `config` has the keys of each component that apply at a start, each with its
   value as text. A key that holds a list or a map is not in the spec.
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
@@ -285,8 +289,9 @@ A `PUT` is a form with two fields: the spec as a file of YAML or JSON, and the
 revision that the writer read. The revision is 0 when there is no spec. Thus
 `osapi client cluster update --file cluster.yaml --revision 3` takes the file
 that a person writes. The flags of a command cannot carry a nested object. A
-different revision is 409, so two writers do not lose a change in silence. The
-answer is the new revision.
+different revision is 409, so two writers do not lose a change in silence. NATS
+reports a stale revision as code 10071, or as 10164 on a replicated bucket. The
+route answers 409 for each. The answer is the new revision.
 
 The route reads the file, and answers 400 with each rule that the spec breaks:
 
@@ -299,6 +304,9 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   machine ID of 32 hex digits.
 - Each host that is not external has the role `agent`, because the reconciler
   works only through an agent. The roles are `nats`, `controller` and `agent`.
+- An external host has the roles `nats` and `controller`, with no machine ID and
+  no `enabled`. Then `config` has no keys of `controller` or `nats`, because
+  nothing writes them there.
 - One host has `controller`. Until osapi-io/osapi#1991, that host also has
   `nats`, as the cluster file requires.
 - Each host has at most 5 labels, as an agent has.
@@ -322,10 +330,12 @@ it, and checks the value against the rule of its key, as it does today.
 ### The bucket
 
 The spec is the key `spec` of a new bucket, `cluster`. The config key
-`nats.cluster.bucket` names it. With no bucket, the route answers 503. Only the
-controller role can write it, and the agent role cannot read it. The bucket
-keeps 10 revisions of the spec, so a person can read the spec before a change.
-The controller makes it at its start, as it makes `reconcile`.
+`nats.cluster.bucket` names it. With no bucket, the route answers 503, and the
+controller does not run the Cluster reconciler. Only the controller role can
+write it, and the agent role cannot read it. The bucket keeps 10 revisions of
+the spec, so a person can read the spec before a change. The controller makes it
+at its start, as it makes `reconcile`. Its replicas default to `nats.replicas`,
+as for each bucket of osapi.
 
 ### A reconcile of a host
 
@@ -336,11 +346,11 @@ definition has these parts:
 - **Name and kind.** `cluster`, of the kind `Cluster`.
 - **Key.** The bare machine ID of a host of the spec. Each source maps its key
   to that form.
-- **Sources.** A change of the key `spec` puts each machine ID of the spec in
-  the queue. An admission, the key `accepted.<machine-id>` of the enrollment
-  bucket, puts its machine ID in the queue. A resync runs each key each hour.
-  The registry is not a source: an agent writes it at each heartbeat, each 10
-  seconds.
+- **Sources.** A change of the key `spec` puts the machine ID of each host with
+  an agent in the queue. An admission, the key `accepted.<machine-id>` of the
+  enrollment bucket, puts its machine ID in the queue. A resync runs each key
+  each hour. The registry is not a source: an agent writes it at each heartbeat,
+  each 10 seconds.
 - **Mode and workers.** `leader`, with 4 workers. A job holds a worker up to the
   job timeout.
 - **Permissions.** The principal `reconciler:cluster` has `install:write`, and
@@ -348,11 +358,14 @@ definition has these parts:
 
 The framework gets three additions for this reconciler:
 
-- A source can map a changed key to the keys that it puts in the queue. The key
-  `spec` maps to each machine ID that the spec names, and `accepted.<id>` maps
-  to `<id>`. Now a watch puts only the changed key itself in the queue.
+- `reconciler.WatchKeys(bucket, pattern, keys)` is a watch that maps a changed
+  key, with its value, to the keys that it puts in the queue. The key `spec`
+  maps to the machine ID of each host with an agent, and `accepted.<id>` maps to
+  `<id>`. A delete maps with no value.
 - `reconciler.Buckets()` gets `cluster`, so `Validate` takes a watch of it.
-- A key of a source that names no mapping is the changed key, as now.
+- A key of a source that names no mapping is the changed key, as now. A key that
+  a map gave is not a key of a bucket. Thus the framework never forgets it, and
+  the handler decides.
 
 A reconcile of a key does these steps:
 
@@ -362,16 +375,23 @@ A reconcile of a key does these steps:
    no admitted agent requeues after one minute, because `osapi cluster apply`
    installs it.
 3. It calls `reconciler.Fix` with `install update` on the agent of the host. The
-   input has the roles, the version, the binary of the platform of the host, the
-   enabled list and the config of each component.
+   input has the roles, the binary path `/usr/local/bin/osapi`, the labels, the
+   URL for the controller, and the enabled list. The reconciler adds `install`
+   to that list, because a list without it refuses the next reconcile. When the
+   version that the agent reports is not the version of the spec, the input also
+   has the binary of the agent's platform. That binary is its object and its
+   SHA-256. osapi-io/osapi#2271 adds the config of each component.
 4. It ends the key as `Fix` sorts the result. A host that did not enable
    `install` refuses the job, and its result has the refusal.
 
 Each reconcile runs `install update`. The behavior compares the host with the
-input, and changes only what differs. It compares the version as text, so the
-spec and the agent report it in one form. Thus the reconciler keeps no copy of
-the observed state, and the next resync fixes a change by hand. A run that
-changes nothing is a job with `changed` false.
+input, and changes only what differs. The input of `install` has no version.
+Thus the reconciler compares the version as text, and the spec and the agent
+report it in one form. The reconciler keeps no copy of the observed state, and
+the next resync fixes a change by hand. A run that changes nothing is a job with
+`changed` false. The platform of an agent comes from the architecture that it
+reports: `x86_64` or `amd64` is `linux/amd64`, and `aarch64` or `arm64` is
+`linux/arm64`.
 
 `osapi client reconciler get --name cluster` shows the result of each host. No
 other route shows the state of a host.
@@ -399,7 +419,9 @@ group. Their CLI pages and API pages come from the same definition. The SDK
 catalog, `osapi sdk`, lists the `Cluster` service.
 `osapi dsl reconciler get --name cluster` prints the sources and the permissions
 of the reconciler. The `osapi-operations` skill names the commands in
-`references/components.md`, with their `--json` use.
+`references/components.md`, with their `--json` use. It also names
+`osapi client reconciler get --name cluster`, and the enable of `install` that
+each host needs.
 
 ### The decisions of the owner
 
