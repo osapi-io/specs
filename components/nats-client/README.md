@@ -161,6 +161,17 @@ its own `tls` block (osapi-io/osapi#1396). A test runs a real server that serves
 TLS: a trusted certificate connects, and an untrusted certificate or a client
 without TLS is refused (osapi-io/nats-client#223).
 
+## The inbox
+
+`Options.InboxPrefix` starts the subject of each inbox of the connection: the
+reply subject of each request, and each inbox that nats.go makes. `Connect`
+gives it to nats.go as `nats.CustomInboxPrefix`. An empty prefix keeps the
+prefix of nats.go, `_INBOX`. `Connect` refuses a prefix with a wildcard or with
+a dot at its end.
+
+With a prefix for each user, such as `_INBOX_agent_<user>`, a server can let
+each user subscribe only to its own inbox (osapi-io/nats-client#320).
+
 ## Telemetry
 
 `Options.Telemetry` turns on the spans and the metric. It is off by default.
