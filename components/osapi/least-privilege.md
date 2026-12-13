@@ -510,12 +510,21 @@ the agent do different things. `go generate` writes both to
 `internal/behaviors/all/gen/`.
 
 The two policies enforce (osapi-io/osapi#2079). Thus the kernel refuses each
-access that a declaration does not have, and records it. The unit of the agent
-names the policy with `SELinuxContext=-` and `AppArmorProfile=-`. The `-` lets
-the agent start on a host that did not load the policy. `osapi install` writes
-the profile to `/etc/apparmor.d/osapi-agent` and loads it with
-`apparmor_parser -r`. It runs `apparmor_parser` and `semodule` as root, in its
-own process or in the privileged step of the install
+access that a declaration does not have, and records it.
+
+While the fix of a declaration waits, a person can let the agent run. On
+SELinux, run `semanage permissive -a osapi_agent_t`. On AppArmor, run
+`aa-complain osapi-agent`. The kernel then records each access that the policy
+does not let, and does not stop it. A second run of `osapi install` puts the
+AppArmor profile back. `aa-complain` changes the file of the profile, and the
+install writes and loads a file that differs. The install does not remove the
+SELinux exception, because `semanage` keeps it in a module of its own. Remove it
+with `semanage permissive -d osapi_agent_t`. The unit of the agent names the
+policy with `SELinuxContext=-` and `AppArmorProfile=-`. The `-` lets the agent
+start on a host that did not load the policy. `osapi install` writes the profile
+to `/etc/apparmor.d/osapi-agent` and loads it with `apparmor_parser -r`. It runs
+`apparmor_parser` and `semodule` as root, in its own process or in the
+privileged step of the install
 ([Through the controller](install.md#through-the-controller)).
 
 `osapi uninstall` runs `apparmor_parser -R` and removes the file.
