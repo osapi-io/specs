@@ -381,17 +381,20 @@ A reconcile of a key does these steps:
    version that the agent reports is not the version of the spec, the input also
    has the binary of the agent's platform. That binary is its object and its
    SHA-256. osapi-io/osapi#2271 adds the config of each component.
-4. It ends the key as `Fix` sorts the result. A host that did not enable
-   `install` refuses the job, and its result has the refusal.
+4. It ends the key as `Fix` sorts the result. `osapi cluster apply` enables
+   `install` on each host, and each reconcile keeps it in the enabled list. A
+   host where `install` is not enabled, such as after a person disabled it,
+   refuses the job. Its result has the refusal.
 
-Each reconcile runs `install update`. The behavior compares the host with the
-input, and changes only what differs. The input of `install` has no version.
-Thus the reconciler compares the version as text, and the spec and the agent
-report it in one form. The reconciler keeps no copy of the observed state, and
-the next resync fixes a change by hand. A run that changes nothing is a job with
-`changed` false. The platform of an agent comes from the architecture that it
-reports: `x86_64` or `amd64` is `linux/amd64`, and `aarch64` or `arm64` is
-`linux/arm64`.
+Each reconcile runs `install update`. The input of `install` has no version, so
+the reconciler compares the version itself, as text. The spec and the agent
+report it in one form. When the versions differ, the input has the object and
+the SHA-256 of the binary of the platform of the agent. The behavior compares
+the rest of the host with the input, and changes only what differs. The
+reconciler keeps no copy of the observed state, and the next resync fixes a
+change by hand. A run that changes nothing is a job with `changed` false. The
+platform of an agent comes from the architecture that it reports: `x86_64` or
+`amd64` is `linux/amd64`, and `aarch64` or `arm64` is `linux/arm64`.
 
 `osapi client reconciler get --name cluster` shows the result of each host. No
 other route shows the state of a host.
