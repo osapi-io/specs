@@ -129,9 +129,21 @@ them, so the next run still sees a new binary and restarts each component.
 
 The install writes the content of the config file of a component only when the
 file is not there. After that, the content is the admin's, and a second run does
-not replace an edit. Each run sets the owner and the mode of each config, also
-of a config that the host had before the install. A service cannot read a config
-that root owns with mode 0600, and restarts each 5 seconds.
+not replace an edit, with two exceptions:
+
+- In a config of the agent that the host has, the install sets `agent.labels` to
+  the labels of the input. It removes the key when the input has none. Each
+  other key stays, and a config whose labels agree stays byte for byte. Thus
+  `osapi cluster apply` gives a host with an agent the labels of the cluster
+  file. The config of NATS and of the controller stay as they are.
+- `install update` with `managed`, which the Cluster reconciler sends, writes
+  the config of each component from the spec again
+  ([The config from the cluster](configuration.md#the-config-from-the-cluster),
+  osapi-io/osapi#2271).
+
+Each run sets the owner and the mode of each config, also of a config that the
+host had before the install. A service cannot read a config that root owns with
+mode 0600, and restarts each 5 seconds.
 
 `--join` on a host that has the config of the agent refuses, and names the file.
 `--join` is a secret flag: `--join -` reads the join string from standard input
