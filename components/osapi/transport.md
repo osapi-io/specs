@@ -114,8 +114,7 @@ connection updated each bucket from its own config. The lab hub sets
 changed at each connection. Each change to one hour removed each job older than
 one hour at once.
 
-`nsc`, the NATS tool, makes the operator, the accounts and the users. osapi only
-reads the files.
+`nsc`, the NATS tool, can make the operator, the accounts and the users.
 [osapi-lab](../osapi-lab/README.md#nats-in-operator-mode-and-the-join) lists the
 exact commands, and the Ansible that runs them.
 
@@ -131,11 +130,11 @@ subscribes only to it. The controller and setup keep `_INBOX`.
 template of the inbox, and how the NATS server of osapi signs its account again
 at its start.
 
-**Not built yet: osapi gives credentials itself.** Now an operator must learn
-`nsc`. With commands such as `osapi nats operator init` and
-`osapi nats creds add --name agent-web-01`, osapi can give credentials itself.
-Then a user does not need `nsc`. This work waits until the lab runs operator
-mode with `nsc`.
+osapi also makes the credentials itself, so a user does not need `nsc`.
+`osapi nats auth operator create` makes the operator, the account and a
+credential for each role. `osapi nats auth password create` makes a credential
+for each role on a server with static users ([agent join](agent-join.md),
+osapi-io/osapi#1420).
 
 ## A NATS cluster that an admin runs
 
