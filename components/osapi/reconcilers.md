@@ -484,11 +484,13 @@ The command runs on the computer of a person, in this order:
    `controller`, and until osapi-io/osapi#1991 is built, it also has `nats`. No
    other host has `nats`, each host that is not external has `agent`, and no
    address is there two times. A key that the file does not know is refused.
+
 2. It connects to each host with `golang.org/x/crypto/ssh`, which osapi already
    has in `go.mod`, through the package `internal/sshexec`. The key of each host
    must be in `~/.ssh/known_hosts`, because the session carries a join string
    and an admin token. The user is root, or has sudo with no password: the
    command runs `sudo -n`, and a prompt fails it.
+
 3. It copies osapi to each host, as root, from the standard input of the
    session, when the SHA-256 differs. It compares the SHA-256 of the binary that
    the host gets with `sha256sum /usr/local/bin/osapi` on the host. It copies on
@@ -496,15 +498,22 @@ The command runs on the computer of a person, in this order:
    `uname -sm` on each host. A host of a different OS or CPU gets the path of
    `binaries` for its platform, `linux/amd64` or `linux/arm64`. With no path, it
    gets the binary of the release of this build.
+
 4. On the host with `controller`, it runs `sudo osapi install --url <url>`.
    Then, in the same session, it makes the first admin token and a join token
    with one use for each other host.
-5. On each other host, it runs `sudo osapi install --agent --join -`. Each
-   install gets the `labels` and the `privileged` behaviors of its host, as
-   `--privileged`. It also gets the `tracing` of the file: `otlp_endpoint` as
-   `--tracing`, and the `tls` settings as `--tracing-tls`,
-   `--tracing-server-name` and `--tracing-ca-file`. The join string goes on the
-   standard input of the session. It never goes in a file, an argument or a log.
+
+5. On each other host, it runs `sudo osapi install --agent --join -`. The join
+   string goes on the standard input of the session. It never goes in a file, an
+   argument or a log.
+
+   Each install of steps 4 and 5 gets the `labels` of its host as `--labels`,
+   and its `privileged` behaviors as `--privileged`. This includes the install
+   on the host of the controller. Each install also gets the `tracing` of the
+   file: `otlp_endpoint` as `--tracing`, and the `tls` settings as
+   `--tracing-tls`, `--tracing-server-name` and `--tracing-ca-file`. Thus NATS,
+   the controller and each agent send their traces to that endpoint.
+
 6. On each host with an agent, it enables `install` with
    `sudo osapi agent privileged enable --name install`. Each run does this,
    because an install with `--privileged` replaces the enabled list. Then it
@@ -512,17 +521,20 @@ The command runs on the computer of a person, in this order:
    `sudo osapi pki key get --name agent --json`, which gives `machine_id`. The
    agent makes its key at its first start, so the command asks again until the
    wait ends.
+
 7. It uploads the binary of each platform to the object store as
    `osapi-<version>-<os>-<arch>`, with the admin token. Each upgrade of the
    reconciler reads it there. A stored binary with the same SHA-256 needs no
    upload, and a stored binary of that name with a different content is
    replaced. The first upload waits for the controller, which starts after its
    install.
+
 8. It writes the spec with `PUT /api/cluster`, through `Cluster.Update` of the
    SDK ([The route](#the-route)). First it reads the revision with
    `GET /api/cluster`. The revision is 0 when there is no spec. A 409 reads the
    revision again, and writes one more time. The read and the write wait for the
    controller, as the uploads do.
+
 9. It prints the URL, the admin token and the revision of the spec.
 
 The spec has the URL, the version of this binary as it reports it, and the
