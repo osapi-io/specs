@@ -478,11 +478,18 @@ One generator writes both, so that each policy lets the agent do the same
 things. `internal/securitypolicy` first makes a model with no syntax of SELinux
 or AppArmor.
 
-Each rule of the model is a read or a write of a path, or a read with a lock of
-a file. A rule can also be a program that the agent runs, or a connection. The
-connection is to a Unix socket or to the network. Each rule names the
-declaration that it comes from. A policy takes the rules of the platforms of its
-family. The model comes from these declarations:
+Each rule of the model has one access of `internal/securitypolicy/model.go`:
+
+- `read`, `write` and `lock` of a path. `lock` is a read with a lock of a file.
+- `run` of a program. A program also brings the rules that it needs, such as
+  `lock` of its database for `rpm`.
+- `connect` to a Unix socket, `network` for a socket of a family, and `listen`.
+- `statfs` of the mounted filesystems, and `watch` of a directory.
+- `process` for a change to the process of the agent, and `bus` for a call on
+  the system bus.
+
+Each rule names the declaration that it comes from. A policy takes the rules of
+the platforms of its family. The model comes from these declarations:
 
 | Declaration                                                        | Rules of the model  |
 | ------------------------------------------------------------------ | ------------------- |

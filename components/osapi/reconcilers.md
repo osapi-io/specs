@@ -471,7 +471,7 @@ ssh:
   user: ubuntu
   key: ~/.ssh/id_ed25519
   jump: { address: 192.0.2.1 }
-tracing: 192.0.2.5:4317
+tracing: { otlp_endpoint: 192.0.2.5:4317 }
 binaries: { linux/arm64: ./dist/osapi-linux-arm64 }
 hosts:
   - { address: 192.0.2.10, roles: [nats, controller, agent] }
@@ -500,10 +500,11 @@ The command runs on the computer of a person, in this order:
    Then, in the same session, it makes the first admin token and a join token
    with one use for each other host.
 5. On each other host, it runs `sudo osapi install --agent --join -`. Each
-   install gets the `labels` and the `privileged` behaviors of its host, and the
-   `tracing` endpoint of the file, as `--privileged` and `--tracing`. The join
-   string goes on the standard input of the session. It never goes in a file, an
-   argument or a log.
+   install gets the `labels` and the `privileged` behaviors of its host, as
+   `--privileged`. It also gets the `tracing` of the file: `otlp_endpoint` as
+   `--tracing`, and the `tls` settings as `--tracing-tls`,
+   `--tracing-server-name` and `--tracing-ca-file`. The join string goes on the
+   standard input of the session. It never goes in a file, an argument or a log.
 6. On each host with an agent, it enables `install` with
    `sudo osapi agent privileged enable --name install`. Each run does this,
    because an install with `--privileged` replaces the enabled list. Then it
