@@ -486,8 +486,8 @@ does these steps after the agent is up and before the tests:
 - `osapi client node sysctl update` sets `net.ipv4.ping_group_range` to
   `0 2147483647`, for the ping examples.
 - `osapi client node package create --name chrony`, for the ntp examples.
-- `osapi client node interface create --name osapi0 --type dummy`, for the dns,
-  interface and route examples.
+- `osapi client node interface create --name osapi0 --type dummy --addresses 198.51.100.5/24,2001:db8::5/64`,
+  for the dns, interface and route examples.
 
 Each step changes nothing when the target has it. Then the suite waits for a
 heartbeat of the agent after the steps. The agent finds its missing programs

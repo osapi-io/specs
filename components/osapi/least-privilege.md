@@ -478,10 +478,11 @@ One generator writes both, so that each policy lets the agent do the same
 things. `internal/securitypolicy` first makes a model with no syntax of SELinux
 or AppArmor.
 
-Each rule of the model is a read or a write of a path, a program that the agent
-runs, or a connection. The connection is to a Unix socket or to the network.
-Each rule names the declaration that it comes from. A policy takes the rules of
-the platforms of its family. The model comes from these declarations:
+Each rule of the model is a read or a write of a path, or a read with a lock of
+a file. A rule can also be a program that the agent runs, or a connection. The
+connection is to a Unix socket or to the network. Each rule names the
+declaration that it comes from. A policy takes the rules of the platforms of its
+family. The model comes from these declarations:
 
 | Declaration                                                        | Rules of the model  |
 | ------------------------------------------------------------------ | ------------------- |
@@ -510,7 +511,8 @@ the agent do different things. `go generate` writes both to
 `internal/behaviors/all/gen/`.
 
 The two policies enforce (osapi-io/osapi#2079). Thus the kernel refuses each
-access that a declaration does not have, and records it.
+access that a declaration does not have. It records most refusals. SELinux does
+not record some, such as a refused lock of the rpm database.
 
 While the fix of a declaration waits, a person can let the agent run. On
 SELinux, run `semanage permissive -a osapi_agent_t`. On AppArmor, run
@@ -541,8 +543,9 @@ The lab finds what the declarations do not have. After `just int` on each VM,
 opensuse-1. On ubuntu-1 and debian-1, `journalctl -k` shows the `apparmor=`
 lines of `osapi-agent`. Each record is a collector read, a program or a label
 that has no declaration. The fix goes in the declaration, not in a renderer, so
-that the other policy gets it too. The policies enforce, because one run of
-`just int` on the four VMs left no record.
+that the other policy gets it too. SELinux does not record each refusal. Thus a
+run with no record does not show that the policies let each access. A run of
+`just int` that passes on each VM shows it.
 
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
 osapi-io/osapi#2274). A read that starts with `~/` is a read in the home of each
