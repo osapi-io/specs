@@ -418,12 +418,12 @@ A taken key waits at most one hour, `TakeGrace`, for a record that names a
 rotation, also after a restart. After that, it goes with
 `controller_key.next.drop`.
 
-The take writes the audit entry `controller_key.take`. When a rotation record
-names a taken key, the endorsement writes `controller_key.next.endorse`. Each
-entry has the fingerprint of the key and the machine, and never the key. No span
-and no entry holds the JWT of the credential or the seed of its user. The
-controller side, which mints the credential and seals it to the agent of the new
-host, is not built (osapi-io/osapi#1991).
+The take writes the audit entry `controller_key.take`, with the fingerprint of
+the key and the machine ID, and never the key. When a rotation record names a
+taken key, the endorsement writes `controller_key.next.endorse`, which names
+only the file. No span and no entry holds the JWT of the credential or the seed
+of its user. The controller side, which mints the credential and seals it to the
+agent of the new host, is not built (osapi-io/osapi#1991).
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
@@ -519,7 +519,7 @@ test checks that no entry and no span holds a key or a certificate.
 `refused`, the reason of a refusal. These pages tell the steps: the reference
 pages of the command and the endpoint, and `operate/nats.md` of the osapi docs.
 The reference `certificates.md` of the `osapi-operations` skill tells them too.
-The skill reads the command from `osapi help --json`, as before.
+The skill reads the command from `osapi help --json`.
 
 ### What the rotation does not cover
 
@@ -690,8 +690,8 @@ the NATS server of osapi compares the templates of the scoped signing keys in
 `account.jwt` with those of its version, `natsauth.Current`. When they differ,
 it signs the account and the credentials again with the same keys, before it
 reads `resolver.conf`. Thus no agent joins again. The update writes the audit
-entry `natsauth.update`, which names the fingerprint of the new account JWT, and
-the span `nats.operator.update`. Restart the controller after that, for its new
+entry `natsauth.update`, with the summary `type=operator templates`, and the
+span `nats.operator.update`. Restart the controller after that, for its new
 credentials. On a server that osapi does not run,
 `osapi nats auth operator update` signs them again.
 

@@ -82,7 +82,7 @@ type UpdateInput struct {
 	Name   string   // the interface
 	Config *Config  // from interface
 	DNS    *DNS     // from dns
-		Routes []Route  // from route: each route of the interface that osapi keeps
+	Routes []Route  // from route: each route of the interface that osapi keeps
 	// Metadata is what the caller keeps in the record of the file of the part.
 	Metadata map[string]string
 }
@@ -109,9 +109,8 @@ s to 10 min. The `netconfig` behavior declares it, and the three behaviors
 require it. Thus the API refuses a bad value with 400, and sends no job
 (osapi-io/osapi#2273). `rescue.ValidDelay` is the check, and `rescue.Delay` uses
 it too. The route behavior reads the routes part with `get`, changes one route,
-and writes the list with `update`. Thus the route behavior no longer parses
-netplan YAML. The interface behavior reads the config part with `get` to tell
-`create` from `update`. The chain of a DNS write is
+and writes the list with `update`. The interface behavior reads the config part
+with `get` to tell `create` from `update`. The chain of a DNS write is
 `dns → netconfig → managedfile` on each family.
 
 The rescue delay is not in the input. The provider reads the job from the
@@ -146,9 +145,8 @@ IPv4 has no config.
 
 ## The netplan provider
 
-The provider for `debian` has the code of the old `netplan` behavior, with no
-change to what a host sees. The YAML of dns, interface and route moves with it.
-It writes three files for each interface, `osapi-<name>.yaml`,
+The provider for `debian` has the netplan YAML of dns, interface and route. It
+writes three files for each interface, `osapi-<name>.yaml`,
 `osapi-dns-<name>.yaml` and `osapi-<name>-routes.yaml`, under the netplan ID
 that `netplan status` gives. It refuses an interface that a match defines, and
 puts a dummy in `dummy-devices`. After the delete of a dummy, it runs

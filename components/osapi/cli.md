@@ -66,19 +66,17 @@ rule:
 
 2. **A command goes where it runs and what it touches:**
 
-   | The command                                                   | Goes under                               |
-   | ------------------------------------------------------------- | ---------------------------------------- |
-   | goes through the API                                          | `client`. No other command uses the API. |
-   | runs on this host, on the process or the files of a component | `controller`, `agent` or `nats`          |
-   | runs on this host, on a key or a certificate of a component   | `pki`                                    |
-   | runs on this host, on the config that each component reads    | `config`                                 |
-   | works on the definitions of osapi, for an author              | `dsl`                                    |
-   | works on the skills in the binary                             | `skill`                                  |
-   | describes or checks the Go SDK in the binary, for its callers | `sdk`                                    |
-
-| installs or removes osapi on the hosts of a cluster file, over SSH | `cluster`
-| | acts on the whole binary or host | the root. Only `install`, `uninstall` and
-`version` are there. |
+   | The command                                                        | Goes under                                                     |
+   | ------------------------------------------------------------------ | -------------------------------------------------------------- |
+   | goes through the API                                               | `client`. No other command uses the API.                       |
+   | runs on this host, on the process or the files of a component      | `controller`, `agent` or `nats`                                |
+   | runs on this host, on a key or a certificate of a component        | `pki`                                                          |
+   | runs on this host, on the config that each component reads         | `config`                                                       |
+   | works on the definitions of osapi, for an author                   | `dsl`                                                          |
+   | works on the skills in the binary                                  | `skill`                                                        |
+   | describes or checks the Go SDK in the binary, for its callers      | `sdk`                                                          |
+   | installs or removes osapi on the hosts of a cluster file, over SSH | `cluster`                                                      |
+   | acts on the whole binary or host                                   | the root. Only `install`, `uninstall` and `version` are there. |
 
 3. **Under `client`, the words follow the API path.** The group is the endpoint
    group. `client node` has the behaviors, each by its own name, and nested only

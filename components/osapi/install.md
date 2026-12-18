@@ -209,10 +209,11 @@ base of the install on two hosts (osapi-io/osapi#1991).
   steps. The owner chose one root-equivalent step on 12 December 2026. Each step
   of the chain writes a file that root starts, so smaller steps add no limit
   ([The trust](#the-trust)).
-- Each of the three steps writes each path and runs each program. It has the
-  capabilities of each step and root call of the behaviors of the chain. It
-  relaxes `ProtectSystem`, `ProtectKernelTunables` and `NoNewPrivileges`, and is
-  `RootEquivalent()`.
+- Each of the three steps runs each program, and has the capabilities of each
+  step and root call of the behaviors of the chain. `install` and `uninstall`
+  also write each path. They relax `ProtectSystem`, `ProtectKernelTunables` and
+  `NoNewPrivileges`, and are `RootEquivalent()`. `plan` is `Read()`. It writes
+  no path, relaxes no setting and is not root-equivalent.
 - In the step, the chain runs the steps of `group`, `user`, `directory`, `file`,
   `service` and `sysctl` in its own process, with no second guard. A guard
   inside a guard refuses the sync of a directory that `atomicfile` makes.

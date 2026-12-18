@@ -82,7 +82,9 @@ host sends, and `controller_key.next.endorse` when a rotation record names that
 key. In a rotation of its certificate, it writes `cert.create` of
 `nats.next.crt` and `cert.switch` to it
 ([A rotation of the NATS server's certificate](agent-join.md#audit-and-spans)).
-The entries have fingerprints, and a switch has the reason `trusted` or `grace`.
+The two entries of the rotation of the certificate and `controller_key.take`
+have fingerprints, and `cert.switch` has the reason `trusted` or `grace`. The
+other entries of the controller's key name only the file.
 
 The target of `cert.create` is the name that `osapi pki cert list` shows. The
 summary names the file. An agent host keeps no audit log, so the metrics

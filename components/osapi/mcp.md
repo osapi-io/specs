@@ -310,7 +310,8 @@ pull requests.
 ## Order of work
 
 1. osapi: the resources (osapi-io/osapi#2237).
-2. osapi-lab: the AI agents of the lab connect to the `/mcp` of the hub.
+2. osapi-lab: the AI agents of the lab connect to the `/mcp` of the hub
+   (osapi-io/osapi-lab#161).
 3. osapi-mcp: its README says that `osapi mcp serve` can use its server later.
    That changes, and osapi-io/osapi-mcp#6 closes.
 

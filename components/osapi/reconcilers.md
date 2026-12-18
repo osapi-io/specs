@@ -365,17 +365,17 @@ The framework gets three additions for this reconciler:
   `<id>`. A delete maps with no value.
 - `reconciler.Buckets()` gets `cluster`, so `Validate` takes a watch of it.
   `osapi dsl reconciler list` and `get` show a mapped watch as mapped.
-- A key of a source that names no mapping is the changed key, as now. A key that
-  a map gave is not a key of a bucket. Thus the framework never forgets it, and
-  the handler decides. A handler returns `Result{Forget: true}` for such a key
-  when the desired state no longer names it.
+- A key of a source that names no mapping is the changed key. A key that a map
+  gave is not a key of a bucket. Thus the framework never forgets it, and the
+  handler decides. A handler returns `Result{Forget: true}` for such a key when
+  the desired state no longer names it.
 
 A reconcile of a key does these steps:
 
 1. It reads the spec. With no spec, or a machine ID that is not in the spec, the
    key goes. The handler returns `Result{Forget: true}`, and the framework
-   removes the key and its result. The first build removes nothing from the
-   host. An external host has no machine ID, so no key names it.
+   removes the key and its result. The reconcile removes nothing from the host.
+   An external host has no machine ID, so no key names it.
 2. It finds the admitted agent with that machine ID in the registry. A host with
    no admitted agent requeues after one minute, because `osapi cluster apply`
    installs it.
@@ -452,8 +452,8 @@ The owner decided these on 12 December 2026:
 6. **Each reconcile runs `install update`**, with a resync each hour. One rule
    finds each difference, and the audit log has an entry for each host each
    hour.
-7. **A host that leaves the spec** keeps what it runs in the first build. A
-   removal that the reconciler starts needs its own design.
+7. **A host that leaves the spec** keeps what it runs. A removal that the
+   reconciler starts needs its own design.
 8. **`cluster:read` goes to each role that has `reconciler:read`.** The spec has
    no secret.
 

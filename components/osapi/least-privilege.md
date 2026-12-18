@@ -541,7 +541,7 @@ The lab finds what the declarations do not have. After `just int` on each VM,
 opensuse-1. On ubuntu-1 and debian-1, `journalctl -k` shows the `apparmor=`
 lines of `osapi-agent`. Each record is a collector read, a program or a label
 that has no declaration. The fix goes in the declaration, not in a renderer, so
-that the other policy gets it too. The policies enforce since one run of
+that the other policy gets it too. The policies enforce, because one run of
 `just int` on the four VMs left no record.
 
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
@@ -858,8 +858,8 @@ The program list is a denylist in osapi. `behavior validate` fails on a listed
 program unless the call is in a privileged step or marked `RootEquivalent()`,
 and names each behavior that declares one.
 
-Three parts of the text tell the author of a behavior what only a VM showed
-before:
+Three parts of the text tell the author of a behavior, with no VM, what a VM
+shows:
 
 - The [order of preference](#order-of-preference). The `Root` and `Privileged`
   terms of `spec get` give it (osapi-io/osapi#2249). First, work in Go as the
@@ -873,8 +873,8 @@ before:
 - Each of the 15 refusals of the broker ends with its fix (osapi-io/osapi#2250).
   The fix is the declaration to add, such as `behavior.Root` and `UsesCalls`, or
   a path in `internal/rootpath`. Else it is the command that makes the request
-  pass, such as an enable of the behavior or a restart of the agent. A refusal
-  holds no more of the input than before.
+  pass, such as an enable of the behavior or a restart of the agent. The fix
+  names a declaration, a behavior or a command, and no value of the input.
 
 The build-a-behavior skill gives the same order, and reads the rest from
 `spec get`. It says that the agent of the integration job of CI runs as `osapi`
@@ -1044,10 +1044,10 @@ The `sum` step also takes a SHA-256 to match, and gives `matches`: whether the
 content has that SHA-256. A path of `RootOnlyReads`, such as `/etc/ssl/private`
 or a path under `/root`, needs that SHA-256. For such a path, the step gives
 only `matches`, the mode and the owner, never the SHA-256 of the content. It
-refuses such a path with no SHA-256 (`ErrRootOnly`). The status of file gives
-the step the SHA-256 of its record, and compares by `matches`. Thus a file that
-file deployed to such a path is in sync or drifted, and a drifted one has no
-SHA-256 in the status.
+refuses such a path with no SHA-256 (`ErrRootOnly`). The status of the `file`
+behavior gives the step the SHA-256 of its record, and compares by `matches`.
+Thus a file that the `file` behavior deployed to such a path is in sync or
+drifted. A drifted one has no SHA-256 in the status.
 
 The `stat` step of directory gives only the mode and the owner. Thus it reads
 each clean path, also a path of `RootOnlyReads`.

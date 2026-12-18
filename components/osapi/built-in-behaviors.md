@@ -727,9 +727,8 @@ timeout. It returns the output, the error output and the exit code apart.
 `Exits` gives the exit code of a command on the fake host. When the enabled list
 does not name `command`, `host.Host.CommandEnabled` is false. Then the provider
 refuses each command. docker `exec` does the same, with the same
-`host.ErrCommandDisabled`. The generated probe found that a command that starts
-with `-` got to `/bin/sh -c` as an option. Thus the command field of each method
-has `startsnotwith=-`.
+`host.ErrCommandDisabled`. `/bin/sh -c` reads a command that starts with `-` as
+an option. Thus the command field of each method has `startsnotwith=-`.
 
 ## What this page does not cover
 
