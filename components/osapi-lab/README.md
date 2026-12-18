@@ -194,9 +194,12 @@ build, and `lab_restart_vms` restart:
 
 A VM that the run updates or restarts must be running. If it is not, the run
 stops before it changes a VM, names the VM, and says to run `just start` first.
-`start` waits up to 60 seconds for the address of each VM that it starts.
-`restart`, `stop` and `start` copy no build, but each run checks the admin token
-with the darwin build. Thus a checkout with no darwin build builds it first.
+Tart gives the last address of a stopped VM too, so `vm_inventory` asks for the
+state of the VM first. `start` waits up to 60 seconds until each VM that it
+starts runs and has an address. Each mode but `stop` then waits until the VM
+answers SSH, because a VM has its address before its sshd is up. `restart`,
+`stop` and `start` copy no build, but each run checks the admin token with the
+darwin build. Thus a checkout with no darwin build builds it first.
 
 A process on the hub restarts only when it is a part of the run. Then it
 restarts in only these cases:
@@ -205,7 +208,8 @@ restarts in only these cases:
 - it is in a `restart`
 
 The files are its binary, `hub.yaml`, the certificate and its key, and the NATS
-auth. NATS also reads the JetStream key, and Jaeger its own binary and config.
+auth. Jaeger also reads its own binary and config. The JetStream key is not one
+of the files: NATS makes it at its first start, while the store has no stream.
 When a process starts, the `launchd` role records a checksum of these files in
 `~/.osapi-lab/run/<process>.inputs`. Each run compares the files with that
 record. Thus a run on the controller leaves NATS as it is. The next run on NATS
@@ -233,6 +237,10 @@ next `deploy` makes a new operator. The operator is part of the fingerprint of
 each image, as the next section says. Thus that deploy also bakes each image
 again, because a kept image holds a join token that only the old operator
 accepts.
+
+The `client` role also writes `.lab/config/mcp.json`, the MCP config for the
+tools of osapi, which the controller serves at `/mcp`. The file has the admin
+token of the lab and mode 0600. No run prints it, also with `--diff`.
 
 `.lab/ssh/config` has a `Host` for each VM, with its current address and a jump
 through the hub. Thus `ssh`, `scp` and `rsync` get to a VM with `-F`. Its
@@ -500,7 +508,12 @@ its `int_summary` tool.
 installs osapi-mcp at `mcp_version` of `group_vars/all.yml`, with
 `go install github.com/osapi-io/osapi-mcp@<version>` into `.lab/bin`. It runs
 `osapi-mcp serve` under launchd as `io.osapi.lab.mcp`, with the `PATH` of the
-run, and restarts it when the binary changed. `just mcp-stop` stops it.
+run. `just mcp-stop` stops it. The role writes the config of the server to
+`.lab/mcp/config.yaml`, and restarts the server when the config or the binary
+changed. The config names the Jaeger of the hub, with TLS. Thus each call of a
+tool is a trace, and the `trace_id` of its audit line finds it. `lab_mcp_acting`
+of `inventory.yml` lists the callers of the tailnet that can use a tool which
+changes the lab. With no list, only a process of this machine can.
 
 The macOS firewall holds each incoming connection to an unsigned binary that it
 did not admit. It also reports such a binary as permitted. Thus the role admits
@@ -546,10 +559,9 @@ component has its own system user, with only its own files. The agent of each VM
 runs this way, in osapi-io/osapi-lab#115. NATS and the controller do not: they
 run as the user of the hub.
 
-osapi-io/osapi-lab#116 had the work for the hub, and it is closed as not
-planned. The owner decides in osapi-io/osapi-lab#159 if NATS and the controller
-move to a Linux VM. Thus their two rows of the table, and
-[On the hub](#on-the-hub), are a design that is not built.
+The owner decided in osapi-io/osapi-lab#159 that they move to a Linux VM on the
+hub, where osapi installs them as at a customer. [On the hub](#on-the-hub) has
+the design. It is not built.
 
 The lab follows the pages of osapi. When it needs a rule that they do not have,
 the rule goes into osapi's docs first. The lab has no mode with a root agent:
@@ -557,15 +569,16 @@ osapi has no root agent.
 
 | Component   | Where   | User                | Runs as                                                       |
 | ----------- | ------- | ------------------- | ------------------------------------------------------------- |
-| NATS server | hub     | `_osapi-nats`       | a launch daemon                                               |
-| Controller  | hub     | `_osapi-controller` | a launch daemon                                               |
+| NATS server | `hub-1` | `osapi-nats`        | `osapi-nats.service`                                          |
+| Controller  | `hub-1` | `osapi-controller`  | `osapi-controller.service`                                    |
 | Agent       | each VM | `osapi`             | `osapi-agent.service`, with the root broker and no capability |
 | Jaeger      | hub     | the user of the hub | a launchd agent, as today                                     |
 | Each VM     | hub     | the user of the hub | a launchd agent that runs `tart run`                          |
 
 The hub is a Mac, and `osapi install` installs services only on Linux with
-systemd ([Install osapi on a host](../osapi/install.md#platforms)). Thus the hub
-keeps its own launch daemons, and the VMs use `osapi install --agent`.
+systemd ([Install osapi on a host](../osapi/install.md#platforms)). Thus NATS
+and the controller get a VM, `hub-1`, and the Mac runs only Tart, the VMs,
+Jaeger and the port forward.
 
 The user owns each file of its component, with the modes that osapi's page
 gives:
@@ -642,58 +655,269 @@ VM:
 
 ### On the hub
 
-This is a design that is not built. The start of this section tells why.
+This is a design that is not built (osapi-io/osapi-lab#159 and
+osapi-io/osapi-lab#126). It needs these parts of `osapi cluster apply`
+([osapi-io/osapi#2266](https://github.com/osapi-io/osapi/issues/2266#issuecomment-7660904648)):
 
-NATS and the controller are launch daemons in `/Library/LaunchDaemons`, each
-with `UserName` and `GroupName` set to its own account. `hub_host` creates each
-account with `dscl`. The account has the fixed UID that `group_vars/all.yml`
-gives in the range 200 to 400, `IsHidden` 1, `UserShell` `/usr/bin/false` and
-`NFSHomeDirectory` `/var/empty`. It also creates `_osapi-admin` and adds the
-user of the hub to it.
+- the behaviors and the tracing of an agent, with TLS for the collector
+- the update of a host that has an agent: its build, its labels and, on `hub-1`,
+  the permissions of NATS
+- an install on a host that has a config
 
-`hub_host` renders one config for each component, in place of the one
-`hub.yaml`. Each component has its files in
-`/Library/Application Support/osapi/<component>` and its log in
-`/var/log/osapi/<component>.log`, which its plist names in `StandardOutPath`.
-These paths are outside the home of the user of the hub, which a role account
-cannot read, and outside each folder that TCC protects. The binaries go to a
-directory that root owns. The operator key stays in `~/.osapi-lab/nats`, which
-only the user of the hub reads.
+`hub-1` is a VM of Ubuntu with the roles `nats`, `controller` and `agent`. It
+has `upgrade_in_place: true`, because it holds the NATS operator, the keys and
+the JetStream store. A new `hub-1` is a new cluster.
 
-The recipes run as the user of the hub, which is in `_osapi-admin`. `hub_host`
-adds the user to the group before it starts a component. A shell that started
-before that does not have the group. On macOS there is no `sg`, so the recipes
-run the first admin command in a new login shell. Thus `just int` and the
-`client` role read the signing key. They mint the token of `cli.yaml` with
-`osapi controller token`, as today, with no `sudo -u`.
+#### What goes and what stays
 
-NATS and the controller bind the `.1` address of the vmnet subnet and the
-tailnet address. The `.1` address exists only after the first `tart run`. Each
-VM is a launchd agent that starts when the user of the hub logs in. Thus a
-daemon that starts at boot does not bind at once and loop under `KeepAlive`. Its
-plist runs a short start script, which root owns, that waits for the address and
-then starts osapi.
+| Part                                             | Then                                                                                 |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `nats_server`, `controller`, most of `hub_host`  | gone: `osapi install` makes the users, the units, the configs and the keys           |
+| `hub_tls`                                        | stays: Jaeger and the API serve the Tailscale certificate                            |
+| `secrets`                                        | only the SSH key of the VMs: osapi makes the signing keys and the admin token        |
+| The config and the join token in an image        | gone: `cluster apply` gives each agent a token over SSH                              |
+| `lab_agent`                                      | gone: `cluster apply` installs and updates each agent                                |
+| `lab_vm`                                         | stays, and still deletes the admission of a VM before it clones it again             |
+| `client`                                         | writes `cli.yaml` and `mcp.json` with the admin token, and copies `controller.creds` |
+| Tart, Packer, `vm_inventory`, `vm_check`, Jaeger | stay, in Ansible                                                                     |
+| The lock, `lab-session`, `just int`, `just mcp`  | stay                                                                                 |
 
-The tradeoff, on the hub:
+#### How a VM reaches NATS
 
-- A bug in NATS or in the controller cannot read:
-  - the operator key
-  - the keys of the other component
-  - the SSH key of the VMs
-  - the Tart VMs
-- A launch daemon starts at boot, with no session of a person, and waits for
-  vmnet.
-- Each start, stop, copy and log read needs sudo. The lab already has
-  passwordless sudo on the hub, so no recipe asks for a password. `just logs`
-  and a person at the hub read the logs with sudo.
-- `teardown` also removes the two daemons, the two accounts and the group.
-- The firewall of macOS admits a binary by its code signature, as today. The
-  path of the binary changes one time.
+Two VMs cannot connect to each other. Tart puts each VM on the shared network of
+macOS, which marks the port of each VM on the bridge as `PRIVATE`. A VM reaches
+only the Mac. Measured on 12 December 2026, from three VMs:
 
-Jaeger stays a launchd agent of the user of the hub. It is not part of osapi,
-and the docs of osapi make no rule for it. Its UI listens only on the tailnet
-address. Each VM also stays a launchd agent, because Tart needs the `HOME` of
-the user ([One launchd agent for each VM](#why-it-is-built-this-way)).
+```bash
+just ssh ubuntu-1
+timeout 4 bash -c 'exec 3<>/dev/tcp/<address of debian-1>/22'   # no answer
+timeout 4 bash -c 'exec 3<>/dev/tcp/192.168.64.1/4222'          # connects
+ifconfig bridge100 | grep PRIVATE                               # on the hub
+```
+
+Thus the Mac forwards two ports to `hub-1`:
+
+```
+ a VM ───────── 192.168.64.1:4222 ─┐
+                                   ├─ the Mac: ssh -N -L ── hub-1: 4222, 8080
+ your machine ─ tailnet name:8080 ─┘
+```
+
+Each VM and your machine keep the addresses that they have now. Each VM has the
+tailnet name of the Mac in `/etc/hosts`, with the address `192.168.64.1`. Thus
+the URL that `osapi install` puts in each join string is correct on a VM.
+
+A launchd agent runs the forward. It asks Tart for the address of `hub-1` at
+each start, and has `ExitOnForwardFailure=yes`, so launchd starts it again until
+each listener is there. Its key is for the user `lab-forward` of `hub-1`, which
+has no sudo and no shell. The run makes the key on the Mac, and writes its
+public part and the user on `hub-1`. It also writes the host key of `hub-1` on
+the Mac, and again for a new `hub-1`, because nobody can accept it under
+launchd. `sshd` of `hub-1` limits the user, in a file of
+`/etc/ssh/sshd_config.d`:
+
+```
+Match User lab-forward
+  AllowTcpForwarding local
+  AllowStreamLocalForwarding no
+  PermitOpen 127.0.0.1:4222 127.0.0.1:8080
+  ForceCommand /usr/bin/false
+```
+
+In the [cluster mode](#the-nats-cluster), `PermitOpen` also has 4232 and 4242.
+
+The options of a key are not sufficient for this. With `permitopen` and
+`permitlisten`, the key still opened a unix socket on the VM with `ssh -R`.
+
+Two tests on 12 December 2026 measured this. The first ran the forward as a
+launchd agent with no root, on a spare port to `ubuntu-1`. Two VMs reached
+`ubuntu-1` through `192.168.64.1`, and the port was not open on the tailnet.
+macOS did not ask a person. The second ran the limits with the `sshd` of
+`ubuntu-1`. Only a forward to a permitted port worked. `sshd` refused each other
+forward, a command and a file transfer.
+
+The forward has a cost. The controller sees each connection from `hub-1` itself,
+so `source_ip` of each audit entry and of the HTTP log is the same. An entry
+still names the user of its token. The lab accepts this.
+
+Softnet of Tart can remove the isolation of the VMs. It runs as root on the Mac,
+so the lab does not use it.
+
+#### What changes on the Mac
+
+The owner agreed to the forward, to the launchd agents and to the two firewall
+entries
+([the decision](https://github.com/osapi-io/osapi-lab/issues/159#issuecomment-7660505600)).
+A second decision permits the two more ports of the NATS cluster
+([the decision](https://github.com/osapi-io/osapi-lab/issues/159#issuecomment-7661508977)).
+A different change of the firewall or of sudo needs the owner first.
+
+| Change                                                                                   | Kind                  |
+| ---------------------------------------------------------------------------------------- | --------------------- |
+| `/usr/bin/ssh` listens on 4222 of `192.168.64.1` only, for the VMs                       | a listener, less open |
+| `/usr/bin/ssh` also listens on 4232 and 4242 of `192.168.64.1`, only in the cluster mode | a listener, more open |
+| `/usr/bin/ssh` listens on 8080 of the tailnet address only, for your machine             | a listener, less open |
+| macOS adds an entry for `/usr/bin/ssh` by itself, "Allow incoming connections"           | firewall, one more    |
+| The firewall entry of `osapi-darwin-arm64` goes                                          | firewall, one less    |
+| A deploy no longer admits each new build of osapi with sudo                              | sudo, less use        |
+| The sudo rule of the hub stays, because Jaeger needs its admit                           | none                  |
+| The launchd agents of NATS and the controller go, and the one of the forward comes       | launchd               |
+
+Today osapi listens on the two ports of each address of the Mac.
+`lsof -nP -iTCP -sTCP:LISTEN` on the hub gave `*:4222` and `*:8080` on 12
+December 2026. Thus, with one NATS server, the forward opens no address that is
+closed now. It closes two:
+
+- NATS is closed on the tailnet. Only the `nats` CLI and `nats_consumers` use it
+  there, and each of them gets a local forward.
+- The API is closed for the VMs, also for `hub-1` at the URL of the API. No
+  process of a VM calls the API: an agent speaks only to NATS.
+
+The run removes the entry of osapi with `sudo -n`. It gives the firewall no
+command for `ssh`. macOS made the entry for `ssh` when the test of the forward
+listened. The reason is a setting of the hub: `socketfilterfw --getallowsigned`
+gives "Automatically allow built-in signed software ENABLED".
+
+#### A deploy
+
+One file, `.lab/cluster.yaml`, describes the stack. It has the URL and the
+tracing. Each VM is in it with its address, roles, labels and behaviors. The run
+writes it from `lab_vms`.
+
+1. Packer bakes each image with the osapi binary, and with no config of osapi.
+2. Tart clones and starts the VMs, as now. On each VM, the run writes the line
+   of `/etc/hosts`. On `hub-1` it also writes the drop-ins of systemd for NATS
+   and the controller: the tracing, `controller.pki.delete_after`, and the
+   certificate. Neither is in the images, because a VM that upgrades in place
+   never gets a new image.
+3. The run starts the forward. The install of the controller needs it, because
+   it reads the certificate of NATS at the host of the URL.
+4. The run copies the certificate of the API to `hub-1`.
+5. Your machine opens a local forward to port 22 of each VM, with OpenSSH
+   through the hub, and runs `osapi cluster apply`. The address of each VM in
+   the file is `127.0.0.1:<port>`, so the file stays the same when a VM gets a
+   new address. The key of the VMs stays on your machine, and the login to the
+   hub is yours, also from an SSH agent. The command reads only
+   `~/.ssh/known_hosts`. So the run sets `HOME` to a directory of `.lab`, and
+   writes a file there with each host key of each VM.
+6. The run reads the admin token from the `--json` output into
+   `.lab/secrets/token`, with mode 0600, and never prints it.
+
+`cluster apply` also signs the permissions of NATS again for a new build, and
+gives the controller its new credentials (osapi-io/osapi-lab#94).
+
+The run skips steps 5 and 6 when all of these are true:
+
+- Each VM runs the build.
+- `.lab/cluster.yaml` is the same as at the last apply, and that apply
+  succeeded.
+- The token is good for more than two weeks.
+
+Thus a second `just deploy` changes nothing. A new label of a VM starts an
+apply, which sets it.
+
+`just bump` is steps 5 and 6 with a new build. So one call of
+`osapi cluster apply` installs and updates the stack, and no role of the lab
+does it.
+
+`just logs`, `restart`, `stop` and `start` of `nats` and `controller` use
+`journalctl` and `systemctl` on `hub-1`.
+
+#### The NATS cluster
+
+`just deploy -e lab_nats=cluster` puts the lab on three NATS servers
+(osapi-io/osapi-lab#166). One server stays the default. Each `deploy`, `bump`
+and `rebuild` puts the lab in the mode that it names. A run that names none goes
+back to one server, also the `bump` of osapi-mcp, and prints one line that says
+so. `just int` prints the NATS of the lab at its start and in its result.
+
+The `nats_cluster` role does what osapi asks of
+[an admin with a cluster](../osapi/transport.md#a-nats-cluster-that-an-admin-runs).
+A run in the cluster mode does these steps:
+
+1. The forward and the `PermitOpen` of `sshd` get the ports 4232 and 4242 too.
+2. `osapi-nats` stops on `hub-1`. A condition in the drop-in of that unit holds
+   it back, because the unit of the controller wants it.
+3. Three `nats-server` processes start on `hub-1`, at the version that `go.mod`
+   of osapi pins. They have the `resolver.conf` of osapi, and a certificate of
+   one CA that the role makes. The role deletes the key of the CA after it
+   signs. Both certificates are good for ten years. A new tailnet name of the
+   hub needs `just rebuild hub-1`, which makes new ones and joins each agent.
+4. The controller gets the three URLs, the CA and `nats.replicas: 3`, and the
+   run calls `osapi nats setup`.
+5. Each agent joins again, with a join string that has the three addresses. It
+   keeps its keys, so it is the same machine in each mode. Each agent does this
+   in the run that changes the mode. The agent of a VM that the run cloned or
+   installed does it in that run.
+
+A second run in the same mode changes nothing.
+
+Each server listens on 127.0.0.1 of `hub-1`: the clients on 4222, 4232 and 4242,
+and the routes on 6222 to 6224. The forward ends there. A server of a cluster
+also announces the addresses of the others to each client, and a VM cannot use
+127.0.0.1 of `hub-1`. So `client_advertise` gives each server the tailnet name
+with its own port, which is the forward.
+
+The three servers are on one VM. Thus the lab shows that osapi moves to a
+different server. It does not show that a cluster survives the loss of a host.
+
+`cluster apply` knows only the NATS of osapi. Thus a run that must apply goes
+back to one server first, and then to the cluster again. The agents do not join
+again for this, because the CA of the cluster stays in `/var/lib/osapi-lab/tls`.
+A VM that the run cloned or installed is the exception. `cluster apply` joins it
+to the one server, so it joins the cluster in the same run.
+
+The way back stops and removes the three units and `nats-server`, and puts the
+config of the controller back. The forward and the `sshd` of `hub-1` then have
+only port 4222 for NATS. The stores and the CA stay.
+
+Each mode has its own JetStream store. The first run of a mode starts with no
+job history, no audit log and an empty vault. No change of the mode deletes the
+store of the other mode. A clone deletes the old machine only from the store of
+the mode that runs. In the other store it stays admitted, until the controller
+of that mode finds that it did not report for a day
+(`controller.pki.delete_after`).
+
+#### The certificates
+
+The API serves the Tailscale certificate of the Mac, as now. So a browser, the
+CLI, `just int` and osapi-mcp trust it with no setting. `hub_tls` renews it on
+the Mac in each run, when it is near its end. The run copies it to `hub-1` with
+mode 0600 for its private key, and prints no part of the key.
+
+`LoadCredential=` of systemd gives the certificate to the controller, which is
+not root. The controller does not start without the file, so the copy comes
+before the install. systemd reads the file only when the unit starts. Thus the
+run restarts the controller after a renewal. A test on `ubuntu-1` on 12 December
+2026 showed each of these, with a service of the user `nobody`, which cannot
+read the key itself.
+
+NATS keeps the certificate that osapi makes, because the join string pins it.
+That certificate does not have the tailnet name. Thus the `nats` CLI and
+`nats_consumers` connect through a local forward, to `127.0.0.1:4222` of
+`hub-1`, with a copy of the certificate in `NATS_CA`.
+
+#### The move from the Mac, and back
+
+Each of the five VMs is cloned again one time, `debian-lts` too, so that each
+agent joins the new hub. The run stops the old NATS and controller first,
+because they listen on the two ports of the forward. The new hub starts empty.
+
+Nothing of the old hub is deleted. Its store, its keys and its config stay in
+`~/.osapi-lab` on the Mac, and no process reads them. Only `just teardown`
+removes them, with the rest of that directory. To go back:
+
+1. Stop the forward and `hub-1`: `just stop forward hub-1`. Without this step,
+   the old NATS starts beside the forward with no error. Then each VM joins
+   `hub-1`. macOS lets one process listen on `192.168.64.1:4222` and one on
+   `*:4222`, and a VM reaches the first.
+2. Check out the osapi-lab commit before the move.
+3. Run `just rebuild`. It starts NATS and the controller on the Mac with the old
+   store, and clones each VM again.
+
+After the move, `debian-lts` upgrades in place again. `just rebuild` with no
+name does not replace `hub-1`. `just rebuild hub-1` makes a new cluster, so it
+replaces each other VM too.
 
 ## Why it is built this way
 
