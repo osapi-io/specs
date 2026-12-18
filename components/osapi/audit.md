@@ -51,7 +51,11 @@ kind of who made it:
 - `local`: a command on the host
 
 Its `user` is the name of the actor, such as `nats` or `controller`. Its
-`action` and `target` tell what changed.
+`action` and `target` tell what changed. The `user` of a `local` entry is the
+user of the operating system that ran the command. Under `sudo`,
+`audit.LocalUser` gives `SUDO_USER` when the user is root. Thus an entry of a
+command that `osapi cluster apply` runs over SSH names the user of the SSH
+connection.
 
 No entry has a key or a credential, and a test checks it. `audittest.Leaks`
 finds each piece of 16 characters of each line of a key in an entry or in a
@@ -67,6 +71,21 @@ actor `system`:
 | NATS           | `nats`       | `cert.create`, `key.create`          | the certificate, or `jetstream`  |
 | the controller | `controller` | `cert.create`                        | `api`, or `controller-metrics`   |
 
+NATS also writes entries of the actor `system` and the user `nats` after its
+first start. It writes `natsauth.update` at a later start, when it signs the
+account and the credentials again for its version
+([What each NATS setup needs](agent-join.md#what-each-nats-setup-needs)). It
+writes `controller_key.next.keep`, `controller_key.next.drop` and
+`controller_key.switch` for the files of the controller's key that it follows.
+It writes `controller_key.take` for the key that a controller on a different
+host sends, and `controller_key.next.endorse` when a rotation record names that
+key. In a rotation of its certificate, it writes `cert.create` of
+`nats.next.crt` and `cert.switch` to it
+([A rotation of the NATS server's certificate](agent-join.md#audit-and-spans)).
+The two entries of the rotation of the certificate and `controller_key.take`
+have fingerprints, and `cert.switch` has the reason `trusted` or `grace`. The
+other entries of the controller's key name only the file.
+
 The target of `cert.create` is the name that `osapi pki cert list` shows. The
 summary names the file. An agent host keeps no audit log, so the metrics
 certificate of an agent has its span and no entry
@@ -75,13 +94,31 @@ certificate of an agent has its span and no entry
 The audit stream does not exist at the first start of NATS. Thus the process
 keeps each entry in `audit.pending` before it writes the file, in
 `nats.server.store_dir` for NATS and in `controller.pki.key_dir` for the
-controller. It sends the entries when the stream exists. A stop between the
+controller. After the write, it marks the entry written, or drops it when the
+write failed and no earlier write marked it. It sends each marked entry when the
+stream exists. This includes the entry of an earlier write of a file that a
+later write changed, such as a certificate that rotates. A stop between the
 write and the send loses no entry. A start that fails after the write sends its
-entry at the next start.
+entry at the next start. A stop can leave an entry between its write and its
+mark. The next start sends that entry when its file holds the content of the
+write, and drops it when not. In one process, each write and each send of the
+pending entries runs alone. Thus a send never drops the entry of a write that is
+in progress.
 
-An entry whose write did not make its file is not sent. A file that does not
-parse goes to `audit.pending.bad`, with a warning in the log. `audit.Pending` in
-`internal/audit` does this for each process (osapi-io/osapi#2219, #2238).
+A file that does not parse goes to `audit.pending.bad`, with a warning in the
+log. `audit.Pending` in `internal/audit` does this for each process
+(osapi-io/osapi#2219, #2238).
+
+A process can write the same file again after its first start, such as a key
+that rotates. `Pending.Make` keys a first-start entry by its file alone.
+`Pending.Rewrite` keys an entry by the file and by the fingerprint of the file
+after the write. The fingerprint is `audit.Fingerprint`, the SHA-256 of the
+content. Thus a second write of the same file keeps its own entry while the
+first waits (osapi-io/osapi#2255).
+
+A running process sends the entry right after its write, with `Send`. The next
+start sends an entry that did not go. The follower of the controller's key in
+NATS keys each write of a key file by the fingerprint of its PEM.
 
 The switch of the controller to its next key writes `key.rotate`, of the actor
 `system`, the user `controller` and the target `controller`. The summary has the
@@ -102,31 +139,49 @@ need that information, the entry does not have it.
 
 ## Redaction is a denylist, and that is the thing to watch
 
-`Summarize` parses the body. It goes through the maps and slices of the body
-recursively. If the lowercase name of a field is on this list, it replaces the
-value with `[redacted]`:
+`Summarize` keeps only the content type and the size of a body that is not JSON,
+such as `[multipart/form-data, 436 bytes]`. It parses a JSON body, and goes
+through the maps and slices of the body recursively. If the lowercase name of a
+field is on this list, it replaces the value with `[redacted]`:
 
 ```
-password    password_hash   passwordhash   secret
-token       private_key     privatekey     key_data
-stdin       content         authorization
+password         password_hash   passwordhash    secret
+token            private_key     privatekey      key_data
+stdin            content         authorization   nats_keys
+controller_keys  agent_keys
 ```
 
-There are eleven names.
+There are fourteen names.
 
 `stdin` and `content` connect to other parts. [Running commands](exec.md) uses
 `stdin` to keep a secret out of the arguments of a command. `content` is a file
 body for the deployer. Without the list, osapi stores all of the two.
 
+`nats_keys`, `controller_keys` and `agent_keys` are the maps of config keys of
+the request of `install update`. osapi redacts each value in them. They do not
+have the type `secret.Value`, because osapi resolves a `secret.Value`, and the
+config keeps each reference as a reference.
+
 A behavior adds to the list, and you do not edit the list. Also, osapi redacts
 each input field of type `secret.Value`, of each behavior and each endpoint
-group, by name. A `secret://` reference in a redacted field stays, so the entry
-shows which secret the request used. [Secrets](dsls.md#secrets) describes this.
-The fixed list is for the hand-written domains.
+group, by name. Examples are `nats_auth`, `vault_key` and `signing_key` of
+`install`. The fixed list is for the hand-written domains.
 
-The arguments of command exec and shell can hold any text, also a secret. A
-design, not built, keeps only their length and SHA-256. It uses the tag
-`audit:"digest"`, which the summary finds by the operation of the request
+osapi also redacts the value of each secret key of the config, by the name of
+the key, at each level of a JSON body. An example is
+`controller.client.security.bearer_token`. The Cluster `PUT` does not get this
+redaction, because its body is a form. Its summary has no value of the spec.
+
+A `secret://` reference in a redacted field stays, so the entry shows which
+secret the request used. [Secrets](dsls.md#secrets) describes this.
+
+The `args` of command exec and the `command` of command shell can hold any text,
+also a secret. Thus the summary keeps only their length and SHA-256, in the form
+`(<length> bytes, sha256 <hex>)`. The two fields have the tag `audit:"digest"`,
+as the `command` of a Docker container has. The summary finds the tagged fields
+by the method and the route of the request, from `behavior.DigestFields()`. It
+does not find them by the name, because the `command` of exec is the program,
+which the summary keeps
 ([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
 
 **osapi stores a field that is not on the list as it came.**
@@ -137,7 +192,7 @@ field with a secret the type `secret.Value`. The other direction has a guard.
 `TestSecretsAreTyped` in `internal/dslcheck` fails on a `string` input field of
 a DSL with a name on the list, unless its allowlist gives a reason.
 
-**Nothing leaks now, except the arguments of command exec and shell.**
+**Nothing leaks now.**
 
 The list covers each field with a secret in the request body of each domain:
 
@@ -146,9 +201,8 @@ The list covers each field with a secret in the request body of each domain:
 - The `key` of `node/user` is an SSH *public* key.
 - The `data` of `job` never gets to redaction. `Summarize` sees only a request
   body, and that field is in a response.
-- The `args` of command exec and the `command` of command shell are kept as they
-  came. A caller can put a secret in them, and the design above keeps only their
-  length and SHA-256.
+- The summary keeps only the length and the SHA-256 of the `args` of command
+  exec and the `command` of command shell.
 
 Thus, for each other field, this is a risk, not a defect. osapi-io/osapi#551
 records it.
@@ -281,6 +335,12 @@ host, and each host for a broadcast. It calls it also when the job failed on the
 host, because a response that failed has its steps. The sink keeps only the
 steps of the job that it recorded. The middleware reads the steps after the
 handler returns, and writes them in the entry.
+
+A request with no job can have one step too. `audit.RecordStep` keeps it. The
+write of an agent config is such a step, on the host of the agent. The `Target`
+of the step has the version: `agent config.set version 7 (changed)`
+([The config from the cluster](configuration.md#the-config-from-the-cluster)).
+`FormatSteps` and the step label of the UI print the target after the method.
 
 osapi records the steps at request time, and does not read them from the job
 when an auditor reads the entry. An entry is append-only, and it stays for the

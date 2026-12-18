@@ -184,8 +184,9 @@ the same verbs in `adminVerbs`.
 `docker:write` is admin only from `AdminOnly()` on the create and delete methods
 of the docker behavior (GHSA-5wjc-r9cp-cx5x). A container that mounts `/` and
 runs a command is a root shell on the host. A docker create that sets a command
-or a bind mount is also refused when `agent.command.enabled` is false, with
-`host.ErrCommandDisabled`, the same as docker exec.
+or a bind mount is also refused, when the enabled list of the broker does not
+name `command`. The refusal is `host.ErrCommandDisabled`, the same as for docker
+exec.
 
 `file:write`, `package:write` and `sysctl:write` are with `automation` today.
 Each of them can reach root:

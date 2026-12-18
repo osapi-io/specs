@@ -53,9 +53,10 @@ key, and nothing reported it.
 A host needs only a join string, and the local file that the install writes:
 what the host must know before it connects to NATS. The rest of the config of a
 component comes from the Cluster spec, in two ways. The owner decided this on 11
-December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
-([Cluster](reconcilers.md#cluster-the-first-new-reconciler)). It is not built.
-[A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) is its design.
+December 2026 (osapi-io/osapi#1953). The Cluster reconciler does the work of the
+first way ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)).
+[A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) tells how. The
+second way is built for the agent.
 
 - **A key that applies at a start.** The Cluster reconciler writes the config
   file of each component from the spec. It does this with the install through
@@ -68,44 +69,69 @@ December 2026 (osapi-io/osapi#1953). The Cluster reconciler takes the work in
   The spec has the keys of each component in `config`, with the names of
   `osapi config` and each value as text
   ([The Cluster spec](reconcilers.md#the-cluster-spec)). The request of
-  `install update` has the keys of each role of the host. The agent writes the
-  file of each component from two parts: the NATS settings that the file has
-  now, and the keys of the spec. It validates the file as the start of the
-  component does. A file that fails the check stays as it was, and the job fails
-  with the error.
+  `install update` has `managed`, and the keys of each component of the host:
+  `nats_keys`, `controller_keys` and `agent_keys`. With `managed`, the agent
+  writes the file of each component from three parts. The first part is a new
+  config of the install. The second part is the NATS settings that the file has
+  now: `nats.server.auth`, `controller.nats`, `agent.nats` and `agent.join`. The
+  third part is the keys of the spec, each as the type of its key. A host with
+  no file keeps the NATS settings of the new config. The agent checks the file
+  as the start of the component does, with each default, but with no environment
+  variable. A file that fails the check stays as it was. The job then fails with
+  `ErrConfig` and each problem. Without `managed`, as for `osapi install`, the
+  install writes a config only when the host has none.
 
-- **A key that applies at once.** Such a key is in a bucket that only the
-  controller writes when NATS has users or an operator. The controller signs it.
-  The component reads its keys again at an interval, as the agent does at each
-  heartbeat, and applies a change with no restart. In the design, the bucket
-  holds the keys of the agent that `osapi client agent config update` writes
-  ([The config of the agent](agent-join.md#the-config-of-the-agent)). They are
-  its labels, its maximum of jobs, its log level and the interval of its facts.
+  With `managed`, an edit of the file goes away at the next reconcile. Thus an
+  edit goes in the spec. The keys obey the rules of a key of the spec, because
+  `clusterspec.KeyProblems` is the one check of the route and of the install. A
+  key that breaks a rule is `ErrConfig` before the agent builds the file. Thus a
+  key never replaces a kept NATS setting. Through the broker, `ErrConfig` is a
+  400 of `PUT /api/node/{hostname}/install`, and an ended key of the reconciler.
+  The privileged step of `install` takes `managed` and the keys as `key=value`,
+  as it takes the labels.
 
-The controller signs each key that applies at once. The key has a version. The
-controller keeps the highest version that it wrote for each component in the
-`reconcile` bucket, beside the serial of the NATS certificate. A change gets the
-version one higher than that. The controller writes the version in the request
-of the key, as a step of its audit entry. The KV write is a span under that
-request.
+- **A key that applies at once.** The controller keeps such a key in the
+  `reconcile` bucket, at `agent-config.<machine-id>`, and signs it
+  (osapi-io/osapi#2270). Only the controller writes that bucket when NATS has
+  users or an operator. The agent role reads only the `agent-config` keys of the
+  bucket, by a direct get. It also has `STREAM.INFO` of the bucket, because
+  nats.go reads the info of the stream before a get. The info has the config of
+  the stream, and no key. The agent reads its key again at each heartbeat, and
+  applies a change with no restart. `osapi client agent config update` writes
+  these keys ([The config of the agent](agent-join.md#the-config-of-the-agent)).
+  They are the labels, the maximum of jobs, the log level and the interval of
+  the facts.
 
-A component applies a key only when each of these is true:
+The controller signs each config with its key, with the domain prefix
+`osapi-agent-config-v1` and the machine ID in it. Each version is one higher
+than the highest version that the controller wrote for the agent. The controller
+keeps that version at `agent-config-version.<machine-id>` in the `reconcile`
+bucket, with a compare and set. Thus a config that somebody writes back cannot
+lower the next version. The agent applies a config only when each of these is
+true:
 
-- the controller signed it
-- the key names the component itself
-- its version is higher than the last version that the component took
+- a key of the controller signed it
+- it names the machine of the agent
+- its version is higher than the last version that the agent took
 
-The component keeps that version in a file in its state directory, and reads the
-file at its start. Thus an older signed key has no effect, also after a restart.
-The file of the version is a step of the write of the key, which has its audit
-entry. The write of the file makes no span, as a heartbeat makes none
-([Observability](observability.md)). A refusal changes nothing, and logs a
-warning.
+The job client makes the first two checks, and the agent makes the third. The
+agent keeps the last version in `config.version` in `agent.pki.key_dir`. At its
+start, it applies that version again. Thus an older signed config has no effect,
+also after a restart. A refusal changes nothing, and logs a warning.
 
 The signature is the check that holds with each `auth.type` of NATS, also
 `none`. The owner decided it on 12 December 2026, as for the record of the NATS
 certificate
 ([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
+
+A write of a config is a request of the API, with its audit entry. The write is
+a step of that entry, on the host of the agent. The step has the version, such
+as `agent config.set version 7 (changed)`, or the failure. `audit.RecordStep`
+keeps a step of a request with no job. The new version is also in the answer,
+and on the span `agent.config.set` under the request. The KV writes are spans
+under it. A read of a config has the span `agent.config.get`. The agent writes
+`config.version` at a heartbeat, which makes no span
+([Observability](observability.md)).
 
 The reconciler does not change the NATS settings in the file of a component. The
 join wrote them, and the controller does not push them, by the decision of
@@ -259,6 +285,13 @@ two settings name the same KV bucket, because each role keeps its own keys in
 its bucket. An empty bucket turns its role off, and the check skips it. The
 Object Store buckets are compared only with each other, because NATS keeps them
 in different streams from the KV buckets.
+
+`osapi config validate` also refuses a key of the file that osapi does not have,
+such as a misspelled key, with the rule `key` (osapi-io/osapi#2243). It reads
+the keys of the file alone, with no default and no environment. A key under a
+key of the type map, such as a label, and an empty section are keys of osapi.
+Only `validate` refuses such a key. A process that starts ignores it, because
+viper reads only the keys that the config struct has.
 
 [Behaviors](behaviors.md#types-become-json-schema) describes the same validator
 for request input. Thus a custom rule that you register for one is also

@@ -415,10 +415,16 @@ writes netplan. [The network config of a host](network-config.md) is the design
 of the writes of dns, interface and route on each family.
 
 **dns** (osapi-io/osapi#988). gohai reads it on each platform. It writes through
-`netplan`, an internal behavior that writes a file under `/etc/netplan`,
-validates it with `netplan generate`, and applies it (osapi-io/osapi#987). When
-`netplan generate` refuses the file, the file gets back its old content, or
-`netplan` removes a new file.
+`netconfig`, an internal behavior
+([The network config of a host](network-config.md)). On the other families, its
+NetworkManager provider writes a keyfile of osapi
+([The NetworkManager provider](network-config.md#the-networkmanager-provider),
+osapi-io/osapi#2234). On the Debian family, its netplan provider writes a file
+under `/etc/netplan`, validates it with `netplan generate`, and applies it
+(osapi-io/osapi#987, osapi-io/osapi#2229). When `netplan generate` refuses the
+file, the file gets back its old content, or the provider removes a new file. An
+`update` takes servers or search domains, or both. The rule `required_without`
+refuses an update with neither at the API (osapi-io/osapi#2273).
 
 A DNS write goes under the netplan ID of the definition that matches the
 interface. An example is the `all` of cloud-init for `en*`. netplan ignores a
@@ -456,16 +462,16 @@ A `dummy` goes under `dummy-devices` in the file of osapi, such as
 `/etc/netplan/osapi-osapi0.yaml`, and `netplan apply` makes the link. Thus a
 `dummy` does not have to be on the host. A `create` of a dummy that osapi
 configures gives `changed: false`. `netplan status` gives the type
-`dummy-device` for a dummy, and the `netplan` behavior puts it in
-`dummy-devices`. Thus dns and route write on a dummy under the same section. If
-they wrote it under `ethernets`, `netplan generate` would refuse the file with
-"changes device type".
+`dummy-device` for a dummy, and the netplan provider puts it in `dummy-devices`.
+Thus dns and route write on a dummy under the same section. If they wrote it
+under `ethernets`, `netplan generate` would refuse the file with "changes device
+type".
 
 `delete` of a dummy removes the file, runs `netplan apply`, and then removes the
 link with `ip link delete`. On the lab, with netplan 1.1.2, `netplan apply` left
 the link after its file went. netplan 0.107 added `dummy-devices`, and Debian 12
 has netplan 0.106. On an older netplan, `netplan generate` refuses the key. The
-`netplan` behavior puts the output of `netplan generate` in its error. The
+netplan provider puts the output of `netplan generate` in its error. The
 interface behavior adds that the netplan of the host does not have
 `dummy-devices`. Each VM of the lab has netplan 1.1.2.
 
@@ -480,8 +486,8 @@ does these steps after the agent is up and before the tests:
 - `osapi client node sysctl update` sets `net.ipv4.ping_group_range` to
   `0 2147483647`, for the ping examples.
 - `osapi client node package create --name chrony`, for the ntp examples.
-- `osapi client node interface create --name osapi0 --type dummy`, for the dns,
-  interface and route examples.
+- `osapi client node interface create --name osapi0 --type dummy --addresses 198.51.100.5/24,2001:db8::5/64`,
+  for the dns, interface and route examples.
 
 Each step changes nothing when the target has it. Then the suite waits for a
 heartbeat of the agent after the steps. The agent finds its missing programs
@@ -498,7 +504,9 @@ large `/etc/skel` of the runner for a new home.
 `/api/node/{hostname}/interface/{name}/route`. gohai reads the routes of an
 interface on each platform. A write on the Debian family goes only under the own
 definition of the interface, as for interfaces. It refuses a default route,
-because the interface behavior sets the gateway.
+because the interface behavior sets the gateway. The rule `not_default_route` on
+the destination of `create` and `update` refuses it at the API, and the provider
+checks it again (osapi-io/osapi#2273).
 
 Each call is one route, as `ip route add` and `ip route del` are. It has a flag
 for each value:
@@ -587,10 +595,11 @@ because a provider runs each command through `h.Exec`.
   the host can read.
 - A container or an image that the host has is not made or pulled again, and
   reports `changed: false`. A pull compares the image ID before and after it.
-- `exec` is an action with `.Always()`. The agent refuses it unless
-  `agent.command.enabled` is true: `h.CommandEnabled` has that setting.
-  `RunPrivilegedCmdFull` gives `exec` the standard output, the standard error
-  and the exit code. An exit code that is not 0 is a result, not a failure.
+- `exec` is an action with `.Always()`. The agent refuses it unless the enabled
+  list of the broker names `command`: `h.CommandEnabled` reads the list at each
+  call. `RunPrivilegedCmdFull` in the `exec` step gives `exec` the standard
+  output, the standard error and the exit code. An exit code that is not 0 is a
+  result, not a failure.
 - `exec` has `.PermitAs(types.VerbExec)`, so its permission is `docker:exec`,
   which only the admin role gets. `start` and `stop` keep `docker:execute`, and
   the `pull` of image has `image:execute`. The operator role gets both
@@ -710,13 +719,16 @@ permission is `command:execute`, for the admin role only. `shell` has
 under Command in the UI.
 
 The caller names the program, so `Runs(behavior.AnyProgram)` declares each
-program. `h.Exec.RunCmdFull` runs a program as the user of the agent, in a
-directory and with a timeout. It returns the output, the error output and the
-exit code apart. `Exits` gives the exit code of a command on the fake host. The
-provider refuses each command when `host.Host.CommandEnabled` is false, as
-docker `exec` does, with the same `host.ErrCommandDisabled`. The generated probe
-found that a command that starts with `-` got to `/bin/sh -c` as an option. Thus
-the command field of each method has `startsnotwith=-`.
+program. Each method sends the privileged step `run` to the broker with
+`host.Escalate`. Thus a command runs as root, never as the user of the agent
+([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
+The step runs the program with `h.Exec.RunCmdFull`, in a directory and with a
+timeout. It returns the output, the error output and the exit code apart.
+`Exits` gives the exit code of a command on the fake host. When the enabled list
+does not name `command`, `host.Host.CommandEnabled` is false. Then the provider
+refuses each command. docker `exec` does the same, with the same
+`host.ErrCommandDisabled`. `/bin/sh -c` reads a command that starts with `-` as
+an option. Thus the command field of each method has `startsnotwith=-`.
 
 ## What this page does not cover
 

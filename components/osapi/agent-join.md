@@ -30,9 +30,11 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
 - `osapi nats auth password create` and `operator create` (osapi-io/osapi#1420):
   a credential for each role, made by osapi. `operator update`
   (osapi-io/osapi#1531) signs the account and each role's credentials again with
-  the same keys. It is for an upgrade that adds a subject to a role. The
-  account's JWT holds the agents' permissions as the template of their signing
-  key. Each credentials file holds the permissions of its role
+  the same keys. It is for an upgrade that adds a subject to a role, on a server
+  that osapi does not run. The NATS server of osapi does the same at its start
+  ([What each NATS setup needs](#what-each-nats-setup-needs)). The account's JWT
+  holds the agents' permissions as the template of their signing key. Each
+  credentials file holds the permissions of its role
 
 - the labels of a join token: the agent takes them, and its own `agent.labels`
   win
@@ -95,16 +97,19 @@ has. The two transports send the same signed request and get the same answer.
 
 ## The join string
 
-| Transport | Join string                                                                             |
-| --------- | --------------------------------------------------------------------------------------- |
-| NATS      | `tls://<host>:<port>?token=<token>&fp=SHA256:<hex>&user=<user>&pass=<password>&ns=<ns>` |
-| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                   |
+| Transport | Join string                                                                                                                  |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| NATS      | `tls://<host>:<port>[,<host>:<port>...]?token=<token>&fp=SHA256:<hex>&ca=<ca>&sn=<name>&user=<user>&pass=<password>&ns=<ns>` |
+| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                                                        |
 
 - `token` is the join token. It admits the agent.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
   API's. The agent refuses a server whose certificate does not match it. Thus a
   host in the path cannot answer for the server. A `nats://` string, with no
   TLS, has no `fp`.
+- `ca` and `sn` replace `fp` when a CA issued the chain of the server. `ca` is
+  the certificates of `controller.nats.tls.ca_file`, as base64url DER. `sn` is
+  `controller.nats.tls.server_name`. Neither is secret.
 - `creds` is, in operator mode, the bootstrap user's credentials: a JWT with the
   join role that expires with the token, and its seed.
 - `user` and `pass` are the bootstrap user, where the NATS setup has static
@@ -122,17 +127,19 @@ The agent connects with one of these, in order:
 
 `join token create` never writes `creds` and `user` together.
 
-osapi-io/osapi#1673 designs a string with a host for each server of a cluster.
-When the controller trusts NATS by a CA, the string has `ca` and `sn` in place
-of `fp`. It is not built yet.
-[A NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)
-has the design.
+The NATS string has a host for each server of `controller.join.urls`, with a
+comma between them (osapi-io/osapi#2256). When a CA issued the chain, the string
+has `ca` and `sn` in place of `fp` (osapi-io/osapi#2258).
+[An agent trusts the servers as the controller trusts them](transport.md#an-agent-trusts-the-servers-as-the-controller-trusts-them)
+has the checks.
 
 `join token create` makes the NATS string by default, and the HTTPS string with
-`--transport https`. For a `tls://` server, it reads the fingerprint when it
-connects as the bootstrap user. Thus a string that it prints has a user that
-connects. The NATS string names the host and the port of `controller.join.url`,
-or port 4222 when the URL has none (osapi-io/osapi#2204).
+`--transport https`. For a `tls://` server, it reads the chain of the NATS
+server with a TLS handshake only. It sends no credentials to the server. It
+takes the chain of a server of the list that answers, also when the last server
+is down. The NATS string names the host and the port of each URL of
+`controller.join.urls`, or port 4222 when a URL has none (osapi-io/osapi#2204).
+When the list is empty, the string names `nats.server.url`.
 
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
 sends them. The default, `/var/lib/osapi/agent/pki`, needs no setting. It is
@@ -221,35 +228,80 @@ anything else.
 
 ## A rotation of the NATS server's certificate
 
-It is built (osapi-io/osapi#1533). Each joined agent pins the NATS server's
-self-signed certificate, so a new certificate must reach each agent before the
-server serves it. The rotation has an overlap, as the rotation of the
-controller's key has:
+It is built (osapi-io/osapi#1533, osapi-io/osapi#2259). Each joined agent pins
+the NATS server's self-signed certificate, so a new certificate must reach each
+agent before the server serves it. The rotation has an overlap, as the rotation
+of the controller's key has.
+
+NATS makes, keeps and switches its own certificate. The key of NATS never leaves
+the NATS process. The controller only decides, and signs the record that the
+agents read. Thus the rotation works on one host and on two hosts in the same
+way. The controller needs no access to the files of NATS
+([The files of NATS](#the-files-of-nats)).
+
+The record at `pki.cert.nats`, in the state bucket, has `current`, `next`,
+`started_at`, `requested_at`, `switch` and `refused`. The controller's key signs
+it, with the domain prefix `osapi-cert-v1`. NATS writes one key,
+`pki.cert.nats.offer`. Each agent reads the record with the rules of
+[Who trusts whom](#who-trusts-whom).
 
 1. `osapi client pki nats rotate`, or `osapi pki cert rotate --name nats` on the
-   controller's host, makes the next certificate, `nats.next.crt`, beside
-   `nats.crt`. The controller writes a record to the state bucket, at
-   `pki.cert.nats`, with both certificates. The controller's key signs it, with
-   the domain prefix `osapi-cert-v1`.
+   host of the controller, asks for a rotation. The controller reads the
+   certificate that NATS serves with a handshake (`bus.ServedCert`), as
+   `controller join token create` does. It writes the record with that
+   certificate as `current` and the time as `requested_at`. The record has no
+   `next`, so each agent keeps only `current`.
 
-2. At its next heartbeat, each agent reads the record. When a controller key
+2. NATS reads the record at each pass of its heartbeat, after the record of the
+   controller's key. When a controller key that NATS trusts signed a request,
+   NATS makes `nats.next.crt` and `nats.next.key` in its `tls` directory. Then
+   it writes the offer: the serial of the request and the next certificate. The
+   key of the certificate that NATS serves signs the offer.
+
+3. The `nats-cert` reconciler of the controller reads the offer, and reads the
+   certificate that NATS serves with a handshake. It writes the record with
+   `next` and `started_at` only when these are true:
+
+   - The key of `current` signed the offer.
+   - NATS serves `current` of the record.
+   - The serial of the offer is the serial of the request that the controller
+     wrote.
+
+   When NATS refused the rotation, the controller writes the reason in
+   `refused`.
+
+4. At its next heartbeat, each agent reads the record. When a controller key
    that the agent trusts signed it, the agent writes both certificates to the CA
    file of its join. Its signed registration reports the next one as
    `nats_cert_next`. An agent on the NATS server's host that trusts `nats.crt`
    itself only reports it.
 
-3. The controller renames the next files into place when one of these occurs:
+5. The controller writes the record with `switch` when one of these occurs:
 
    - each admitted agent that reported within
      `controller.pki.rotation_grace_period` trusts the next certificate
    - the grace period ends
 
-   It renames the key first, then the certificate.
+   The value of `switch` is the reason: `trusted` or `grace`.
 
-4. NATS serves the new certificate at its next handshake, with no restart. The
-   connections of the agents stay up. The controller writes the record of the
-   switch, with the new certificate alone, and each agent keeps only that one in
-   its CA file.
+6. NATS reads the switch, and renames its next files into place: the key first,
+   then the certificate. It serves the new certificate at its next handshake,
+   with no restart. The connections of the agents stay up.
+
+7. When NATS serves `next`, the controller writes the record of the switch, with
+   the new certificate alone. Each agent keeps only that one in its CA file.
+
+The `nats-cert` reconciler takes each step of the controller
+(osapi-io/osapi#2123). It runs in the leader, with the record and the offer as
+its sources, and an `Every(10s)` source for the grace period. Each step finds
+its work done when it runs two times, so two holders of the lease do no harm.
+
+| State     | Fields of the record                      | Who acts next                     | What an agent trusts |
+| --------- | ----------------------------------------- | --------------------------------- | -------------------- |
+| a request | `current`, `requested_at`                 | NATS makes and offers `next`      | `current`            |
+| rotating  | `current`, `next`, `started_at`           | the controller, at the switch     | both                 |
+| a switch  | `current`, `next`, `started_at`, `switch` | NATS renames, then the controller | both                 |
+| done      | `current`                                 | nobody                            | `current`            |
 
 Two changes make the switch work with no restart:
 
@@ -265,88 +317,16 @@ Two changes make the switch work with no restart:
 `controller join token create` reads the certificate that the server serves.
 Thus the join strings that are made after the switch have the new certificate.
 An agent that was away for the whole overlap gets the new certificate from the
-record if it still has a connection. If it does not, it joins again. The
-rotation refuses a certificate of the operator's `cert_file`.
+record if it still has a connection. If it does not, it joins again. NATS
+refuses to rotate a certificate of the operator's `cert_file`
+([When a step fails](#when-a-step-fails)).
 
 A rotation of the API's certificate has no overlap. The controller serves the
 new certificate at its next handshake. An agent does not use the API after it
 joins, so a join string made before the rotation is the only thing that stops
 working.
 
-### NATS makes its own next certificate
-
-This section is the design of osapi-io/osapi#1984, with osapi-io/osapi#2105 and
-osapi-io/osapi#2123. It is not built yet.
-
-Today the controller writes the next certificate into the `tls` directory of
-NATS, and renames it into place. For that, the controller unit has the group
-`osapi-nats`, and the directory in `ReadWritePaths=`. The key of NATS has mode
-0640, so the controller can read it
-([What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats)).
-A controller on a different host from NATS cannot write that directory, so a
-split install (osapi-io/osapi#1991) has no rotation.
-
-With this design, NATS makes, keeps and renames its own certificate. The key of
-NATS never leaves the NATS process. The controller only decides, and signs the
-record that the agents read. Thus the rotation works on one host and on two
-hosts in the same way, and the grant goes.
-
-#### The steps
-
-The record at `pki.cert.nats` gets two fields: `requested_at` and `switch`. NATS
-writes one new key, `pki.cert.nats.offer`. Each agent reads the record with the
-rules of [Who trusts whom](#who-trusts-whom).
-
-1. `osapi client pki nats rotate`, or `osapi pki cert rotate --name nats` on the
-   host of the controller, asks for a rotation. The controller reads the
-   certificate that NATS serves with a handshake, as
-   `controller join token create` does. It writes the record with that
-   certificate as `current` and the time as `requested_at`. The record has no
-   `next`, so each agent keeps only `current`.
-
-2. The NATS process reads the record every 10 seconds, through its own
-   connection. When a controller key that NATS trusts signed a request, NATS
-   makes `nats.next.crt` and `nats.next.key` in its `tls` directory. Then it
-   writes the offer: the serial of the record and the next certificate. The key
-   of the certificate that NATS serves signs the offer.
-
-3. The `natscert` reconciler of the controller reads the offer, and reads the
-   certificate that NATS serves with a handshake, as in step 1. It writes the
-   record with `next` and `started_at` only when these are true:
-
-   - The key of `current` signed the offer.
-   - NATS serves `current` of the record.
-   - The serial of the offer is the serial of the request that the controller
-     wrote.
-
-   From here each agent trusts the two certificates, as in step 2 above.
-
-4. When each agent that the switch waits for trusts `next`, or the grace period
-   ends, the controller writes the record with `switch`. Its value is the
-   reason: `trusted` or `grace`.
-
-5. NATS reads the record with `switch`, and renames its next files into place:
-   the key first, then the certificate. This is the code of `promote` in
-   `internal/controller/certrotation` today, which moves into the NATS process.
-   NATS serves the new certificate at its next handshake.
-
-6. The controller reads the certificate that NATS serves. When it is `next`, the
-   controller writes the record of the switch, with the new certificate alone.
-
-The `natscert` reconciler replaces the loop of
-`internal/controller/certrotation` (osapi-io/osapi#2123). It runs in `leader`
-mode, with the record and the offer as its sources, and a resync of 10 seconds
-for the grace period. Each step finds its work done when it runs two times, so
-two holders of the lease do no harm.
-
-| State     | Fields of the record                      | Who acts next                     | What an agent trusts |
-| --------- | ----------------------------------------- | --------------------------------- | -------------------- |
-| a request | `current`, `requested_at`                 | NATS makes and offers `next`      | `current`            |
-| rotating  | `current`, `next`, `started_at`           | the controller, at the switch     | both                 |
-| a switch  | `current`, `next`, `started_at`, `switch` | NATS renames, then the controller | both                 |
-| done      | `current`                                 | nobody                            | `current`            |
-
-#### Who trusts whom
+### Who trusts whom
 
 Each agent can write the state bucket. Thus NATS and the controller each check a
 signature, and neither trusts a write because it is in the bucket.
@@ -371,27 +351,79 @@ switch of an earlier rotation, NATS logs a warning and does nothing.
 Each reader takes the records of a rotation in the order of their serials, so
 that an older signed record has no effect:
 
-- Each agent keeps the highest serial of `pki.cert.nats` that it took, in a file
-  beside the CA file of its join. It refuses a signed record with a lower
-  serial. It writes its CA file only when `current` or `next` of the record is a
-  certificate that it trusts now.
-- The controller keeps the highest serial that it wrote, in the `reconcile`
-  bucket. No agent can write that bucket when NATS has users or an operator.
-  With `auth.type` `none`, the handshake of step 3 is the check. The controller
-  refuses a record with a lower serial.
+- Each agent keeps the serial of the last record of `pki.cert.nats` that it
+  took, in `nats-cert-serial` beside the CA file of its join. It refuses a
+  signed record with a lower serial. It writes its CA file only when `current`
+  or `next` of the record is a certificate that the file holds now. An agent
+  that trusts the `nats.crt` of the server itself checks the serial too, before
+  it reports `next`.
+- The controller keeps the highest serial that it wrote, in the key
+  `certserial.nats` of the `reconcile` bucket. No agent can write that bucket
+  when NATS has users or an operator. With `auth.type` `none`, the handshake of
+  step 3 is the check. The controller reads a record with a lower serial as no
+  record. At its start, it then writes a record with a serial above it. Each
+  write of a record writes its serial there, unless a different controller wrote
+  a higher one.
 
 NATS keeps the public key of the controller as `controller.pub` in
 `nats.server.key_dir`, with mode 0644. On one host, `osapi install` copies it
 from the key directory of the controller, after the controller makes it. The
-install already copies the NATS files to the controller in the same way.
+install waits up to a minute for the key. A controller that does not make its
+key in time fails the install with `ErrControllerNotReady`. The install copies
+the NATS files to the controller in the same way.
 
 NATS follows the record of the rotation of the controller's key at
 `pki.controller`, as each agent does
 ([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
-The code that follows the record moves out of `internal/agent`, so the agent and
-NATS use one copy. On two hosts, NATS gets the key at the NATS join of the
-controller (osapi-io/osapi#1991). That is the remaining work of
-osapi-io/osapi#2105.
+The code that follows the record is a `Follower` in `internal/controllerkey`, so
+the agent and NATS use one copy. NATS keeps the next key as
+`controller.next.pub`, and follows the record every 10 seconds while its
+heartbeat runs. Each change of a key file has a span. NATS keeps its audit entry
+through `audit.Pending`, with the actor `system`, the user `nats` and the file,
+and never the key.
+
+A controller on a different host from NATS gives NATS its public key one time
+(osapi-io/osapi#2105). It sends the key with a NATS credential of one use, which
+expires after 10 minutes. The owner decided this on 12 December 2026. The
+request is on `<namespace>.controller.key`, and NATS answers on the inbox of the
+credential, `_INBOX_ck_<user>`. The user of the credential can publish that
+subject and subscribe its own inbox, and nothing else. The operator of osapi has
+a third scoped signing key for it, `controller-key-signing.nk`. The controller
+gets it through `controller.join.controller_key_signing_key_file`.
+`osapi nats auth operator update` makes it for a setup that has none.
+
+`controllerkey.Taker` answers the request in a span `controller_key.request`. It
+takes the key only when each of these is true:
+
+- NATS runs in operator mode.
+- A key of the account signed the JWT of the credential: the scoped signing key
+  `controller-key-signing.nk`, or a key with those permissions and no others.
+- The JWT has an expiry that has not passed.
+- The user nkey of the credential signed the request.
+- The credential sent no key before.
+
+NATS keeps the ID of each used credential in `controller-key.used` until it
+expires, before it takes the key. It refuses when it cannot keep the ID. It
+refuses each other sender, and the reply says why. A take and a pass of the
+followers run one at a time.
+
+`Follower.Take` keeps the key as the next key, `controller.next.pub`, in place
+of a next key that NATS had (osapi-io/osapi#1991). It keeps the current key, so
+NATS still takes the records that the current key signs. The current key then
+signs the rotation to the taken key, as in each rotation
+([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
+The new controller can send its key before the controller that moves writes that
+record. Thus `Take` writes the time of the take in `controller.next.pub.taken`.
+A taken key waits at most one hour, `TakeGrace`, for a record that names a
+rotation, also after a restart. After that, it goes with
+`controller_key.next.drop`.
+
+The take writes the audit entry `controller_key.take`, with the fingerprint of
+the key and the machine ID, and never the key. When a rotation record names a
+taken key, the endorsement writes `controller_key.next.endorse`, which names
+only the file. No span and no entry holds the JWT of the credential or the seed
+of its user. The controller side, which mints the credential and seals it to the
+agent of the new host, is not built (osapi-io/osapi#1991).
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
@@ -400,40 +432,41 @@ option. NATS made that credential, but static users and `none` have no nkey.
 NATS authorization was the third option: a request in the `reconcile` bucket,
 which no agent can write. But with `auth.type` `none`, each client can write it.
 
-The process of NATS connects as the role `setup`. That role gets read and write
-of the state bucket, to read the two records and to write the offer.
+The process of NATS connects as the role `setup`. That role reads the state
+bucket, to read the two records. It writes only the offer,
+`pki.cert.nats.offer`, and no other key of the state bucket.
 
-#### The grant goes
+### The files of NATS
 
-| Item                                          | Today                         | After                            |
-| --------------------------------------------- | ----------------------------- | -------------------------------- |
-| `/var/lib/osapi/nats/pki/tls`                 | `osapi-nats:osapi-nats`, 2770 | `osapi-nats:osapi-nats`, 0711    |
-| `nats.key`, `nats.next.key`                   | 0640, `config.NATSKeyMode`    | 0600                             |
-| `nats.crt`                                    | 0644                          | 0644                             |
-| `SupplementaryGroups=` of the controller unit | `osapi-nats`                  | none                             |
-| `ReadWritePaths=` of the controller unit      | also the `tls` directory      | `/var/lib/osapi/controller` only |
+| Item                                          | Owner and mode                   |
+| --------------------------------------------- | -------------------------------- |
+| `/var/lib/osapi/nats/pki/tls`                 | `osapi-nats:osapi-nats`, 0711    |
+| `nats.key`, `nats.next.key`                   | 0600, `config.NATSKeyMode`       |
+| `nats.crt`                                    | 0644                             |
+| `SupplementaryGroups=` of the controller unit | none                             |
+| `ReadWritePaths=` of the controller unit      | `/var/lib/osapi/controller` only |
 
-The directory keeps mode 0711, as `pki` has. A client on the same host still
-reads `nats.crt` through it as its `ca_file` (`config.TrustLocal`). The
-controller no longer opens any other file in `tls`, so `safefile` leaves the
-rotation.
+Only NATS reads its key, also the next one. The directory has mode 0711, as
+`pki` has. A client on the same host still reads `nats.crt` through it as its
+`ca_file` (`config.TrustLocal`). The controller reads only `nats.crt` in `tls`,
+and writes no file there.
 
-#### When a step fails
+### When a step fails
 
 - NATS has no `controller.pub`, or the request has a key that NATS does not
   trust. NATS logs a warning at each pass, and makes nothing. The record stays a
   request, and `osapi client pki nats get` shows `requested_at` with no `next`.
 - NATS serves the operator's `cert_file`. NATS refuses the rotation: its offer
-  has the reason and no certificate. The controller writes the record back
-  without the request, and `pki nats get` shows the reason. Today the controller
-  refuses this from its own config, which a controller on a different host does
-  not have.
+  has the reason and no certificate. The controller writes the reason in
+  `refused` of the record, and `pki nats get` shows it.
 - NATS stops after it made the next files. At the next pass, it finds
   `nats.next.crt` with the fingerprint of `next`, and does not make it again.
-- NATS stops between the two renames. At the next pass, it finds the next key in
-  place, and renames only the certificate, as `promote` does today.
+- NATS stops between the two renames. At the next pass, it renames only the
+  certificate. A start renames it too, before NATS checks its certificate. Else
+  a start would find a pair that does not load, and make a new certificate that
+  no agent trusts.
 
-#### Audit and spans
+### Audit and spans
 
 Each change of a file of NATS writes one audit entry, of the actor `system` and
 the user `nats`. Each entry has fingerprints and the target `nats`, and never a
@@ -441,7 +474,7 @@ key:
 
 | Change                          | Action        | Summary                                                           |
 | ------------------------------- | ------------- | ----------------------------------------------------------------- |
-| a person or a token asks        | `cert.rotate` | as today, from the request or the local command                   |
+| a person or a token asks        | `cert.rotate` | from the request or the local command                             |
 | NATS makes the next certificate | `cert.create` | `file=nats.next.crt`, `next=<fingerprint>`                        |
 | NATS switches                   | `cert.switch` | `previous=…`, `current=…`, and `reason=trusted` or `reason=grace` |
 
@@ -468,30 +501,32 @@ NATS keeps each entry in `audit.pending` before its write, as `audit.Pending` in
 entry after the write, and the next start sends an entry that it did not send. A
 first-start entry is keyed by its file. A rotation writes the same files again,
 so its entry is keyed by the file and the fingerprint that the file has after
-the write. The start sends it only when the file has that fingerprint.
+the write.
 
 | Operation                          | Span                                                       |
 | ---------------------------------- | ---------------------------------------------------------- |
 | NATS makes and offers `next`       | `nats.tls_cert.next`, a root span, with its KV write       |
 | NATS renames the files             | `nats.tls_cert.switch`, a root span                        |
-| each reconcile of the controller   | `reconciler.reconcile`, `osapi.reconciler.name=natscert`   |
+| each reconcile of the controller   | `reconciler.reconcile`, `osapi.reconciler.name=nats-cert`  |
+| each step of the reconciler        | `nats_cert.step`, with `osapi.nats_cert.switched`          |
 | the handshake that reads `current` | `pki.nats_cert.served`, under the request or the reconcile |
 
 A pass of NATS that changes nothing makes no span, as a heartbeat makes none. A
 test checks that no entry and no span holds a key or a certificate.
 
-#### What a user learns without the source
+### What a user learns without the source
 
-`osapi client pki nats get`, its API and its SDK type get `requested_at` and the
-reason of a refusal. These pages tell the new steps: the reference pages of the
-command and the endpoint, and `operate/nats.md` of the osapi docs. The reference
-`certificates.md` of the `osapi-operations` skill tells them too. The skill
-reads the command from `osapi help --json`, as before.
+`osapi client pki nats get`, its API and its SDK type have `requested_at` and
+`refused`, the reason of a refusal. These pages tell the steps: the reference
+pages of the command and the endpoint, and `operate/nats.md` of the osapi docs.
+The reference `certificates.md` of the `osapi-operations` skill tells them too.
+The skill reads the command from `osapi help --json`.
 
-#### What this design does not cover
+### What the rotation does not cover
 
-- A cluster of NATS servers (osapi-io/osapi#1673), each with its own
-  certificate.
+The rotation is for the embedded server. A NATS cluster that an admin runs
+(osapi-io/osapi#1673) has a certificate for each server, which the admin
+rotates.
 
 ## The join over HTTPS
 
@@ -513,8 +548,10 @@ its TLS and its auth in its own config.
 
 ## The config of the agent
 
-The controller holds each agent's config in the state bucket, at
-`config.<machine-id>` (`job.AgentConfig`). It has:
+The controller holds each agent's config in the `reconcile` bucket, at
+`agent-config.<machine-id>`, and signs it.
+[The config from the cluster](configuration.md#the-config-from-the-cluster)
+tells the signature and the version. The config has:
 
 - the labels
 - the maximum number of jobs
@@ -526,7 +563,7 @@ every 10 seconds (`heartbeatInterval`). A change thus applies up to 10 seconds
 after its write, with no HTTP. `writeRegistration` calls `applyConfig`
 (`internal/agent/heartbeat.go`), which reads the key with `GetAgentConfig`
 (`internal/agent/config.go`). Nothing needs a restart. The config has a version,
-one more at each change. `osapi client agent get` and the UI show the version
+one higher at each change. `osapi client agent get` and the UI show the version
 that the agent runs, and `behind` when the agent does not have the newest one.
 
 The config has no NATS settings. A NATS join gives the agent its NATS server,
@@ -542,7 +579,7 @@ certificate, do not
 
 ## A move to a different NATS server
 
-Give NATS a DNS name, and set `controller.join.url` to that name. The join
+Give NATS a DNS name, and set `controller.join.urls` to that name. The join
 string then carries the name, and each agent keeps it in `nats-join.json`. The
 agent reconnects to NATS with no limit, and it looks up the name again at each
 attempt. Thus NATS can move to a different host with no join, when the new host:
@@ -559,15 +596,15 @@ reaches must serve it. With a certificate that a system root verifies, the agent
 checks only the name.
 
 The embedded server stays one server, so a move cannot add the new server beside
-the old one and then remove the old one. A cluster that an admin runs can.
-osapi-io/osapi#1673 designs the connection to it
-([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)).
-It is not built yet.
+the old one and then remove the old one. A cluster that an admin runs can. Each
+process connects to it with a list of URLs (osapi-io/osapi#2256), as
+[a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)
+tells.
 
 A move to a different name, or to a different self-signed certificate, needs a
 join of each agent:
 
-1. Set `controller.join.url` to the new address of NATS. Make a join token with
+1. Set `controller.join.urls` to the new address of NATS. Make a join token with
    a use for each host and the labels of the hosts:
    `osapi controller join token create --uses <n> --labels <k=v>`.
 2. On each host, stop the agent.
@@ -596,7 +633,8 @@ With no `resolver_file` it makes these at its first start, in `nats-auth` of
 - the operator
 - the account
 - a credential for each role
-- the two scoped signing keys
+- the three scoped signing keys: of the agents, of the join, and of the key of a
+  controller
 
 A controller or an agent on the same host uses them with no setting.
 
@@ -625,6 +663,38 @@ change a stream or a bucket, and cannot write the secrets, the enrollment
 records or the object store. A scoped signing key's template and the static
 agent user take the agent's set. The join's bootstrap set is part of
 osapi-io/osapi#1416.
+
+Each agent and each join user has an inbox of its own, `_INBOX_<role>_<id>`
+(osapi-io/osapi#2256). It subscribes only to that inbox, not to `_INBOX.>`. The
+ID is the username of the user, the public key of its nkey or of its JWT, or the
+ID of its join token. The controller and setup keep `_INBOX`.
+
+- The template of a scoped signing key has `_INBOX_<role>_{{subject()}}.>`. The
+  server puts in the public key of each user that the key signs.
+- For each other user, `Permissions.ForUser` puts in the ID. These users are a
+  user or an nkey of the server config, a JWT that the controller mints, and a
+  callout user.
+- The function `bus.SetInbox` gives each connection of the agent and of the join
+  the inbox prefix of its user, as `Options.InboxPrefix` of
+  [nats-client](../nats-client/README.md#the-inbox). That is the connection of
+  the agent, its renewal and its rotation, and the join.
+- The join, the renewal and the rotation answer only in the inbox of the role
+  that sends them, `bus.Inbox(role)`.
+- The command `osapi nats permissions get` prints the template, and its help
+  tells what `{{subject()}}` is.
+
+A test on a NATS server shows that an agent gets its answer in its own inbox.
+
+The credentials of `operator create` have the subjects of the version that made
+them. The template of the signing key of the agents has them too. At each start,
+the NATS server of osapi compares the templates of the scoped signing keys in
+`account.jwt` with those of its version, `natsauth.Current`. When they differ,
+it signs the account and the credentials again with the same keys, before it
+reads `resolver.conf`. Thus no agent joins again. The update writes the audit
+entry `natsauth.update`, with the summary `type=operator templates`, and the
+span `nats.operator.update`. Restart the controller after that, for its new
+credentials. On a server that osapi does not run,
+`osapi nats auth operator update` signs them again.
 
 In each setup, the NATS credential is not the identity of the agent. The
 controller verifies each answer and each registration with the key that it

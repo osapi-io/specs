@@ -1,11 +1,12 @@
 # The MCP server
 
-This page is the design of osapi-io/osapi#2019. Nobody built it yet. The
-controller serves the Model Context Protocol (MCP) at `/mcp`. Each method of a
-served behavior is one MCP tool. A call of a tool is one API request, with the
-token, the permission, the target scope and the audit entry of that request. The
-osapi agents, the jobs and the audit log are MCP resources, so that an AI agent
-can follow a change.
+This page is the design of osapi-io/osapi#2019. osapi-io/osapi#2232 built the
+tools at `/mcp`, and osapi-io/osapi#2237 built the resources. The controller
+serves the Model Context Protocol (MCP) at `/mcp`. Each method of a served
+behavior is one MCP tool. A call of a tool is one API request, with the token,
+the permission, the target scope and the audit entry of that request. The osapi
+agents, the jobs and the audit log are MCP resources, so that an AI agent can
+follow a change.
 
 The [skills](agent-skills.md) teach an AI agent to run the CLI and read its
 JSON. The MCP server gives the same operations as typed tools. The client gets
@@ -49,8 +50,8 @@ osapi-io/osapi-mcp#6, a `pkg/` for osapi to import, has no consumer.
 
 Each request to `/mcp` has the header `Authorization: Bearer <token>`. The MCP
 server checks the token, and resolves its permissions, with the functions that
-`ScopeMiddleware` uses. The build moves that check into one function, and the
-two use it. Thus the two checks cannot become different. A request with no
+`ScopeMiddleware` uses. One function, `api.Authenticate`, has that check, and
+the two use it. Thus the two checks cannot become different. A request with no
 token, or with a token that is not valid, gets 401 with the error body of the
 API.
 
@@ -95,9 +96,8 @@ osapi dsl behavior list --json |
 | its examples     | the inputs of `x-osapi-examples`, as `examples` of the input schema              |
 | `annotations`    | the kind of the method                                                           |
 
-The name is the `operationId`. The spec, the SDK, the catalog and the
-`operation_id` of an audit entry use that name already. A second name for one
-operation is a second name to keep unique.
+The name is the `operationId`. The spec, the SDK and the catalog use that name
+already. A second name for one operation is a second name to keep unique.
 
 ```json
 {
@@ -224,13 +224,13 @@ admin only. Thus no role that a rule makes from the verbs has it: `operator`,
 
 Each call writes one entry. The API request writes it, through the audit
 middleware, as each API request does. Its `user` is the subject of the token,
-and its `operation_id` is the name of the tool. Its summary has the redaction of
-the secret fields ([The audit trail](audit.md)). Thus `osapi client audit list`
-shows a call of a tool as the same request from the CLI. No field tells MCP from
-the CLI or the UI. The token tells who called. A read of a resource writes the
-entry of a `GET`, with no summary.
+and it has the method and the path of the API request. Its summary has the
+redaction of the secret fields ([The audit trail](audit.md)). Thus
+`osapi client audit list` shows a call of a tool as the same request from the
+CLI. No field tells MCP from the CLI or the UI. The token tells who called. A
+read of a resource writes the entry of a `GET`, with no summary.
 
-The `/mcp` request writes no entry of its own. `excludedAuditPaths` gets `/mcp`,
+The `/mcp` request writes no entry of its own. `excludedAuditPaths` has `/mcp`,
 as it has `/api/health`. The body of a `/mcp` request has the arguments of the
 call, and a second entry records each call two times. Thus `initialize`,
 `tools/list` and the two lists of the resources write no entry. They read the
@@ -258,13 +258,12 @@ osapi-controller  POST /mcp                        otelecho, the root
       └─ response.write
 ```
 
-Now `untraced` traces only the paths under `/api/`. The build adds `/mcp`. The
-span of a call has the name of the MCP method and of the tool, with the
-attributes of the OpenTelemetry conventions for MCP. A read of a resource has
-the span `resources/read` with `mcp.resource.uri`. The API request has the
-context of the call, so its span is a child of the span of the call. Thus one
-trace shows the call, the job and each host
-([Observability](observability.md#the-span-tree-of-a-request)).
+`untraced` traces the paths under `/api/` and `/mcp`. The span of a call has the
+name of the MCP method and of the tool, with the attributes of the OpenTelemetry
+conventions for MCP. A read of a resource has the span `resources/read` with
+`mcp.resource.uri`. The API request has the context of the call, so its span is
+a child of the span of the call. Thus one trace shows the call, the job and each
+host ([Observability](observability.md#the-span-tree-of-a-request)).
 
 No argument is an attribute of a span. A test makes a call with a secret
 reference, reads the attributes of its spans, and fails on the value of an
@@ -272,13 +271,13 @@ argument.
 
 ## What a user learns without the source
 
-- The docs page "Working with an agent", `docs/docs/sidebar/agents.md`, gets a
+- The docs page "Working with an agent", `docs/docs/sidebar/agents.md`, has a
   section that connects an MCP client. It gives the URL, the token in the
   environment, and the role for each kind of work.
-- The `osapi-operations` skill gets a reference, `references/mcp.md`. It tells
+- The `osapi-operations` skill has a reference, `references/mcp.md`. It tells
   how to connect a client, and how to make its token with
   `osapi controller token generate`, a role and a target scope.
-- The `osapi` skill gets a rule: when the client has the tools of osapi, call a
+- The `osapi` skill has a rule: when the client has the tools of osapi, call a
   tool in place of a command. The other rules stay: read before a write, check
   the status of each host, and give a secret as a reference.
 
@@ -310,14 +309,8 @@ pull requests.
 
 ## Order of work
 
-1. osapi: `/mcp` on the controller with the tools, their audit entries and their
-   spans. The docs section, the skill reference, the skill rule and an
-   integration test come in the same change.
-2. osapi: the resources. This change edits the same files, so it starts after
-   the first one merges.
-3. osapi-lab: the AI agents of the lab connect to the `/mcp` of the hub.
-4. osapi-mcp: its README says that `osapi mcp serve` can use its server later.
-   That changes, and osapi-io/osapi-mcp#6 closes.
+osapi-lab is next: the AI agents of the lab connect to the `/mcp` of the hub
+(osapi-io/osapi-lab#161).
 
 ## What this page does not cover
 

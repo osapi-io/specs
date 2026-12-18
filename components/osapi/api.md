@@ -132,6 +132,10 @@ list of things, as the health is. `TestConventions` does not ask them for
 A read is a GET, with its input in the path and the query. A read never has a
 body. `GET /api/node/{hostname}/file/status?path=...` was a POST with a body.
 
+A list in the query is the parameter one time for each item, such as
+`?components=nats&components=agent` of `install get`. The server reads each
+item, and the CLI and the SDK send each (osapi-io/osapi#2264).
+
 ## Names
 
 - **operationId** is Pascal case, such as `GetJobs` or `DeleteAgent`. The UI

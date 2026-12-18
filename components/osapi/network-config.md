@@ -1,8 +1,13 @@
 # The network config of a host
 
-This page is the design of osapi-io/osapi#2002. It is not built yet. The build
-is osapi-io/osapi#2229, then osapi-io/osapi#2233, then osapi-io/osapi#2234. In
-parallel, it is osapi-io/gohai#846, then osapi-io/osapi#2235.
+This page is the design of osapi-io/osapi#2002, and it is built:
+
+- the behavior `netconfig` and its netplan provider (osapi-io/osapi#2229)
+- the rescue with a checkpoint of NetworkManager (osapi-io/osapi#2233)
+- the NetworkManager provider (osapi-io/osapi#2234)
+- the read of the DNS of each link from NetworkManager, in gohai v1.27.0
+  (osapi-io/gohai#846, osapi-io/osapi#2235)
+- a bridge, a bond and a VLAN on NetworkManager (osapi-io/osapi#2236)
 
 `netconfig` is an internal behavior. It writes the network config of an
 interface and applies it, with one provider for each family of Linux. The
@@ -17,17 +22,15 @@ that can cut a host off is confirmed or rolled back.
 
 ## Why one internal behavior
 
-Today dns, interface and route each have a provider for the Debian family that
-writes netplan YAML, and a provider for `linux` that only reads. Their eight
-write methods have `.On(behavior.PlatformDebian)` and `.Limited(...)`, which
-names this issue. Thus on `fedora-1` and `opensuse-1` the agent reports
-`skipped` for each of them.
+Each of dns, interface and route gives a typed part to `netconfig`, and the
+provider of the host makes the files of its program. Thus each of the three has
+one provider, which calls `netconfig`, for `debian` and `linux`. The route
+behavior reads its routes with `netconfig get`, so it parses no netplan YAML.
 
-With `netconfig`, each of the three behaviors gives a typed part to `netconfig`,
-and the provider of the host makes the files of its program. Thus dns, interface
-and route each have one provider, for `linux`. Their write methods have no `.On`
-and no `.Limited`. Thus the rule `linux` of `behavior validate` holds. The
-integration suite runs the writes on each VM of the lab.
+`netconfig` has a provider for each family. The eight write methods of the three
+behaviors have no `.On` and no `.Limited`, and each has an example for each
+provider. Thus the rule `linux` of `behavior validate` holds, and the
+integration suite runs the writes on each VM.
 
 The owner decided on 6 December 2026 that the family selects the program. The
 `family.Detect` of gohai already gives the family, so the selection needs no new
@@ -79,7 +82,9 @@ type UpdateInput struct {
 	Name   string   // the interface
 	Config *Config  // from interface
 	DNS    *DNS     // from dns
-	Routes *[]Route // from route: each route of the interface that osapi wrote
+	Routes []Route  // from route: each route of the interface that osapi keeps
+	// Metadata is what the caller keeps in the record of the file of the part.
+	Metadata map[string]string
 }
 
 // DeleteInput removes one part: config, dns or routes.
@@ -99,10 +104,13 @@ type Entry struct {
 ```
 
 `Config`, `DNS` and `Route` have the fields of the inputs of interface, dns and
-route, with no `rescue_after`. The route behavior reads the routes part with
-`get`, changes one route, and writes the list with `update`. Thus the route
-behavior no longer parses netplan YAML. The interface behavior reads the config
-part with `get` to tell `create` from `update`. The chain of a DNS write is
+route, with no `rescue_after`. The rule of `rescue_after` is a duration from 15
+s to 10 min. The `netconfig` behavior declares it, and the three behaviors
+require it. Thus the API refuses a bad value with 400, and sends no job
+(osapi-io/osapi#2273). `rescue.ValidDelay` is the check, and `rescue.Delay` uses
+it too. The route behavior reads the routes part with `get`, changes one route,
+and writes the list with `update`. The interface behavior reads the config part
+with `get` to tell `create` from `update`. The chain of a DNS write is
 `dns → netconfig → managedfile` on each family.
 
 The rescue delay is not in the input. The provider reads the job from the
@@ -122,17 +130,22 @@ context, as the netplan provider does today.
 | `mac_address`          | `macaddress`                                                | `ethernet.cloned-mac-address`                                           |
 | `wakeonlan`            | `wakeonlan: true`                                           | `ethernet.wake-on-lan=magic`                                            |
 | dns `servers`          | `nameservers.addresses`                                     | `ipv4.dns` and `ipv6.dns`, by family                                    |
-| dns `search_domains`   | `nameservers.search`                                        | `ipv4.dns-search`                                                       |
+| dns `search_domains`   | `nameservers.search`                                        | `ipv4.dns-search`, or `ipv6.dns-search` when IPv4 has no config         |
 | dns `override_dhcp`    | `use-dns: false` in `dhcp4-overrides` and `dhcp6-overrides` | `ipv4.ignore-auto-dns` and `ipv6.ignore-auto-dns`                       |
 | a route                | an item of `routes`: `to`, `via`, `metric`                  | an item of `ipv4.routes` or `ipv6.routes`                               |
 
 `ipv6.method=ignore` lets the kernel accept router advertisements, as netplan
 does when `dhcp6` is false.
 
+NetworkManager refuses `ipv4.dns` and `ipv4.dns-search` when `ipv4.method` is
+`disabled`. It refuses `ipv6.dns` when `ipv6.method` is `ignore`. Thus the
+provider refuses a server of such a family. The error says to give the interface
+an address or DHCP of that family first. It puts the search domains on IPv6 when
+IPv4 has no config.
+
 ## The netplan provider
 
-The code of the `netplan` behavior moves into the provider for `debian`, with no
-change to what it does. The YAML of dns, interface and route moves with it. It
+The provider for `debian` has the netplan YAML of dns, interface and route. It
 writes three files for each interface, `osapi-<name>.yaml`,
 `osapi-dns-<name>.yaml` and `osapi-<name>-routes.yaml`, under the netplan ID
 that `netplan status` gives. It refuses an interface that a match defines, and
@@ -141,10 +154,11 @@ puts a dummy in `dummy-devices`. After the delete of a dummy, it runs
 `netplan apply`.
 
 Its pending change uses the check unit and the rescue unit of
-[pending changes](pending-changes.md). netconfig also has a provider for
-`linux`. Thus the root calls `generate`, `apply`, `check` and `ip link delete`
-become `RootOnPlatform(behavior.PlatformDebian, ...)`. The calls `rescue-start`
-and `rescue-stop` serve each provider.
+[pending changes](pending-changes.md). The root calls `generate`, `apply`,
+`check` and `ip link delete` are `RootOnPlatform(behavior.PlatformDebian, ...)`,
+because the provider for `linux` uses `nmcli`. The calls `rescue-start` and
+`rescue-stop` serve each provider. The rescue keys its rescuer by the platform
+of the provider, which it takes from the family of the host.
 
 ## The NetworkManager provider
 
@@ -177,9 +191,16 @@ second write reports `changed: false`.
 
 The profile of osapi replaces the profile that was active on the interface. That
 profile is the base profile. At the first write to an interface, the provider
-reads the type and the IP config of the base profile. It uses
-`nmcli --get-values`, as the agent does. NetworkManager does not give secrets to
-that read.
+reads the type and the IP config of the base profile, as the agent.
+NetworkManager does not give secrets to that read. The read uses `nmcli -t -f`,
+and takes each value by the name of its field. The read of the profile of a
+device uses `-t -f` too.
+
+A read of values by their place, with `nmcli -g`, gives wrong values. The nmcli
+program prints no line for a field that the type cannot have, such as
+`802-1x.eap` of a bridge. Thus each value after it moves up one place. On
+`fedora-1`, that read refused each bridge, bond and VLAN as a profile with
+802.1X.
 
 The IP config of each family is the method, the addresses, the gateway, the DNS
 servers, the search domains, `ignore-auto-dns` and the routes. It also has the
@@ -205,15 +226,51 @@ profile can be in memory only, as on `fedora-1` and `opensuse-1`, and `/run` is
 empty after a reboot.
 
 The provider refuses a base profile with a setting that osapi does not copy.
-These are a type other than ethernet, a port of a bond or a bridge, and 802.1X.
-The error tells the operator to give the interface a config of osapi first, with
-`interface create`. The netplan provider refuses an interface that a match
-defines in the same way. A dummy that osapi makes has no base profile.
+These are:
 
-Thus the provider writes an ethernet interface and a dummy. The owner selected
-these two kinds for the first build on 11 December 2026. A bridge, a bond and a
-VLAN have settings outside the model of osapi, such as their ports or their
-parent. The profile of osapi does not copy them. osapi-io/osapi#2236 adds them.
+- a type other than ethernet, dummy, bridge, bond or VLAN, such as Wi-Fi
+- a port of a bond or a bridge
+- 802.1X
+- a route with an attribute
+
+An interface with no active profile has no base. A dns or a routes part needs
+the base, so the provider refuses it in each of these cases. The error tells the
+operator to give the interface a config of osapi first, with `interface create`.
+
+A config part sets each field of the IP config itself. Thus a config part goes
+on without a base, but only when osapi does not copy the base, as in the cases
+above. Other errors refuse a config part too. These are a port that names a
+bridge or a bond by UUID, a VLAN parent with no name, and a read that fails. The
+netplan provider refuses an interface that a match defines in the same way. A
+dummy that osapi makes has no base profile.
+
+Thus the provider writes an ethernet interface, a dummy, a bridge, a bond and a
+VLAN (osapi-io/osapi#2236). The profile of osapi replaces the base on the
+interface. Thus it keeps the settings of the kind with the IP config:
+
+- a bridge: `bridge.stp`, and its priority, forward delay, hello time, maximum
+  age and ageing time
+- a bond: `bond.options`, where an option such as `arp_ip_target` keeps its list
+- a VLAN: `vlan.parent` and `vlan.id`
+
+The keyfile writes them in the group of the kind, `[bridge]`, `[bond]` or
+`[vlan]`. The user data keeps them in the base. A config part of type ethernet
+on a bridge keeps the bridge a bridge. A config part of type dummy on a bridge
+writes no group of the bridge.
+
+A VLAN whose base names its parent by the UUID of a profile gets the interface
+name of the parent. Then a profile of osapi on the parent keeps the VLAN.
+
+A port names its bridge or its bond by the interface, or by the UUID of a
+profile. On `fedora-1`, with NetworkManager 1.52, a port added with
+`master measbr0` keeps the name. It stays attached when a second profile takes
+the bridge. A port whose `connection.master` is the UUID of the first profile
+becomes disconnected. The provider changes only the profiles of osapi, so it
+does not change a port. Thus it refuses a bridge or a bond that an active port
+names by the UUID of its base. The error gives the fix:
+`nmcli connection modify <port> connection.master <interface>`. The other option
+was a change of the profiles of the ports. It was not taken, because they are
+not the files of osapi, and a delete would have to put them back.
 
 ### Apply and delete
 
@@ -222,14 +279,18 @@ After the write, the provider runs two root calls:
 1. `nmcli connection load /etc/NetworkManager/system-connections/osapi-<name>.nmconnection`
 2. `nmcli connection up id osapi-<name>`
 
-NetworkManager checks the profile when it loads it. When it refuses the profile,
-the provider puts back the old content of the file, or removes a new file. The
-netplan provider does the same when `netplan generate` refuses a netplan file.
-When the last part of an interface goes, the provider removes the keyfile and
-loads its path again. NetworkManager then drops the profile, removes a dummy
-that the profile made, and connects the interface with its next profile. A mutex
-holds one change at a time on the host, as `applying` does in the netplan
-provider.
+NetworkManager checks the profile when it loads it. `nmcli connection load`
+exits 0 when NetworkManager refuses a keyfile, and prints "Could not load file
+<path>" to its standard error. Thus the provider reads that text. When
+NetworkManager refuses the profile, the provider puts back the old content of
+the file, or removes a new file. The netplan provider does the same when
+`netplan generate` refuses a netplan file. The file code of netconfig takes the
+program of the family. Thus the pending flow, the put back and the records are
+the same on each family. When the last part of an interface goes, the provider
+removes the keyfile and loads its path again. NetworkManager then drops the
+profile, removes a dummy that the profile made, and connects the interface with
+its next profile. The mutex `applying` of the shared netconfig code holds one
+change at a time on the host, for each provider.
 
 The provider declares:
 
@@ -243,10 +304,12 @@ The provider declares:
 | `RunsOnPlatform(linux, "nmcli")`                                |                      | the agent and the integration test need it    |
 
 The argument of `load` and `up` is a literal and the `interface_name` classes,
-as the `ip link delete` call of interface has now. A call of `nmcli` needs no
-path of `/etc`: it talks to NetworkManager on the system bus, and the unit of a
-call permits `AF_UNIX`. The agent only reads from NetworkManager, with `nmcli`
-as its own user. The broker does each change
+as the `ip link delete` call of interface has. `nmcli` is in
+`internal/rootpath`, and in the program model of the policy of the agent, with
+the system bus of NetworkManager. A call of `nmcli` needs no path of `/etc`: it
+talks to NetworkManager on the system bus, and the unit of a call permits
+`AF_UNIX`. The agent only reads from NetworkManager, with `nmcli` as its own
+user. The broker does each change
 ([D-Bus and polkit](dbus-and-polkit.md#the-decision)), and `opensuse-1` has no
 polkit.
 
@@ -292,7 +355,8 @@ dummy with the profile.
 
 The rescue takes its commands from the provider of the host. It finds the
 provider from `family.Detect`, as the agent does. It does not read the provider
-from the snapshot.
+from the snapshot. `internal/networkmanager` is the client of the checkpoints,
+over D-Bus.
 
 ### A rescue unit that starts again
 
@@ -337,9 +401,14 @@ second time, and changes no setting.
   connects the interface with its next profile. When there is none,
   NetworkManager makes its own default profile, with DHCP, as it did on
   `fedora-1` and `opensuse-1`.
-- The NetworkManager provider writes an ethernet interface and a dummy. It
-  refuses a bridge, a bond, a VLAN, Wi-Fi and a tunnel. The netplan provider
-  writes each of them.
+- The NetworkManager provider writes an ethernet interface, a dummy, a bridge, a
+  bond and a VLAN. It refuses Wi-Fi and a tunnel. The netplan provider writes
+  each of them.
+- NetworkManager gives systemd-resolved no server of a dummy. Thus on Fedora,
+  `dns get` of a dummy shows no server after a write, and the integration
+  example uses `NoReadBack`. On `fedora-1`, three dummies each had the server in
+  NetworkManager and none in resolved. A real interface gives its servers to
+  resolved.
 
 ## Reads
 
@@ -356,10 +425,13 @@ no resolvers for each interface. NetworkManager gives them to each user:
 nmcli -t -f GENERAL.DEVICE,IP4.DNS,IP6.DNS,IP4.DOMAIN,IP6.DOMAIN device show
 ```
 
-The `dns` collector of gohai reads that output when NetworkManager runs and
-systemd-resolved does not. Without it, `dns get --interface-name eth0` on
-`opensuse-1` gives the servers of all interfaces. Also `override_dhcp` with an
-empty list would copy the servers of all interfaces into the profile of `eth0`.
+The `dns` collector of gohai v1.27.0 reads that output when NetworkManager runs
+and systemd-resolved does not (osapi-io/gohai#846). Thus
+`dns get --interface-name eth0` on `opensuse-1` gives the servers of `eth0`
+only, not those of `resolv.conf`. Also `override_dhcp` with an empty list keeps
+the servers of that interface only. The collector declares the command. Thus the
+policy of the agent lets the agent run `nmcli` and read the properties of
+NetworkManager on the system bus.
 
 ## Audit and spans
 
@@ -407,23 +479,47 @@ says they run on the Debian family only.
 - The `build-a-behavior` skill of osapi names `netplan` as an example of an
   internal behavior. It names `netconfig`.
 
-## What the build measures on the lab
+## What the build measured on the lab
 
-The design depends on these facts. Each one needs a write on `fedora-1` or
-`opensuse-1`, so the build measures each one before the code that uses it:
+osapi-io/osapi#2234 measured these on `fedora-1`, with Fedora 42, NetworkManager
+1.52 and SELinux enforcing. `opensuse-1`, with NetworkManager 1.52, gave the
+same for the load of a refused keyfile:
 
-- `nmcli connection load` exits with an error for a keyfile that NetworkManager
-  refuses.
-- `nmcli connection load` of a removed keyfile drops its profile, and
-  NetworkManager connects the interface with its next profile.
-- `CheckpointRollback` puts back the profile that was active on the device, and
-  its addresses, routes and DNS.
-- `DELETE_NEW_CONNECTIONS` acts on each profile, not only on the devices of the
-  checkpoint.
-- The SELinux module of osapi lets the step write in
-  `/etc/NetworkManager/system-connections`, whose type is
-  `NetworkManager_etc_rw_t`. `ausearch -m avc` on `fedora-1` shows no denial.
+- `nmcli connection load` of a refused keyfile exits 0, and prints "Could not
+  load file <path>".
+- `nmcli connection load` of a removed keyfile drops its profile and its dummy.
+  The device goes back to its next profile in 5 s.
 - `ethernet.mtu` sets the MTU of a dummy.
+- In terse mode, `nmcli -g` and `nmcli -t`, nmcli writes each `:` of a value as
+  `\:`. The provider removes the escape from each value.
+
+osapi-io/osapi#2236 checked the kinds on `fedora-1`, with Fedora 42 and
+NetworkManager 1.52, on profiles that nmcli made:
+
+- `osapi client node dns update` on a bridge, with a port that names it by name,
+  made `osapi-osbr0` active. It had `[bridge]` with `ageing-time=300`,
+  `forward-delay=15`, `hello-time=2`, `max-age=20`, `priority=4096` and
+  `stp=false`. The port stayed attached.
+- On a bond of two dummies, `osapi-osbond0` had `[bond]` with `miimon=100` and
+  `mode=active-backup`. The two ports stayed attached.
+- On a VLAN with a dummy parent, `osapi-osvp0.7` had `[vlan]` with `id=7` and
+  `parent=osvp0`, and came up with its address.
+- On a bridge whose port names it by UUID, the write failed with the fix, and
+  wrote no keyfile.
+- `dns delete` put each interface back on its own profile, with its ports. The
+  cleanup left no profile, link, keyfile or failed unit.
+
+On `opensuse-1`, `nmcli connection add` showed the refusal of DNS on a family
+that NetworkManager does not configure
+([Each field on each family](#each-field-on-each-family)). After `just int`, the
+audit log of `fedora-1` has no record of `nmcli`, of NetworkManager or of its
+keyfiles.
+
+osapi-io/osapi#2233 measured the checkpoint on a lab VM of Fedora 42, with
+NetworkManager 1.52 and a dummy. `CheckpointRollback` put back the address of
+the device, the profile and its keyfile, and returned 0 for the device. A second
+rollback, and a destroy of the same checkpoint, fail with `InvalidArguments`
+"does not exist". An interface with no device gives `UnknownDevice`.
 
 ## What this page does not cover
 
@@ -432,7 +528,6 @@ The design depends on these facts. Each one needs a write on `fedora-1` or
   start that it has no `nmcli`.
 - A host of the Debian family with no netplan, such as one with ifupdown. Its
   write fails as it does now.
-- Wi-Fi, 802.1X, bridges, bonds, VLANs and tunnels on NetworkManager. Bridges,
-  bonds and VLANs are osapi-io/osapi#2236.
+- Wi-Fi, 802.1X and tunnels on NetworkManager.
 - The D-Bus API of NetworkManager from the agent. The broker does each root
   operation.

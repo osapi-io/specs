@@ -114,8 +114,7 @@ connection updated each bucket from its own config. The lab hub sets
 changed at each connection. Each change to one hour removed each job older than
 one hour at once.
 
-`nsc`, the NATS tool, makes the operator, the accounts and the users. osapi only
-reads the files.
+`nsc`, the NATS tool, can make the operator, the accounts and the users.
 [osapi-lab](../osapi-lab/README.md#nats-in-operator-mode-and-the-join) lists the
 exact commands, and the Ansible that runs them.
 
@@ -125,15 +124,29 @@ reads and writes. NATS controls key-value access for each bucket, not for each
 key. Thus you can limit the NATS permissions of a host to its subjects and those
 buckets, and not more.
 
-**Not built yet: osapi gives credentials itself.** Now an operator must learn
-`nsc`. With commands such as `osapi nats operator init` and
-`osapi nats creds add --name agent-web-01`, osapi can give credentials itself.
-Then a user does not need `nsc`. This work waits until the lab runs operator
-mode with `nsc`.
+Each agent and each join user has an inbox of its own, `_INBOX_<role>_<id>`, and
+subscribes only to it. The controller and setup keep `_INBOX`.
+[What each NATS setup needs](agent-join.md#what-each-nats-setup-needs) tells the
+template of the inbox, and how the NATS server of osapi signs its account again
+at its start.
+
+osapi also makes the credentials itself, so a user does not need `nsc`.
+`osapi nats auth operator create` makes the operator, the account and a
+credential for each role. `osapi nats auth password create` makes a credential
+for each role on a server with static users ([agent join](agent-join.md),
+osapi-io/osapi#1420).
 
 ## A NATS cluster that an admin runs
 
-This section is the design of osapi-io/osapi#1673. It is not built yet.
+This section is the design of osapi-io/osapi#1673. These parts are built:
+
+- the refusal of a cluster (osapi-io/osapi#2254)
+- the lists of URLs (osapi-io/osapi#2256)
+- the trust of the join (osapi-io/osapi#2258)
+- `nats.replicas` (osapi-io/osapi#2260)
+- the tests on a cluster (osapi-io/osapi#2261)
+
+The cluster of the lab (osapi-io/osapi-lab#166) is not built.
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
@@ -179,10 +192,11 @@ v
 osapi's config has no setting of a cluster. In operator mode,
 `bus.ServerOptions` starts from the options that the config parser of NATS reads
 from `resolver_file`. A `cluster` block in that file gives a cluster port and
-its routes, and the server would start as a member of a cluster. `server.New`
-refuses options with a cluster port, a route or a gateway port. The error names
-the cluster page of the docs. A unit test shows the refusal for each of the
-three.
+its routes, and the server would start as a member of a cluster.
+`bus.ServerOptions` refuses a file with a cluster, a route, a gateway or a
+`leafnodes` block with remotes, with `ErrCluster`. Thus `server.New` refuses to
+start. The error and the NATS page of the docs send the admin to run their own
+NATS servers. A unit test shows the refusal for each of the four.
 
 ### Each connection has a list of URLs
 
@@ -190,8 +204,9 @@ three.
 `config.NATSConnection`. The controller, an agent, and each command that
 connects as the controller, such as `osapi nats setup`, use it.
 `controller.join.urls` replaces `controller.join.url`. When it is empty, the
-join has `nats.server.url`, as now. `nats.server.url` stays one URL, because the
-embedded server is one server.
+join has `nats.server.url`. `nats.server.url` stays one URL, because the
+embedded server is one server. The default of each list is
+`tls://localhost:4222`, and `osapi agent start` has `--agent-nats-urls`.
 
 ```yaml
 controller:
@@ -212,9 +227,13 @@ controller:
 
 Each URL of a list has the same scheme, and `tls://` goes with
 `tls.enabled: true`. A URL has no user and no password, because the credentials
-are in `auth`. The validator refuses a list that does not agree. nats-client
-takes the list as `Options.URLs`, in place of `Host` and `Port`
-([nats-client](../nats-client/README.md#the-servers-of-a-connection)).
+are in `auth`. The rule `urls` of `osapi config validate` refuses a list that
+does not agree. Its error names the host, never the credentials.
+`bus.ConnectionOptions` gives the list to nats-client v1.12.0 as `Options.URLs`,
+in place of `Host` and `Port`
+([nats-client](../nats-client/README.md#the-servers-of-a-connection)). With a
+`ca_file`, the check of the certificate of each server uses `server_name`, or
+the name that the connection dialed.
 
 nats.go connects to the URLs of the list in a random order, and tries the next
 URL when a server does not answer. After it connects, the server gives the
@@ -228,7 +247,7 @@ looks up each address of a name. It tries them in a random order (`createConn`
 in nats.go v1.56.0).
 
 The local audit entry of `osapi nats setup`, `nats.setup`, has the URLs as its
-target, in place of `host:port`.
+target. The output of `osapi nats setup` has `urls`.
 
 ### The join string names each server
 
@@ -237,24 +256,25 @@ tls://nats-1.example.com:4222,nats-2.example.com:4222,nats-3.example.com:4222?to
 ```
 
 The hosts are in the authority, with a comma between them, and the string has
-one scheme. Thus the string stays one URL, which `url.Parse` of Go reads, and
-two servers cannot have different schemes. The agent splits the host at each
-comma. `nats-join.json` keeps the list as `urls`, in place of `scheme`, `host`
-and `port`. An agent that joined before the change has `host` and `port`, and
-joins again.
+one scheme. Thus two servers cannot have different schemes.
+`config.SplitNATSJoin` splits the hosts before it reads the string, because
+`url.Parse` refuses an IPv6 address after the first server. `nats-join.json`
+keeps the list as `urls`. A saved join with no `urls` is from an earlier
+version, and the agent joins again. The `ca` of the example is the trust of the
+next section.
 
 ### An agent trusts the servers as the controller trusts them
 
-Now the join string pins the leaf certificate of one server in `fp`. After the
-join, the agent keeps that leaf, or the name of the leaf when a root of the
-system issued it (`joinTrust` in `internal/agent/natsjoin.go`). A leaf cannot
-trust a cluster, because each server has its own certificate.
+osapi-io/osapi#2258 built this section. A pin of the leaf certificate of one
+server, in `fp`, cannot trust a cluster, because each server has its own
+certificate.
 
 `join token create` reads the chain of a server with the TLS settings of
-`controller.nats`. The controller checks the chain against its roots and its
-name: `server_name`, or the host of the URL. When the chain verifies, the string
-carries that trust, and no `fp`. The admin does not install the CA on each host,
-because the join string is the one value that a host needs
+`controller.nats`. The controller checks the chain against the CA of
+`controller.nats.tls.ca_file`, or else the roots of the system. It checks the
+name too: `server_name`, or else the host of the URL. When the chain verifies,
+the string carries that trust, and no `fp`. The admin does not install the CA on
+each host, because the join string is the one value that a host needs
 ([agent join](agent-join.md)):
 
 | Parameter | Is                                                                  | When                               |
@@ -264,24 +284,25 @@ because the join string is the one value that a host needs
 
 With no `ca`, the agent checks against the roots of its system. With no `sn`, it
 checks the host of each URL that it dials. It keeps the CA as `ca` and the name
-as `server_name` in `nats-join.json`, the two fields that a join keeps now. A
-new server, or a renewal, with a certificate of the same CA needs nothing from
-the agents. A P-256 CA adds about 450 characters to the string:
+as `server_name` in `nats-join.json`. A `tls://` string with no `fp` is not an
+error. `config.ClientTLS.CACerts` reads the `ca_file` through avfs. A new
+server, or a renewal, with a certificate of the same CA needs nothing from the
+agents. A P-256 CA adds about 450 characters to the string:
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout /dev/null \
   -subj /CN=ca 2>/dev/null | openssl x509 -outform der | base64 | tr -d '\n=' | wc -c
 ```
 
-When the chain does not verify, as for the self-signed certificate of the
-embedded server, the string has `fp`, as now. The
+When no CA issued the chain, as for the self-signed certificate of the embedded
+server, the string has `fp`. That chain verifies only as its own chain of one.
+The
 [rotation of that certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)
 does not change. `join token create` refuses a list of URLs whose chain does not
 verify, and the error names `controller.nats.tls.ca_file`.
 
-The first contact changes for a certificate that a root of the system issued.
-Now the string pins its leaf. With this design, the agent trusts it by its CA
-and its name at the join, as at each later connection.
+A certificate that a root of the system issued gets no pin of its leaf. The
+agent trusts it by its CA and its name at the join, as at each later connection.
 
 A server can announce an IP address to the clients. nats.go checks that server's
 certificate with the name of the server that announced it. A `server_name`
@@ -290,12 +311,18 @@ use, or each server announces its own name with `client_advertise`.
 
 ### The replicas of each stream and bucket
 
-Each stream and bucket that osapi makes has a `replicas` setting now: twelve
-settings under `nats`, such as `nats.registry.replicas`. `nats.replicas` becomes
-the default of each one that sets none. Its own setting wins. The default of
-`nats.replicas` is 1, and 0 is 1. The default is one setting, because an admin
-who forgets one of twelve makes a bucket that stops with one server. Nothing
-shows that bucket until its server stops.
+Each stream and bucket that osapi makes has a `replicas` setting: thirteen
+settings under `nats`, such as `nats.registry.replicas`. `nats.replicas` is the
+default of each one that sets none, and its own setting wins. The thirteen keys
+have no default of their own, and their doc says "empty is nats.replicas".
+`nats.replicas` is 1 by default, and the validator takes 1 to 5. The default is
+one setting, because an admin who forgets one of thirteen makes a bucket that
+stops with one server. Nothing shows that bucket until its server stops.
+
+The default applies when the config loads. Thus each place that makes a bucket
+gets it. These places are `osapi nats setup`, the connection of a controller or
+an agent, and five buckets of the controller. The five are audit, file,
+enrollment, reconcile and cluster.
 
 One server refuses more than one replica:
 
@@ -313,7 +340,30 @@ nats: error: nats: API error: code=500 err_code=10074 description=replicas > 1 n
 ```
 
 On a cluster of three, the admin sets `nats.replicas: 3`, and runs
-`osapi nats setup`. A stream or a bucket with one replica stops when its server
+`osapi nats setup`. `osapi config get` and `config list` show `nats.replicas`
+with the source `default` when the file does not set it.
+
+A bucket with more than one replica gives a different error for a lost compare
+and swap. The client nats.go v1.56 gives `jetstream.ErrKeyExists` for a `Create`
+of a key that is there. It gives `jetstream.ErrKeyRevisionMismatch` for an
+`Update` at a revision that is not the last one. A bucket with one replica
+answers the server error 10071 for each, and 10071 also matches `ErrKeyExists`.
+A replicated bucket answers 10164 to most losers of a race, and 10164 does not
+match `ErrKeyExists`. Three nats-server v2.15.3 servers in one cluster, with a
+bucket of three replicas and eight writers of one key, showed it.
+
+Thus `kvconflict.Is`, in `internal/bus/kvconflict`, matches each form of the
+conflict. These sites use it to retry a lost swap:
+
+- the consume and the release of a join token
+- the version of the config of an agent
+- the rotation of a vault key
+- the claim of the audit entry of a rollback
+
+Some sites take each error as a failed write, and change nothing. These are the
+lease of the reconcilers, the records of the rotations and the serial of the
+NATS certificate. A row of a replicated bucket fails with a check of
+`ErrKeyExists` only. A stream or a bucket with one replica stops when its server
 stops, and the jobs with it.
 
 ### The auth of osapi on the cluster
@@ -336,10 +386,10 @@ server gets to the controller through the cluster.
 
 ### No new audit entry and no new span
 
-The change adds no write. A join writes its `agent.join` entry and its spans, as
-now. The `ca` and the `sn` of a join string are not secret. The string keeps its
-token and its credentials, as now. A refusal of a `cluster` block is an error at
-the start of the server, as each other error of the config.
+The cluster adds no write. A join writes its `agent.join` entry and its spans.
+The `ca` and the `sn` of a join string are not secret. The string keeps its
+token and its credentials. A refusal of a `cluster` block is an error at the
+start of the server, as each other error of the config.
 
 ### What teaches the cluster
 
@@ -356,19 +406,33 @@ the start of the server, as each other error of the config.
 
 ### How the tests show the cluster
 
-`go tool nats-server` runs the version of the embedded server, from a `tool`
-line in `go.mod`. The integration suite gets a cluster mode,
-`OSAPI_INTEGRATION_NATS=cluster`. It starts three servers with osapi's
-`resolver.conf` and certificates of a CA that the suite makes. It runs
-`osapi nats setup` with `nats.replicas: 3`, and starts the controller and the
-agent with the three URLs. The go-int workflow runs it in a row of its matrix,
-with the CLI client.
+`go tool nats-server` runs the version of the embedded server, v2.15.3, from a
+`tool` line in `go.mod`. The integration suite has a cluster mode,
+`OSAPI_INTEGRATION_NATS=cluster` (osapi-io/osapi#2261). It runs the server of
+the suite on a cluster, as the NATS page tells an admin:
 
-A scenario of the cluster mode stops the server of the agent, sends a job, and
-expects its result. Then it starts the server again.
+- a CA, and a certificate of the servers that it issued
+- the files of `osapi nats auth operator create`
+- three servers with `resolver.conf`, `max_control_line: 32KB` and routes
+- `osapi nats setup` as the setup user, with `nats.replicas: 3`
 
-osapi-lab gets a cluster on the hub, and `just int` runs the same suite against
-it.
+The controller runs as a process with the three URLs and the CA. As root, the
+agent joins with `osapi install --agent` and a join string of the cluster, which
+carries the CA. Else it runs as a process. The tests of the NATS server of osapi
+skip, or run on a fixture.
+
+`ClusterSuite` stops the server that the agent is on, sends a job, and gets its
+result. Then it starts the server again. A scenario in operator mode, such as
+the revocation, runs on a cluster of its own. Its controller connects to the
+first server, and its agent joins the second. Thus the cut of a revoked agent
+crosses the routes of the cluster.
+
+The go-int workflow has a row with the CLI client and the cluster, with the join
+scenarios and no writes of the host. `CONTRIBUTING.md` of osapi has the
+variable.
+
+osapi-lab gets a cluster on the hub (osapi-io/osapi-lab#166), and `just int`
+runs the same suite against it. That is not built.
 
 ## The bus can use TLS
 
@@ -528,7 +592,9 @@ at a time. There is no queue group: a JetStream pull consumer has none.
 
 ## The server that each process is on
 
-This section is the design of osapi-io/osapi#1680. It is not built yet.
+This section is the design of osapi-io/osapi#1680. osapi-io/osapi#2228 built the
+name, osapi-io/osapi#2230 the report, and osapi-io/osapi#2231 the line of the
+UI.
 
 The controller and each agent report the NATS server that they are on, in each
 heartbeat. A person reads it in the CLI, the UI and the SDK, not in a log. With
@@ -545,6 +611,7 @@ the other members that it knows.
 it as `ServerName` in the options of the server. In operator mode, it sets the
 name after it reads `resolver_file`, as it does for the host and the port. When
 the key is empty, the name is the host name of the process, from `os.Hostname`.
+When the host name cannot be read, the name stays empty, and NATS uses its ID.
 
 Without a name, NATS uses the ID of the server as its name. The ID is a public
 key of 56 characters, and the server makes a new one at each start. A new name
@@ -575,8 +642,10 @@ kill %1; wait; rm -rf $d
 v
 ```
 
-NATS refuses a name with a space when the server starts. Thus the validator of
-the config refuses it when osapi loads the config, and the error names the key.
+NATS refuses a name that starts with a space when the server starts. Thus the
+validator of the config refuses each name with a space, with the rule
+`excludes= `. It refuses the name when osapi loads the config, and the error
+names the key.
 
 ### What a process reports
 
@@ -584,10 +653,11 @@ nats-client reads the connection, and `Client.Connection()` returns it
 ([nats-client](../nats-client/README.md#what-a-consumer-reads-about-the-connection)).
 osapi calls NATS only through nats-client
 ([ARCHITECTURE.md](../../ARCHITECTURE.md#the-transport)). Thus nats-client
-changes first. osapi copies the value into `bus.Connection`, in
-`internal/bus/connection.go`. That one type is the field in the registrations
-and in the answers of the API, as `cryptoreport.Report` is. Thus the API, the
-SDK and the UI use the same names:
+changes first (`Client.Connection()` of nats-client v1.10.0). osapi copies the
+value into `natsconn.Connection`, in a package of its own, `internal/natsconn`.
+`job` carries the type, and `job` cannot import `bus`, which imports `job`. That
+one type is the field in the registrations and in the answers of the API, as
+`cryptoreport.Report` is. Thus the API, the SDK and the UI use the same names:
 
 | Field            | Is                                                      | From nats.go                          |
 | ---------------- | ------------------------------------------------------- | ------------------------------------- |
@@ -613,11 +683,9 @@ SDK and the UI use the same names:
 }
 ```
 
-`configured` comes from `controller.nats` for the controller, and from
-`nats.server` for the server itself. For an agent, it comes from the join
-string, which has `controller.join.url`. Now it has one URL, and
-osapi-io/osapi#1673 makes it a list. A config that gives no host shows
-`tls://:4222`, and nats.go then connects to `127.0.0.1`.
+`configured` comes from `controller.nats.urls` for the controller, and from
+`nats.server` for the server itself. For an agent, it comes from the `urls` of
+its join, which the join string has from `controller.join.urls`.
 
 `known` has URLs, not names. A server announces the client URLs of the other
 members of its cluster, and not their names. When the server of a client stops,
@@ -658,13 +726,11 @@ Thus a row shows the server that the process is on, such as
 `nats-2 192.0.2.12:4222`. A section shows each field. `reconnected_at` has
 `render:"age"`, so the section shows the time since the reconnect.
 
-Now the top-level `nats` of the health status has two fields, the URL and the
-version of the server. The controller that answered reads them at the request.
-It becomes a `bus.Connection` that the same controller reads at the request. It
-has no `render:"-"`, so `health status` prints it as a section. No command shows
-one controller. Thus this section is the one place where the CLI prints each
-field of a controller. The top-level `version` is also the version of the
-controller that answered
+The top-level `nats` of the health status is the `natsconn.Connection` of the
+controller that answered, which it reads at the request. It has no `render:"-"`,
+so `health status` prints it as a section. No command shows one controller. Thus
+this section is the one place where the CLI prints each field of a controller.
+The top-level `version` is also the version of the controller that answered
 ([observability](observability.md#a-sub-component-has-an-address-and-a-url)).
 The NATS card of the dashboard keeps its line, the version and the URL, from
 this field.
@@ -677,16 +743,16 @@ controller, as its header reads the other fields of that entry.
 
 ### No secret, no audit entry, no new span
 
-nats-client makes each URL from a host and a port, and gives the credentials as
-options. Thus no URL has a user, a password or a token now. `Connection()` also
-removes the user part of each URL that it gives. nats.go reads the user of a URL
-with no password as a token. `ConnectedUrlRedacted` replaces only a password.
+The rule `urls` refuses a URL with a user or a password, and nats-client gives
+the credentials as options. Thus no URL has a user, a password or a token.
+`Connection()` also removes the user part of each URL that it gives. nats.go
+reads the user of a URL with no password as a token. `ConnectedUrlRedacted`
+replaces only a password.
 
-Thus without the removal, a token URL from the list of osapi-io/osapi#1673 puts
-the token in each heartbeat. A test of nats-client connects with a user and a
-password, and with a token in the URL, and checks that no field has either. A
-test of osapi checks the registration of each process for the credentials of its
-config.
+Thus without the removal, a token URL that got past the rule puts the token in
+each heartbeat. A test of nats-client connects with a user and a password, and
+with a token in the URL, and checks that no field has either. A test of osapi
+checks the registration of each process for the credentials of its config.
 
 The change adds no write. It adds a field to the registration that each
 heartbeat writes now, and fields to three answers. Thus it adds no audit entry.
@@ -710,7 +776,7 @@ and makes no span, as before. `agent.list` and `agent.get` keep their spans
 - `docs/docs/sidebar/operate/nats.md` tells how to read the server of each
   process, and `nats.server.name`. The reference of the config comes from the
   `doc` tag of `nats.server.name`. The pages of the endpoints and of the SDK
-  come from `samples.go` of `agent` and of `health`, which get a `nats` value.
+  come from `samples.go` of `agent` and of `health`, which have a `nats` value.
 
 ### How the tests show it
 
@@ -720,8 +786,9 @@ reads `known`, stops the server of the client, and reads the new server and
 `reconnected_at`.
 
 In osapi, unit tests show that `bus.ServerOptions` sets the name, and the host
-name when the key is empty. The validator refuses a name with a space. Each
-heartbeat puts the connection in the registration.
+name when the key is empty. In operator mode, it sets the name after it reads
+`resolver_file`. The validator refuses a name with a space. Each heartbeat puts
+the connection in the registration.
 
 A new integration scenario reads `health status --json` and `agent get --json`
 of the target. `server_name` is the host name that `os.Hostname` gives to the

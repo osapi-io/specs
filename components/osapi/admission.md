@@ -84,10 +84,11 @@ osapi client admission admit --machine-id <id> --fingerprint SHA256:...
 
 `osapi pki key get --name agent` reads the keys in `agent.pki.key_dir`. It shows
 the fingerprint that covers the two keys, with the command that admits the
-machine. It makes no key: the agent makes its keys at its first start, and
-`osapi pki key create --name agent` makes them before then.
-`osapi pki key get --name agent-encryption` shows the public encryption key, in
-the nkeys form that starts with `X`.
+machine. Its `--json` gives `machine_id` too, which `osapi cluster apply` reads
+for the Cluster spec (osapi-io/osapi#2267). It makes no key: the agent makes its
+keys at its first start, and `osapi pki key create --name agent` makes them
+before then. `osapi pki key get --name agent-encryption` shows the public
+encryption key, in the nkeys form that starts with `X`.
 
 When the two fingerprints are the same, the request came from the machine that
 the operator looked at. It did not come from a different publisher on the bus.
@@ -126,7 +127,7 @@ trust that nobody uses. `controller.pki.delete_after` deletes an admitted
 machine that has not reported for that long, such as `720h`. It is empty by
 default, and empty is never.
 
-The `stalemachine` [reconciler](reconcilers.md) does the work, in the leader
+The `stale-machine` [reconciler](reconcilers.md) does the work, in the leader
 only, so one controller deletes a machine and audits it one time. It watches the
 record of each admitted machine, `accepted.<machine ID>`, and runs a machine
 again at its deadline. The deadline is the last report of the machine, or its

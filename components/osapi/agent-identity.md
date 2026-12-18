@@ -38,8 +38,11 @@ removed agent still verifies.
 
 The revocation is `POST /api/admission/{machine_id}/revoke`, or
 `osapi client admission revoke`. It deletes the admitted record and removes the
-cached key. The machine ID selects the machine, because a hostname is not an
-identity. [Admission](admission.md) has the decisions and who can make them.
+cached key. With more than one controller, each other controller drops its
+cached key when its `keycache` reconciler sees the delete
+([Reconcilers](reconcilers.md#which-loops-move)). The machine ID selects the
+machine, because a hostname is not an identity. [Admission](admission.md) has
+the decisions and who can make them.
 
 osapi does not tell the removed agent. The agent keeps the key of the controller
 from its acceptance. Thus it thinks that it is enrolled, and does not ask again.
@@ -272,7 +275,7 @@ admission of the agents. The state bucket holds a record of the rotation at
    signed registration reports the next key, as `controller_key_next`.
 
 3. The controller switches when each admitted agent that reported within the
-   grace period has the next key, or when the period ends. Its `controllerkey`
+   grace period has the next key, or when the period ends. Its `controller-key`
    [reconciler](reconcilers.md) examines the rotation each 10 seconds, in each
    controller, because the key files are on the host of each. The controller
    moves the next key in place and signs with it. It writes a record that the
@@ -290,6 +293,20 @@ admission of the agents. The state bucket holds a record of the rotation at
 4. Each agent takes that record with its next key, makes the new key its
    controller key, and keeps the old key as the previous key. The previous key
    verifies the jobs that the old key signed before the switch.
+
+A next key becomes current only after a rotation record that the current key
+signs names it. Such a record leaves the fingerprint of the key in a file beside
+the next key: `enrolled-controller.next.pub.endorsed` on an agent, and
+`controller.next.pub.endorsed` on NATS. The switch needs that file. A missing
+file, or the file of a different key, gives no switch. A host that has a next
+key, but saw only the record of the switch, does not switch. It logs that the
+controller signs with a key that it does not have.
+
+NATS follows the same records. It can also take the key of a controller on a
+different host as its next key
+([Who trusts whom](agent-join.md#who-trusts-whom)). The current key then signs
+the rotation to that key, and NATS and each agent follow it as in each rotation
+(osapi-io/osapi#1991). An agent takes no key in this way.
 
 `osapi client pki key get` shows the next key and each agent that the switch
 waits for. An agent that is away for the whole grace period does not trust the
