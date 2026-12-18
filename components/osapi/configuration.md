@@ -74,11 +74,21 @@ second way is built for the agent.
   writes the file of each component from three parts. The first part is a new
   config of the install. The second part is the NATS settings that the file has
   now: `nats.server.auth`, `controller.nats`, `agent.nats` and `agent.join`. The
-  third part is the keys of the spec, each as the type of its key. The agent
-  checks the file as the start of the component does, with each default, but
-  with no environment variable. A file that fails the check stays as it was. The
-  job then fails with `ErrConfig` and each problem. Without `managed`, as for
-  `osapi install`, the install writes a config only when the host has none.
+  third part is the keys of the spec, each as the type of its key. A host with
+  no file keeps the NATS settings of the new config. The agent checks the file
+  as the start of the component does, with each default, but with no environment
+  variable. A file that fails the check stays as it was. The job then fails with
+  `ErrConfig` and each problem. Without `managed`, as for `osapi install`, the
+  install writes a config only when the host has none.
+
+  With `managed`, an edit of the file goes away at the next reconcile. Thus an
+  edit goes in the spec. The keys obey the rules of a key of the spec, because
+  `clusterspec.KeyProblems` is the one check of the route and of the install. A
+  key that breaks a rule is `ErrConfig` before the agent builds the file. Thus a
+  key never replaces a kept NATS setting. Through the broker, `ErrConfig` is a
+  400 of `PUT /api/node/{hostname}/install`, and an ended key of the reconciler.
+  The privileged step of `install` takes `managed` and the keys as `key=value`,
+  as it takes the labels.
 
 - **A key that applies at once.** The controller keeps such a key in the
   `reconcile` bucket, at `agent-config.<machine-id>`, and signs it
