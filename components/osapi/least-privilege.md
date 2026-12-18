@@ -2021,9 +2021,10 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     and the install of NATS and the controller. The same work has the defaults
     under `/var/lib/osapi`, and the pages of each component in the osapi docs.
     Done in fix-round 1: the `no access` rows and `agent.epub` of `pki key list`
-    and `pki key get` (osapi-io/osapi#1986). Later: the admin reads of the keys
-    of NATS and the controller (osapi-io/osapi#1985), and a rotation of the
-    certificate that NATS does itself (osapi-io/osapi#1984).
+    and `pki key get` (osapi-io/osapi#1986). Done in osapi-io/osapi#2078: the
+    admin reads of the keys of NATS and the controller (osapi-io/osapi#1985).
+    Done in fix-round 8: a rotation of the certificate that NATS does itself
+    (osapi-io/osapi#1984, osapi-io/osapi#2259).
 06. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
     page for the privileges of the agent. Build now: move the privilege part of
     `architecture/security.md` into it (osapi-io/osapi#1908).

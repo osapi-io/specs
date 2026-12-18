@@ -1,12 +1,12 @@
 # The MCP server
 
 This page is the design of osapi-io/osapi#2019. osapi-io/osapi#2232 built the
-tools at `/mcp`. The resources are not built (osapi-io/osapi#2237). The
-controller serves the Model Context Protocol (MCP) at `/mcp`. Each method of a
-served behavior is one MCP tool. A call of a tool is one API request, with the
-token, the permission, the target scope and the audit entry of that request. The
-osapi agents, the jobs and the audit log are MCP resources, so that an AI agent
-can follow a change.
+tools at `/mcp`, and osapi-io/osapi#2237 built the resources. The controller
+serves the Model Context Protocol (MCP) at `/mcp`. Each method of a served
+behavior is one MCP tool. A call of a tool is one API request, with the token,
+the permission, the target scope and the audit entry of that request. The osapi
+agents, the jobs and the audit log are MCP resources, so that an AI agent can
+follow a change.
 
 The [skills](agent-skills.md) teach an AI agent to run the CLI and read its
 JSON. The MCP server gives the same operations as typed tools. The client gets
@@ -260,10 +260,10 @@ osapi-controller  POST /mcp                        otelecho, the root
 
 `untraced` traces the paths under `/api/` and `/mcp`. The span of a call has the
 name of the MCP method and of the tool, with the attributes of the OpenTelemetry
-conventions for MCP. A read of a resource will have the span `resources/read`
-with `mcp.resource.uri`. The API request has the context of the call, so its
-span is a child of the span of the call. Thus one trace shows the call, the job
-and each host ([Observability](observability.md#the-span-tree-of-a-request)).
+conventions for MCP. A read of a resource has the span `resources/read` with
+`mcp.resource.uri`. The API request has the context of the call, so its span is
+a child of the span of the call. Thus one trace shows the call, the job and each
+host ([Observability](observability.md#the-span-tree-of-a-request)).
 
 No argument is an attribute of a span. A test makes a call with a secret
 reference, reads the attributes of its spans, and fails on the value of an
@@ -309,11 +309,8 @@ pull requests.
 
 ## Order of work
 
-1. osapi: the resources (osapi-io/osapi#2237).
-2. osapi-lab: the AI agents of the lab connect to the `/mcp` of the hub
-   (osapi-io/osapi-lab#161).
-3. osapi-mcp: its README says that `osapi mcp serve` can use its server later.
-   That changes, and osapi-io/osapi-mcp#6 closes.
+osapi-lab is next: the AI agents of the lab connect to the `/mcp` of the hub
+(osapi-io/osapi-lab#161).
 
 ## What this page does not cover
 

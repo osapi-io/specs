@@ -139,9 +139,10 @@ need that information, the entry does not have it.
 
 ## Redaction is a denylist, and that is the thing to watch
 
-`Summarize` parses the body. It goes through the maps and slices of the body
-recursively. If the lowercase name of a field is on this list, it replaces the
-value with `[redacted]`:
+`Summarize` keeps only the content type and the size of a body that is not JSON,
+such as `[multipart/form-data, 436 bytes]`. It parses a JSON body, and goes
+through the maps and slices of the body recursively. If the lowercase name of a
+field is on this list, it replaces the value with `[redacted]`:
 
 ```
 password         password_hash   passwordhash    secret
@@ -167,10 +168,9 @@ group, by name. Examples are `nats_auth`, `vault_key` and `signing_key` of
 `install`. The fixed list is for the hand-written domains.
 
 osapi also redacts the value of each secret key of the config, by the name of
-the key, at each level of the body. An example is
-`controller.client.security.bearer_token` in `config.controller` of a Cluster
-spec. The route refuses a plaintext value of such a key, but the middleware
-makes the summary before the route runs.
+the key, at each level of a JSON body. An example is
+`controller.client.security.bearer_token`. The Cluster `PUT` does not get this
+redaction, because its body is a form. Its summary has no value of the spec.
 
 A `secret://` reference in a redacted field stays, so the entry shows which
 secret the request used. [Secrets](dsls.md#secrets) describes this.

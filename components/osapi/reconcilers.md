@@ -308,8 +308,8 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - An external host has the roles `nats` and `controller`, with no machine ID and
   no `enabled`. Then `config` has no keys of `controller` or `nats`, because
   nothing writes them there.
-- One host has `controller`. Until osapi-io/osapi#1991, that host also has
-  `nats`, as the cluster file requires.
+- One host has `controller` and one host has `nats`. The two roles can be on the
+  same host.
 - Each host has at most 5 labels, as an agent has.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
@@ -409,10 +409,9 @@ other route shows the state of a host.
 ### Audit and spans
 
 - The middleware of the API writes the entry of each request: `GetCluster` and
-  `PutCluster`, with the user of the token. The entry of a `PUT` has the summary
-  of its form, as each write has. The middleware makes the summary before the
-  route refuses a plaintext value of a key with a secret. Thus the summary puts
-  `[redacted]` in place of each such value, and keeps a `secret://` reference
+  `PutCluster`, with the user of the token. The body of a `PUT` is a form and
+  not JSON. Thus its summary has only the content type and the size of the form,
+  such as `[multipart/form-data, 436 bytes]`. It has no value of the spec
   ([Redaction](audit.md#redaction-is-a-denylist-and-that-is-the-thing-to-watch)).
 - `Fix` writes the entry of each run of `install update`, with the principal
   `reconciler:cluster` and the machine ID as the target.

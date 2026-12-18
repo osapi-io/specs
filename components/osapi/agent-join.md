@@ -448,7 +448,8 @@ bucket, to read the two records. It writes only the offer,
 
 Only NATS reads its key, also the next one. The directory has mode 0711, as
 `pki` has. A client on the same host still reads `nats.crt` through it as its
-`ca_file` (`config.TrustLocal`). The controller opens no file in `tls`.
+`ca_file` (`config.TrustLocal`). The controller reads only `nats.crt` in `tls`,
+and writes no file there.
 
 ### When a step fails
 

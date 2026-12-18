@@ -224,10 +224,12 @@ base of the install on two hosts (osapi-io/osapi#1991).
   because a host with no agent has no path for a job. That agent comes from
   `sudo osapi install --agent`, or from
   [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) over SSH.
-- A new controller host gets the NATS credentials and the keys that it needs in
-  the request. The controller seals them to the key of the agent of the host, as
-  it seals the secrets of a job ([Secrets](secrets.md)). The work of
-  osapi-io/osapi#1991 builds that part. It is not built.
+- A new controller host with no NATS gets what it needs in the request.
+  `nats_auth`, `vault_key` and `signing_key` have the type `secret.Value`.
+  `nats_url` and `nats_ca` are text. The controller seals each `secret.Value` to
+  the key of the agent of the host, as it seals the secrets of a job
+  ([Secrets](secrets.md)). The Cluster reconciler does not send these inputs
+  yet. It sends them in osapi-io/osapi#1991, which is not built.
 
 `update` and `delete` are `Disrupts`, so their examples never run on the host of
 the integration test. `get` takes `components` as a list in its query, one
