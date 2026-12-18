@@ -278,10 +278,10 @@ store of the spec.
 The Cluster kind is an endpoint group, `cluster`, in
 `internal/controller/endpoints/cluster/`:
 
-| Route              | Permission      | Gives                                      |
-| ------------------ | --------------- | ------------------------------------------ |
-| `GET /api/cluster` | `cluster:read`  | the spec and its revision, or 404 for none |
-| `PUT /api/cluster` | `cluster:write` | the new revision; admin only, as `install` |
+| Route              | Permission      | Gives                                                         |
+| ------------------ | --------------- | ------------------------------------------------------------- |
+| `GET /api/cluster` | `cluster:read`  | the spec and its revision, or revision 0 and no spec for none |
+| `PUT /api/cluster` | `cluster:write` | the new revision; admin only, as `install`                    |
 
 The commands are `osapi client cluster get` and `osapi client cluster update`.
 The SDK has them as `client.Cluster.Get` and `client.Cluster.Update`.
@@ -519,9 +519,9 @@ The command runs on the computer of a person, in this order:
    install.
 8. It writes the spec with `PUT /api/cluster`, through `Cluster.Update` of the
    SDK ([The route](#the-route)). First it reads the revision with
-   `GET /api/cluster`, and a 404 is revision 0. A 409 reads the revision again,
-   and writes one more time. The read and the write wait for the controller, as
-   the uploads do.
+   `GET /api/cluster`. The revision is 0 when there is no spec. A 409 reads the
+   revision again, and writes one more time. The read and the write wait for the
+   controller, as the uploads do.
 9. It prints the URL, the admin token and the revision of the spec.
 
 The spec has the URL, the version of this binary as it reports it, and the
@@ -627,9 +627,10 @@ of the SSH connection ([The audit trail](audit.md)).
 The command makes a root span `cluster.apply`, and `reset` makes
 `cluster.reset`. The SSH connection to each host is a child span `cluster.dial`.
 It has `osapi.host` and `osapi.jump_hosts`, the addresses of the jump hosts. It
-also has `osapi.ssh_agent`, true when the SSH agent gives the keys. When the SSH
-agent gives no keys, `osapi.ssh_agent_error` has the reason. Each command over
-SSH is a child span `cluster.ssh`, with `osapi.host`, `osapi.command` and
+also has `osapi.ssh_agent`, true when the command uses the SSH agent. It is
+false when no SSH agent is set, or when the SSH agent refuses to give its keys.
+For a refusal, `osapi.ssh_agent_error` has the reason. Each command over SSH is
+a child span `cluster.ssh`, with `osapi.host`, `osapi.command` and
 `osapi.exit_code`. No span has the standard input or output. A test fails when
 the join string or the admin token is an attribute. The write of the labels is a
 span `cluster.agent.labels` for each host, with `osapi.host`, `osapi.agent` and
