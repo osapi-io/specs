@@ -1622,11 +1622,11 @@ Verify adds these to the integration suite:
   `ubuntu-latest` runner has no `/dev/kvm`, CI has no SELinux host, and the lab
   stays the only one.
 
-| Evidence                                                           | Where the suite reads it                                                                                                 | What it points to                                                              |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| A root step that the broker refused                                | the chain of the job, which `noFailedSteps` reads                                                                        | the call or the step that the reason names                                     |
-| A call or a step whose unit failed, such as exit 226 (`NAMESPACE`) | the error of the root step                                                                                               | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
-| A denial of the policy of the agent, during the example            | `ausearch -m avc` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
+| Evidence                                                           | Where the suite reads it                                                                                                          | What it points to                                                              |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| A root step that the broker refused                                | the chain of the job, which `noFailedSteps` reads                                                                                 | the call or the step that the reason names                                     |
+| A call or a step whose unit failed, such as exit 226 (`NAMESPACE`) | the error of the root step                                                                                                        | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
+| A denial of the policy of the agent, during the example            | `ausearch -m AVC,USER_AVC` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
 
 The SELinux VMs are in the job, not on a self-hosted runner, because the
 repository is public. A self-hosted runner runs the code of a pull request on a

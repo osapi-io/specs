@@ -229,7 +229,7 @@ Each URL of a list has the same scheme, and `tls://` goes with
 `tls.enabled: true`. A URL has no user and no password, because the credentials
 are in `auth`. The rule `urls` of `osapi config validate` refuses a list that
 does not agree. Its error names the host, never the credentials.
-`bus.ConnectionOptions` gives the list to nats-client v1.11.0 as `Options.URLs`,
+`bus.ConnectionOptions` gives the list to nats-client v1.12.0 as `Options.URLs`,
 in place of `Host` and `Port`
 ([nats-client](../nats-client/README.md#the-servers-of-a-connection)). With a
 `ca_file`, the check of the certificate of each server uses `server_name`, or

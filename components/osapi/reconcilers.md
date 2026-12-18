@@ -625,16 +625,18 @@ NATS permissions writes its local entry, `natsauth.update`. Its user is the user
 of the SSH connection ([The audit trail](audit.md)).
 
 The command makes a root span `cluster.apply`, and `reset` makes
-`cluster.reset`. The SSH connection to each host is a child span `cluster.dial`,
-with `osapi.host` and `osapi.jump_hosts`, the addresses of the jump hosts. Each
-command over SSH is a child span `cluster.ssh`, with `osapi.host`,
-`osapi.command` and `osapi.exit_code`. No span has the standard input or output.
-A test fails when the join string or the admin token is an attribute. The write
-of the labels is a span `cluster.agent.labels` for each host, with `osapi.host`,
-`osapi.agent` and `osapi.changed`. The SDK carries the trace. The write of the
-spec is the child span `cluster.spec.write`, with `osapi.cluster.revision`. The
-HTTP request of the SDK is its child. The routes of the object store and of the
-Cluster spec write an audit entry for each write.
+`cluster.reset`. The SSH connection to each host is a child span `cluster.dial`.
+It has `osapi.host` and `osapi.jump_hosts`, the addresses of the jump hosts. It
+also has `osapi.ssh_agent`, true when the SSH agent gives the keys. When the SSH
+agent gives no keys, `osapi.ssh_agent_error` has the reason. Each command over
+SSH is a child span `cluster.ssh`, with `osapi.host`, `osapi.command` and
+`osapi.exit_code`. No span has the standard input or output. A test fails when
+the join string or the admin token is an attribute. The write of the labels is a
+span `cluster.agent.labels` for each host, with `osapi.host`, `osapi.agent` and
+`osapi.changed`. The SDK carries the trace. The write of the spec is the child
+span `cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of
+the SDK is its child. The routes of the object store and of the Cluster spec
+write an audit entry for each write.
 
 #### The labels in the signed config
 

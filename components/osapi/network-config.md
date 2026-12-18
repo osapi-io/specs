@@ -289,8 +289,8 @@ program of the family. Thus the pending flow, the put back and the records are
 the same on each family. When the last part of an interface goes, the provider
 removes the keyfile and loads its path again. NetworkManager then drops the
 profile, removes a dummy that the profile made, and connects the interface with
-its next profile. A mutex holds one change at a time on the host, as `applying`
-does in the netplan provider.
+its next profile. The mutex `applying` of the shared netconfig code holds one
+change at a time on the host, for each provider.
 
 The provider declares:
 
