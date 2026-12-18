@@ -8,10 +8,11 @@ controllers of Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
 The framework, the reconciler DSL, `osapi client reconciler`,
-[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and eight
+[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and nine
 reconcilers are built. The reconcilers are `hostname`, `revocation`,
-`conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`
-and `keycache`. Cluster is not built.
+`conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`,
+`keycache` and `cluster`. The install of NATS and the controller on two hosts
+(osapi-io/osapi#1991) is not built.
 
 ## Why a framework
 
@@ -190,10 +191,10 @@ status and has the same three actions (osapi-io/osapi#2109).
 ## Cluster, the first new reconciler
 
 Cluster owns the hosts of an osapi install, and what each host runs. Its desired
-state is the spec that `osapi cluster apply -f` puts in a bucket of the
-controller. The spec names each host, its roles (`nats`, `controller` and
-`agent`), its labels, the version of osapi, and the behaviors of its enabled
-list. [osapi cluster apply](#osapi-cluster-apply) shows the file.
+state is the spec that `osapi cluster apply --file` puts in a bucket of the
+controller (osapi-io/osapi#1956). The spec names each host, its roles (`nats`,
+`controller` and `agent`), its labels, the version of osapi, and the behaviors
+of its enabled list. [osapi cluster apply](#osapi-cluster-apply) shows the file.
 
 Cluster works only through an agent. A host with no agent has no path for a job,
 and no key for a sealed secret. Thus a new host gets its first agent from
@@ -340,8 +341,8 @@ as for each bucket of osapi.
 ### A reconcile of a host
 
 The Cluster reconciler is in `internal/reconcilers/cluster/`. Its fix is
-`install update` through the controller, which osapi-io/osapi#2264 builds. Its
-definition has these parts:
+`install update` through the controller (osapi-io/osapi#2264). Its definition
+has these parts:
 
 - **Name and kind.** `cluster`, of the kind `Cluster`.
 - **Key.** The bare machine ID of a host of the spec. Each source maps its key
@@ -363,6 +364,7 @@ The framework gets three additions for this reconciler:
   maps to the machine ID of each host with an agent, and `accepted.<id>` maps to
   `<id>`. A delete maps with no value.
 - `reconciler.Buckets()` gets `cluster`, so `Validate` takes a watch of it.
+  `osapi dsl reconciler list` and `get` show a mapped watch as mapped.
 - A key of a source that names no mapping is the changed key, as now. A key that
   a map gave is not a key of a bucket. Thus the framework never forgets it, and
   the handler decides. A handler returns `Result{Forget: true}` for such a key
@@ -370,9 +372,10 @@ The framework gets three additions for this reconciler:
 
 A reconcile of a key does these steps:
 
-1. It reads the spec. A machine ID that is not in the spec goes: the handler
-   returns `Result{Forget: true}`, and the framework removes the key and its
-   result. The first build removes nothing from the host.
+1. It reads the spec. With no spec, or a machine ID that is not in the spec, the
+   key goes. The handler returns `Result{Forget: true}`, and the framework
+   removes the key and its result. The first build removes nothing from the
+   host. An external host has no machine ID, so no key names it.
 2. It finds the admitted agent with that machine ID in the registry. A host with
    no admitted agent requeues after one minute, because `osapi cluster apply`
    installs it.
@@ -454,12 +457,12 @@ The owner decided these on 12 December 2026:
 
 ### osapi cluster apply
 
-osapi-io/osapi#2266 built the bootstrap over SSH, and osapi-io/osapi#2269 the
-binaries for another OS or CPU. The write of the spec waits for the Cluster
-reconciler (osapi-io/osapi#2267). `osapi cluster apply --file <file>` puts an
-agent on each host of the file that has none, over SSH. Then it writes the spec
-to the controller. SSH is the path only before a host has an agent. After that,
-the reconciler works through the agent. The model is k0sctl.
+osapi-io/osapi#2266 built the bootstrap over SSH, osapi-io/osapi#2269 the
+binaries for another OS or CPU, and osapi-io/osapi#2267 the write of the spec.
+`osapi cluster apply --file <file>` puts an agent on each host of the file that
+has none, over SSH. Then it writes the spec to the controller. SSH is the path
+only before a host has an agent. After that, the reconciler works through the
+agent. The model is k0sctl.
 
 ```yaml
 url: https://ops.example.com
@@ -500,21 +503,32 @@ The command runs on the computer of a person, in this order:
    `tracing` endpoint of the file, as `--privileged` and `--tracing`. The join
    string goes on the standard input of the session. It never goes in a file, an
    argument or a log.
-6. On each host, it enables `install` with
-   `sudo osapi agent privileged enable --name install`. Then it reads the
-   machine ID of the host, as its agent has it, with
-   `sudo osapi pki key get --name agent --json`. That command gets the field
-   `machine_id`, which its admit command already names.
-7. It uploads the binary of each platform of the hosts to the object store, with
-   the admin token. Each upgrade of the reconciler reads it there.
-8. It writes the spec with `PUT /api/cluster`, with the admin token
-   ([The route](#the-route)). First it reads the revision with
-   `GET /api/cluster`, or uses 0 when there is no spec. The spec has no `ssh`
-   block: the controller does not connect to a host.
+6. On each host with an agent, it enables `install` with
+   `sudo osapi agent privileged enable --name install`. Each run does this,
+   because an install with `--privileged` replaces the enabled list. Then it
+   reads the machine ID of the agent with
+   `sudo osapi pki key get --name agent --json`, which gives `machine_id`. The
+   agent makes its key at its first start, so the command asks again until the
+   wait ends.
+7. It uploads the binary of each platform to the object store as
+   `osapi-<version>-<os>-<arch>`, with the admin token. Each upgrade of the
+   reconciler reads it there. A stored binary with the same SHA-256 needs no
+   upload, and a stored binary of that name with a different content is
+   replaced. The first upload waits for the controller, which starts after its
+   install.
+8. It writes the spec with `PUT /api/cluster`, through `Cluster.Update` of the
+   SDK ([The route](#the-route)). First it reads the revision with
+   `GET /api/cluster`, and a 404 is revision 0. A 409 reads the revision again,
+   and writes one more time. The read and the write wait for the controller, as
+   the uploads do.
 9. It prints the URL, the admin token and the revision of the spec.
 
-Steps 6 to 8 wait for osapi-io/osapi#2267. Until then, the command prints the
-URL, the admin token and the state of each host after step 5.
+The spec has the URL, the version of this binary as it reports it, and the
+binary of each platform. Each host has its address, its machine ID, its roles,
+its labels and its enabled list. The enabled list is `install`, then the
+`privileged` behaviors of the file. An external host has its roles, and no
+machine ID and no enabled list. The spec has no `ssh` block, because the
+controller does not connect to a host. It has no `config`.
 
 The computer of the person often has a different OS or CPU from the host. Thus
 `binaries` of the file maps `linux/amd64` or `linux/arm64` to a path. The
@@ -554,18 +568,18 @@ on each other host. The install restarts each component whose binary changed. It
 sets the labels and the tracing in the config file of the agent
 ([A second run](install.md#a-second-run)). The command reads the config of the
 agent over SSH. An admission record has the hostname of an agent, not the
-address of the file, so the controller cannot tell it. After
-osapi-io/osapi#2267, the second run writes the spec again, and the reconciler
-upgrades and fixes each host through its agent. A run also writes the labels in
-the config that the controller signs
+address of the file, so the controller cannot tell it. The second run writes the
+spec again, and the reconciler upgrades and fixes each host through its agent. A
+run also writes the labels in the config that the controller signs
 ([The labels in the signed config](#the-labels-in-the-signed-config)). For a new
 build, it signs the NATS permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
 A host of the file can have `external`, with the absolute paths of its binary
-and of the config of its controller. Only the host of the controller can have
-it. The hub of the lab is such a host. It is a Mac, where launchd runs NATS and
-the controller. `osapi install` runs only on Linux with systemd.
+and of the config of its controller. The paths are on the computer that runs
+`apply`. Only the host of the controller can have `external`. The hub of the lab
+is such a host. It is a Mac, where launchd runs NATS and the controller.
+`osapi install` runs only on Linux with systemd.
 
 ```yaml
   - address: hub.example.com
@@ -573,10 +587,20 @@ the controller. `osapi install` runs only on Linux with systemd.
     external: { binary: /opt/osapi/bin/osapi, config: /opt/osapi/hub.yaml }
 ```
 
-`apply` installs nothing on an external host, and runs no `sudo` there. It makes
-the admin token and each join token with that binary and that config, as the
-user of the file. The host needs no agent. In the spec, the host is
-`external: true`.
+`apply` installs nothing on an external host, and does not connect to it. It
+runs the commands of that host on its own computer, with `sh -c`, with no SSH
+and no `sudo`. It makes the admin token and each join token with that binary and
+that config. It also reads the certificate of the API there. The host needs no
+agent. In the spec, the host is `external: true`. The owner decided this in
+osapi-io/osapi#1956.
+
+Thus one `ssh` user of the file reaches each other host, such as `admin` on each
+VM of the lab. `apply` reaches the URL of the controller from its own computer.
+`localShell` is the shell of that computer. It gives the output and the exit
+code of a command as a shell over SSH gives them. It runs `sh -c` through
+`internal/exec`, so a command gets its timeout and its log. The log has the
+command line and not the output, so it holds no token. A command of an external
+host has no standard input.
 
 `osapi cluster reset --file <file>` runs `sudo -n osapi uninstall --purge` over
 SSH on each host. It does the agents first, and the host of the controller last.
@@ -606,8 +630,8 @@ input or output. A test fails when the join string or the admin token is an
 attribute. The write of the labels is a span `cluster.agent.labels` for each
 host, with `osapi.host`, `osapi.agent` and `osapi.changed`. The SDK carries the
 trace. The write of the spec is the child span `cluster.spec.write`, with
-`osapi.cluster.revision` (osapi-io/osapi#2267). The HTTP request of the SDK is
-its child.
+`osapi.cluster.revision`. The HTTP request of the SDK is its child. The routes
+of the object store and of the Cluster spec write an audit entry for each write.
 
 #### The labels in the signed config
 
@@ -637,9 +661,10 @@ restarts after a new build. A 4xx ends it at once.
 The client of the controller is the SDK, with the URL of the file and the admin
 token that `apply` makes. For an `https` URL, it trusts only one certificate.
 The host of the controller reports its fingerprint with
-`osapi pki cert get --name api --json` over SSH, which `known_hosts` checks.
-Thus a self-signed controller works, and the computer of the person needs no CA
-file. A different certificate stops the run, and so does a 4xx.
+`osapi pki cert get --name api --json` over SSH, which `known_hosts` checks. An
+external host reports it on the computer that runs `apply`. Thus a self-signed
+controller works, and the computer of the person needs no CA file. A different
+certificate stops the run, and so does a 4xx.
 
 #### The NATS permissions of a new build
 
