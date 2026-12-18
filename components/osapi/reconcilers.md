@@ -410,8 +410,10 @@ other route shows the state of a host.
 
 - The middleware of the API writes the entry of each request: `GetCluster` and
   `PutCluster`, with the user of the token. The entry of a `PUT` has the summary
-  of its form, as each write has. The spec has no secret, so the summary has
-  nothing to replace.
+  of its form, as each write has. The middleware makes the summary before the
+  route refuses a plaintext value of a key with a secret. Thus the summary puts
+  `[redacted]` in place of each such value, and keeps a `secret://` reference
+  ([Redaction](audit.md#redaction-is-a-denylist-and-that-is-the-thing-to-watch)).
 - `Fix` writes the entry of each run of `install update`, with the principal
   `reconciler:cluster` and the machine ID as the target.
 - The store opens the span `cluster.get` or `cluster.update` under the span of

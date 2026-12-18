@@ -142,26 +142,44 @@ recursively. If the lowercase name of a field is on this list, it replaces the
 value with `[redacted]`:
 
 ```
-password    password_hash   passwordhash   secret
-token       private_key     privatekey     key_data
-stdin       content         authorization
+password         password_hash   passwordhash    secret
+token            private_key     privatekey      key_data
+stdin            content         authorization   nats_keys
+controller_keys  agent_keys
 ```
 
-There are eleven names.
+There are fourteen names.
 
 `stdin` and `content` connect to other parts. [Running commands](exec.md) uses
 `stdin` to keep a secret out of the arguments of a command. `content` is a file
 body for the deployer. Without the list, osapi stores all of the two.
 
+`nats_keys`, `controller_keys` and `agent_keys` are the maps of config keys of
+the request of `install update`. osapi redacts each value in them. They do not
+have the type `secret.Value`, because osapi resolves a `secret.Value`, and the
+config keeps each reference as a reference.
+
 A behavior adds to the list, and you do not edit the list. Also, osapi redacts
 each input field of type `secret.Value`, of each behavior and each endpoint
-group, by name. A `secret://` reference in a redacted field stays, so the entry
-shows which secret the request used. [Secrets](dsls.md#secrets) describes this.
-The fixed list is for the hand-written domains.
+group, by name. Examples are `nats_auth`, `vault_key` and `signing_key` of
+`install`. The fixed list is for the hand-written domains.
 
-The arguments of command exec and shell can hold any text, also a secret. A
-design, not built, keeps only their length and SHA-256. It uses the tag
-`audit:"digest"`, which the summary finds by the operation of the request
+osapi also redacts the value of each secret key of the config, by the name of
+the key, at each level of the body. An example is
+`controller.client.security.bearer_token` in `config.controller` of a Cluster
+spec. The route refuses a plaintext value of such a key, but the middleware
+makes the summary before the route runs.
+
+A `secret://` reference in a redacted field stays, so the entry shows which
+secret the request used. [Secrets](dsls.md#secrets) describes this.
+
+The `args` of command exec and the `command` of command shell can hold any text,
+also a secret. Thus the summary keeps only their length and SHA-256, in the form
+`(<length> bytes, sha256 <hex>)`. The two fields have the tag `audit:"digest"`,
+as the `command` of a Docker container has. The summary finds the tagged fields
+by the method and the route of the request, from `behavior.DigestFields()`. It
+does not find them by the name, because the `command` of exec is the program,
+which the summary keeps
 ([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
 
 **osapi stores a field that is not on the list as it came.**
@@ -172,7 +190,7 @@ field with a secret the type `secret.Value`. The other direction has a guard.
 `TestSecretsAreTyped` in `internal/dslcheck` fails on a `string` input field of
 a DSL with a name on the list, unless its allowlist gives a reason.
 
-**Nothing leaks now, except the arguments of command exec and shell.**
+**Nothing leaks now.**
 
 The list covers each field with a secret in the request body of each domain:
 
@@ -181,9 +199,8 @@ The list covers each field with a secret in the request body of each domain:
 - The `key` of `node/user` is an SSH *public* key.
 - The `data` of `job` never gets to redaction. `Summarize` sees only a request
   body, and that field is in a response.
-- The `args` of command exec and the `command` of command shell are kept as they
-  came. A caller can put a secret in them, and the design above keeps only their
-  length and SHA-256.
+- The summary keeps only the length and the SHA-256 of the `args` of command
+  exec and the `command` of command shell.
 
 Thus, for each other field, this is a risk, not a defect. osapi-io/osapi#551
 records it.

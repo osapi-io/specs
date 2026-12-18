@@ -311,12 +311,12 @@ use, or each server announces its own name with `client_advertise`.
 
 ### The replicas of each stream and bucket
 
-Each stream and bucket that osapi makes has a `replicas` setting: twelve
+Each stream and bucket that osapi makes has a `replicas` setting: thirteen
 settings under `nats`, such as `nats.registry.replicas`. `nats.replicas` is the
-default of each one that sets none, and its own setting wins. The twelve keys
+default of each one that sets none, and its own setting wins. The thirteen keys
 have no default of their own, and their doc says "empty is nats.replicas".
 `nats.replicas` is 1 by default, and the validator takes 1 to 5. The default is
-one setting, because an admin who forgets one of twelve makes a bucket that
+one setting, because an admin who forgets one of thirteen makes a bucket that
 stops with one server. Nothing shows that bucket until its server stops.
 
 The default applies when the config loads. Thus each place that makes a bucket
