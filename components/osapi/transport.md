@@ -321,8 +321,8 @@ stops with one server. Nothing shows that bucket until its server stops.
 
 The default applies when the config loads. Thus each place that makes a bucket
 gets it. These places are `osapi nats setup`, the connection of a controller or
-an agent, and four buckets of the controller: audit, file, enrollment and
-reconcile.
+an agent, and five buckets of the controller. The five are audit, file,
+enrollment, reconcile and cluster.
 
 One server refuses more than one replica:
 
