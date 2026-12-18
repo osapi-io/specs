@@ -380,13 +380,50 @@ the agent and NATS use one copy. NATS keeps the next key as
 `controller.next.pub`, and follows the record every 10 seconds while its
 heartbeat runs. Each change of a key file has a span. NATS keeps its audit entry
 through `audit.Pending`, with the actor `system`, the user `nats` and the file,
-and never the key. On two hosts, the controller sends its key to NATS.
-`controllerkey.Follower.Take` keeps the key that the controller sends as the
-current key, in `controller.pub` (osapi-io/osapi#2105). It refuses a key that is
-not an Ed25519 public key. The write has the span and the audit entry
-`controller_key.take`, with the fingerprint of the key and never the key. The
-NATS join of the controller sends the key, with its credential of one use
-(osapi-io/osapi#1991). That join is not built, so `Take` has no caller yet.
+and never the key.
+
+A controller on a different host from NATS gives NATS its public key one time
+(osapi-io/osapi#2105). It sends the key with a NATS credential of one use, which
+expires after 10 minutes. The owner decided this on 12 December 2026. The
+request is on `<namespace>.controller.key`, and NATS answers on the inbox of the
+credential, `_INBOX_ck_<user>`. The user of the credential can publish that
+subject and subscribe its own inbox, and nothing else. The operator of osapi has
+a third scoped signing key for it, `controller-key-signing.nk`. The controller
+gets it through `controller.join.controller_key_signing_key_file`.
+`osapi nats auth operator update` makes it for a setup that has none.
+
+`controllerkey.Taker` answers the request in a span `controller_key.request`. It
+takes the key only when each of these is true:
+
+- NATS runs in operator mode.
+- A key of the account signed the JWT of the credential: the scoped signing key
+  `controller-key-signing.nk`, or a key with those permissions and no others.
+- The JWT has an expiry that has not passed.
+- The user nkey of the credential signed the request.
+- The credential sent no key before.
+
+NATS keeps the ID of each used credential in `controller-key.used` until it
+expires, before it takes the key. It refuses when it cannot keep the ID. It
+refuses each other sender, and the reply says why. A take and a pass of the
+followers run one at a time.
+
+`Follower.Take` keeps the key as the next key, `controller.next.pub`, in place
+of a next key that NATS had (osapi-io/osapi#1991). It keeps the current key, so
+NATS still takes the records that the current key signs. The current key then
+signs the rotation to the taken key, as in each rotation
+([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
+The new controller can send its key before the controller that moves writes that
+record. Thus `Take` writes the time of the take in `controller.next.pub.taken`.
+A taken key waits at most one hour, `TakeGrace`, for a record that names a
+rotation, also after a restart. After that, it goes with
+`controller_key.next.drop`.
+
+The take writes the audit entry `controller_key.take`. When a rotation record
+names a taken key, the endorsement writes `controller_key.next.endorse`. Each
+entry has the fingerprint of the key and the machine, and never the key. No span
+and no entry holds the JWT of the credential or the seed of its user. The
+controller side, which mints the credential and seals it to the agent of the new
+host, is not built (osapi-io/osapi#1991).
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
@@ -595,7 +632,8 @@ With no `resolver_file` it makes these at its first start, in `nats-auth` of
 - the operator
 - the account
 - a credential for each role
-- the two scoped signing keys
+- the three scoped signing keys: of the agents, of the join, and of the key of a
+  controller
 
 A controller or an agent on the same host uses them with no setting.
 
