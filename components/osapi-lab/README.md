@@ -270,7 +270,7 @@ steps one time, before the first deploy of the design:
 2. Look at the grants of the policy file. The default grant lets each device
    connect to each other device. It is sufficient, but the VMs then reach each
    device of the tailnet. If you have other devices there, remove the default
-   grant and add these three:
+   grant and add these four:
 
    ```jsonc
    "hosts": {"lab-mac": "192.0.2.1"},  // the tailnet address of the Mac
@@ -278,12 +278,19 @@ steps one time, before the first deploy of the design:
      {"src": ["tag:osapi-lab"], "dst": ["tag:osapi-lab"], "ip": ["*"]},
      {"src": ["autogroup:member"], "dst": ["tag:osapi-lab"], "ip": ["*"]},
      {"src": ["tag:osapi-lab"], "dst": ["lab-mac"], "ip": ["tcp:4317"]},
+     {"src": ["autogroup:member"], "dst": ["autogroup:member"], "ip": ["*"]},
    ]
    ```
 
-   The third grant is for the traces that go to Jaeger. Your machine also
-   connects to the Mac, on port 22 for SSH and on port 16686 for the UI of
-   Jaeger. Keep the grant that permits this.
+   The third grant is for the traces that the VMs send to Jaeger.
+
+   The fourth grant is for your machine and the Mac, because each connects to
+   the other. Your machine uses SSH, the UI of Jaeger and, for the traces of
+   osapi-mcp, port 4317. In the lab of today, it also uses the API and NATS on
+   the Mac. The Mac connects to osapi-mcp on your machine, when `just mcp` tests
+   the path. This grant applies to each machine on which a person signed in to
+   Tailscale. Thus sign in on the Mac, and do not give it a tag. The VMs have a
+   tag, so this grant gives them no access.
 
 3. Open DNS. Turn on MagicDNS, because the cluster file has the MagicDNS name of
    each VM. Then turn on HTTPS certificates, because `hub-1` gets its
@@ -754,6 +761,8 @@ time. These are the connections:
  your machine ───────────────────────── :22 ──► each VM           just ssh, osapi cluster apply
  the agent of each VM ─────────────── :4222 ──► osapi-lab-hub-1
  each VM ──────────────────────────── :4317 ──► the Mac           Jaeger, Tart, Packer
+ your machine ────────── :22, :4317, :16686 ──► the Mac           SSH, Jaeger
+ the Mac ──────────────────────────── :8765 ──► your machine      osapi-mcp
 ```
 
 Packer installs only the package of Tailscale. An image has no auth key and no
