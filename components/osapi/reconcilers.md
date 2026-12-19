@@ -542,7 +542,8 @@ binary of each platform. Each host has its address, its machine ID, its roles,
 its labels and its enabled list. The enabled list is `install`, then the
 `privileged` behaviors of the file. An external host has its roles, and no
 machine ID and no enabled list. The spec has no `ssh` block, because the
-controller does not connect to a host. It has no `config`.
+controller does not connect to a host. It has no `config`
+([Three parts that are not built](#three-parts-that-are-not-built)).
 
 The computer of the person often has a different OS or CPU from the host. Thus
 `binaries` of the file maps `linux/amd64` or `linux/arm64` to a path. The
@@ -714,6 +715,65 @@ the SHA-256 of the build to `signed-with`. A run that stops between the copy and
 the install signs at its next run. Each read and write in `nats-auth` runs as
 `osapi-nats`. A new host has no keys before its install, so `apply` only writes
 `signed-with`. An external host signs itself, as the lab does.
+
+#### Three parts that are not built
+
+osapi-io/osapi#1955 builds these three parts. The design of
+[the hub VM of the lab](../osapi-lab/README.md#on-the-hub) needs each one.
+
+**The client config.** `apply` writes the config of the CLI, so that the next
+`osapi client` command reaches the new controller. The file is `osapi.yaml` in
+the directory of the cluster file:
+
+```yaml
+controller:
+  client:
+    url: https://ops.example.com
+    tls: { fingerprint: "SHA256:<64 hex digits>" }
+    security: { bearer_token: <the admin token> }
+```
+
+`fingerprint` is a new key. With it, the client trusts only the certificate that
+has this fingerprint, and does not read the roots or `ca_file`. Thus a
+self-signed controller needs no CA file on the computer of the person. The cost
+is that a new certificate of the API needs a new run of `apply`.
+
+`apply` already reads the fingerprint from the host of the controller, for its
+own connection. The file has the mode 0600, because it has the admin token. A
+file that is there keeps its other keys. The write is the span
+`cluster.client.write`, with the path of the file and no token. It writes no
+audit entry, as the SSH steps write none.
+
+**The tracing in the Cluster spec.** Each install gets the `tracing` of the
+file, but the spec does not have it. The reconciler writes each config from the
+spec, so its first run removes the tracing. With this part, `apply` puts the
+tracing in `config` of the spec, as the `telemetry.tracing` keys of each
+component. The values are those that the install wrote. Thus the first reconcile
+changes no file.
+
+**A `config` in the cluster file.** It has the form of `config` in
+[the Cluster spec](#the-cluster-spec), and `apply` puts it in the spec:
+
+```yaml
+config:
+  nats:
+    nats.server.tls.cert_file: /etc/osapi/tls/nats.crt
+    nats.server.tls.key_file: /etc/osapi/tls/nats.key
+  controller:
+    controller.pki.delete_after: 24h
+```
+
+`apply` checks the keys with `clusterspec.KeyProblems`, as the route does,
+before it connects to a host. It refuses a `telemetry.tracing` key when the file
+also has `tracing`, so each value has one source.
+
+The install of `apply` does not set these keys. A component gets them at the
+first reconcile of its host. The install keeps a config that is there
+([A second run](install.md#a-second-run)). Thus a key that a component needs at
+its first start goes in its config file before the first `apply`.
+
+The doc of `--file`, the reference of the config and the `osapi-operations`
+skill name each part in the change that builds it.
 
 #### What a user learns without the source
 

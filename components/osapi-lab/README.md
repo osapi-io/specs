@@ -661,12 +661,11 @@ osapi-io/osapi-lab#126). `hub-1` is a VM of Ubuntu with the roles `nats`,
 NATS operator, the keys and the JetStream store. A new `hub-1` is a new cluster.
 
 [`osapi cluster apply`](../osapi/reconcilers.md#osapi-cluster-apply) installs
-and updates osapi on each VM. The design needs three parts of it that are not
-built (osapi-io/osapi#1955):
-
-- the client config that it writes beside the cluster file
-- the tracing of the cluster file in the Cluster spec
-- a `config` in the cluster file, for [the certificate](#the-certificate)
+and updates osapi on each VM. The design needs the client config, the tracing in
+the Cluster spec, and a `config` in the cluster file for
+[the certificate](#the-certificate).
+[Three parts that are not built](../osapi/reconcilers.md#three-parts-that-are-not-built)
+has their design.
 
 #### What goes and what stays
 
