@@ -782,7 +782,7 @@ its first start, and refuse the next one. Before the first `apply`:
   keys, and the reconciler keeps those of the host.
 
 A new host has no config of the agent before the first `apply`. `apply` gives no
-join token to a host that has `/etc/osapi/agent.yaml`. The install refuses a
+join token to a host that has `/etc/osapi/osapi.yaml`. The install refuses a
 config of the agent with no join string and no NATS settings of its own
 ([A second run](install.md#a-second-run)). Thus an agent gets its keys of
 `config` only at the first reconcile.
