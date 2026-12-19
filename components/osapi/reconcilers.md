@@ -757,8 +757,7 @@ changes no file.
 ```yaml
 config:
   nats:
-    nats.server.tls.cert_file: /etc/osapi/tls/nats.crt
-    nats.server.tls.key_file: /etc/osapi/tls/nats.key
+    nats.server.metrics.enabled: false
   controller:
     controller.pki.delete_after: 24h
 ```
@@ -768,9 +767,24 @@ before it connects to a host. It refuses a `telemetry.tracing` key when the file
 also has `tracing`, so each value has one source.
 
 The install of `apply` does not set these keys. A component gets them at the
-first reconcile of its host. The install keeps a config that is there
-([A second run](install.md#a-second-run)). Thus a key that a component needs at
-its first start goes in its config file before the first `apply`.
+first reconcile of its host. The install keeps a config that is there, and adds
+no key to it ([A second run](install.md#a-second-run)). Thus a key that a
+component needs at its first start goes in its config file before the first
+`apply`. That file also has each key that the install writes. The key goes in
+`config` too, because the reconciler writes the config from the spec.
+
+A certificate of the operator for NATS is such a key, although NATS starts
+without it. A cluster that gets it only from `config` stops at the first
+reconcile. The controller and the agents trust the certificate that NATS made at
+its first start, and refuse the next one. Before the first `apply`:
+
+- `/etc/osapi/nats.yaml` has `nats.server.tls.cert_file` and
+  `nats.server.tls.key_file`, as `config` has them. The user `osapi-nats` can
+  read the key.
+- `/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
+  certificate names. For a CA that the system does not trust, it has
+  `controller.nats.tls.ca_file` too. `config` refuses these keys, and the
+  reconciler keeps those of the host.
 
 The doc of `--file`, the reference of the config and the `osapi-operations`
 skill name each part in the change that builds it.

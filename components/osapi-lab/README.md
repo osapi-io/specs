@@ -837,7 +837,7 @@ NATS needs the certificate at its first start, before there is a spec. So for a
 new `hub-1`, the run writes `/etc/osapi/nats.yaml` and
 `/etc/osapi/controller.yaml`, and the install keeps them
 ([A second run](../osapi/install.md#a-second-run)). They have what the install
-writes, the tracing and the keys of `config`. `controller.nats.host` is the
+writes, the tracing and the keys of `config`. `controller.nats.urls` has the
 tailnet name, because the certificate does not name `localhost`. The reconciler
 keeps that key.
 
