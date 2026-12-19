@@ -510,12 +510,24 @@ type from a table of labels, as the paths of `/etc` get theirs from `etcLabels`.
 A path with no label stops `go generate`.
 
 The AppArmor renderer writes the profile `osapi-agent`, with
-`<abstractions/base>` and a rule for each rule of the model. Each renderer also
-gives the list of the rules of the model that it wrote. A test makes the model
-from `behavior.All()` and the collectors. For each platform, it fails when the
-list of a renderer is not equal to the model. Thus the two policies cannot let
-the agent do different things. `go generate` writes both to
-`internal/behaviors/all/gen/`.
+`<abstractions/base>` and a rule for each rule of the model. AppArmor checks the
+run of a program at the file that a link names. Thus the `run` of a program that
+is a link also gets a rule for that file, from `apparmorLinks`. On Ubuntu 26.04,
+`uname`, `id` and `df` of `/usr/bin` are links to files of uutils or of GNU
+coreutils.
+
+After `<abstractions/base>`, the profile has
+`signal (send) peer=osapi-agent//&unconfined`. That label is the profile stacked
+on unconfined. On a host such as Ubuntu 26.04, the agent and each program that
+it runs have it. `<abstractions/base>` lets a profile send a signal only to its
+own label. Without the rule, AppArmor refuses the `SIGURG` of the Go runtime,
+and the `SIGKILL` with which the agent stops a program.
+
+Each renderer also gives the list of the rules of the model that it wrote. A
+test makes the model from `behavior.All()` and the collectors. For each
+platform, it fails when the list of a renderer is not equal to the model. Thus
+the two policies cannot let the agent do different things. `go generate` writes
+both to `internal/behaviors/all/gen/`.
 
 The two policies enforce (osapi-io/osapi#2079). Thus the kernel refuses each
 access that a declaration does not have. It records most refusals. SELinux does
