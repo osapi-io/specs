@@ -914,16 +914,29 @@ runs. In the other store it stays admitted until `controller.pki.delete_after`.
 
 #### The move to hub-1
 
-One test VM joins the tailnet first, while the lab of today still runs. Your
-machine opens SSH to its tailnet name, and the VM connects to port 4317 of the
-Mac. Thus an error in the key or in the policy shows before the move changes
-anything.
+The run makes `hub-1` and a test VM first, while the lab of today still runs.
+`hub-1` has its own tailnet address. Thus its ports 4222 and 8080 are not those
+of the Mac. The run does these steps:
 
-Then the run removes the launchd agents of NATS and the controller from the Mac.
-It clones each VM one time, `debian-lts` too, so that each agent joins the new
-hub. The new hub starts empty. The old store stays in `~/.osapi-lab` on the Mac
-until `just teardown` deletes it. To go back, stop `hub-1`, check out the commit
-of osapi-lab before the move, and run `just rebuild`.
+1. It clones `hub-1`, and clones the test VM from the image of `ubuntu-1`. It
+   joins both to the tailnet.
+2. It puts the certificate, the drop-ins and the two configs on `hub-1`.
+3. It runs `osapi cluster apply` with only `hub-1` and the test VM as the hosts.
+4. It waits until the agent of the test VM is `Ready`, and connects from the
+   test VM to port 4317 of the Mac.
+5. It removes the launchd agents of NATS and the controller from the Mac.
+6. It clones each other VM one time, `debian-lts` too, and runs
+   `osapi cluster apply` with each host of the lab. Thus each agent joins the
+   new hub.
+7. It deletes the test VM and its admission.
+
+Steps 1 to 4 use the key, `tailscale cert` and each grant of
+[the tailnet](#set-up-the-tailnet). If one of them fails, the run stops before
+it changes the lab of today.
+
+The new hub starts empty. The old store stays in `~/.osapi-lab` on the Mac until
+`just teardown` deletes it. To go back, stop `hub-1`, check out the commit of
+osapi-lab before the move, and run `just rebuild`.
 
 After the move, `just rebuild` with no name does not replace `hub-1`.
 `just rebuild hub-1` makes a new cluster, so it replaces each other VM too.
