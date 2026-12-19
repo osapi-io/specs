@@ -408,10 +408,10 @@ is off in each by default. There is no top-level block, and a block does not
 take a value from another block. Two shapes are used, each in `internal/config`
 with one function that builds its `tls.Config`:
 
-| Shape  | Keys                                                                                 | Blocks                                                                                                                                       |
-| ------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| server | `enabled`, `cert_file`, `key_file`                                                   | `controller.api.tls`, `nats.server.tls`, `controller.metrics.tls`, `agent.metrics.tls`, `nats.server.metrics.tls`                            |
-| client | `enabled`, `ca_file`, `cert_file`, `key_file`, `server_name`, `insecure_skip_verify` | `controller.client.tls` (the CLI), `controller.nats.tls`, `agent.nats.tls`, `telemetry.tracing.tls` (the OTLP exporter and the trace reader) |
+| Shape  | Keys                                                                                                | Blocks                                                                                                                                       |
+| ------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| server | `enabled`, `cert_file`, `key_file`                                                                  | `controller.api.tls`, `nats.server.tls`, `controller.metrics.tls`, `agent.metrics.tls`, `nats.server.metrics.tls`                            |
+| client | `enabled`, `ca_file`, `fingerprint`, `cert_file`, `key_file`, `server_name`, `insecure_skip_verify` | `controller.client.tls` (the CLI), `controller.nats.tls`, `agent.nats.tls`, `telemetry.tracing.tls` (the OTLP exporter and the trace reader) |
 
 Each server serves TLS by default (osapi-io/osapi#1413). The certificate of a
 server comes from one of two places:
@@ -428,7 +428,7 @@ server comes from one of two places:
   | Server                    | Files                                                                                    | Directory                |
   | ------------------------- | ---------------------------------------------------------------------------------------- | ------------------------ |
   | the API                   | `api.crt`, `api.key`, also for the hosts of `controller.api.url` and `controller.ui.url` | `controller.pki.key_dir` |
-  | the NATS server           | `nats.crt`, `nats.key`                                                                   | `nats.server.key_dir`    |
+  | the NATS server           | `nats.crt`, `nats.key`, also for the host of `nats.server.url`                           | `nats.server.key_dir`    |
   | the controller's metrics  | `controller-metrics.crt`                                                                 | `controller.pki.key_dir` |
   | the agent's metrics       | `agent-metrics.crt`                                                                      | `agent.pki.key_dir`      |
   | the NATS server's metrics | `nats-metrics.crt`                                                                       | `nats.server.key_dir`    |
@@ -441,18 +441,28 @@ by default everywhere.
 
 A client trusts the system's roots, and `ca_file` if it is set, such as the
 `api.crt` of a self-signed controller. A client of a server on the same host,
-with no `ca_file`, trusts that server's self-signed certificate.
-`config.TrustLocal` sets:
+with no `ca_file` and no `fingerprint`, trusts that server's self-signed
+certificate. `config.TrustLocal` sets:
 
 - the CLI's `ca_file` to `api.crt`, for an `https://` URL of `localhost` or a
   loopback address
 - the controller's and the agent's NATS `ca_file` to `nats.crt`, for a loopback
   NATS host
 
-A client on another host needs `ca_file`, or the pin of a join string.
-`cert_file` and `key_file` send a client certificate to a server that asks for
-one. A URL that starts with `https://` uses TLS without `enabled`. The OTLP
-endpoint has no scheme, so `telemetry.tracing.tls.enabled` decides for the
+`fingerprint` pins one certificate, as `SHA256:<hex>`, the form that
+`osapi pki cert get` gives. The client then trusts only that certificate. The
+pin replaces the roots, `ca_file` and the check of the name, and it wins over
+`insecure_skip_verify`. A server with a new certificate needs a new pin, and the
+error says so. A value in a different form stops the load of the config.
+`osapi cluster apply` writes the pin of the API in
+[the config of the CLI](reconcilers.md#the-config-of-the-cli).
+`tlspolicy.Pinned` makes each pin: this one, the one of `apply`, and the one of
+a join string.
+
+A client on another host needs `ca_file`, `fingerprint` or the pin of a join
+string. `cert_file` and `key_file` send a client certificate to a server that
+asks for one. A URL that starts with `https://` uses TLS without `enabled`. The
+OTLP endpoint has no scheme, so `telemetry.tracing.tls.enabled` decides for the
 exporter. Before osapi-io/osapi#1385 the exporter always connected in plain
 text.
 

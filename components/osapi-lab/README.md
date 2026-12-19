@@ -730,11 +730,11 @@ osapi-io/osapi-lab#126). `hub-1` is a VM of Ubuntu with the roles `nats`,
 NATS operator, the keys and the JetStream store. A new `hub-1` is a new cluster.
 
 [`osapi cluster apply`](../osapi/reconcilers.md#osapi-cluster-apply) installs
-and updates osapi on each VM. The design needs the client config, the tracing in
-the Cluster spec, and a `config` in the cluster file for
-[the certificate](#the-certificate).
-[Three parts that are not built](../osapi/reconcilers.md#three-parts-that-are-not-built)
-has their design.
+and updates osapi on each VM. The design uses
+[the config of the CLI](../osapi/reconcilers.md#the-config-of-the-cli) that the
+command writes, and
+[the config in the cluster file](../osapi/reconcilers.md#the-config-in-the-cluster-file)
+for [the certificate](#the-certificate).
 
 #### What goes and what stays
 
@@ -837,7 +837,7 @@ NATS needs the certificate at its first start, before there is a spec. So for a
 new `hub-1`, the run writes `/etc/osapi/nats.yaml` and
 `/etc/osapi/controller.yaml`, and the install keeps them
 ([A second run](../osapi/install.md#a-second-run)). They have what the install
-writes, the tracing and the keys of `config`. `controller.nats.host` is the
+writes, the tracing and the keys of `config`. `controller.nats.urls` has the
 tailnet name, because the certificate does not name `localhost`. The reconciler
 keeps that key.
 

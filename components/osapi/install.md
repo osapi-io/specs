@@ -25,9 +25,11 @@ beside its hostname and `localhost`.
 
 The host of the URL, on port 4222, is also where an agent reaches NATS with TLS.
 The install writes it as `controller.join.urls: [<url>]`, which each join string
-carries, and as `nats.server.url`. Health shows the URLs, and the install prints
-the URL of the UI at the end, with the command that makes the first admin token.
-`--url` with `--agent` refuses: an agent has no UI.
+carries, and as `nats.server.url`. Thus the self-signed certificate of NATS
+names that host too, and an agent on a different host accepts it by name. Health
+shows the URLs, and the install prints the URL of the UI at the end, with the
+command that makes the first admin token. `--url` with `--agent` refuses: an
+agent has no UI.
 
 ## The chain
 
@@ -136,7 +138,8 @@ not replace an edit, with two exceptions:
   none. Each other key stays, and a config whose labels agree stays byte for
   byte. Thus `osapi cluster apply` gives a host with an agent the labels and the
   tracing of the cluster file. The config of NATS and of the controller stay as
-  they are.
+  they are. `osapi agent privileged enable` and `disable` also run the install,
+  only for the units. That run keeps the config of the agent as it is.
 - `install update` with `managed`, which the Cluster reconciler sends, writes
   the config of each component from the spec again
   ([The config from the cluster](configuration.md#the-config-from-the-cluster),
@@ -164,7 +167,7 @@ too:
 - `nats-auth/agent.creds`, when the agent has no auth of its own, and
   `nats.server.auth` is operator mode with no `resolver_file`
 - `tls/nats.crt` as its `ca_file`, when the TLS of the agent is on with no
-  `ca_file`, and `nats.server.tls.cert_file` is empty
+  `ca_file` and no `fingerprint`, and `nats.server.tls.cert_file` is empty
 
 The agent runs as `osapi`, and it cannot read `nats-auth` or `tls`
 ([The files of each component](least-privilege.md#the-files-of-each-component)).
