@@ -253,6 +253,68 @@ each key of an agent first, and the VM stops at its `MaxAuthTries`.
 `BatchMode yes` makes a failed login exit at once, so a script never waits on a
 password prompt.
 
+### Set up the tailnet
+
+`hub-1` and each VM are on a Tailscale network, the tailnet, in the design of
+[the hub VM](#on-the-hub). That design is not built. The lab of today has only
+the Mac and your machine on the tailnet. An admin of the tailnet does these
+steps one time, before the first deploy of the design:
+
+1. Open Access controls in the admin console, and add the tag to the policy
+   file. Do this first, because a key can have only a tag that the file has.
+
+   ```json
+   "tagOwners": {"tag:osapi-lab": ["autogroup:admin"]}
+   ```
+
+2. Look at the grants of the policy file. The default grant lets each device
+   connect to each other device. It is sufficient, but the VMs then reach each
+   device of the tailnet. If you have other devices there, remove the default
+   grant and add these three:
+
+   ```jsonc
+   "hosts": {"lab-mac": "192.0.2.1"},  // the tailnet address of the Mac
+   "grants": [
+     {"src": ["tag:osapi-lab"], "dst": ["tag:osapi-lab"], "ip": ["*"]},
+     {"src": ["autogroup:member"], "dst": ["tag:osapi-lab"], "ip": ["*"]},
+     {"src": ["tag:osapi-lab"], "dst": ["lab-mac"], "ip": ["tcp:4317"]},
+   ]
+   ```
+
+   The third grant is for the traces that go to Jaeger. Your machine also
+   connects to the Mac, on port 22 for SSH and on port 16686 for the UI of
+   Jaeger. Keep the grant that permits this.
+
+3. Open DNS. Turn on MagicDNS, because the cluster file has the MagicDNS name of
+   each VM. Then turn on HTTPS certificates, because `hub-1` gets its
+   certificate with `tailscale cert`. Tailscale asks you to accept that a public
+   ledger shows the name of each machine that has a certificate.
+
+4. Open Settings, then Keys, and generate an auth key. Give it these values:
+
+   - the description `osapi-lab`
+   - reusable
+   - ephemeral
+   - an expiration of 90 days, which is the maximum
+   - the tag `tag:osapi-lab`
+   - pre-approved, if the tailnet has device approval. If it does not, the form
+     does not show this value.
+
+5. Copy the key. Then, in the checkout of osapi-lab on your machine, write it to
+   its file:
+
+   ```bash
+   (umask 077; mkdir -p .lab/secrets; pbpaste > .lab/secrets/tailscale_auth_key)
+   chmod 600 .lab/secrets/tailscale_auth_key
+   ```
+
+   `pbpaste` reads the clipboard of a Mac, so the key is not in the history of
+   the shell. `umask` applies only to a new file. Thus `chmod` sets the mode of
+   a file that is there.
+
+When the key expires, a VM that joined stays on the tailnet. A VM that must join
+cannot, until the file has a new key. Do steps 4 and 5 again.
+
 ## How a build reaches the fleet
 
 `just deploy` brings the fleet to your checkout. `lab.yml` runs its roles in
@@ -682,23 +744,21 @@ has their design.
 
 #### The tailnet
 
-macOS does not let two VMs of Tart connect to each other: `ifconfig bridge100`
-on the hub shows `PRIVATE` for the port of each VM. Thus each VM joins the
-tailnet, `hub-1` too, and the Mac relays no port:
+Each VM joins the tailnet, `hub-1` too, and the Mac relays no port
+([the reasons](#why-it-is-built-this-way)).
+[Set up the tailnet](#set-up-the-tailnet) has the steps that a person does one
+time. These are the connections:
 
 ```
  your machine ─────────── :22, :8080, :4222 ──► osapi-lab-hub-1   NATS, the controller, an agent
+ your machine ───────────────────────── :22 ──► each VM           just ssh, osapi cluster apply
  the agent of each VM ─────────────── :4222 ──► osapi-lab-hub-1
  each VM ──────────────────────────── :4317 ──► the Mac           Jaeger, Tart, Packer
 ```
 
-The controller sees the address of each caller, so `source_ip` of an audit entry
-is correct.
-
 Packer installs only the package of Tailscale. An image has no auth key and no
-node state, because clones with the same state are one machine to Tailscale.
-After each clone and each start, the run reaches the VM through the Mac and
-joins it:
+node state. After each clone and each start, the run reaches the VM through the
+Mac and joins it:
 
 ```bash
 sudo tailscale up --auth-key=file:<path> --hostname=osapi-lab-ubuntu-1 \
@@ -706,17 +766,9 @@ sudo tailscale up --auth-key=file:<path> --hostname=osapi-lab-ubuntu-1 \
 ```
 
 Only the tailnet name has the prefix. The agent is still `ubuntu-1`, because the
-hostname does not change. Only root of the VM can read the file of the key, and
-the run deletes it after the join. Thus the key is in no argument list and in no
-log.
-
-A person makes two things in the admin console of Tailscale:
-
-- An auth key that is reusable, ephemeral and has `tag:osapi-lab`. It goes in
-  `.lab/secrets/tailscale_auth_key`. A key is good for 90 days at most. After
-  that, no VM can join until there is a new key.
-- A policy that lets the tag reach itself and port 4317 of the Mac, and lets
-  your machine reach the tag.
+hostname does not change. Only root of the VM can read the file of the key. The
+run deletes the file after the join, also when the join fails. Thus the key is
+in no argument list and in no log.
 
 An ephemeral key has two results for a run:
 
@@ -724,9 +776,16 @@ An ephemeral key has two results for a run:
   longer stop of the Mac or of a VM, `just start` joins the VM again. It then
   has a new address and the same name. Thus the lab uses only the names.
 - Tailscale adds a suffix to a name that is in use, such as
-  `osapi-lab-ubuntu-1-1`. Thus `lab_vm` runs `tailscale logout` on a VM before
-  it deletes the VM, which frees the name at once. After a join, the run reads
-  the name from `tailscale status --json`, and stops when it has a suffix.
+  `osapi-lab-ubuntu-1-1`. Thus `lab_vm` and `just teardown` run
+  `tailscale logout` on each VM that runs before they delete it, which frees the
+  name at once. After a join, the run reads the name from
+  `tailscale status --json`. If it has a suffix, the run logs the VM out and
+  stops, and the error names the machine that has the name.
+
+A VM that is stopped, or that does not answer SSH, cannot log out. Its name
+stays in use after the run deletes the VM. Delete its machine on the Machines
+page of the admin console before the next `just rebuild` or `just deploy`. If
+you do not, wait until Tailscale removes it.
 
 Tailscale uses a relay when it finds no direct path between two VMs.
 `tailscale ping osapi-lab-hub-1` on a VM shows the path.
@@ -1019,6 +1078,31 @@ VMs (osapi-io/osapi-lab#49).
 `/etc/machine-id`. The image ships that file empty. Thus systemd writes a new
 one on the first boot of each clone.
 
+**A tailnet, not port forwards.** macOS does not let two VMs of Tart connect to
+each other. `ifconfig bridge100` on the hub shows `PRIVATE` for the port of each
+VM. Thus the agent of a VM cannot connect to `hub-1` on the network of Tart.
+
+With port forwards, the Mac relays each connection. It then needs a process for
+the relay, and the controller sees the address of the relay for each caller. On
+[the tailnet](#the-tailnet), each caller connects to `hub-1` itself, so
+`source_ip` of an audit entry is correct. The cost is an account at Tailscale,
+and a new key each 90 days.
+
+**A tag, not a user.** No person signs in to a VM of the lab. A machine with a
+tag has the identity of the tag and not of a person. Thus one grant names all
+the VMs, and a VM does not get the access of the person who made the key. The
+login of a machine with a tag also does not expire by default.
+
+**An ephemeral key.** To Tailscale, each clone is a new machine. With an
+ephemeral key, Tailscale removes the machine of a VM that is gone, and nobody
+deletes old machines by hand. The cost is that a VM joins again after a long
+stop.
+
+**No auth key in an image.** A key is good for 90 days at most, and the hub can
+keep an image for longer. With the key in the images, a new key means a new bake
+of each image. An image also has no node state, because clones with the same
+state are one machine to Tailscale.
+
 **Secrets never go into the repository.** The lab makes them one time on your
 machine, in `.lab/`. The hub gets its rendered config. Each image gets the
 config and the join string of its own VM.
@@ -1227,6 +1311,7 @@ this checkout. Nothing else depends on it.
 
 ## Not covered here
 
-How to install Tart, configure Tailscale, or answer the first-run prompts. The
-README of osapi-lab has those, and it is the page for the operator. This page
-tells what the lab is and why.
+How to install Tart and prepare the Mac.
+[Make the lab](https://github.com/osapi-io/osapi-lab/blob/main/CONTRIBUTING.md#make-the-lab)
+in osapi-lab has those steps. The documentation of Tailscale tells how to
+install it on the Mac and on your machine.
