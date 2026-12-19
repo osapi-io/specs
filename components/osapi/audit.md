@@ -145,13 +145,13 @@ through the maps and slices of the body recursively. If the lowercase name of a
 field is on this list, it replaces the value with `[redacted]`:
 
 ```
-password         password_hash   passwordhash    secret
-token            private_key     privatekey      key_data
-stdin            content         authorization   nats_keys
-controller_keys  agent_keys
+password       password_hash    passwordhash  secret
+token          bearer_token     private_key   privatekey
+key_data       stdin            content       authorization
+nats_keys      controller_keys  agent_keys
 ```
 
-There are fourteen names.
+There are fifteen names.
 
 `stdin` and `content` connect to other parts. [Running commands](exec.md) uses
 `stdin` to keep a secret out of the arguments of a command. `content` is a file

@@ -1454,8 +1454,8 @@ Thus the controller unit has no supplementary group of NATS, and
 
 `nats.crt` has mode 0644, as the certificate of each server has.
 `config.TrustLocal` gives it as the `ca_file` to a client on the same host that
-has no `ca_file`. These clients are the controller and an agent with no NATS
-join string (`nats://` or `tls://`). An agent with an
+has no `ca_file` and no `fingerprint`. These clients are the controller and an
+agent with no NATS join string (`nats://` or `tls://`). An agent with an
 [`osapi://` join](agent-join.md#the-join-over-https) also gets this `ca_file`
 (osapi-io/osapi#2184). Mode 0711 lets a client pass through `tls` to `nats.crt`.
 The install still refuses a config of the agent that gets this `ca_file`, or the

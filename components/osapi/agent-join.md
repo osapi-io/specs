@@ -274,7 +274,10 @@ it, with the domain prefix `osapi-cert-v1`. NATS writes one key,
    that the agent trusts signed it, the agent writes both certificates to the CA
    file of its join. Its signed registration reports the next one as
    `nats_cert_next`. An agent on the NATS server's host that trusts `nats.crt`
-   itself only reports it.
+   itself only reports it. An agent with its own `agent.nats.tls.fingerprint`
+   trusts only that pin. It keeps no certificate of the record and reports none,
+   so the rotation waits for the grace period. After the switch, that agent
+   needs the new pin to connect again.
 
 5. The controller writes the record with `switch` when one of these occurs:
 
