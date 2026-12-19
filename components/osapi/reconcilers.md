@@ -767,11 +767,13 @@ before it connects to a host. It refuses a `telemetry.tracing` key when the file
 also has `tracing`, so each value has one source.
 
 The install of `apply` does not set these keys. A component gets them at the
-first reconcile of its host. The install keeps a config that is there, and adds
-no key to it ([A second run](install.md#a-second-run)). Thus a key that a
-component needs at its first start goes in its config file before the first
-`apply`. That file also has each key that the install writes. The key goes in
-`config` too, because the reconciler writes the config from the spec.
+first reconcile of its host. The install keeps a config of NATS or of the
+controller that is there, and adds no key to it
+([A second run](install.md#a-second-run)). Thus a key that NATS or the
+controller needs at its first start goes in `/etc/osapi/nats.yaml` or
+`/etc/osapi/controller.yaml` before the first `apply`. That file also has each
+key that the install writes. The key goes in `config` too, because the
+reconciler writes the config from the spec.
 
 A certificate of the operator for NATS is such a key, although NATS starts
 without it. A cluster that gets it only from `config` stops at the first
@@ -782,9 +784,15 @@ its first start, and refuse the next one. Before the first `apply`:
   `nats.server.tls.key_file`, as `config` has them. The user `osapi-nats` can
   read the key.
 - `/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
-  certificate names. For a CA that the system does not trust, it has
-  `controller.nats.tls.ca_file` too. `config` refuses these keys, and the
-  reconciler keeps those of the host.
+  certificate names. The certificate also names the host of `url` in the cluster
+  file, because the agents dial that host. For a CA that the system does not
+  trust, this file has `controller.nats.tls.ca_file` too. `config` refuses these
+  keys, and the reconciler keeps those of the host.
+
+A new host has no config of the agent before the first `apply`. `apply` gives no
+join token to a host that has `/etc/osapi/agent.yaml`, and the install refuses a
+config of the agent with no join string. Thus an agent gets its keys of `config`
+only at the first reconcile.
 
 The doc of `--file`, the reference of the config and the `osapi-operations`
 skill name each part in the change that builds it.
