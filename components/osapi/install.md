@@ -247,13 +247,33 @@ decided on 8 December 2026 that it comes before the Cluster reconciler.
   When the timer does not start, the `delete` fails and removes nothing. A
   `delete` that does not name `agent` runs at once, and so does
   `osapi uninstall` on the host.
+- A `delete` of `nats` or `controller` would stop the NATS server or the
+  controller that its own job needs. The caller would then get no answer. Thus
+  the rule `idle_components` reads the registry, and refuses the request when
+  one of them runs on a host of the target. The error names the host, where a
+  person runs `sudo osapi uninstall`. A delete of only the agent is valid, and
+  `osapi uninstall` has no such check. The rule compares the machine ID of the
+  registration, because a controller registers with the machine ID of its host,
+  as NATS does. Its hostname is that of its start, so a rename of the host makes
+  it stale. A registration with no machine ID compares the hostname.
+- `privileged` of `update` names the enabled list of the broker. The rule
+  `has_install` refuses a list that is not empty and does not have `install`,
+  because the broker would then refuse each later update. An empty list keeps
+  the list of the host. `osapi install` can leave out `install`: it runs the
+  method through `behavior.Call`, which passes the rule.
 - It adds a role, `nats` or `controller`, to a host that runs an agent, and it
   upgrades the components of a host. It cannot put the first agent on a host,
   because a host with no agent has no path for a job. That agent comes from
   `sudo osapi install --agent`, or from
   [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) over SSH.
-- The request takes no credential of NATS. Only `osapi install` on the host does
+- `osapi cluster apply` gives the credentials of NATS to `osapi install` on the
+  host, not to a request
   ([NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts)).
+  A request can give them in `nats_auth`, a secret. The rule `nats_auth_files`
+  makes the check of the host in the controller. The value must be a JSON object
+  of the files of `nats-auth`, with the credentials of the controller. The error
+  shows the value as `[redacted]`. A reference passes, and the route checks the
+  value that it resolves to. The step of root keeps its own check.
 
 `update` and `delete` are `Disrupts`, so their examples never run on the host of
 the integration test. `get` takes `components` as a list in its query, one
@@ -272,6 +292,15 @@ names the object in `object` and its SHA-256 in `sha256`. The rule
 `required_with` makes `sha256` required with `object`. The agent reads the
 object over NATS, because an agent reaches NATS and nothing else
 ([Agent join](agent-join.md#why-nats-is-the-transport)).
+
+The SHA-256 alone passes osapi for a different CPU, or a file that is not osapi.
+The services of the host then do not start again. Thus the rule `install_object`
+reads the build info of the object in the controller. Its main package is osapi,
+and its system and its CPU fit each host of the target. It passes over a darwin
+host, which the install skips. The controller keeps the build of each object by
+its digest, because the Cluster reconciler checks each host at each run. The
+step makes the same check on the bytes that it copies, because a job can come
+with no check of the controller.
 
 The agent compares the SHA-256 of the binary on its host first, and gets the
 object only when it differs. It
