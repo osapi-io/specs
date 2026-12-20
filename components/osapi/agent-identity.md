@@ -225,8 +225,15 @@ offline: the check reads the admitted records, not the registry
 (`refuseHeldName` in `internal/controller/admission/keystore.go`). The error is
 `job.HostnameHeldError`, and it names the machine that holds the name.
 
-The check and the write of the record are two steps. Thus two requests for one
-free name at the same time can both pass, and two records then have the name. A
+Each change of an admitted record holds one lock of the controller (`recordMu`
+of the `Watcher`), from its first read to its write. The changes are a join, an
+admit, a rename, a key rotation and a removal. Thus when hosts that start from
+one image join with one name at the same time, the controller admits one of
+them. The lock also keeps a rename from writing back a record that a rotation
+changed or a removal deleted.
+
+The lock is of one controller. Thus two controllers can each admit a machine
+with one free name at the same time, and two records then have the name. A
 target of that name goes to the lowest machine ID in the registry. One record
 for each name, made with a KV create, would remove this limit. osapi does not
 have such a record.
@@ -263,8 +270,10 @@ error that names a machine. An admission also checks that the machine ID of the
 new machine is not the hostname of a different one.
 
 One name is not for more than one host. An update whose target is `_all` or a
-label, and that two or more hosts match, is a 400 on `name`. A target of `_any`
-can be each host that takes jobs, so the name must be free for each of them.
+label, and that two or more hosts match, is a 400 on `name`. A drained host is
+one of these hosts: its consumers stay, so it gets the job after its undrain. A
+target of `_any` can be each host that takes jobs, so the name must be free for
+each of them.
 
 A person can rename a host by hand to a name that a different machine holds. The
 two machines then report one hostname. These rules apply:
