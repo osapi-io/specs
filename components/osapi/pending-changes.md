@@ -448,13 +448,14 @@ queues no job. The message of the rule tells the user why, and what to do:
 is a network parameter that can cut the host off from osapi: set allow_disruptive (--allow-disruptive) to write it
 ```
 
-The code of the rule, in `internal/validation` of osapi, has the list of record.
-The docs page of sysctl names the same keys, and shows the refusal and the flag.
-A refused write changes nothing. Its request has an audit entry with the code
-400 and no job, and the span of the request is its only span. A reboot has
-nothing to undo. A write with the flag has its job and its spans, as each write
-has. The `request_summary` of its audit entry has `allow_disruptive: true`. Thus
-the audit log shows who set a key that can cut the host off.
+The code of the rule, in `internal/behaviors/sysctl` of osapi, has the list of
+record. The docs page of sysctl names the same keys, and shows the refusal and
+the flag. A refused write changes nothing. Its request has an audit entry with
+the code 400 and no job, and the span of the request is its only span. A reboot
+has nothing to undo. A write with the flag has its job and its spans, as each
+write has. The `request_summary` of its audit entry has
+`allow_disruptive: true`. Thus the audit log shows who set a key that can cut
+the host off.
 
 `delete` needs no flag for such a key. It sets no new value: its `apply` step
 puts back the value that the host had before osapi set the key. The privileged
