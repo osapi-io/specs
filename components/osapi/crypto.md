@@ -184,10 +184,12 @@ osapi keeps no compatibility. One release changes each key:
    refuses it, and a sealed value from before does not open.
 2. Upgrade the controller and the agents. Each process makes its new keys in
    `{prefix}.skey` and `agent.kkey`, and removes its old key files.
-3. An agent with a new fingerprint and no ML-DSA-65 key of the controller is
-   pending again, and sends an enrollment request. Admit each machine again, as
-   in
+3. Admit each machine again, as in
    [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-x25519-key).
+   On each host, delete `enrolled-controller.pub` and restart the agent. The
+   agent then sends an enrollment request with its new keys. Admit the new
+   fingerprint. The agent gets the hybrid key of the controller with its
+   admission.
 
 `osapi pki key rotate` rotates the two parts of a hybrid key together. The
 request of a rotation has the hybrid signatures of the current key and the next
