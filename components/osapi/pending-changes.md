@@ -1,10 +1,11 @@
 # Pending changes and the rescue path
 
 A change that can cut a host off from osapi does not become managed at once. It
-is pending. The host keeps a copy of what the change replaces. A systemd unit
-puts that copy back if the controller does not confirm the change in time.
-netplan is the first behavior that uses this. A firewall or a NATS credential
-change can use it too.
+is pending. A sysctl write with `allow_disruptive` is the one exception
+([A network parameter of the kernel](#a-network-parameter-of-the-kernel)). The
+host keeps a copy of what the change replaces. A systemd unit puts that copy
+back if the controller does not confirm the change in time. netplan is the first
+behavior that uses this. A firewall or a NATS credential change can use it too.
 
 ## Why a change can be pending
 
