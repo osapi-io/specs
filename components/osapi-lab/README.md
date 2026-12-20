@@ -927,16 +927,29 @@ has the report. Without it, the report says that it could not read them.
 The suite prepares the VM through osapi, the same as it prepares the CI runner:
 the ping parameter, chrony, and the dummy interface `osapi0`. Thus the image
 does not make `osapi0`, and CI and the lab run the same suite with no setup
-outside it. `just int` runs it two times on each VM but `hub-1`, because the
-write tests change the host that serves each run. One run goes through the CLI.
+outside it. `just int` runs it on each VM but `hub-1`, because the write tests
+change the host that serves each run. A run goes through the CLI or through the
+SDK.
 
-The other run goes through the SDK, with `OSAPI_INTEGRATION_CLIENT=sdk`. That
-setting sends each request of the CLI through the typed method of
-`pkg/sdk/client` for its operation. `LAB_INT_CLIENTS` names fewer clients, such
-as `cli`. Each run writes `.lab/int/<vm>-<client>.log`. `LAB_INT_DIR` names a
-different directory for the logs, so that osapi-mcp keeps the logs of each of
-its runs. The lab has no recipe of its own for this: `just go-unit-int` in osapi
-is the one entry point.
+A run through the SDK has `OSAPI_INTEGRATION_CLIENT=sdk`. That setting sends
+each request of the CLI through the typed method of `pkg/sdk/client` for its
+operation. One VM alone runs both clients. With two or more VMs, each VM takes
+one client, in turn. Thus both clients run in the time of one. The cost is that
+one run does not cover both clients on each distribution.
+`LAB_INT_CLIENTS="cli sdk"` runs both on each VM, and `LAB_INT_CLIENTS=cli` runs
+only the CLI.
+
+`LAB_INT_RUN` names the tests to run, as `go test -run` does. Use it to fix a
+test that fails, in place of the complete suite:
+
+```bash
+LAB_INT_RUN=TestBehaviorSmokeSuite/TestWrites/hostname_update just int ubuntu-1 debian-1
+```
+
+Each run writes `.lab/int/<vm>-<client>.log`. `LAB_INT_DIR` names a different
+directory for the logs, so that osapi-mcp keeps the logs of each of its runs.
+The lab has no recipe of its own for this: `just go-unit-int` in osapi is the
+one entry point.
 
 **The VMs run at the same time.** A full pass in sequence takes some hours. Each
 VM is a different target, so `just int` starts one chain for each VM in the
