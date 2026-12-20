@@ -554,8 +554,10 @@ list of the parts.
    resource. The agent writes a status event and the result to `job-responses`.
    While the work runs, the keepalive extends the ack deadline.
 7. **The controller** collects results for `controller.api.job_timeout` or less,
-   30 seconds by default. It returns a collection with one row for each expected
-   host.
+   30 seconds by default. It returns the job ID and a collection with one row
+   for each expected host. A host that does not answer in that time gets a
+   `timeout` row, also when the job is for one host. A broadcast with no
+   expected host and no answer gets one `timeout` row, which names the target.
 
 ### Why a row might not say `ok`
 

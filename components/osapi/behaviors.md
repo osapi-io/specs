@@ -341,6 +341,9 @@ A check of a request is a custom rule on the field that it is about, also when
 the check reads what the controller knows. It is not a check in the code that
 sends the job. Thus each client gets the same 400, and the error names the
 field. The spec and the docs show the rule with the other rules of the field.
+Two checks are not rules. A check that only the host can make, such as whether a
+path is a directory, stays in the behavior. A check of a request that has no
+form, such as a join, stays in its store.
 
 A rule that reads what the controller knows gets a lookup from the controller
 when it starts. `valid_target` gets the agents from `RegisterTargetValidator`.
@@ -351,16 +354,40 @@ the admitted machines from `RegisterHostnameValidator`:
 Name string `json:"name" validate:"required,max=253,dns_name,free_hostname"`
 ```
 
-`free_hostname` also reads the target of the same request, because the host that
-has the name can keep it
-([A name is for one machine](agent-identity.md#a-name-is-for-one-machine)). Its
-lookup is in the span `validate.hostname`, with the target as its DETAIL. The
-agent checks the input again with no lookup, and there the rule passes. When the
-lookup fails, the rule refuses the value. The caller gets no cause, and the log
-of the controller has it.
+The rules in this table also have a lookup. `one_host` gets it from
+`validation.RegisterOneHostValidator`, and the other three rules get it from
+`validation.RegisterLookup`:
 
-No input breaks `free_hostname` alone. Thus `rule.RegisterLookup` declares it,
-and `behavior validate` asks for no `.Fails` of it.
+| Rule               | Field                                                        | Refuses                                                                                              |
+| ------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `one_host`         | the addresses and the MAC of `interface create` and `update` | a static address or a MAC address for a target of more than one host                                 |
+| `install_object`   | the object of `install update`                               | an object that is not osapi, or that is for a different system or CPU than a host of the target      |
+| `idle_components`  | the components of `install delete`                           | `nats` or `controller` while it runs on a host of the target                                         |
+| `schedule_command` | the object of `schedule create` and `update`                 | a raw object that is not one command that systemd can run, or is longer than 1 MiB, its longest line |
+
+Each rule reads the target of the same request. `free_hostname` passes a name
+that the host of the target has, because that host can keep it
+([A name is for one machine](agent-identity.md#a-name-is-for-one-machine)).
+`one_host` counts a drained and a cordoned host, because each of them gets the
+job later. The lookup is in the span `validate.<rule>`, with the target as its
+DETAIL. The span of `free_hostname` is `validate.hostname`. A rule with a lookup
+gives its own reason, such as the host that runs `nats`, also when an input
+breaks two rules. The agent checks the input again with no lookup, and there the
+rule passes. When the lookup fails, the rule refuses the value, and the message
+says to try again. The caller gets no cause. The span has the cause. For each
+rule except `one_host`, the log of the controller also has it. A retry checks
+the stored input of its job with the same rules.
+
+No input breaks such a rule alone. Thus `rule.RegisterLookup` declares it, and
+`behavior validate` asks for no `.Fails` of it.
+
+Some rules hold only for a request. `not_osapi_path` refuses a path of osapi in
+`file` and `directory`, and `has_install` refuses an enabled list without
+`install`. `osapi install` changes the same paths and the same list through
+`behavior.Call`, which checks the same tags. Thus `Call` marks the context of
+its check with `validation.InProcess`, and such a rule passes with the mark. A
+request, the check of the agent and `reconciler.Fix` have no mark. The mark does
+not go to the method that `Call` runs.
 
 Each input field has a validate tag. A field with no limit has
 `validate:"omitempty"`. `behavior validate` and `dsl endpoint validate` refuse

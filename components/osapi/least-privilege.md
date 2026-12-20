@@ -1184,9 +1184,10 @@ broker. The groups are `docker`, `disk`, `shadow`, `root`, `lxd`, `libvirt`,
 `sudo`, `wheel`, `admin`, `incus`, `incus-admin` and `microk8s`. Incus and
 MicroK8s each run a container as root for a member of their groups.
 
-The list is `rootGroups` in `internal/behavior/systemd.go`. Three checks use it.
-`behavior validate` refuses such a group in `Groups(...)`. The user and group
-steps refuse it. The preflight fails the start of an agent that is in one.
+The list is `rootGroups` in `internal/behavior/systemd.go`. Four checks use it.
+`behavior validate` refuses such a group in `Groups(...)`. The rule
+`not_root_group` refuses it in a request of user or group, and the user and
+group steps refuse it. The preflight fails the start of an agent that is in one.
 
 `ProtectSystem=strict` keeps `ConfigurationDirectory=` read-only for the
 service. Thus each file that the agent writes while it runs is under
@@ -1619,11 +1620,16 @@ example on a real host, as the agent runs it:
 - The integration job of CI, on its Ubuntu runner, as the checks above tell. It
   runs on each push to main, and on a pull request only with the `integration`
   label.
-- The job `vm` of the same workflow (osapi-io/osapi#2252). It starts a Fedora VM
-  and an openSUSE VM under KVM, from pinned cloud images. `osapi install` puts
-  NATS, the controller and the agent on each one. The CLI client runs the suite
-  against each VM. The job fails when `getenforce` does not print `Enforcing`,
-  before the suite and after it. It prints each SELinux denial with its count.
+- The job `vm` of the same workflow (osapi-io/osapi#2252). It starts a VM of
+  Fedora, openSUSE, Ubuntu 24.04 and Debian 13 under KVM, from pinned cloud
+  images. On Fedora and openSUSE, `osapi install` puts NATS, the controller and
+  the agent on the VM. On Ubuntu and Debian, only the agent is on the VM. NATS
+  and the controller are on the runner, as on the hub of the lab. A netplan
+  change can cut an agent off only from a NATS on a different host. The CLI
+  client runs the suite against each VM. The job fails when SELinux or AppArmor
+  does not enforce, before the suite and after it. It prints each denial with
+  its count. On Ubuntu and Debian, it also fails when a netplan scenario does
+  not pass or skips, because no other system of CI runs them.
 - `just int` in the lab, on each VM. AppArmor enforces on `ubuntu-1`, `debian-1`
   and `debian-lts`, and SELinux enforces on `fedora-1` and `opensuse-1`
   ([osapi-lab](../osapi-lab/README.md#checks-on-each-vm)).
