@@ -305,6 +305,66 @@ link to the docs page of the behavior. That page says that the behavior is
 `osapi agent privileged enable --name install`. The MCP server of osapi has a
 tool for each of the three commands.
 
+## The files of a release
+
+A release has the binary of each platform, `checksums.txt`, `install.sh` and
+`attestations.jsonl`. `checksums.txt` finds a damaged download. An attestation
+proves who built a file: it has the SHA-256 of the file, and the workflow, the
+tag and the commit of the build. The release workflow signs it with a
+short-lived certificate of Sigstore that names the workflow, so osapi keeps no
+signing key. The owner decided this on 19 December 2026.
+
+`.github/workflows/release.yml` makes one attestation for all the files that
+`checksums.txt` lists, `install.sh` too, and one for `checksums.txt`. Its last
+steps attach both as `attestations.jsonl`, one on each line. The release is a
+draft until then. v0.3.0 and the releases before it have no attestations.
+
+The API of GitHub gives them too, but it takes 60 requests in an hour from one
+IP address with no token. `gh attestation verify` needs an account for the API,
+and none for a file that `--bundle` names. Thus osapi reads the file.
+
+### The check of osapi cluster apply
+
+[`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) downloads the
+release of its own version for a platform that has no binary on this computer.
+It verifies `checksums.txt` and each binary with the Go library `sigstore-go`,
+before it copies the binary to a host. An attestation passes when these are
+true:
+
+- It has the SHA-256 of the file, and it is in the transparency log of Sigstore.
+- Its certificate has the issuer `https://token.actions.githubusercontent.com`
+  and the name
+  `https://github.com/osapi-io/osapi/.github/workflows/release.yml@refs/tags/v<version>`.
+  Thus a build of a fork, of a branch or of a different release does not pass.
+
+The binary must also have the SHA-256 that `checksums.txt` gives for its name.
+The attestation alone also passes for the binary of a different CPU.
+
+The run stops when a file has no attestation that passes, or when `apply` cannot
+read the trusted root. The error has the file and the reason, and says to give
+the binary in `binaries` of the cluster file. No flag turns the check off. A
+host that the run did before the error keeps its install.
+
+The trusted root is the public keys of Sigstore. A run that downloads a file
+needs GitHub and `https://tuf-repo-cdn.sigstore.dev`, where `sigstore-go` reads
+the root. `apply` keeps no copy. The library starts from a root in the osapi
+binary, and takes each later root that the root before it signed. Thus an old
+osapi still verifies after its own root expired. A fixed copy needs no network,
+but it keeps a key that Sigstore removed.
+
+`apply` does not verify a path of `binaries`, which the person chose. It also
+does not verify the binary that runs it, because a changed binary would pass its
+own check. The result has a row for each platform, with the source of the binary
+and `verified`. For these two, the text says `not a verified release`.
+`install update` checks no attestation. It takes the SHA-256 that the admin
+gives ([The binary of an upgrade](#the-binary-of-an-upgrade)).
+
+The read of the root is a span `cluster.trusted_root`, with its URL. Each check
+is a span `cluster.verify`, with the file, the release and the error of a
+refusal. A refusal writes no audit entry, because the file gets to no host.
+`verify-a-release.md` of the osapi docs and `references/components.md` of the
+`osapi-operations` skill tell the check and the two hosts that it needs.
+
 ## Platforms
 
 The install runs on each Linux family with systemd: the Debian family, Fedora,
