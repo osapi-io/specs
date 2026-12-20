@@ -22,10 +22,10 @@ request, writes the audit log, and answers over streamable HTTP at `/mcp`.
 The server runs on the machine that runs `just`, not on the hub. Its tools read
 `.lab`, run the osapi client of `.lab/bin`, and use the SSH config of the lab.
 That machine has these files, the osapi checkout and `gh`. The hub has none of
-them. A second `.lab` on the hub would make a second NATS operator, and each
-credential of the lab would stop. The server reads the tailnet addresses of the
-machine from the local API of Tailscale, and listens on them and on `127.0.0.1`.
-Thus a move of the driver to the hub later changes the deployment, not the code.
+them. A second `.lab` on the hub would have a second SSH key, which no VM of the
+lab accepts. The server reads the tailnet addresses of the machine from the
+local API of Tailscale, and listens on them and on `127.0.0.1`. Thus a move of
+the driver to the hub later changes the deployment, not the code.
 
 The server opens each listener before it serves on one. If an address cannot
 listen, the server closes the listeners that it opened, and stops with the
@@ -303,9 +303,8 @@ No tool changes the sudo rules of the lab. The only recipe for them,
 has no terminal and does not have that password. A person runs the recipe.
 
 No tool takes a setting of the firewall from a caller. Two recipes change the
-firewall of the hub as a part of their work. `bump` admits osapi and Jaeger, and
-turns off "block all incoming connections" when it is on. `teardown` removes the
-two entries.
+firewall of the hub as a part of their work. `bump` admits Jaeger, and turns off
+"block all incoming connections" when it is on. `teardown` removes the entry.
 
 `lab_status` reads the lock on the hub over `ssh -F .lab/ssh/config lab-hub`.
 The `client` role writes the `lab-hub` host into that config. A part that the

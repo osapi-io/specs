@@ -300,17 +300,12 @@ file holds the token:
 
 ## In the lab
 
-The controller of the hub serves `/mcp` at the URL that `.lab/config/cli.yaml`
-of osapi-lab names. Then osapi-lab adds the URL to the MCP config of the AI
-agents, with the token of the lab. After that, an AI agent tests a change
-through the tools, as a customer does. The osapi-mcp server still serves the
-tools of the lab itself: the lock, the integration results, the denials and the
-pull requests.
-
-## Order of work
-
-osapi-lab is next: the AI agents of the lab connect to the `/mcp` of the hub
-(osapi-io/osapi-lab#161).
+The controller of the lab serves `/mcp`. osapi-lab writes
+`.lab/config/mcp.json`, the MCP config of the AI agents. The file has the URL
+and the token of the lab (osapi-io/osapi-lab#161). With that file, an AI agent
+tests a change through the tools, as a customer does. The osapi-mcp server still
+serves the tools of the lab itself: the lock, the integration results, the
+denials and the pull requests.
 
 ## What this page does not cover
 

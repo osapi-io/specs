@@ -305,8 +305,8 @@ tool for each of the three commands.
 The install runs on each Linux family with systemd: the Debian family, Fedora,
 RHEL and SUSE. On macOS it refuses, and names the platform. On macOS, the
 controller and the NATS server start as a plain process, and osapi installs no
-service there. The hub of [the lab](../osapi-lab/README.md) is a Mac, so it
-keeps its launchd agents.
+service there. The hub of [the lab](../osapi-lab/README.md) is a Mac, so the lab
+runs them in a Linux VM on it.
 
 ## What this page does not cover
 

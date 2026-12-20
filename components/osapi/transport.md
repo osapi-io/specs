@@ -115,8 +115,8 @@ changed at each connection. Each change to one hour removed each job older than
 one hour at once.
 
 `nsc`, the NATS tool, can make the operator, the accounts and the users.
-[osapi-lab](../osapi-lab/README.md#nats-in-operator-mode-and-the-join) lists the
-exact commands, and the Ansible that runs them.
+[osapi-lab](../osapi-lab/README.md#nats-in-operator-mode-and-the-join) does not
+use it, because `osapi install` makes them.
 
 You cannot make a credential narrower than the bucket. An agent needs its own
 job subjects. It also needs the JetStream API and the key-value buckets that it
@@ -146,7 +146,8 @@ This section is the design of osapi-io/osapi#1673. These parts are built:
 - `nats.replicas` (osapi-io/osapi#2260)
 - the tests on a cluster (osapi-io/osapi#2261)
 
-The cluster of the lab (osapi-io/osapi-lab#166) is not built.
+[The cluster of the lab](../osapi-lab/README.md#the-nats-cluster) is three
+servers on one VM (osapi-io/osapi-lab#166).
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
@@ -431,8 +432,9 @@ The go-int workflow has a row with the CLI client and the cluster, with the join
 scenarios and no writes of the host. `CONTRIBUTING.md` of osapi has the
 variable.
 
-osapi-lab gets a cluster on the hub (osapi-io/osapi-lab#166), and `just int`
-runs the same suite against it. That is not built.
+`just deploy -e lab_nats=cluster` puts
+[the lab](../osapi-lab/README.md#the-nats-cluster) on a cluster of three
+servers, and `just int` runs the same suite against it (osapi-io/osapi-lab#166).
 
 ## The bus can use TLS
 
