@@ -1,18 +1,24 @@
 # Reconcilers
 
-A reconciler is a loop in the controller that makes the observed state of osapi
-equal to a desired state. It reads the two and finds each difference. It fixes a
-difference with ordinary work: a write to a bucket, or a job that runs a
-behavior on an agent. The pattern of osapi is the same as the pattern of the
-controllers of Kubernetes. The controller is the operator of osapi, as
+A reconciler is a loop that makes the observed state of osapi equal to a desired
+state. It reads the two and finds each difference. It fixes a difference with
+ordinary work: a write to a bucket, or a job that runs a behavior on an agent.
+The pattern of osapi is the same as the pattern of the controllers of
+Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
 The framework, the reconciler DSL, `osapi client reconciler`,
 [the Reconcilers page](ui.md#the-reconcilers-page) of the UI and nine
 reconcilers are built. The reconcilers are `hostname`, `revocation`,
 `conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`,
-`keycache` and `cluster`. The install of NATS and the controller on two hosts
-(osapi-io/osapi#1991) is not built.
+`keycache` and `cluster`. These parts are not built:
+
+- the install of NATS and the controller on two hosts (osapi-io/osapi#1991)
+- the `note` of a result
+- [the removal of a host](#a-host-that-leaves-the-cluster)
+- the process of a definition, and
+  [the loops of each process](#the-loops-of-each-process) as reconcilers. The
+  nine reconcilers run in the controller
 
 ## Why a framework
 
@@ -44,6 +50,9 @@ behavior. A definition has these parts:
 - **Mode.** `leader`: only the controller that holds the lease runs it. This is
   the default. `each`: each controller runs it, for a cache that each process
   keeps in memory.
+- **Process.** Where it runs: `controller`, `agent` or `nats`. The default is
+  `controller`. [The loops of each process](#the-loops-of-each-process) tells
+  what is different in an agent and in the NATS server.
 - **Workers.** The number of keys that it reconciles at the same time. The
   default is 1.
 
@@ -78,8 +87,8 @@ Cluster, declares more workers.
 
 ## The framework
 
-The framework is the package `internal/reconciler`. It runs in the controller
-process.
+The framework is the package `internal/reconciler`. This section tells how it
+runs in the controller.
 
 - **The queue.** One queue for each reconciler, with each key one time. A key
   that is in the queue or that runs does not go in again. Thus a burst of events
@@ -128,9 +137,11 @@ process.
   method.
 
 - **Status.** After each reconcile, the framework writes the result of the key:
-  the time, done or the error, and the count of retries. It writes the status of
-  the reconciler: the leader, the queue length and the last error. A runner also
-  writes its status at each renew of a lease, every 5 seconds.
+  the time, done or the error, and the count of retries. The result also has the
+  `note` that a handler can set in its `Result`, such as `pending removal`. It
+  writes the status of the reconciler: the leader, the queue length and the last
+  error. A runner also writes its status at each renew of a lease, every 5
+  seconds.
 
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
@@ -150,7 +161,9 @@ process.
   stop each reconciler.
 
 - **Stop.** The framework stops each reconciler when the context of the
-  controller ends, and waits for the reconcile that runs.
+  controller ends. It does not wait for the reconcile that runs. The loops of
+  each process need a stop that waits
+  ([A heartbeat does not wait](#a-heartbeat-does-not-wait)).
 
 The reconcilers talk only through NATS and the buckets. Thus they can move to an
 `osapi operator` process later, with no change to a reconciler.
@@ -171,8 +184,9 @@ from the binary, as for a behavior:
   behavior.
 - `osapi dsl reconciler create --name <name>` writes the scaffold: the
   definition, a test with the fake controller, and the registration.
-- The dev skill `build-a-reconciler` tells when a loop is a reconciler and when
-  it is a request handler. It sends an agent to `spec get` and `validate`.
+- The dev skill `build-a-reconciler` tells which process, source and mode a loop
+  gets, and how a [request handler](#the-request-handlers) keeps its
+  subscription. It sends an agent to `spec get` and `validate`.
 
 A person manages the reconcilers that run with `osapi client reconciler`:
 
@@ -243,6 +257,10 @@ hosts:
     roles: [agent]
     labels: { group: web }
     enabled: [package, service]
+  - address: 192.0.2.12
+    machine_id: 6e0bd0b1c7a04d0e9b7f3c2a5d8e1f46
+    roles: [agent]
+    remove: true
 config:
   agent:
     agent.max_jobs: "8"
@@ -259,6 +277,8 @@ config:
   SHA-256. A platform with no entry gets no upgrade.
 - Each host has its address, its machine ID, its roles, its labels and its
   enabled list. The machine ID connects the host to its agent.
+- `remove` takes a host out of the cluster
+  ([A host that leaves the cluster](#a-host-that-leaves-the-cluster)).
 - `config` has the keys of each component that apply at a start, each with its
   value as text. A key that holds a list or a map is not in the spec.
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
@@ -298,8 +318,19 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - Each host has a unique address, and a unique machine ID of 32 hex digits.
 - Each host has the role `agent`, because the reconciler works only through an
   agent. The roles are `nats`, `controller` and `agent`.
-- One host has `controller` and one host has `nats`. The two roles can be on the
-  same host.
+- One host has `controller` and `nats`. The two roles can be on two hosts when
+  osapi-io/osapi#1991 is built. Until then, the route refuses such a spec,
+  because nothing moves the controller to a different host.
+- A host with `remove` has only the role `agent`. The controller and NATS do the
+  removal, so their hosts cannot go.
+- The host with `nats` is the host on which NATS runs. NATS holds the state of
+  osapi, the spec included, and a new NATS server has none of it. The route
+  compares the machine ID of the host with `machine_id`, a new field in the
+  registration of the NATS server. After a person restored the store of NATS on
+  a new machine, the spec has the machine ID of that machine, and the rule
+  passes. `osapi cluster apply` reads that ID over SSH. A person who uses
+  `osapi client cluster update` writes it. While the registry has no NATS
+  server, the route answers 503.
 - Each host has at most 5 labels, as an agent has.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
@@ -345,7 +376,8 @@ has these parts:
 - **Mode and workers.** `leader`, with 4 workers. A job holds a worker up to the
   job timeout.
 - **Permissions.** The principal `reconciler:cluster` has `install:write`, and
-  nothing else.
+  nothing else. The delete of an admission record is a call in the controller,
+  as the `stale-machine` reconciler makes it.
 
 The framework gets three additions for this reconciler:
 
@@ -365,6 +397,9 @@ A reconcile of a key does these steps:
 1. It reads the spec. With no spec, or a machine ID that is not in the spec, the
    key goes. The handler returns `Result{Forget: true}`, and the framework
    removes the key and its result. The reconcile removes nothing from the host.
+   A host with `remove` takes the steps of
+   [A host that leaves the cluster](#a-host-that-leaves-the-cluster) in place of
+   the next steps.
 2. It finds the admitted agent with that machine ID in the registry. A host with
    no admitted agent requeues after one minute, because `osapi cluster apply`
    installs it.
@@ -395,6 +430,54 @@ platform of an agent comes from the architecture that it reports: `x86_64` or
 `osapi client reconciler get --name cluster` shows the result of each host. No
 other route shows the state of a host.
 
+### A host that leaves the cluster
+
+A host leaves the cluster only with `remove: true` on its line:
+
+```yaml
+hosts:
+  - { address: 192.0.2.12, roles: [agent], remove: true }
+```
+
+A line that goes, with no `remove`, changes nothing on the host. The controller
+cannot know if the person wants the removal, or if the file is wrong. An
+uninstall also removes the agent, which is the only path to the host without
+SSH. Thus an error in the file cannot remove a host.
+
+The reconcile of a host with `remove` does these steps:
+
+1. It reads the admission record of the machine ID. With no admitted record, the
+   key is done, with the note `removed`. A person can then delete the line.
+2. It finds the agent in the registry. When the agent is not there, the key runs
+   again after one minute, with the note `pending removal`. Thus a host that
+   does not answer waits for its removal until it answers.
+3. It calls `reconciler.Fix` with `install delete` on the agent. The input has
+   each component and `purge`, as `osapi uninstall --purge` has. Thus the
+   configs and the state of osapi go too.
+4. When the job is done, it deletes the admission record. The host has no access
+   from that time, because the delete also revokes the NATS user of the agent
+   ([Revocation](agent-join.md#revocation)). The key is done, with the note
+   `removed`.
+
+The broker cannot remove its own units while it runs the step, because the stop
+of its service stops the step
+([Through the controller](install.md#through-the-controller)). Thus the
+uninstall starts after the answer of the job, and the admission record goes
+before the uninstall ends. An uninstall that then fails leaves files on a host
+with no access. `sudo osapi uninstall --purge` on that host removes them.
+
+A host stays at `pending removal` when it never answers again, or when the
+answer of its job is lost. It also stays there when the delete of its admission
+record fails after the job. `osapi client admission delete` then removes its
+access, and the next reconcile shows `removed`. With
+`controller.pki.delete_after` set, the `stale-machine` reconciler does the same.
+
+To add the host again, a person deletes `remove: true` from the line, and
+`machine_id` too when the line has it. The next `osapi cluster apply` installs
+it over SSH, as a new host. Before that install, `apply` writes the stored spec
+without `remove` for the host. Else the reconciler finds the new admission and
+the old `remove: true`, and removes the host again.
+
 ### Audit and spans
 
 - The middleware of the API writes the entry of each request: `GetCluster` and
@@ -402,8 +485,11 @@ other route shows the state of a host.
   not JSON. Thus its summary has only the content type and the size of the form,
   such as `[multipart/form-data, 436 bytes]`. It has no value of the spec
   ([Redaction](audit.md#redaction-is-a-denylist-and-that-is-the-thing-to-watch)).
-- `Fix` writes the entry of each run of `install update`, with the principal
-  `reconciler:cluster` and the machine ID as the target.
+- `Fix` writes the entry of each run of `install update` and `install delete`,
+  with the principal `reconciler:cluster` and the machine ID as the target.
+- The delete of an admission record writes the entry `agent.delete`, as the
+  delete by `delete_after` does, with the principal `reconciler:cluster`. Its
+  span is `admission.delete`.
 - The store opens the span `cluster.get` or `cluster.update` under the span of
   the request. Each has `osapi.cluster.revision`, and `cluster.update` also has
   `osapi.cluster.hosts`, the count of hosts.
@@ -421,11 +507,14 @@ catalog, `osapi sdk`, lists the `Cluster` service.
 of the reconciler. The `osapi-operations` skill names the commands in
 `references/components.md`, with their `--json` use. It also names
 `osapi client reconciler get --name cluster`, and the enable of `install` that
-each host needs.
+each host needs. The same reference tells how to remove a host with the keys
+`remove` and `machine_id`, and what the notes `pending removal` and `removed`
+say. For a host that never answers again, it names
+`osapi client admission delete`.
 
 ### The decisions of the owner
 
-The owner decided these on 12 December 2026:
+The owner decided these on 12 December 2026, and number 7 on 19 December 2026:
 
 1. **The store of the spec** is a new bucket, `cluster`. The spec is desired
    state, and `reconcile` holds the leases and the status of the runtime.
@@ -440,8 +529,9 @@ The owner decided these on 12 December 2026:
 6. **Each reconcile runs `install update`**, with a resync each hour. One rule
    finds each difference, and the audit log has an entry for each host each
    hour.
-7. **A host that leaves the spec** keeps what it runs. A removal that the
-   reconciler starts needs its own design.
+7. **A host leaves the cluster** only with `remove: true`. A host whose line is
+   gone keeps what it runs
+   ([A host that leaves the cluster](#a-host-that-leaves-the-cluster)).
 8. **`cluster:read` goes to each role that has `reconciler:read`.** The spec has
    no secret.
 
@@ -582,12 +672,14 @@ says to add the key to an agent.
 
 A second run updates a host that has the config of an agent, over SSH. It copies
 the build of this run when the host has a different build. Then it runs
-`osapi install` again with no join token. That is `osapi install --url` on the
-host of the controller, and `osapi install --agent` with the labels of the file
-on each other host. The install restarts each component whose binary changed. It
-sets the labels and the tracing in the config file of the agent
-([A second run](install.md#a-second-run)). The command reads the config of the
-agent over SSH. An admission record has the hostname of an agent, not the
+`osapi install` again with no join token. On a host with `nats` and
+`controller`, that is `osapi install --url`. On each other host it is
+`osapi install --agent`, with the labels of the file. `--url` also installs
+NATS. Thus a host with `controller` and no `nats` gets `--agent`, and the
+reconciler updates its controller. The install restarts each component whose
+binary changed. It sets the labels and the tracing in the config file of the
+agent ([A second run](install.md#a-second-run)). The command reads the config of
+the agent over SSH. An admission record has the hostname of an agent, not the
 address of the file, so the controller cannot tell it. The second run writes the
 spec again, and the reconciler upgrades and fixes each host through its agent. A
 run also writes the labels in the config that the controller signs
@@ -633,6 +725,38 @@ span `cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of
 the SDK is its child. The routes of the object store and of the Cluster spec
 write an audit entry for each write. The write of the config of the CLI is the
 child span `cluster.client.write`, with the path of the file in `osapi.path`.
+
+#### The hosts that leave
+
+`apply` opens no SSH connection to a host with `remove: true`, because the host
+can be gone. It needs only the machine ID, and takes it from the first of these
+that has it:
+
+1. `machine_id` of the line, which only a line with `remove: true` can have
+2. the host with that address in the spec that the controller has
+3. the agent whose name or interface address it is, as for
+   [the labels](#the-labels-in-the-signed-config)
+
+With no machine ID, `apply` stops before it writes the spec. The error names the
+address and the two ways to continue. A person adds `machine_id` to the line, or
+deletes the line and runs `osapi client admission delete`.
+
+Before it writes the spec, `apply` compares the hosts of the old spec with the
+file. It names each host that the file does not have and that the controller
+still admits. It says that the host keeps osapi, and gives the line that removes
+it:
+
+```yaml
+- { address: 192.0.2.12, machine_id: 6e0bd0b1c7a04d0e9b7f3c2a5d8e1f46, roles: [agent], remove: true }
+```
+
+The line has the machine ID, because the new spec does not have the host. Thus
+it also works while the host is offline. With `--json`, these hosts are the list
+`dropped`. They do not fail the run.
+
+`osapi cluster reset` purges a host with `remove: true` as each other host. When
+the connection to such a host fails, `reset` reports the host and continues with
+the next one.
 
 #### The labels in the signed config
 
@@ -836,10 +960,173 @@ finds a heartbeat that expired while no controller led. It removes the record of
 a component that is unreachable for 24 hours. It sends the conditions of agents,
 controllers and NATS servers (osapi-io/osapi#2223).
 
-Some loops stay as they are, because they answer a request and keep no desired
-state. These are the handlers of the enrollment request, the join, the renew,
-the rotate and the auth callout. The heartbeat and the refresh of the health
-metrics stay too. Each is a timer of one process, not a state of osapi.
+### The loops of each process
+
+Each background loop of osapi is a reconciler, so there is one way to run, see,
+log and trace a loop. The owner decided this on 19 December 2026. These loops
+move to the framework, each in mode `each`:
+
+| Reconciler                | Process      | Runs                                                 | Keeps                                                                        |
+| ------------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `enrollment-requests`     | `controller` | each 10 seconds                                      | the subscription to the enrollment requests                                  |
+| `join-requests`           | `controller` | each 10 seconds                                      | the subscription to the joins over NATS                                      |
+| `renew-requests`          | `controller` | each 10 seconds, in operator mode                    | the subscription to the renewals of a NATS user                              |
+| `rotate-requests`         | `controller` | each 10 seconds                                      | the subscription to the key rotations of agents                              |
+| `auth-callout`            | `controller` | each 10 seconds, when the config has the callout     | the connection and the subscription of the auth callout                      |
+| `health-metrics`          | `controller` | each 15 seconds                                      | the cache of the metrics that the health endpoint reads                      |
+| `controller-heartbeat`    | `controller` | each 10 seconds                                      | the registration of the controller                                           |
+| `nats-heartbeat`          | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
+| `nats-follow`             | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
+| `controller-key-requests` | `nats`       | each 10 seconds                                      | the subscription to the key that a controller on a different host sends      |
+| `agent-heartbeat`         | `agent`      | each 10 seconds                                      | the registration of the agent, and the time that it last reported            |
+| `agent-follow`            | `agent`      | each 10 seconds                                      | the key of the controller and the certificate of NATS that the agent trusts  |
+| `agent-config`            | `agent`      | each 10 seconds                                      | the drain state, the signed config, and the keys of the agent from its files |
+| `agent-enroll`            | `agent`      | each 10 seconds, while the agent is pending          | the subscription to the answer of the enrollment, and the request            |
+| `agent-facts`             | `agent`      | at the interval of the facts                         | the facts of the host                                                        |
+| `agent-pending`           | `agent`      | each 5 seconds                                       | the report of each pending change and each rescue                            |
+| `agent-renew`             | `agent`      | each minute                                          | the JWT of the NATS user of the agent                                        |
+
+The heartbeat of the agent does the work of `agent-follow`, `agent-config` and
+the request of `agent-enroll` today. Each one becomes a loop, so a slow read of
+NATS in one of them does not hold the registration. A loop that changes what the
+registration has, such as the drain state, wakes `agent-heartbeat`.
+
+`background` starts the request handlers today. When a handler stops, it logs
+the error and starts nothing again. `background` goes when these loops moved. It
+also loads the record of the controller's key one time. That load becomes the
+first step of the `controller-key` reconciler, which tries it again after an
+error.
+
+Some parts of a process are not loops, because they keep no state. Each lives as
+long as a job, a request or the process:
+
+- the job consumer of an agent
+- the timer that extends the ack deadline of a job that runs
+- the HTTP servers
+- the queue of the audit writer
+
+#### The request handlers
+
+A request does not go through the queue. The queue holds keys and not messages,
+and the sender of a request waits for a reply. The state that a handler keeps is
+its subscription. Thus the framework needs no new source for a request.
+
+The reconcile examines the subscription. When it is valid and NATS did not
+refuse its subject, the key is done. Else the reconcile connects if necessary,
+and subscribes again. An error is in the status of the reconciler, and the next
+try is at most 10 seconds later. NATS gives each request to the handler at once,
+also while a reconcile runs.
+
+NATS refuses a subject when a new build adds it and nobody signed the
+permissions again
+([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
+The subscription then still looks valid. The refusal arrives later, as an async
+error of the connection, and `nats-client` only logs it. Thus `nats-client` gets
+a method that gives the refusal of a subject since its last subscribe. The
+reconcile takes a refusal as an error.
+
+`controller-key-requests` and `agent-enroll` keep their subscriptions in the
+same way. `agent-enroll` subscribes before it sends the request, so the answer
+finds the subscription.
+
+#### The framework in an agent and in NATS
+
+The manager in an agent or in the NATS server has no lease. It does not read or
+write the bucket `reconcile`, because an agent that can write a lease can stop
+each reconciler. `osapi dsl reconciler validate` refuses a reconciler of these
+processes that has mode `leader` or a permission.
+
+- **The status** of each loop is in the registration of its process, in the list
+  `loops`. An entry has the name, the last run, the last error and the retries.
+  The heartbeat writes the list. The controller takes the loops of an agent only
+  from a verified registration. The signature of an agent covers only the fields
+  that route a job, so `loops` goes in the signed bytes too. The registration of
+  the NATS server has no signature, so its loops are only a report.
+- **`osapi client reconciler list`** has one row for each loop, as for a
+  reconciler in mode `each`. The row has the process, the last run, and the
+  first error with its host. `get --name agent-facts` shows each host. The
+  Reconcilers page of the UI shows the same.
+- **`pause`, `resume` and `run`** operate only on a reconciler of the
+  controller. For a loop of an agent or of NATS, the route answers 400 and names
+  the process.
+- **A new value** does not wait for the interval. `Manager.Wake` puts the key of
+  a reconciler of the same process in the queue. It returns when a run that
+  started after the call ends, or when the context of the caller ends. A job
+  that renames a host calls it, and waits up to 2 seconds for the registration
+  with the new name. Thus the next request finds the host.
+- **An interval from the config** can change while the agent runs, but `Every`
+  is fixed in the definition. Thus the handler of `agent-facts` returns
+  `RequeueAfter` with the interval that the config has at that time. Its
+  definition has `Resync(0)`, and a new source, `Once()`, which puts the key
+  `tick` in the queue one time, at the start. A new interval wakes the loop.
+
+#### A heartbeat does not wait
+
+A late heartbeat shows a healthy host as unreachable. Thus a heartbeat does not
+wait for other work of the framework:
+
+- **A different loop.** Each reconciler has its own queue and its own worker.
+- **A lease.** Mode `each` has none.
+- **A pause.** The heartbeats, the request handlers and `controller-key` have
+  `reconciler.NoPause()`, and the route answers 400 to a pause. A controller
+  that starts while `controller-key` is paused would not load the record of its
+  key. A handler that is paused would continue to answer, so a pause of it has
+  no meaning.
+- **The backoff.** The source puts the key in the queue each 10 seconds, also
+  when the key waits for its backoff. With a registry TTL of 30 seconds, one
+  write that fails does not remove the registration.
+
+When a process stops, it calls `Manager.Stop` first. This new method ends the
+context of each reconcile, and waits up to 5 seconds for those that run. Then
+the process deletes its registration, so that no late heartbeat writes it again,
+and closes its connection to NATS.
+
+#### A run that does not return
+
+While a key runs, a tick only marks it to run again. Thus a run that does not
+return stops its loop with no error. Each loop of the table has a deadline in
+its definition, `reconciler.Deadline`. It is 10 seconds for a loop that runs
+each 10 seconds or more often, and one minute for the others.
+
+The context of the handler ends at the deadline. A call to NATS then returns,
+and the run ends with an error and the backoff. The runner keeps its own
+context, because it puts no key in the queue again after that one ends. A read
+of the host can ignore its context, such as a read of a mount that does not
+answer. The framework writes the status outside the worker, so from the deadline
+the status has an error with the start of the run. The loop continues when the
+read returns.
+
+Work that outlives a run does not use the context of the handler. `agent-config`
+starts the wait for the jobs of a drain with the context of the agent, because a
+job can take longer than the deadline.
+
+A heartbeat that does not return writes no status. Its registration goes at the
+end of the registry TTL, and the host shows as unreachable.
+
+#### The health of the loops
+
+The heartbeat of the controller gives the state of its parts. `controller.pki`
+is the state of the five request handlers and of `controller-key`.
+`controller.heartbeat` is the state of `controller-heartbeat`. Each is `ok`, or
+`error` with the name of the loop that has an error. A subject that NATS refused
+and a run that is past its deadline are errors. Thus Health shows a handler that
+does not answer.
+
+#### The audit and the spans of the loops
+
+Each run is a span `reconciler.reconcile`, as for each reconciler, with
+`osapi.reconciler.process`. The answer to a request keeps its own span and its
+own audit entry. `nats-follow` keeps its entries too. `health-metrics` and the
+heartbeats write no entry, because each one only reports a state.
+
+The loops of an agent write no entry, because an agent host keeps no audit log.
+The controller writes `agent.nats.renew` when `renew-requests` answers
+`agent-renew`. It also writes the entries of a drain and of a new config, when a
+person asks for them. `agent-follow` keeps the span of each write of a key file.
+
+`osapi dsl reconciler list` and `get` show the process of each reconciler. The
+`osapi-operations` skill names `osapi client reconciler list` as the first
+command for a loop that has an error.
 
 ## What this page does not cover
 
