@@ -420,15 +420,19 @@ example, `net.ipv6.conf.all.forwarding = 1` makes the kernel ignore router
 advertisements. Then the IPv6 default route that the host learned from them
 expires. sysctl does not make such a write pending.
 
-`create` and `update` refuse only the keys of an interface that can cut the host
-off. These keys are under `net.ipv4.conf.<interface>.` and
+`create` and `update` refuse only the keys that can cut the host off. The table
+gives the keys under `net.ipv4.conf.<interface>.` and
 `net.ipv6.conf.<interface>.`. The interface can also be `all` or `default`.
+`net.ipv4.ip_default_ttl` is the one key outside those paths. It sets the hop
+limit of IPv4 packets, as `hop_limit` does for IPv6. A value of `1` stops each
+packet at the first router.
 
-| The key changes                | Keys                                                                    |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| the addresses of the interface | `disable_ipv6`, `autoconf`                                              |
-| its routes                     | `accept_ra`, `forwarding`, the redirect keys such as `accept_redirects` |
-| how other hosts reach it       | `rp_filter`, each `arp_*` key                                           |
+| The key changes                | Keys                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| the addresses of the interface | `disable_ipv6`, `autoconf`                                                        |
+| its routes                     | each `accept_ra*` key, `forwarding`, the redirect keys such as `accept_redirects` |
+| the hop limit of its packets   | `hop_limit`                                                                       |
+| how other hosts reach it       | `rp_filter`, each `arp_*` key                                                     |
 
 `create` and `update` allow each other key under `net.`, such as the tuning keys
 under `net.core.` and `net.ipv4.tcp_`. A tuning key changes no address and no
