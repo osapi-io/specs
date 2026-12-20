@@ -489,10 +489,17 @@ that mode the validator `no_fips_only` of the field refuses `key_file` when the
 config loads, and the process does not start:
 
 ```
-nats.server.jetstream.key_file: FIPS 140-3 only mode cannot encrypt the
-JetStream store. osapi seals each secret that it writes to NATS, and the disk
-encryption of the host covers the rest. Remove key_file.
+nats.server.jetstream.key_file breaks its rule "no_fips_only": FIPS 140-3 only
+mode cannot encrypt the JetStream store. osapi seals each secret that it writes
+to NATS, and the disk encryption of the host covers the rest. Remove key_file,
+remove the store in store_dir, and join each agent again.
 ```
+
+The hint also tells the operator to remove the store. A store that the key
+encrypted does not open without the key. The server returns `errNoMainKey` for
+it, and the create of the `JOBS` stream then fails with an error that does not
+give the cause. Each agent joins again, as after the removal of a store from
+before osapi-io/osapi#1528.
 
 The refusal changes no state, so it writes no audit entry and makes no span.
 
