@@ -72,9 +72,9 @@ update completes, the agent reads its new hostname and registers with it at
 once, not at its next heartbeat. Then its registrations and its answers have the
 new hostname, and they verify.
 
-Before the controller makes the job, it checks that no different machine holds
-the name ([A name is for one machine](#a-name-is-for-one-machine)). The record
-also follows a rename that osapi did not do, such as `hostnamectl` on the host
+The request of the update is valid only when no different machine holds the name
+([A name is for one machine](#a-name-is-for-one-machine)). The record also
+follows a rename that osapi did not do, such as `hostnamectl` on the host
 ([The hostname follows the machine](#the-hostname-follows-the-machine)).
 
 ## The encryption key
@@ -239,23 +239,32 @@ have this limit.
 
 | Event                          | Where the check is         | When a different machine holds the name              |
 | ------------------------------ | -------------------------- | ---------------------------------------------------- |
-| `node hostname update`         | `checkRename`, job client  | 409, and no job                                      |
-| A retry of that job            | `checkRename`, job client  | 409, and no job                                      |
+| `node hostname update`         | `free_hostname` on `name`  | 400 on `name`, and no job                            |
+| A retry of that job            | `free_hostname` on `name`  | 400, and no job                                      |
 | A join with a token            | `join`, before the consume | 409, and the token keeps its use                     |
 | An admit by an operator        | `recordAgentKey`           | 409, and the request stays pending                   |
 | `auto_admit`                   | `recordAgentKey`           | The request stays pending, and the log has the error |
 | A registration with a new name | `RenameAgentKey`           | The record keeps its hostname                        |
 
-The API, the CLI, the SDK and the UI get the same answer, because the job client
-of the controller makes each job. The machine that holds the name passes. Thus a
-host can set the name that it has, and a rebuilt host with the same machine ID
-keeps its name. A join checks the token before the name, so only a join with a
-token that admits gets the error that names a machine. An admission also checks
-that the machine ID of the new machine is not the hostname of a different one.
+The check of an update is a rule of its `name` field
+([A check of a request is a rule of its field](behaviors.md#a-check-of-a-request-is-a-rule-of-its-field)).
+The API, the CLI, the SDK, the UI and `/mcp` send the same request. Thus they
+get the same answer, and the UI shows it at the field. A retry has no field for
+the name. It runs the rules of the method on the stored input of its job, with
+the target of the retry (`recheck` in
+`internal/controller/endpoints/job/methods.go`). A join, an admit, `auto_admit`
+and a registration have no form, so the store of the admitted records checks
+them.
+
+The machine that holds the name passes. Thus a host can set the name that it
+has, and a rebuilt host with the same machine ID keeps its name. A join checks
+the token before the name, so only a join with a token that admits gets the
+error that names a machine. An admission also checks that the machine ID of the
+new machine is not the hostname of a different one.
 
 One name is not for more than one host. An update whose target is `_all` or a
-label, and that two or more hosts match, is a 400. A target of `_any` can be
-each host that takes jobs, so the name must be free for each of them.
+label, and that two or more hosts match, is a 400 on `name`. A target of `_any`
+can be each host that takes jobs, so the name must be free for each of them.
 
 A person can rename a host by hand to a name that a different machine holds. The
 two machines then report one hostname. These rules apply:

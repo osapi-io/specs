@@ -335,6 +335,33 @@ to a machine ID. Otherwise it is `validate.target`. The `agent.list` of the
 refresh is under it, so a trace tells it from the `agent.list` of `job.publish`.
 A read from the cache calls nothing and opens no span.
 
+### A check of a request is a rule of its field
+
+A check of a request is a custom rule on the field that it is about, also when
+the check reads what the controller knows. It is not a check in the code that
+sends the job. Thus each client gets the same 400, and the error names the
+field. The spec and the docs show the rule with the other rules of the field.
+
+A rule that reads what the controller knows gets a lookup from the controller
+when it starts. `valid_target` gets the agents from `RegisterTargetValidator`.
+`free_hostname`, the rule of the name of `hostname update`, gets the names of
+the admitted machines from `RegisterHostnameValidator`:
+
+```go
+Name string `json:"name" validate:"required,max=253,dns_name,free_hostname"`
+```
+
+`free_hostname` also reads the target of the same request, because the host that
+has the name can keep it
+([A name is for one machine](agent-identity.md#a-name-is-for-one-machine)). Its
+lookup is in the span `validate.hostname`, with the target as its DETAIL. The
+agent checks the input again with no lookup, and there the rule passes. When the
+lookup fails, the rule refuses the value. The caller gets no cause, and the log
+of the controller has it.
+
+No input breaks `free_hostname` alone. Thus `rule.RegisterLookup` declares it,
+and `behavior validate` asks for no `.Fails` of it.
+
 Each input field has a validate tag. A field with no limit has
 `validate:"omitempty"`. `behavior validate` and `dsl endpoint validate` refuse
 an input field with no tag, with the same words. The spec carries the whole tag
