@@ -1610,7 +1610,7 @@ test, gets the same findings as warnings.
 ### Verify one behavior on a host
 
 osapi-io/osapi#2251 built verify in the integration suite. The command
-`osapi dsl behavior verify` (osapi-io/osapi#2114) waits for extensions. The
+`osapi dsl behavior verify` (osapi-io/osapi#2253) waits for extensions. The
 checks above use a fake host. Only a real host shows the sandbox of the agent's
 unit, the units of the broker and the security module. Two runs put each write
 example on a real host already, as the agent runs it:
@@ -2070,7 +2070,7 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
 12. Done in osapi-io/osapi#2251: verify one behavior in the integration suite,
     as [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells.
     Later: the SELinux VMs in CI (osapi-io/osapi#2252), and the command
-    (osapi-io/osapi#2114).
+    (osapi-io/osapi#2253).
 
 Two problems found during this work are fixed. The agent no longer replaces a
 key that it cannot read (osapi #695). `osapi client agent delete` removes the
