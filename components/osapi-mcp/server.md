@@ -316,8 +316,12 @@ the other parts stay.
 failed subtest names nothing new, so the tool reports only the deepest failures.
 `known-failures.yaml` of the osapi-lab checkout names each known failure. Each
 failure has a test, which also covers its subtests, the URL of its issue, and
-VMs and clients that limit it. A failure with no failed test gives the last 20
-lines of the log. A build error and a run that matched no test are examples.
+VMs and clients that limit it. A failure with no failed test, such as a run that
+matched no test, gives the last 20 lines of the log.
+
+A build error stops `just int` before a VM starts. Each client of that run is
+then `incomplete`, and its log is empty. For a run of `int`, `run_status` gives
+the end of the build log.
 
 The VMs of one run can share the clients. When the caller names no client, the
 tool gives only the clients that a VM has a log of. A VM with no log is
