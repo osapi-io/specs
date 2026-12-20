@@ -418,26 +418,36 @@ the state `pending` for the file, not `drifted`.
 A sysctl write of a key under `net.` can also cut a host off from osapi. For
 example, `net.ipv6.conf.all.forwarding = 1` makes the kernel ignore router
 advertisements. Then the IPv6 default route that the host learned from them
-expires. sysctl does not make such a write pending. `create` and `update` refuse
-each key under `net.`, except these keys:
+expires. sysctl does not make such a write pending.
 
-| Key                                                                         | Why osapi sets it                                                                   |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `net.ipv4.ping_group_range`                                                 | `osapi install` and the integration suite let the group of osapi open a ping socket |
-| `net.ipv4.ip_forward`                                                       | a host of containers forwards their traffic                                         |
-| `net.bridge.bridge-nf-call-iptables`, `net.bridge.bridge-nf-call-ip6tables` | the firewall of a host of containers sees the traffic of its bridge                 |
+`create` and `update` refuse only the keys that can cut the host off. The table
+gives the keys under `net.ipv4.conf.<interface>.` and
+`net.ipv6.conf.<interface>.`. The interface can also be `all` or `default`.
+`net.ipv4.ip_default_ttl` is the one key outside those paths. It sets the hop
+limit of IPv4 packets, as `hop_limit` does for IPv6. A value of `1` stops each
+packet at the first router.
 
-These keys change no address and no route of the host. The rule `sysctl_network`
-on the `key` field makes the check. Thus the API refuses the request with a 400
-and queues no job. The message of the rule tells the user what to do:
+| The key changes                | Keys                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| the addresses of the interface | `disable_ipv6`, `autoconf`                                                        |
+| its routes                     | each `accept_ra*` key, `forwarding`, the redirect keys such as `accept_redirects` |
+| the hop limit of its packets   | `hop_limit`                                                                       |
+| how other hosts reach it       | `rp_filter`, each `arp_*` key                                                     |
+
+`create` and `update` allow each other key under `net.`, such as the tuning keys
+under `net.core.` and `net.ipv4.tcp_`. A tuning key changes no address and no
+route of the host. The rule `sysctl_network` on the `key` field makes the check.
+Thus the API refuses the request with a 400 and queues no job. The message of
+the rule tells the user what to do:
 
 ```text
 is a network parameter that can cut the host off from osapi: set it on the host by hand
 ```
 
-The docs page of sysctl has the list and the refusal. A refused write changes
-nothing. Its request has an audit entry with the code 400 and no job, and the
-span of the request is its only span. A reboot has nothing to undo.
+The code of the rule, in `internal/validation` of osapi, has the list of record.
+The docs page of sysctl names the same keys and shows the refusal. A refused
+write changes nothing. Its request has an audit entry with the code 400 and no
+job, and the span of the request is its only span. A reboot has nothing to undo.
 
 `delete` does not refuse such a key. It sets no new value: its `apply` step puts
 back the value that the host had before osapi set the key. The privileged steps

@@ -55,10 +55,13 @@ value until the next reboot.
 A `create` or an `update` of a conf file that has the content and no record
 records the file and applies it (osapi-io/osapi#1808).
 
-`create` and `update` refuse each key under `net.` except four, such as
-`net.ipv4.ip_forward`, because such a key can cut the host off from osapi.
+`create` and `update` refuse a key under `net.` that can cut the host off from
+osapi. Such a key sets the addresses of an interface, its routes, the hop limit
+of its packets or how other hosts reach it. Examples are
+`net.ipv6.conf.all.accept_ra` and `net.ipv4.ip_default_ttl`. They allow the
+tuning keys, such as `net.core.*` and `net.ipv4.tcp_*`.
 [A network parameter of the kernel](pending-changes.md#a-network-parameter-of-the-kernel)
-has the list, the reason and the way to set such a key by hand.
+has the keys, the reason and the way to set such a key by hand.
 
 ## Packages
 
