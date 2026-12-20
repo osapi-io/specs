@@ -151,7 +151,15 @@ osapi verifies two things. They answer different questions.
 
 **A job response.** The controller verifies it against the key that it recorded
 at acceptance. This makes a result trustworthy: the controller knows which
-machine made it.
+machine made it. The agent signs the job ID in the response too. The controller
+uses a response only for the job that it names. For a job to one host, it uses
+only the response that the machine of that host signed. It skips each other
+response, and continues to wait. The confirm of a pending change takes its
+result by the same rule. The controller shows a response under the hostname that
+it recorded for the machine that signed it.
+
+A controller does not use a response that names no job. Thus upgrade the
+controller and the agents together.
 
 **A registration.** The agent signs it, and the controller verifies it. This
 makes *targeting* trustworthy. This half is less clear.
@@ -223,10 +231,22 @@ machine ID. Thus a name that is the hostname or the machine ID of an admitted
 machine is not for a different machine. The machine holds its name online and
 offline: the check reads the admitted records, not the registry
 (`refuseHeldName` in `internal/controller/admission/keystore.go`). The error is
-`job.HostnameHeldError`, and it names the machine that holds the name.
+`job.HostnameHeldError`, and it names the machine that holds the name. The check
+logs a record that does not decode, and leaves it out.
 
-The check and the write of the record are two steps. Thus two requests for one
-free name at the same time can both pass, and two records then have the name. A
+A join, an admit and a rename write a name in an admitted record. Each of them
+holds one lock of the controller (`recordMu` of the `Watcher`), from the check
+of the name to the write. Thus when hosts that start from one image join with
+one name at the same time, the controller admits one of them.
+
+A key rotation and a removal do not take the lock. A join, an admit, a rename
+and a rotation write the record at the revision that they read
+(`changeAgentKey`). When the record changed in between, they read it and check
+the request again, up to five times. Thus a rename does not write back a record
+that a rotation changed or a removal deleted.
+
+The lock is of one controller. Thus two controllers can each admit a machine
+with one free name at the same time, and two records then have the name. A
 target of that name goes to the lowest machine ID in the registry. One record
 for each name, made with a KV create, would remove this limit. osapi does not
 have such a record.
@@ -263,8 +283,10 @@ error that names a machine. An admission also checks that the machine ID of the
 new machine is not the hostname of a different one.
 
 One name is not for more than one host. An update whose target is `_all` or a
-label, and that two or more hosts match, is a 400 on `name`. A target of `_any`
-can be each host that takes jobs, so the name must be free for each of them.
+label, and that two or more hosts match, is a 400 on `name`. A drained host is
+one of these hosts: its consumers stay, so it gets the job after its undrain. A
+target of `_any` can be each host that takes jobs, so the name must be free for
+each of them.
 
 A person can rename a host by hand to a name that a different machine holds. The
 two machines then report one hostname. These rules apply:
@@ -317,7 +339,7 @@ agent's two keys with no new admission:
    key for the grace period. It audits the request as `agent.key.rotate`, also a
    refusal.
 4. The command moves the new keys in place: the encryption key first and the
-   public key last. A running agent reads the keys again at each heartbeat and
+   public key last. A running agent reads the keys again each 10 seconds and
    before it opens a sealed job. It takes a set only when the private key is the
    pair of the public key. Thus it does not take a set that is halfway through
    the moves. It keeps the old encryption key, to open a job that the controller
@@ -339,7 +361,8 @@ user: the one that its join saved, or the one in its config.
 
 The controller's key signs each job. It rotates with no restart and no new
 admission of the agents. The state bucket holds a record of the rotation at
-`pki.controller`, and each agent reads it at each heartbeat:
+`pki.controller`, and the `agent-follow` loop of each agent reads it each 10
+seconds:
 
 1. `osapi client pki key rotate`, or `osapi pki key rotate --name controller` on
    the controller's host, makes the next key as `controller.next.key` and
@@ -360,6 +383,13 @@ admission of the agents. The state bucket holds a record of the rotation at
    entry `key.rotate`, with the fingerprints of the two keys
    ([Changes with no request](audit.md#changes-with-no-request)).
 
+   Before it moves the next key, the controller keeps its public key as
+   `controller.replaced.pub`. It removes the file when the record of the switch
+   is written. A controller that stopped in between writes that record at its
+   next start or step. It does this only when the current key of the record in
+   the bucket is the key in the file. A record with a different current key
+   changes nothing.
+
    The record also keeps each key that an earlier switch replaced, as a retired
    key. The controller verifies a job that it stored with its current key, its
    previous key or a retired key. Thus a job from before each rotation still
@@ -369,7 +399,10 @@ admission of the agents. The state bucket holds a record of the rotation at
 
 4. Each agent takes that record with its next key, makes the new key its
    controller key, and keeps the old key as the previous key. The previous key
-   verifies the jobs that the old key signed before the switch.
+   verifies the jobs that the old key signed before the switch. The controller
+   also
+   [signs the stored configs of the agents](configuration.md#the-config-from-the-cluster)
+   with the new key.
 
 A next key becomes current only after a rotation record that the current key
 signs names it. Such a record leaves the fingerprint of the key in a file beside

@@ -106,11 +106,12 @@ before it starts.
 
 A store or a client operation that makes more than one call has its own span,
 from `internal/telemetry/opspan`, and its calls are its children. Outside a
-trace, such as a metrics refresh or a health probe, `opspan` opens no span, as
-nats-client does for a call. The first version opened one. Each refresh of the
-health metrics started a trace of its own. On the lab, there was a `job.summary`
-or an `agent.list` root every few seconds. A request that sends no job has one
-of these spans instead of `job.publish`:
+trace, such as a health probe, `opspan` opens no span, as nats-client does for a
+call. Each run of a background loop, such as a heartbeat or a refresh of the
+health metrics, is a trace of its own. Its root span is `reconciler.reconcile`,
+with the name and the process of the loop
+([The audit and the spans of the loops](reconcilers.md#the-audit-and-the-spans-of-the-loops)).
+A request that sends no job has one of these spans instead of `job.publish`:
 
 | Span                                                                | From                            | DETAIL                    |
 | ------------------------------------------------------------------- | ------------------------------- | ------------------------- |
@@ -198,7 +199,7 @@ These choices are deliberate:
 
 - **Each call to NATS is a span, from nats-client.** osapi calls NATS only
   through nats-client, which makes a span for each call inside a trace. A call
-  outside a trace, such as a heartbeat, makes no span.
+  outside a trace, such as the setup of a stream at a start, makes no span.
   [The transport](../../ARCHITECTURE.md#the-transport) has the rule.
 
 - **A first-start write has a root span and an audit entry**. A start of NATS,
@@ -403,12 +404,17 @@ same name, thus the heartbeat is the copy that a person sees. Both structs get
 `url` with `omitempty`. An agent of an older version sends no `url`, and the
 controller shows only its `address`.
 
+`controller.pki` and `controller.heartbeat` have the state of their loops
+([The health of the loops](reconcilers.md#the-health-of-the-loops)). With the
+status `error`, a sub-component has the reason in `error`, such as the name of
+the loop and its error.
+
 Each registration has the build version of the component's binary, such as
 `v0.2.1-0.20261119003517-f6bc5af55ceb`, which ends with the commit. `cmd` has it
 from `appVersion()` and gives it to the agent (`SetVersion`), to the controller
-(`controller.WithVersion`) and to the NATS server (`StartHeartbeat`). The health
-status has it on each registry entry as `version`. `health status` prints a
-VERSION column. The dashboard shows it on each component row.
+(`controller.WithVersion`) and to the NATS server. The health status has it on
+each registry entry as `version`. `health status` prints a VERSION column. The
+dashboard shows it on each component row.
 
 The top-level `version` of the health status is the controller's, which is also
 the UI's: the controller serves the UI from its own binary. The controller and
@@ -453,18 +459,18 @@ The count had `ready` equal to `total`, so the tile said `3/3 ready` with an
 agent cordoned.
 
 The agent takes jobs only when it is `Ready`, with one set of consumers.
-`startConsumers` at startup starts them only in `Ready`, because the heartbeat
-starts first. The heartbeat can find the drain flag and cordon the agent before
-startup reaches the consumers. Starting consumers while a set runs does nothing,
-and stopping them clears the set, so a drain always stops every consumer it
-waits for.
+`startConsumers` at startup starts them only in `Ready`, because the loops start
+first. The `agent-config` loop can find the drain flag and cordon the agent
+before startup reaches the consumers. Starting consumers while a set runs does
+nothing, and stopping them clears the set, so a drain always stops every
+consumer it waits for.
 
 Before osapi-io/osapi#876, an agent that started with its drain flag set took
 jobs while cordoned. The undrain started a second set over the first. The next
 drain waited for the first set forever, inside the heartbeat. Thus the agent
 stopped heartbeating and dropped out of the registry, though the process ran.
 
-A drain never holds the heartbeat. It cancels the consumers, moves the agent to
+A drain never holds a loop. It cancels the consumers, moves the agent to
 `Draining` and returns, and a goroutine waits for the cancelled set and moves
 the agent to `Cordoned`. Each set has its own wait group, so a drain waits only
 for the set it cancelled.

@@ -254,7 +254,9 @@ machine ID. It shows the machine ID when no agent in the registry has it
 `file` declines a host where `managedfile` has no provider, such as an agent
 with no file state. Its methods report `skipped` there. On an agent with no
 object store, a deploy of an object is refused, and a deploy of `content`
-operates (osapi-io/osapi#1802).
+operates (osapi-io/osapi#1802). Such an agent has a config that names no bucket.
+The agent does not ask NATS for its buckets at its start. Thus an operation that
+runs while NATS is away fails with the error of NATS, and the next one runs.
 
 The upload, list, get and delete of objects stay with the file endpoints of the
 controller ([endpoints](endpoints.md)).

@@ -49,6 +49,7 @@ kind of who made it:
 - `agent`: an agent
 - `join-token`: a join token
 - `local`: a command on the host
+- `reconciler`: a [reconciler](reconcilers.md) of the controller
 
 Its `user` is the name of the actor, such as `nats` or `controller`. Its
 `action` and `target` tell what changed. The `user` of a `local` entry is the
@@ -125,6 +126,20 @@ fingerprints of the previous key and the new key. The switch writes it after it
 writes its record, and an entry that does not write is logged: the switch stays
 done. The request that starts the rotation has its own entry, so the start
 writes none (osapi-io/osapi#2224).
+
+After a switch or a start, the controller signs the stored configs of the agents
+again with its current key
+([The config from the cluster](configuration.md#the-config-from-the-cluster)).
+Each one writes `agent.config.sign`, of the actor `system` and the user
+`controller`. Its target is the machine ID.
+
+Two deletes of an admitted machine come from no request. `agent.delete` has the
+actor `system` and the user `delete_after` for a machine that
+[stopped reporting](admission.md#machines-that-stop-reporting). It has the actor
+`reconciler` and the user `reconciler:cluster` for
+[a host that leaves the cluster](reconcilers.md#a-host-that-leaves-the-cluster).
+A delete that fails writes the entry too, with the code 500 and the error,
+because it can have removed the key already.
 
 ## A read is recorded and not summarised
 

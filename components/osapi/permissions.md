@@ -333,6 +333,12 @@ can do different amounts of damage, they need two permissions. This holds also
 if their shape is the same. That is why `command:shell` is separate from
 `command:execute`.
 
+A retry of a job sends the operation of the job again. Thus it needs `job:write`
+and also the permission of the method that the operation names. A token without
+that permission gets 403 with `ErrNotPermitted`, and no job goes to a host. A
+job whose operation names no method of a registered behavior gives each token
+the same answer.
+
 ## A token's target scope
 
 A role applies to each host. A token can also have a target scope, the `targets`
@@ -367,10 +373,10 @@ retry without a target goes to `_any`, so a scoped token must name a target. The
 middleware puts the scope in the context of the request, and `authtoken.InScope`
 reads it there. The audit entry records the scope.
 
-The scope also limits what the token reads of the jobs, the traces and the audit
-log (osapi-io/osapi#1188). `authtoken.Sees` has the rule. A token without a
-scope sees each record. A scoped token sees a record only when the record has a
-target and `authtoken.InScope` accepts that target:
+The scope also limits what the token reads of the jobs, the hosts, the traces
+and the audit log (osapi-io/osapi#1188). `authtoken.Sees` has the rule. A token
+without a scope sees each record. A scoped token sees a record only when the
+record has a target and `authtoken.InScope` accepts that target:
 
 - **A job** has the target that its definition stores.
 - **An audit entry** has the `{hostname}` of a `/api/node/{hostname}/` path. The
@@ -379,6 +385,12 @@ target and `authtoken.InScope` accepts that target:
   no target.
 - **A trace** has each `osapi.target` that its spans record. The token sees the
   trace only when a span records a target and each target is in the scope.
+- **A record of a host** has the hostname of the host. These records are the
+  agents, the certificates, the TLS sections and the stale file deployments.
+  They are also the components of the health status, and the agents that a key
+  rotation waits for.
+- **An admission record** has the hostname that the machine gave. A label of the
+  scope covers a machine only when its agent is in the registry.
 
 **The rule fails closed.** A record with no target, or with the target `_all` or
 `_any`, is hidden from a scoped token. It can tell about hosts outside the
@@ -386,7 +398,19 @@ scope. A list leaves out each hidden record, and its totals and status counts
 include only the records that the token sees. A get of a hidden record gets 404,
 the same as a record that does not exist. A delete or a retry of a hidden job
 also gets 404, because for the token the job does not exist. A retry checks its
-new target first, so its 403 does not tell whether the old job exists.
+new target first, so its 403 does not tell whether the old job exists. A get of
+an agent outside the scope is a 403, because its path names the host.
+
+A machine can have an admitted record and a new request with a different
+hostname. An admit, a reject or a delete changes each record of the machine, so
+each one must be in the scope. A revoke needs only the admitted record there. A
+decision outside the scope gets 404.
+
+The scope does not limit the reads that are about osapi and not about one host.
+These are the counts of the health status, the reconcilers, the Cluster spec and
+the vaults. The health status has no count of the agents for a scoped token,
+because that count is of each host. To hide the other three, give the token a
+list of permissions without `reconciler:read`, `cluster:read` and `secret:read`.
 
 ## The keys that sign a token
 

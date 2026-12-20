@@ -8,29 +8,24 @@ Kubernetes. The controller is the operator of osapi, as
 `kube-controller-manager` is of Kubernetes. osapi-io/osapi#1956 is the design.
 
 The framework, the reconciler DSL, `osapi client reconciler`,
-[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and nine
-reconcilers are built. The reconcilers are `hostname`, `revocation`,
-`conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`,
-`keycache` and `cluster`. These parts are not built:
+[the Reconcilers page](ui.md#the-reconcilers-page) of the UI and the reconcilers
+are built. `osapi dsl reconciler list` prints each reconciler and its process.
+These parts are not built:
 
 - [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts)
   (osapi-io/osapi#1991)
-- the `note` of a result
-- [the check `reconcilers`](#the-health-of-the-loops) of the health
+- [the check `reconcilers`](#the-health-of-the-loops) of the health, and
+  [the last error](#the-framework) that a key that is done does not hide. Today
+  the last error is that of the last run
 - [the end of the result](#the-framework) of a key with a delete marker
 - [the wait of `apply` for the hosts](#the-wait-for-the-hosts)
-- [the removal of a host](#a-host-that-leaves-the-cluster)
-- the process of a definition, and
-  [the loops of each process](#the-loops-of-each-process) as reconcilers. The
-  nine reconcilers run in the controller
 
 ## Why a framework
 
-Each loop of the controller that keeps a state is a reconciler. A loop that is
-written by hand, and that the controller starts with `background`, has its own
-way to watch, to retry and to stop. It has these faults:
+Each loop of osapi that keeps a state is a reconciler. A loop that is written by
+hand has its own way to watch, to retry and to stop. It has these faults:
 
-- `background` logs the error of a loop that stops, and starts nothing again.
+- When it stops with an error, nothing starts it again.
 - It has no leader. It runs in each controller process, and two controllers do
   the same work two times.
 - A person cannot see it. No command lists it or tells what it did last.
@@ -174,9 +169,8 @@ runs in the controller.
   because each agent can write that bucket. An agent that can write a lease can
   stop each reconciler.
 
-- **Stop.** The framework stops each reconciler when the context of the
-  controller ends. It does not wait for the reconcile that runs. The loops of
-  each process need a stop that waits
+- **Stop.** A process that stops calls `Manager.Stop`, which waits up to 5
+  seconds for the reconciles that run
   ([A heartbeat does not wait](#a-heartbeat-does-not-wait)).
 
 The reconcilers talk only through NATS and the buckets. Thus they can move to an
@@ -423,10 +417,9 @@ A reconcile of a key does these steps:
 3. It calls `reconciler.Fix` with `install update` on the agent of the host. The
    input has the roles, the binary path `/usr/local/bin/osapi`, the labels, the
    URL for the controller, and the enabled list. The reconciler adds `install`
-   to that list, because a list without it refuses the next reconcile. When the
-   version that the agent reports is not the version of the spec, the input also
-   has the binary of the agent's platform. That binary is its object and its
-   SHA-256. A host with only one of `nats` and `controller` gets
+   to that list, because a list without it refuses the next reconcile. The input
+   also has the binary of the agent's platform, as its object and its SHA-256. A
+   host with only one of `nats` and `controller` gets
    [no binary](#nats-and-the-controller-on-two-hosts). The input also has
    `managed`, and the keys of the config of each component of the host
    ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
@@ -435,15 +428,25 @@ A reconcile of a key does these steps:
    host where `install` is not enabled, such as after a person disabled it,
    refuses the job. Its result has the refusal.
 
-Each reconcile runs `install update`. The input of `install` has no version, so
-the reconciler compares the version itself, as text. The spec and the agent
-report it in one form. When the versions differ, the input has the object and
-the SHA-256 of the binary of the platform of the agent. The behavior compares
-the rest of the host with the input, and changes only what differs. The
+Each reconcile runs `install update`. The input has the binary also when the
+agent reports the version of the spec. A job of an earlier spec can still run on
+the host, and put its binary there. The behavior compares the host with the
+input, and changes only what differs. It gets the object only when the binary of
+the host has a different SHA-256
+([The binary of an upgrade](install.md#the-binary-of-an-upgrade)). The
 reconciler keeps no copy of the observed state, and the next resync fixes a
 change by hand. A run that changes nothing is a job with `changed` false. The
 platform of an agent comes from the architecture that it reports: `x86_64` or
 `amd64` is `linux/amd64`, and `aarch64` or `arm64` is `linux/arm64`.
+
+The spec can be older than the controller. `osapi cluster apply` installs the
+host of the controller first, and writes the spec of the new build at its end.
+In between, the new controller has the spec of the earlier build. Thus the
+reconciler compares the spec with the binary of the controller. When that binary
+came after the spec, and the spec does not name its SHA-256, the input has no
+binary. The result then has the note
+`no upgrade: the controller is newer than the spec`. A new spec that upgrades
+the hosts with no `apply` comes after the binary, so it still upgrades them.
 
 `osapi client reconciler get --name cluster` shows the result of each host. No
 other route shows the state of a host.
@@ -506,8 +509,9 @@ the old `remove: true`, and removes the host again.
 - `Fix` writes the entry of each run of `install update` and `install delete`,
   with the principal `reconciler:cluster` and the machine ID as the target.
 - The delete of an admission record writes the entry `agent.delete`, as the
-  delete by `delete_after` does, with the principal `reconciler:cluster`. Its
-  span is `admission.delete`.
+  delete by `delete_after` does, with the principal `reconciler:cluster`. A
+  delete that fails writes the entry too, with the error. Its span is
+  `admission.delete`.
 - The store opens the span `cluster.get` or `cluster.update` under the span of
   the request. Each has `osapi.cluster.revision`, and `cluster.update` also has
   `osapi.cluster.hosts`, the count of hosts.
@@ -1104,37 +1108,35 @@ controllers and NATS servers (osapi-io/osapi#2223).
 
 Each background loop of osapi is a reconciler, so there is one way to run, see,
 log and trace a loop. The owner decided this on 19 December 2026. These loops
-move to the framework, each in mode `each`:
+have the mode `each`:
 
-| Reconciler             | Process      | Runs                                                 | Keeps                                                                        |
-| ---------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `enrollment-requests`  | `controller` | each 10 seconds                                      | the subscription to the enrollment requests                                  |
-| `join-requests`        | `controller` | each 10 seconds                                      | the subscription to the joins over NATS                                      |
-| `renew-requests`       | `controller` | each 10 seconds, in operator mode                    | the subscription to the renewals of a NATS user                              |
-| `rotate-requests`      | `controller` | each 10 seconds                                      | the subscription to the key rotations of agents                              |
-| `auth-callout`         | `controller` | each 10 seconds, when the config has the callout     | the connection and the subscription of the auth callout                      |
-| `health-metrics`       | `controller` | each 15 seconds                                      | the cache of the metrics that the health endpoint reads                      |
-| `controller-heartbeat` | `controller` | each 10 seconds                                      | the registration of the controller                                           |
-| `nats-heartbeat`       | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
-| `nats-follow`          | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
-| `agent-heartbeat`      | `agent`      | each 10 seconds                                      | the registration of the agent, and the time that it last reported            |
-| `agent-follow`         | `agent`      | each 10 seconds                                      | the key of the controller and the certificate of NATS that the agent trusts  |
-| `agent-config`         | `agent`      | each 10 seconds                                      | the drain state, the signed config, and the keys of the agent from its files |
-| `agent-enroll`         | `agent`      | each 10 seconds, while the agent is pending          | the subscription to the answer of the enrollment, and the request            |
-| `agent-facts`          | `agent`      | at the interval of the facts                         | the facts of the host                                                        |
-| `agent-pending`        | `agent`      | each 5 seconds                                       | the report of each pending change and each rescue                            |
-| `agent-renew`          | `agent`      | each minute                                          | the JWT of the NATS user of the agent                                        |
+| Reconciler                | Process      | Runs                                                 | Keeps                                                                        |
+| ------------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `enrollment-requests`     | `controller` | each 10 seconds                                      | the subscription to the enrollment requests                                  |
+| `join-requests`           | `controller` | each 10 seconds                                      | the subscription to the joins over NATS                                      |
+| `renew-requests`          | `controller` | each 10 seconds, in operator mode                    | the subscription to the renewals of a NATS user                              |
+| `rotate-requests`         | `controller` | each 10 seconds                                      | the subscription to the key rotations of agents                              |
+| `auth-callout`            | `controller` | each 10 seconds, when the config has the callout     | the connection and the subscription of the auth callout                      |
+| `health-metrics`          | `controller` | each 15 seconds                                      | the cache of the metrics that the health endpoint reads                      |
+| `controller-heartbeat`    | `controller` | each 10 seconds                                      | the registration of the controller                                           |
+| `nats-heartbeat`          | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
+| `nats-follow`             | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
+| `controller-key-requests` | `nats`       | each 10 seconds                                      | the subscription to the key that a controller on a different host sends      |
+| `agent-heartbeat`         | `agent`      | each 10 seconds                                      | the registration of the agent, and the time that it last reported            |
+| `agent-follow`            | `agent`      | each 10 seconds                                      | the key of the controller and the certificate of NATS that the agent trusts  |
+| `agent-config`            | `agent`      | each 10 seconds                                      | the drain state, the signed config, and the keys of the agent from its files |
+| `agent-enroll`            | `agent`      | each 10 seconds, while the agent is pending          | the subscription to the answer of the enrollment, and the request            |
+| `agent-facts`             | `agent`      | at the interval of the facts                         | the facts of the host                                                        |
+| `agent-pending`           | `agent`      | each 5 seconds                                       | the report of each pending change and each rescue                            |
+| `agent-renew`             | `agent`      | each minute, when the user has a JWT                 | the JWT of the NATS user of the agent                                        |
 
-The heartbeat of the agent does the work of `agent-follow`, `agent-config` and
-the request of `agent-enroll` today. Each one becomes a loop, so a slow read of
-NATS in one of them does not hold the registration. A loop that changes what the
-registration has, such as the drain state, wakes `agent-heartbeat`.
+`agent-follow`, `agent-config` and `agent-enroll` are not part of the heartbeat,
+so a slow read of NATS in one of them does not hold the registration. A loop
+that changes what the registration has, such as the drain state, wakes
+`agent-heartbeat`.
 
-`background` starts the request handlers today. When a handler stops, it logs
-the error and starts nothing again. `background` goes when these loops moved. It
-also loads the record of the controller's key one time. That load becomes the
-first step of the `controller-key` reconciler, which tries it again after an
-error.
+The first step of `controller-key` loads the record of the controller's key, and
+tries it again after an error.
 
 Some parts of a process are not loops, because they keep no state. Each lives as
 long as a job, a request or the process:
@@ -1160,9 +1162,8 @@ NATS refuses a subject when a new build adds it and nobody signed the
 permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 The subscription then still looks valid. The refusal arrives later, as an async
-error of the connection, and `nats-client` only logs it. Thus `nats-client` gets
-a method that gives the refusal of a subject since its last subscribe. The
-reconcile takes a refusal as an error.
+error of the connection. `Refusal` of `nats-client` gives the refusal of a
+subject since its last subscribe, and the reconcile takes it as an error.
 
 `agent-enroll` keeps its subscription in the same way. It subscribes before it
 sends the request, so the answer finds the subscription.
@@ -1195,8 +1196,8 @@ processes that has mode `leader` or a permission.
 - **An interval from the config** can change while the agent runs, but `Every`
   is fixed in the definition. Thus the handler of `agent-facts` returns
   `RequeueAfter` with the interval that the config has at that time. Its
-  definition has `Resync(0)`, and a new source, `Once()`, which puts the key
-  `tick` in the queue one time, at the start. A new interval wakes the loop.
+  definition has `Resync(0)`, and the source `Once()`, which puts the key `tick`
+  in the queue one time, at the start. A new interval wakes the loop.
 
 #### A heartbeat does not wait
 
@@ -1214,7 +1215,7 @@ wait for other work of the framework:
   when the key waits for its backoff. With a registry TTL of 30 seconds, one
   write that fails does not remove the registration.
 
-When a process stops, it calls `Manager.Stop` first. This new method ends the
+When a process stops, it calls `Manager.Stop` first. This method ends the
 context of each reconcile, and waits up to 5 seconds for those that run. Then
 the process deletes its registration, so that no late heartbeat writes it again,
 and closes its connection to NATS.

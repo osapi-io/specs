@@ -40,7 +40,8 @@ When the first is pending and there is a second, the record shows the second as
 `previous`, with its fingerprint as `previous_fingerprint`. Thus an operator
 sees that a request comes from a machine that was rejected or revoked before,
 and sees when its key changed. Admission deletes the `rejected.` and `revoked.`
-records of the machine.
+records of the machine. It deletes the `revoked.` record before it writes the
+admitted record, and fails when it cannot.
 
 ## The API
 
@@ -74,7 +75,9 @@ machines can run jobs. Thus it is a separate permission, not part of
 of the keys in the request. The fingerprint covers the signing key and the
 encryption key of the agent
 ([Agent identity](agent-identity.md#the-encryption-key)). A different
-fingerprint answers 409, and the machine stays pending.
+fingerprint answers 409, and the machine stays pending. The controller reads the
+request one time, and records the keys that it compared. Thus a new request that
+arrives in between does not change what the operator admits.
 
 The fingerprint that `admission list` shows comes from the request, and so does
 the key. A copy of that value proves nothing. The operator reads the fingerprint
@@ -123,6 +126,23 @@ flagged if it asks again. Delete is for a machine that goes away on purpose,
 such as a VM that is rebuilt or removed. Nothing about it was wrong, so nothing
 about it remains. Automation that rebuilds a machine deletes it first.
 
+### A removal that stops in the middle
+
+A removal changes more than one record, and other requests of the machine can
+come while it runs. Thus its first write is the `revoked.` record, for a delete
+and a reject of an admitted machine too. A rotation, a rename and a renewal read
+that record from the bucket, and refuse the machine, also when its admitted
+record is still there. Then the controller revokes the NATS user of the machine
+and removes its key. A delete removes the `revoked.` record last.
+
+- When the revocation of the NATS user fails, the machine stays refused, and the
+  removal can run again. An admission of the machine ends that removal first.
+- The removal deletes the admitted record only at the revision that it read.
+  When a join changed the record in between, the removal starts again, and also
+  revokes the NATS user of that join.
+- A renewal and a join over NATS read the two records again after they make the
+  JWT. They give it only when the machine is still admitted.
+
 ## Machines that stop reporting
 
 A machine that goes away without a delete keeps its key, and a stored key is
@@ -163,13 +183,18 @@ A join token is an operator's decision made ahead of time. An agent that joins
 with one ([Agent join](agent-join.md)) is admitted at once, with no pending
 record, and its admitted record names the token as `join_token`. A join clears
 an earlier pending, rejected or revoked record of the machine, as an admit does.
+In operator mode, each join over NATS has
+[its own NATS user](agent-join.md#one-nats-user-for-each-machine), which
+replaces the one of the record.
 
 A join does not replace the key of an admitted machine. A join for a machine ID
 that is admitted with different keys is refused with a 409
-(`admission.ErrMachineAdmitted`), before the token loses a use. A join with the
-same keys and a new token admits the machine again. To join a machine with new
-keys, an operator deletes its admission first. An agent that changes its own
-keys uses a rotation, which its old key signs
+(`admission.ErrMachineAdmitted`), before the token loses a use. When two joins
+for one machine ID come at once with different keys, one passes. The other gets
+this error, and its token gets its use back. A join with the same keys and a new
+token admits the machine again. To join a machine with new keys, an operator
+deletes its admission first. An agent that changes its own keys uses a rotation,
+which its old key signs
 ([Agent identity](agent-identity.md#rotation-without-an-outage)).
 
 ## Automatic admission

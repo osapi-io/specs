@@ -1612,12 +1612,17 @@ test, gets the same findings as warnings.
 osapi-io/osapi#2251 built verify in the integration suite. The command
 `osapi dsl behavior verify` (osapi-io/osapi#2253) waits for extensions. The
 checks above use a fake host. Only a real host shows the sandbox of the agent's
-unit, the units of the broker and the security module. Two runs put each write
-example on a real host already, as the agent runs it:
+unit, the units of the broker and the security module. These runs put each write
+example on a real host, as the agent runs it:
 
 - The integration job of CI, on its Ubuntu runner, as the checks above tell. It
   runs on each push to main, and on a pull request only with the `integration`
   label.
+- The job `vm` of the same workflow (osapi-io/osapi#2252). It starts a Fedora VM
+  and an openSUSE VM under KVM, from pinned cloud images. `osapi install` puts
+  NATS, the controller and the agent on each one. The CLI client runs the suite
+  against each VM. The job fails when `getenforce` does not print `Enforcing`,
+  before the suite and after it. It prints each SELinux denial with its count.
 - `just int` in the lab, on each VM. AppArmor enforces on `ubuntu-1`, `debian-1`
   and `debian-lts`, and SELinux enforces on `fedora-1` and `opensuse-1`
   ([osapi-lab](../osapi-lab/README.md#checks-on-each-vm)).
@@ -1625,7 +1630,7 @@ example on a real host already, as the agent runs it:
 The faults of osapi-io/osapi#1943 showed first in the lab. SELinux refused the
 mounts over the shadow files, and it denied `ping` the files of the broker. On
 openSUSE, systemd 257 closed the connection when the broker gave it a pipe. CI
-has no SELinux host and no openSUSE host, so it could not find them. Also, a run
+had no SELinux host and no openSUSE host, so it could not find them. Also, a run
 does not give the author of one behavior a short answer. A failure is a test
 failure of the whole suite, not the declaration that the behavior does not have.
 
@@ -1638,12 +1643,6 @@ Verify adds these to the integration suite:
   recorded, with the declaration that its evidence points to.
   `BehaviorSmokeSuite` prints it at the end. The table below has the evidence
   that the report reads.
-- **Later** (osapi-io/osapi#2252): a run on SELinux before the lab. The
-  integration job starts a Fedora VM and an openSUSE VM under KVM, and
-  `osapi install` puts the agent and the broker on them. The integration job of
-  the CLI client runs `ls -l /dev/kvm` before the suite. When the
-  `ubuntu-latest` runner has no `/dev/kvm`, CI has no SELinux host, and the lab
-  stays the only one.
 
 | Evidence                                                           | Where the suite reads it                                                                                                          | What it points to                                                              |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -2069,7 +2068,7 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     of [the rule](#the-rule) (osapi-io/osapi#2249, osapi-io/osapi#2250).
 12. Done in osapi-io/osapi#2251: verify one behavior in the integration suite,
     as [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells.
-    Later: the SELinux VMs in CI (osapi-io/osapi#2252), and the command
+    The SELinux VMs in CI are from osapi-io/osapi#2252. Later: the command
     (osapi-io/osapi#2253).
 
 Two problems found during this work are fixed. The agent no longer replaces a

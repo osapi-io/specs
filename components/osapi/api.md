@@ -81,6 +81,11 @@ path or query parameter that does not bind. The error handler of the API server,
 in `internal/controller/api/server.go`, writes the body for each error that a
 route returns. Without it, echo writes `{"message": "..."}`.
 
+A route reads a JSON body of at most 4 MiB, and a form of at most 1 GiB. Thus a
+form has room for an uploaded file. A larger body is a 400 that names the limit.
+The read stops at the limit, so the rest of the body does not go to memory or to
+a temporary file.
+
 A 500 does not give the cause to the caller. The text of an error that no rule
 maps can name a bucket or a URL of NATS. Thus a route that returns such an error
 answers a fixed message. The message is

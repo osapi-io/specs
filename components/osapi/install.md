@@ -231,8 +231,11 @@ decided on 8 December 2026 that it comes before the Cluster reconciler.
 - A `delete` that names `agent` removes the units of the broker, and the broker
   runs the step. The stop of its service would stop the step. Thus the step
   starts a timer of systemd, and gives its result. Five seconds later the timer
-  runs the uninstall of the same components, in a unit of its own. This part is
-  not built (osapi-io/osapi#1956).
+  runs the uninstall of the same components in the unit `osapi-uninstall`. The
+  log of that unit has each step, and the policies of the agent do not limit it.
+  When the timer does not start, the `delete` fails and removes nothing. A
+  `delete` that does not name `agent` runs at once, and so does
+  `osapi uninstall` on the host.
 - It adds a role, `nats` or `controller`, to a host that runs an agent, and it
   upgrades the components of a host. It cannot put the first agent on a host,
   because a host with no agent has no path for a job. That agent comes from
@@ -259,6 +262,11 @@ names the object in `object` and its SHA-256 in `sha256`. The rule
 object over NATS, because an agent reaches NATS and nothing else
 ([Agent join](agent-join.md#why-nats-is-the-transport)).
 
+The agent compares the SHA-256 of the binary on its host first, and gets the
+object only when it differs. It
+[pulls the object](../nats-client/README.md#the-read-of-an-object) 1 MiB at a
+time, so an upgrade of many hosts does not fill the memory of NATS.
+
 The agent writes the object at `/var/lib/osapi/agent/osapi.upgrade`. Then the
 step `install` reads that file one time through the guard, and checks the
 SHA-256 of the bytes as root. It writes the same bytes to `binary`. Thus the
@@ -272,6 +280,17 @@ of systemd that restarts `osapi-agent` five seconds later, so that the agent
 writes the result of the job first. `osapi install` restarts the agent at once.
 The next `install get`, or the next reconcile of the host, reads the version
 that the new agent reports.
+
+### A job that is older than the last one
+
+The jobs of a host do not always run in the order that the controller made them.
+NATS delivers a job again when the agent could not read it, up to 5 minutes
+later. The job of an older Cluster spec would then put an older binary on the
+host. Thus the agent keeps the time of the newest install with `managed` that it
+ran, in `/var/lib/osapi/agent/cluster-job`. The time is the one in the signed
+job. The agent refuses an older install with `managed` and an older delete, with
+`ErrOlderJob`, before it gets the binary. A time in the file that is not past
+comes from a controller with a wrong clock, and refuses nothing.
 
 ### The trust
 
@@ -319,6 +338,12 @@ signing key. The owner decided this on 19 December 2026.
 `checksums.txt` lists, `install.sh` too, and one for `checksums.txt`. Its last
 steps attach both as `attestations.jsonl`, one on each line. The release is a
 draft until then. v0.3.0 and the releases before it have no attestations.
+
+The two attestations of the workflow are built. `attestations.jsonl`,
+[the check of osapi cluster apply](#the-check-of-osapi-cluster-apply) and
+[the install script](#the-install-script) are not built. Until then,
+`gh attestation verify` reads the attestations from GitHub, as
+`verify-a-release.md` of the osapi docs tells.
 
 The API of GitHub gives them too, but it takes 60 requests in an hour from one
 IP address with no token. `gh attestation verify` needs an account for the API,

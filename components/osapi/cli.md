@@ -911,6 +911,12 @@ under it is incorrect. A heading with nothing under it is also incorrect.
   of a disk. A CPU percentage has one decimal, `12.3%`, because it is often
   below 1%.
 - The noun of a count agrees with it: `1 key`, `2 keys`.
+- A control character of an answer prints as its escape, such as `\x1b`, so the
+  terminal does not act on it. `internal/cli/termtext` does this for the values
+  of tables and blocks, and for the hostname and the error of a host. It also
+  does it for the job ID, the trace ID and the error line. A newline and a tab
+  stay. A field that is the whole output, such as a document or the value of a
+  secret, prints as it is, for a pipe. `--json` does not change.
 
 ### JSON
 
