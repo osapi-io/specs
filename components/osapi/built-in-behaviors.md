@@ -80,6 +80,17 @@ architecture suffix, so `libc6:i386` checks as `libc6`, and `bc.x86_64` checks
 as `bc` (osapi-io/osapi#2007). The Go package is `packages`, because `package`
 is a Go keyword.
 
+A remove of `netplan.io` leaves a host with no config of its network, and osapi
+cannot reach it again. Thus the rule `removable_package` on the name of `delete`
+refuses `netplan.io`, `NetworkManager`, `network-manager` and `systemd`, also
+with an architecture, such as `NetworkManager.x86_64`. The description of the
+field in the spec has the list. An install and a read of these packages operate.
+
+When apt-get cannot find the package or the version, or cannot download a file
+that its index names, the index is old. The error then says to refresh the index
+with `osapi client node package updates update`, then to try again. The output
+of apt-get stays at the end of the error.
+
 `updates` lists and refreshes the package index:
 
 - with apt on the Debian family
@@ -251,6 +262,19 @@ machine ID. It shows the machine ID when no agent in the registry has it
   file 0644.
 - The owner and the group are names, not numeric IDs.
 
+The rules of the input refuse these values at the controller, with a 400 on the
+field, and the agent checks them again:
+
+- `clean_path` refuses a path that is not absolute and clean, such as
+  `/etc/../example.conf`.
+- `not_osapi_path` refuses a path of osapi in `update` and `delete`, and each
+  path below one. The paths of osapi are the binary, a config, the state, the
+  AppArmor profile of the agent and a unit of osapi. The list is in
+  `internal/validation`, and a test of `install` holds it to the paths that the
+  install makes.
+- `plain_mode` refuses a mode with a setuid, a setgid or a sticky bit, such as
+  `4755`.
+
 `file` declines a host where `managedfile` has no provider, such as an agent
 with no file state. Its methods report `skipped` there. On an agent with no
 object store, a deploy of an object is refused, and a deploy of `content`
@@ -279,10 +303,32 @@ components. Each method is a step of root, through the root broker:
   ID.
 - `delete` removes an empty directory. With `recursive`, it removes each entry
   first, by its own path. Thus it removes a link in the tree, not the file that
-  the link names. It refuses a directory of the system, such as `/etc` or
-  `/var/lib`.
+  the link names.
 - A path that is there and is not a directory is refused. The guard of the step
   refuses a link at each component of the path.
+
+The rules of the path refuse these directories at the controller, with a 400 on
+the field. The step of root keeps its check of each path.
+
+| Rule              | Method             | Refuses                                                                                                     |
+| ----------------- | ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `clean_path`      | each               | a path that is not absolute and clean                                                                       |
+| `not_osapi_path`  | `update`, `delete` | a path of osapi, with the list of `file`, and each path below one                                           |
+| `not_system_dir`  | `update`, `delete` | each directory of `System`, such as `/etc` or `/run`, and each directory above a path of osapi, such as `/` |
+| `not_system_tree` | `delete`           | each directory of `SystemTrees`, such as `/usr` or `/etc/netplan`, and each directory below one             |
+
+A mode on `/run` or on `/usr/local/bin` stops each service that reads its files,
+osapi too. A directory below one of them, such as `/etc/app` or
+`/usr/local/share/app`, is valid. `System` also has the real directories of a
+merged `/usr`, such as `/usr/bin`, which `/bin` links to. `SystemTrees` also has
+`/etc/systemd`, `/etc/netplan` and `/etc/NetworkManager`, the configs of systemd
+and of the network. Thus the step refuses them too.
+
+`osapi install` and `osapi uninstall` use `behavior.Call` for the directories of
+osapi. `Call` passes `not_osapi_path`
+([A check of a request is a rule of its field](behaviors.md#a-check-of-a-request-is-a-rule-of-its-field)).
+They change no directory of the system, so the other rules hold for their calls
+too.
 
 `update` and `delete` are admin only, because a directory at each path is root.
 
@@ -328,7 +374,12 @@ WantedBy=timers.target
   first word is an absolute path. Thus a prefix of systemd, such as `-` or `+`,
   is refused. systemd does not run the command through a shell. A command that
   needs a shell starts with `/bin/sh -c`. A script is a file that a person
-  deploys with `file`, and the schedule runs it.
+  deploys with `file`, and the schedule runs it. The rule `schedule_command` on
+  the object of `create` and `update` reads the object in the controller. It
+  refuses an object that is not there, and checks a raw object with
+  `CheckCommand`, as the host does. It refuses a raw object over 1 MiB, the
+  longest line that systemd reads, and does not read it. A template renders with
+  the facts of the host, so the host checks it.
 - `ExecStart=` has its own syntax. `schedule` writes each `%` as `%%` and each
   `$` as `$$`. Thus systemd runs the characters of the command, not a specifier
   or a variable. It refuses a word that is only `;`, which starts a second
@@ -460,6 +511,11 @@ An interface of a different kind goes in `ethernets`. Thus netplan does not make
 a second definition of a bridge, a bond or a Wi-Fi card under `ethernets`
 (osapi-io/osapi#1647). An interface that the host does not have is "not found".
 
+A static address or a MAC address in `create` or `update` is for one host. The
+rule `one_host` refuses it for a target of more than one host, with a 400 that
+gives the number of hosts. `_any` is one host, and DHCP is valid for many hosts
+([A check of a request is a rule of its field](behaviors.md#a-check-of-a-request-is-a-rule-of-its-field)).
+
 A `dummy` goes under `dummy-devices` in the file of osapi, such as
 `/etc/netplan/osapi-osapi0.yaml`, and `netplan apply` makes the link. Thus a
 `dummy` does not have to be on the host. A `create` of a dummy that osapi
@@ -517,8 +573,16 @@ for each value:
 - `--via`, of the same family
 - an optional `--metric`
 
-Each flag has its own `validate` rule. Only the family of the gateway against
-the destination is for the provider to check.
+Each flag has its own `validate` rule. The provider checks the family of the
+gateway against the destination. Before it writes, it also refuses a gateway
+that the interface cannot reach, as an invalid input. Both networkd and
+NetworkManager write such a config and add no route. The error names the
+gateway, the interface and its networks. These are the networks of the addresses
+of the interface and of its routes with no gateway. They also include the
+addresses that osapi gave the interface, because an interface with no link does
+not have them yet. An IPv6 link-local gateway is on the link of each interface,
+as in networkd. The controller cannot check this, because the facts of the agent
+have an address with no prefix.
 
 The first version took a route as a string, as `ip route` writes it. A call took
 a list of them that replaced all the routes of the interface. That needed a rule
@@ -549,6 +613,13 @@ each Linux family from `/etc/group`. Thus Fedora answers `list` and `get`. It
 changes groups on each Linux family. Its permissions are `group:read` and
 `group:write`, the name of the behavior, not `user:read` and `user:write`. A
 custom role that named `user:write` for groups must name `group:write`.
+
+The rule `not_root_group` refuses a
+[group that gives root](least-privilege.md#groups-that-give-root), such as
+`sudo`, at the controller. It is on the name of group `create`, `update` and
+`delete`, and on the groups of user `create` and `update`. The steps keep their
+checks. Only the steps refuse a user or a group with the ID 0, or with the ID of
+such a group. Only the host knows which name has an ID.
 
 `user` moved after the group (osapi-io/osapi#992). Its `create` hashes the
 password on the controller, so the job has only the hash
