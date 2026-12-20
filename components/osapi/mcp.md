@@ -1,12 +1,10 @@
 # The MCP server
 
-This page is the design of osapi-io/osapi#2019. osapi-io/osapi#2232 built the
-tools at `/mcp`, and osapi-io/osapi#2237 built the resources. The controller
-serves the Model Context Protocol (MCP) at `/mcp`. Each method of a served
-behavior is one MCP tool. A call of a tool is one API request, with the token,
-the permission, the target scope and the audit entry of that request. The osapi
-agents, the jobs and the audit log are MCP resources, so that an AI agent can
-follow a change.
+The controller serves the Model Context Protocol (MCP) at `/mcp`
+(osapi-io/osapi#2019). Each method of a served behavior is one MCP tool. A call
+of a tool is one API request, with the token, the permission, the target scope
+and the audit entry of that request. The osapi agents, the jobs and the audit
+log are MCP resources, so that an AI agent can follow a change.
 
 The [skills](agent-skills.md) teach an AI agent to run the CLI and read its
 JSON. The MCP server gives the same operations as typed tools. The client gets
