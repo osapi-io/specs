@@ -55,13 +55,16 @@ value until the next reboot.
 A `create` or an `update` of a conf file that has the content and no record
 records the file and applies it (osapi-io/osapi#1808).
 
-`create` and `update` refuse a key under `net.` that can cut the host off from
-osapi. Such a key sets the addresses of an interface, its routes, the hop limit
-of its packets or how other hosts reach it. Examples are
-`net.ipv6.conf.all.accept_ra` and `net.ipv4.ip_default_ttl`. They allow the
-tuning keys, such as `net.core.*` and `net.ipv4.tcp_*`.
+Some keys under `net.` can cut the host off from osapi. `create` and `update`
+set such a key only when the request has `allow_disruptive`, which is
+`--allow-disruptive` in the CLI. Such a key sets the addresses of an interface,
+its routes, the hop limit of its packets or how other hosts reach it. Examples
+are `net.ipv6.conf.all.accept_ra` and `net.ipv4.ip_default_ttl`. Without the
+flag, the API refuses the request, and the message tells why. The audit entry of
+the request records the flag. The tuning keys, such as `net.core.*` and
+`net.ipv4.tcp_*`, need no flag.
 [A network parameter of the kernel](pending-changes.md#a-network-parameter-of-the-kernel)
-has the keys, the reason and the way to set such a key by hand.
+has the keys, the reason and a timed undo by hand.
 
 ## Packages
 
