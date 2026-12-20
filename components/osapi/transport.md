@@ -553,34 +553,56 @@ store with no key, and the key that the store has now. On the host of the
 embedded server, the command then does these steps:
 
 1. It stops `osapi-nats`, so that nothing writes after the snapshot.
-2. It moves `jetstream/` of `store_dir` to `rotate/jetstream/`. The key, the
-   certificates and the credentials stay in place.
+2. It writes the ID of the new key to `rotate/key_id` of `store_dir`. Then it
+   moves `jetstream/` to `rotate/jetstream/`. The key, the certificates and the
+   credentials stay in place.
 3. It starts two servers in its own process, with no listener. One has the old
-   key and the old store, and one has the new key and an empty `jetstream/`.
+   key and the old store, and one has the new key and an empty `jetstream/`. The
+   two servers do not use the auth of the store. Each has an account with the
+   name of each account directory of the store, with one user of the command.
 4. It takes the snapshot of each stream, which includes each KV bucket, with its
    consumers from the old server. It restores it on the new server as it reads
    it.
 5. It compares the counts of messages and of consumers of each stream on the two
    servers, and stops them.
-6. It writes the new key to `key_file`, and gives the new store and the file the
-   owner and the mode of the old ones.
-7. It starts `osapi-nats` and waits until it is ready.
-8. It removes `rotate/`.
+6. It gives the new store the owner and the mode of the old store.
+7. It writes the new key to `key_file` with one rename, with the owner and the
+   mode of the old file. This write is the one point where the new store becomes
+   the store.
+8. It starts `osapi-nats` and waits until it is ready.
+9. It removes `rotate/`.
 
-When a count is different or a step fails, the command removes the new store. It
-puts the old store and the old key back, and starts `osapi-nats`. The snapshot
-goes from one server to the other in memory, because a snapshot of NATS has each
-message in clear text. The rotation needs free space for a second copy of the
-store. Step 8 also removes an account directory that the server does not load,
-such as the `$G` directory above.
+When a count is different or a step fails, the command undoes the rotation in
+this order. It writes the old key to `key_file`, removes the new store, moves
+the old store back and removes `rotate/`. Then it starts `osapi-nats`. The
+snapshot goes from one server to the other in memory, because a snapshot of NATS
+has each message in clear text. The rotation needs free space for a second copy
+of the store. Step 9 also removes an account directory that the server does not
+load, such as the `$G` directory above.
 
-The controller and each agent see a restart of NATS that lasts until step 7.
+`rotate/jetstream/` is the record of a rotation that did not complete. A stop of
+the process, a full disk or a loss of power can leave it. While it exists, the
+rule `jetstream_new_key` refuses each rotation. `server.New` compares the ID of
+the key in `key_file` with `rotate/key_id`:
+
+- The IDs are the same. Step 7 occurred, and the new store is complete.
+  `server.New` starts, and logs a warning that names `rotate/`. Remove
+  `rotate/`.
+- The IDs are different. Step 7 did not occur, or the undo wrote the old key
+  again. `key_file` has the old key, and `jetstream/` is not the store of that
+  key. `server.New` does not start, as it does not start with a lost key. The
+  error tells what to do: remove `jetstream/`, move `rotate/jetstream/` back to
+  `jetstream/`, and remove `rotate/`.
+
+The refusal of the rule tells the same two cases.
+
+The controller and each agent see a restart of NATS that lasts until step 8.
 Each connection tries again each two seconds
 ([How the bus logs and reconnects](#how-the-bus-logs-and-reconnects)). Each
 consumer keeps its state, so a job that no agent acknowledged comes again.
 
 The command writes the audit entry `key.rotate`, of the actor `local` and the
-target `jetstream`, after step 7. The audit log is a stream of the store. Its
+target `jetstream`, after step 8. The audit log is a stream of the store. Its
 summary has the ID of the new key, and the counts of streams, messages and
 consumers. A rotation that fails writes the same entry with the code 500 and the
 error. The span `nats.jetstream_key.rotate` has `osapi.path`, and a child span
@@ -591,7 +613,7 @@ key.
 The help of `osapi pki key rotate`, and its page in the docs, give the steps,
 the stop of NATS and the free space. The reference `keys.md` of the
 `osapi-operations` skill names the command with `--json`. The NATS page of the
-docs gives the rotation in place of its line that osapi does not rotate the key.
+docs gives the rotation.
 
 ## Nothing on the bus is trusted because it arrived
 
