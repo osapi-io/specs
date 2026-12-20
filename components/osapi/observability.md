@@ -344,7 +344,8 @@ three commands of three groups for the same data.
 
 The controller also checks its connection to NATS and to KV for each answer.
 These are in `checks`, each with its name, its status and, when it failed, its
-error.
+error. The check `reconcilers` is there too
+([The health of the loops](reconcilers.md#the-health-of-the-loops)).
 
 Each sub-component can have two endpoints:
 
