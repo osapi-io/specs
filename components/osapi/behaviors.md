@@ -354,7 +354,9 @@ the admitted machines from `RegisterHostnameValidator`:
 Name string `json:"name" validate:"required,max=253,dns_name,free_hostname"`
 ```
 
-The other rules with a lookup get it from `validation.RegisterLookup`:
+The rules in this table also have a lookup. `one_host` gets it from
+`validation.RegisterOneHostValidator`, and the other three rules get it from
+`validation.RegisterLookup`:
 
 | Rule               | Field                                                        | Refuses                                                                                              |
 | ------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -372,8 +374,9 @@ DETAIL. The span of `free_hostname` is `validate.hostname`. A rule with a lookup
 gives its own reason, such as the host that runs `nats`, also when an input
 breaks two rules. The agent checks the input again with no lookup, and there the
 rule passes. When the lookup fails, the rule refuses the value, and the message
-says to try again. The caller gets no cause, and the log of the controller has
-it. A retry checks the stored input of its job with the same rules.
+says to try again. The caller gets no cause. The span has the cause. For each
+rule except `one_host`, the log of the controller also has it. A retry checks
+the stored input of its job with the same rules.
 
 No input breaks such a rule alone. Thus `rule.RegisterLookup` declares it, and
 `behavior validate` asks for no `.Fails` of it.
