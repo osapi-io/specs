@@ -669,6 +669,19 @@ configured URLs, the ID of the server, the other servers that it announced and
 the time of the last reconnect. The consumer count is on the line of the stream
 in Storage.
 
+The controller card has one row for all the reconcilers. It is the check
+`reconcilers` of `GET /api/health/status`, which the dashboard reads each 10
+seconds ([The health of the loops](reconcilers.md#the-health-of-the-loops)).
+When the check is not `ok`, the row has its status and its text. An error is
+red. A pause is amber, because `StatusTones` gives `paused` the warn tone. The
+name links to [the Reconcilers page](#the-reconcilers-page) under
+`canCall("GetReconcilers")`.
+
+The line at the top comes from the overall status of that answer. It is
+`Some components are not healthy` while a reconciler has an error, and stays
+`All components healthy` with only a pause. `pages/dashboard.test.tsx` reads the
+row, its link and the line.
+
 The controller card is at the left. The NATS card and Storage are at the right,
 one above the other, so the short NATS card does not leave a gap. A component
 shows its version only when the version is not the version of the controller,

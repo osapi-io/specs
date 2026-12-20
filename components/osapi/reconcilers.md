@@ -16,6 +16,7 @@ reconcilers are built. The reconcilers are `hostname`, `revocation`,
 - [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts)
   (osapi-io/osapi#1991)
 - the `note` of a result
+- [the check `reconcilers`](#the-health-of-the-loops) of the health
 - [the removal of a host](#a-host-that-leaves-the-cluster)
 - the process of a definition, and
   [the loops of each process](#the-loops-of-each-process) as reconcilers. The
@@ -143,6 +144,10 @@ runs in the controller.
   writes the status of the reconciler: the leader, the queue length and the last
   error. A runner also writes its status at each renew of a lease, every 5
   seconds.
+
+  A reconciler has an error while the last outcome of one of its keys is `error`
+  or `ended`. The last error is that of the first such key, by name, so a key
+  that is done does not hide it. A pending fix is a `requeue` and not an error.
 
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
@@ -1207,6 +1212,25 @@ is the state of the five request handlers and of `controller-key`.
 `error` with the name of the loop that has an error. A subject that NATS refused
 and a run that is past its deadline are errors. Thus Health shows a handler that
 does not answer.
+
+The `checks` of `GET /api/health/status` also have one check for all the
+reconcilers, `reconcilers`. It comes from the list that
+`osapi client reconciler list` prints, with the loops of the agents and of NATS.
+Its status is `ok`, `paused` or `error`. Its text has the counts and the names,
+such as `2 have an error: cluster, hostname; 1 paused: nats-cert`. A read of the
+list that fails is an error too.
+
+An error makes the overall status `degraded`, as each other check does. A pause
+is a notice: a person chose it and a Resume undoes it, so the overall status
+stays `ok`. A paused one with an error counts as an error. The readiness probe
+does not read the check, because a controller whose reconciler has an error
+still answers requests. The check does not give the text of an error, because
+the auditor and observer roles have `health:read` and not `reconciler:read`.
+
+`health-metrics` reads the list with the metrics, so the check is up to 15
+seconds old. The read is a `reconciler.list` span under the span of that run,
+and it writes no audit entry. `osapi client health status` prints the check, and
+the `osapi-operations` skill names `osapi client reconciler get` for an error.
 
 #### The audit and the spans of the loops
 
