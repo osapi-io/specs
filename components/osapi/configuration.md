@@ -309,8 +309,12 @@ in different streams from the KV buckets.
 such as a misspelled key, with the rule `key` (osapi-io/osapi#2243). It reads
 the keys of the file alone, with no default and no environment. A key under a
 key of the type map, such as a label, and an empty section are keys of osapi.
-Only `validate` refuses such a key. A process that starts ignores it, because
-viper reads only the keys that the config struct has.
+Only `validate` refuses such a key. `agent start`, `controller start` and
+`nats server start` log a warning for each one, with its name and the fix, and
+continue. `validate` and a start use the same function of `internal/config`. A
+start does not stop. After an upgrade to a release that drops a key, each agent
+that has the key in its file would stay down. Then osapi could not reach the
+agent to correct the file.
 
 [Behaviors](behaviors.md#types-become-json-schema) describes the same validator
 for request input. Thus a custom rule that you register for one is also
