@@ -292,8 +292,18 @@ pending change.
 
 `osapi client job get --id <id>`, the job page of the UI and `Job.Get` of the
 SDK read the result. No host gets a `timeout` row. The job stays `submitted` or
-`processing` until the host answers. For one host, the API gives no 404 or 409.
-The job has the status of the host, such as `not_found`, with its cause.
+`processing` until the host answers. For one host, the API gives no 404, 409 or
+400 for a refusal of the host. The job has the status of the host with its
+cause: `not_found` for a 404, and `failed` for an `ErrInvalid` of the host.
+
+Only the wait follows a rename with `followRename`. With `no_wait`, the
+`hostname` reconciler follows it with `FollowHostname`, and its audit entry is
+`agent.rename` by the agent.
+
+`job get` drops a result that does not verify against the admitted key. It calls
+`c.refused` for that result, as the wait does, one time for each host that has
+no `refused` event. Thus the job reads `refused`, not `completed` with no
+result, and the first refusal of the machine writes `agent.refuse`.
 
 Each command of a behavior has `--no-wait`. With it, the command prints the job
 ID. The SDK has `client.NoWait()`, an option that each method of a behavior
@@ -305,7 +315,8 @@ The audit entry has `response_code` 202 and the `job_id`, and no `steps`,
 because the job client collects no response. The request span has
 `osapi.no_wait` `true`. Its child `job.publish` is the parent of the
 `job.process` span of the agent, as for each job. A test of `dispatch.Run` reads
-the entry and the spans.
+the spans. A `servertest` case checks the 202 and `Location` against the spec.
+The test of the audit middleware checks `response_code` 202 with the `job_id`.
 
 The spec, `--help` and the page of each command show the `doc` of the field.
 `references/behaviors.md` of the `osapi` skill names `--no-wait --json` and

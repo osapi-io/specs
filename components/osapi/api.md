@@ -35,15 +35,28 @@ each operation on the state of the controller, such as a job or the audit log,
 have no `no_wait`.
 
 The behavior generator adds `no_wait`, a boolean query parameter, to each
-method, next to the target. Its validator, `one_host`, refuses it with `_all` or
-a label, and the 400 names the field. The job does not keep the hosts that a
-broadcast expects, so `job get` cannot tell that a host did not answer yet. Each
-other check of the request runs before the 202, so a refused request makes no
-job. The 202 has the job, and `Location: /api/job/{id}`:
+method, next to the target. `no_wait` is in `reservedInputs` with `hostname` and
+`target`, so no input of a behavior can have the name. Its validator,
+`one_host`, refuses it when `_all` or a label names more than one host. It
+permits `_any`, and `_all` or a label of one host. The 400 starts with the
+field. The reason of `refuseManyHosts` names no kind of value: "the target \_all
+is 3 hosts, and the field is for one host". The job does not keep the hosts that
+a broadcast expects, so `job get` cannot tell that a host did not answer yet.
+Each other check of the request runs before the 202, so a refused request makes
+no job.
+
+The 202 body is the output of the method with no rows. `.Answers(202, ...)`
+gives the 202 the schema of the output, and the method returns
+`endpoint.Answer(202)`. Thus the body agrees with the spec, and the SDK
+`Collection` reads it with no change:
 
 ```json
-{ "job_id": "550e8400-e29b-41d4-a716-446655440000", "status": "submitted" }
+{ "job_id": "550e8400-e29b-41d4-a716-446655440000", "results": [] }
 ```
+
+The server sets `Location: /api/job/{job_id}` on the 202, and the generator
+declares the header on the 202 of the spec. `.Location` cannot make it, because
+it makes `/api/<group>/...`, and only on the success status.
 
 ### Node operations and controller operations
 
