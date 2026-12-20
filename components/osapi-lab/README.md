@@ -956,12 +956,19 @@ runs. In the other store it stays admitted until `controller.pki.delete_after`.
 Nobody writes code for a move that occurs one time. A person or an agent does
 these steps:
 
-1. Run the playbook of the new lab on two VMs with other names, while the lab of
-   today still runs. The run gets its own `lab_vms`, `.lab`, state directory on
-   the Mac and launchd prefix, so it changes nothing of the lab of today. It
-   uses the key, `tailscale cert` and each grant of
-   [the tailnet](#set-up-the-tailnet).
-2. If a step fails, stop. If no step fails, delete the two VMs.
+1. Run `playbooks/lab.yml` of the new lab on two VMs with other names, while the
+   lab of today still runs. The run uses the key, `tailscale cert` and each
+   grant of [the tailnet](#set-up-the-tailnet). Give it these values, so that it
+   does not change the lab of today:
+   - its own `lab_vms`, `.lab`, state directory on the Mac and launchd prefix
+   - `-e lab_images_prune=false`, because a `deploy` deletes each image on the
+     Mac that its own VMs do not use
+   - `--skip-tags jaeger`, because a second Jaeger would use the ports of the
+     first. The two VMs send their traces to the Jaeger of today.
+2. If a step fails, stop. If no step fails, run `playbooks/teardown.yml` with
+   the same `lab_vms`, `.lab`, state directory and launchd prefix. It logs the
+   two VMs out of the tailnet, and deletes them and their launchd agents. The
+   `just deploy` of step 4 deletes their images.
 3. Run `just teardown` from the commit of osapi-lab before the move. It removes
    NATS and the controller from the Mac, with the firewall entry of osapi. Ask
    the owner first.
