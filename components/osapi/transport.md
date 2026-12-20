@@ -109,14 +109,14 @@ The agent and the controller each connect with their own config, and
 `jobclient.Connect` opens the job, registry, facts and state buckets. It binds
 to a bucket that exists, and creates one only when it is missing. It never
 changes the settings of a bucket that exists. Before osapi-io/osapi#1096, each
-connection updated each bucket from its own config. The lab hub sets
-`nats.kv.ttl: 1h` and the agents set no TTL, so the maximum age of the job queue
+connection updated each bucket from its own config. The lab hub had
+`nats.kv.ttl: 1h` and the agents had no TTL, so the maximum age of the job queue
 changed at each connection. Each change to one hour removed each job older than
 one hour at once.
 
 `nsc`, the NATS tool, can make the operator, the accounts and the users.
-[osapi-lab](../osapi-lab/README.md#nats-in-operator-mode-and-the-join) lists the
-exact commands, and the Ansible that runs them.
+[osapi-lab](../osapi-lab/README.md#nats-in-operator-mode-and-the-join) does not
+use it, because `osapi install` makes them.
 
 You cannot make a credential narrower than the bucket. An agent needs its own
 job subjects. It also needs the JetStream API and the key-value buckets that it
@@ -146,7 +146,8 @@ This section is the design of osapi-io/osapi#1673. These parts are built:
 - `nats.replicas` (osapi-io/osapi#2260)
 - the tests on a cluster (osapi-io/osapi#2261)
 
-The cluster of the lab (osapi-io/osapi-lab#166) is not built.
+[The cluster of the lab](../osapi-lab/README.md#the-nats-cluster) is three
+servers on one VM (osapi-io/osapi-lab#166).
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
@@ -431,8 +432,9 @@ The go-int workflow has a row with the CLI client and the cluster, with the join
 scenarios and no writes of the host. `CONTRIBUTING.md` of osapi has the
 variable.
 
-osapi-lab gets a cluster on the hub (osapi-io/osapi-lab#166), and `just int`
-runs the same suite against it. That is not built.
+`just deploy -e lab_nats=cluster` puts
+[the lab](../osapi-lab/README.md#the-nats-cluster) on a cluster of three
+servers, and `just int` runs the same suite against it (osapi-io/osapi-lab#166).
 
 ## The bus can use TLS
 
@@ -582,9 +584,8 @@ connection made each agent write millions of log lines in each 30 seconds.
 **A start with NATS down exits.** The agent and the controller connect, then
 open their buckets at once, so `RetryFirstConnect` is off. A process that starts
 before NATS fails, and its service manager starts it again. The unit that
-`osapi install` writes has `Restart=always`. Its plist and the plists of the lab
-have `KeepAlive`. A one-time command, such as `osapi nats setup`, fails at once
-on a wrong address.
+`osapi install` writes has `Restart=always`. A one-time command, such as
+`osapi nats setup`, fails at once on a wrong address.
 
 **An agent runs up to `agent.max_jobs` jobs of each consumer at the same time.**
 Before nats-client v1.5.0, `MaxInFlight` did nothing. Each consumer ran one job
@@ -790,12 +791,12 @@ name when the key is empty. In operator mode, it sets the name after it reads
 `resolver_file`. The validator refuses a name with a space. Each heartbeat puts
 the connection in the registration.
 
-A new integration scenario reads `health status --json` and `agent get --json`
-of the target. `server_name` is the host name that `os.Hostname` gives to the
-test. In CI and in the lab, the test runs on the host of the NATS server, and
-neither config sets `nats.server.name`. `addr` and each `configured` URL have a
-value. `server_id` starts with `N`. osapi-io/osapi#2230 has the check in the
-lab, with the value that each process of the lab shows.
+An integration scenario reads `health status --json`, and `agent get --json` of
+a Ready agent. It takes the name of the server from the heartbeat of the NATS
+server, because the suite can run on a different host. The controller and the
+agent report the same name in `server_name`. `addr` and each `configured` URL
+have a value. `server_id` starts with `N`. osapi-io/osapi#2230 has the check in
+the lab, with the value that each process of the lab shows.
 
 ## Where this connects
 

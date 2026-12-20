@@ -2050,9 +2050,9 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
 06. Done in osapi-io/osapi#1943: `operate/secure/least-privilege.md`, the docs
     page for the privileges of the agent. Build now: move the privilege part of
     `architecture/security.md` into it (osapi-io/osapi#1908).
-07. In osapi-lab: each agent of the lab runs as `osapi` with the broker
-    (osapi-io/osapi-lab#115). NATS and the controller of the hub run as their
-    own users after osapi-io/osapi#1945 (osapi-io/osapi-lab#116), as
+07. Done in osapi-lab: each agent of the lab runs as `osapi` with the broker
+    (osapi-io/osapi-lab#115). NATS and the controller run as their own users on
+    `hub-1` (osapi-io/osapi-lab#159), as
     [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
     describes.
 08. Done in osapi-io/osapi#1909: the `break-a-behavior` skill, as

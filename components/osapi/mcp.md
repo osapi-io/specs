@@ -28,10 +28,10 @@ command.
 
 The controller serves `/mcp` on the listener of the API, with the TLS of the
 API. The MCP server has no process, port or config key of its own. Each
-controller that serves the API also serves `/mcp`, and the controller of the
-lab's hub is one of them. No `osapi mcp serve` command exists, because Claude
-Code connects over HTTP with a header. A local stdio process is a second client
-with its own config.
+controller that serves the API also serves `/mcp`, and the controller of the lab
+is one of them. No `osapi mcp serve` command exists, because Claude Code
+connects over HTTP with a header. A local stdio process is a second client with
+its own config.
 
 The transport is streamable HTTP, from the official Go SDK of MCP,
 `github.com/modelcontextprotocol/go-sdk`. osapi-mcp uses the same module. The
@@ -300,17 +300,12 @@ file holds the token:
 
 ## In the lab
 
-The controller of the hub serves `/mcp` at the URL that `.lab/config/cli.yaml`
-of osapi-lab names. Then osapi-lab adds the URL to the MCP config of the AI
-agents, with the token of the lab. After that, an AI agent tests a change
-through the tools, as a customer does. The osapi-mcp server still serves the
-tools of the lab itself: the lock, the integration results, the denials and the
-pull requests.
-
-## Order of work
-
-osapi-lab is next: the AI agents of the lab connect to the `/mcp` of the hub
-(osapi-io/osapi-lab#161).
+The controller of the lab serves `/mcp`. osapi-lab writes
+`.lab/config/mcp.json`, the MCP config of the AI agents. The file has the URL
+and the token of the lab (osapi-io/osapi-lab#161). With that file, an AI agent
+tests a change through the tools, as a customer does. The osapi-mcp server still
+serves the tools of the lab itself: the lock, the integration results, the
+denials and the pull requests.
 
 ## What this page does not cover
 
