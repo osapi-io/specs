@@ -59,18 +59,18 @@ admitted before then still reads its `controller.pub`, but only when no
 
 ## A rename through osapi
 
-The stored record holds the hostname of the machine. An agent cannot change it:
-a registration or an answer with a different hostname does not verify. If an
-agent could change it, an accepted agent could take the hostname of a different
-machine and get its jobs (GHSA-j73r).
+The stored record holds the hostname of the machine. A registration with a
+different hostname is not verified until the record follows it. The record does
+not take a name that a different admitted machine holds (GHSA-j73r). The job
+client verifies an answer by the machine ID and its key, not by its hostname.
 
-`node hostname update` changes it. The operator needs `hostname:write`. The
-answer of the update has the old hostname, and the agent signs it, so it
-verifies. When that answer is `completed`, the job client writes the new
-hostname in the record of its machine ID (`RenameAgentKey`). When the update
-completes, the agent reads its new hostname and registers with it at once, not
-at its next heartbeat. Then its registrations and its answers have the new
-hostname, and they verify.
+`node hostname update` changes the hostname of the record. The operator needs
+`hostname:write`. The answer of the update has the old hostname, and the agent
+signs it, so it verifies. When that answer is `completed`, the job client writes
+the new hostname in the record of its machine ID (`RenameAgentKey`). When the
+update completes, the agent reads its new hostname and registers with it at
+once, not at its next heartbeat. Then its registrations and its answers have the
+new hostname, and they verify.
 
 Before the controller makes the job, it checks that no different machine holds
 the name ([A name is for one machine](#a-name-is-for-one-machine)). The record
@@ -227,9 +227,15 @@ offline: the check reads the admitted records, not the registry
 
 The check and the write of the record are two steps. Thus two requests for one
 free name at the same time can both pass, and two records then have the name. A
-target of that name goes to the lowest machine ID. One record for each name,
-made with a KV create, would remove this limit. osapi does not have such a
-record.
+target of that name goes to the lowest machine ID in the registry. One record
+for each name, made with a KV create, would remove this limit. osapi does not
+have such a record.
+
+Each controller keeps its list of agents for 5 seconds (`cacheTTL` in
+`internal/validation/target.go`). Thus for up to 5 seconds after a name moves, a
+job to that name can go to the machine that had the name before. The secrets of
+the job are then sealed to that machine. A target of the machine ID does not
+have this limit.
 
 | Event                          | Where the check is         | When a different machine holds the name              |
 | ------------------------------ | -------------------------- | ---------------------------------------------------- |
@@ -254,9 +260,9 @@ each host that takes jobs, so the name must be free for each of them.
 A person can rename a host by hand to a name that a different machine holds. The
 two machines then report one hostname. These rules apply:
 
-- A target of the hostname goes only to the machine that holds it. When that
-  machine is not in the registry, the controller refuses the target, and the
-  error names the two machines.
+- A target of the hostname goes only to the machine that holds it, with the
+  limit of 5 seconds above. When that machine is not in the registry, the
+  controller refuses the target, and the error names the two machines.
 - `agent get`, `agent drain`, `agent undrain` and `agent config` select the
   agent of a hostname in the same way (`getAgent` in
   `internal/job/client/agent.go`). When the machine that holds the name is not
