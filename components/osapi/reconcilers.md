@@ -12,13 +12,10 @@ The framework, the reconciler DSL, `osapi client reconciler`,
 are built. `osapi dsl reconciler list` prints each reconciler and its process.
 These parts are not built:
 
-- [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts)
-  (osapi-io/osapi#1991)
 - [the check `reconcilers`](#the-health-of-the-loops) of the health, and
   [the last error](#the-framework) that a key that is done does not hide. Today
   the last error is that of the last run
 - [the end of the result](#the-framework) of a key with a delete marker
-- [the wait of `apply` for the hosts](#the-wait-for-the-hosts)
 
 ## Why a framework
 
@@ -143,9 +140,11 @@ runs in the controller.
 
 - **Status.** After each reconcile, the framework writes the result of the key:
   the time, done or the error, and the count of retries. The result also has the
-  `note` that a handler can set in its `Result`, such as `pending removal`. It
-  writes the status of the reconciler: the leader, the queue length and the last
-  error. A runner also writes its status at each renew of a lease, every 5
+  `note` that a handler can set in its `Result`, such as `pending removal`. The
+  handler can also set `revision`, the revision of the desired state that it
+  read. Only the Cluster reconciler sets it, to that of the spec. The framework
+  also writes the status of the reconciler: the leader, the queue length and the
+  last error. A runner also writes its status at each renew of a lease, every 5
   seconds.
 
   A reconciler has an error while the last outcome of one of its keys is `error`
@@ -300,13 +299,14 @@ store of the spec.
 The Cluster kind is an endpoint group, `cluster`, in
 `internal/controller/endpoints/cluster/`:
 
-| Route              | Permission      | Gives                                                         |
-| ------------------ | --------------- | ------------------------------------------------------------- |
-| `GET /api/cluster` | `cluster:read`  | the spec and its revision, or revision 0 and no spec for none |
-| `PUT /api/cluster` | `cluster:write` | the new revision; admin only, as `install`                    |
+| Route                 | Permission      | Gives                                                         |
+| --------------------- | --------------- | ------------------------------------------------------------- |
+| `GET /api/cluster`    | `cluster:read`  | the spec and its revision, or revision 0 and no spec for none |
+| `PUT /api/cluster`    | `cluster:write` | the new revision; admin only, as `install`                    |
+| `DELETE /api/cluster` | `cluster:write` | nothing; admin only                                           |
 
-The commands are `osapi client cluster get` and `osapi client cluster update`.
-The SDK has them as `client.Cluster.Get` and `client.Cluster.Update`.
+The commands are `osapi client cluster get`, `update` and `delete`. The SDK has
+them as `client.Cluster.Get`, `Update` and `Delete`.
 
 A `PUT` is a form with two fields: the spec as a file of YAML or JSON, and the
 revision that the writer read. The revision is 0 when there is no spec. Thus
@@ -315,6 +315,12 @@ that a person writes. The flags of a command cannot carry a nested object. A
 different revision is 409, so two writers do not lose a change in silence. NATS
 reports a stale revision as code 10071, or as 10164 on a replicated bucket. The
 route answers 409 for each. The answer is the new revision.
+
+A `DELETE` takes the revision that the caller read, 1 or more. A different
+revision, or no spec, is 409. It removes nothing from a host: each host keeps
+osapi and its config, and the reconciler no longer changes it. The result of
+each host goes at the next resync. The next write names revision 0. To take
+osapi off a host, use [`remove`](#a-host-that-leaves-the-cluster).
 
 The route reads the file, and answers 400 with each rule that the spec breaks:
 
@@ -353,9 +359,19 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   `controller.client.security.bearer_token` takes one, because a component
   resolves a reference only there. The route refuses each other key with a
   secret.
-- `config` has no key of the NATS connection of a component: `agent.nats`,
-  `controller.nats` and `nats.server.auth`. The join wrote them
-  (osapi-io/osapi#1524).
+- `config` has no key whose new value cuts a host from the cluster, because no
+  later job could correct that host. `hostKeys` of `internal/clusterspec` has
+  the one list, and the refusal gives the reason of the key. The install keeps
+  the value in the file of the host. The keys are:
+  - the NATS connection of a component, which the join wrote: `agent.nats`,
+    `controller.nats`, `nats.server.auth`, and the key files and `scoped` of
+    `controller.join` (osapi-io/osapi#1524)
+  - `agent.hostname`, the name of one host
+  - where a component has its keys and its store: each `key_dir`,
+    `nats.server.store_dir` and `nats.server.jetstream.key_file`
+  - where a host reaches NATS and the controller: the host, the port, the URL
+    and the TLS of `nats.server`, and `controller.api.port`
+  - the names, the storage and the replicas of the streams and the buckets
 
 The route checks a reference as a reference. The start of the component resolves
 it, and checks the value against the rule of its key, as it does today.
@@ -501,10 +517,11 @@ the old `remove: true`, and removes the host again.
 
 ### Audit and spans
 
-- The middleware of the API writes the entry of each request: `GetCluster` and
-  `PutCluster`, with the user of the token. The body of a `PUT` is a form and
-  not JSON. Thus its summary has only the content type and the size of the form,
-  such as `[multipart/form-data, 436 bytes]`. It has no value of the spec
+- The middleware of the API writes the entry of each request: `GetCluster`,
+  `PutCluster` and `DeleteCluster`, with the user of the token. The body of a
+  `PUT` is a form and not JSON. Thus its summary has only the content type and
+  the size of the form, such as `[multipart/form-data, 436 bytes]`. It has no
+  value of the spec
   ([Redaction](audit.md#redaction-is-a-denylist-and-that-is-the-thing-to-watch)).
 - `Fix` writes the entry of each run of `install update` and `install delete`,
   with the principal `reconciler:cluster` and the machine ID as the target.
@@ -512,9 +529,9 @@ the old `remove: true`, and removes the host again.
   delete by `delete_after` does, with the principal `reconciler:cluster`. A
   delete that fails writes the entry too, with the error. Its span is
   `admission.delete`.
-- The store opens the span `cluster.get` or `cluster.update` under the span of
-  the request. Each has `osapi.cluster.revision`, and `cluster.update` also has
-  `osapi.cluster.hosts`, the count of hosts.
+- The store opens the span `cluster.get`, `cluster.update` or `cluster.delete`
+  under the span of the request. Each has `osapi.cluster.revision`, and
+  `cluster.update` also has `osapi.cluster.hosts`, the count of hosts.
 - Each reconcile is a root span, `reconciler.reconcile`, with the key. The job
   of `install update` and its steps are its children.
 - No span has the value of a config key. A span names a count or a revision
@@ -522,9 +539,9 @@ the old `remove: true`, and removes the host again.
 
 ### What a user learns about the Cluster kind
 
-`osapi client cluster get` and `update` come from the definition of the endpoint
-group. Their CLI pages and API pages come from the same definition. The SDK
-catalog, `osapi sdk`, lists the `Cluster` service.
+`osapi client cluster get`, `update` and `delete` come from the definition of
+the endpoint group. Their CLI pages and API pages come from the same definition.
+The SDK catalog, `osapi sdk`, lists the `Cluster` service.
 `osapi dsl reconciler get --name cluster` prints the sources and the permissions
 of the reconciler. The `osapi-operations` skill names the commands in
 `references/components.md`, with their `--json` use. It also names
@@ -580,7 +597,7 @@ ssh:
   user: ubuntu
   key: ~/.ssh/id_ed25519
   jump: { address: 192.0.2.1 }
-tracing: { otlp_endpoint: 192.0.2.5:4317 }
+tracing: { otlp_endpoint: 192.0.2.5:4317, url: http://192.0.2.5:16686 }
 binaries: { linux/arm64: ./dist/osapi-linux-arm64 }
 hosts:
   - { address: 192.0.2.10, roles: [nats, controller, agent] }
@@ -601,11 +618,13 @@ The command runs on the computer of a person, in this order:
    [`config` of the file](#the-config-in-the-cluster-file), and that it can
    write [the config of the CLI](#the-config-of-the-cli).
 
-2. It connects to each host with `golang.org/x/crypto/ssh`, which osapi already
-   has in `go.mod`, through the package `internal/sshexec`. The key of each host
-   must be in `~/.ssh/known_hosts`, because the session carries a join string
-   and an admin token. The user is root, or has sudo with no password: the
-   command runs `sudo -n`, and a prompt fails it.
+2. It connects to each host before it changes one, and refuses
+   [a role that moves](#nats-and-the-controller-on-two-hosts). It uses
+   `golang.org/x/crypto/ssh`, which osapi already has in `go.mod`, through the
+   package `internal/sshexec`. The key of each host must be in
+   `~/.ssh/known_hosts`, because the session carries a join string and an admin
+   token. The user is root, or has sudo with no password: the command runs
+   `sudo -n`, and a prompt fails it.
 
 3. It copies osapi to each host, as root, from the standard input of the
    session, when the SHA-256 differs. It compares the SHA-256 of the binary that
@@ -618,8 +637,9 @@ The command runs on the computer of a person, in this order:
 4. On the host with `nats` and `controller`, it runs
    `sudo osapi install --url <url>`. For two hosts, it does the steps of
    [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts).
-   Then, on the host with `controller`, it makes the first admin token and a
-   join token with one use for each other host.
+   Then, on the host with `controller`, it makes an admin token, unless
+   [the config of the CLI](#the-config-of-the-cli) has one that it can keep. It
+   also makes a join token with one use for each other host that has no agent.
 
 5. On each other host, it runs `sudo osapi install --agent --join -`. The join
    string goes on the standard input of the session. It never goes in a file, an
@@ -668,11 +688,11 @@ of `tracing` of the file
 The computer of the person often has a different OS or CPU from the host. Thus
 `binaries` of the file maps `linux/amd64` or `linux/arm64` to a path. The
 command takes the binary from the map, when the file has one. Else it downloads
-the binary of the same release, and checks it against the `checksums.txt` of the
-release. The check finds a damaged download. It does not prove who made the
-release. A release thus needs no map, and a build of a branch still installs.
-The owner decided this on 11 December 2026. The same binaries go to the object
-store, for the upgrades that the reconciler makes
+the binary of the same release, and
+[verifies who built it](install.md#the-check-of-osapi-cluster-apply). A release
+thus needs no map, and a build of a branch still installs. The owner decided
+this on 11 December 2026. The same binaries go to the object store, for the
+upgrades that the reconciler makes
 ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
 
 The SHA-256 of a binary on this computer is the hash of the file. The SHA-256 of
@@ -709,8 +729,8 @@ agent over SSH. An admission record has the hostname of an agent, not the
 address of the file, so the controller cannot tell it. The second run writes the
 spec again, and the reconciler upgrades and fixes each host through its agent. A
 run also writes the labels in the config that the controller signs
-([The labels in the signed config](#the-labels-in-the-signed-config)). For a new
-build, it signs the NATS permissions again
+([The labels in the signed config](#the-labels-in-the-signed-config)). On a new
+build, NATS signs its permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
 `osapi cluster reset --file <file>` runs `sudo -n osapi uninstall --purge` over
@@ -732,10 +752,9 @@ no connection to an audit log on the computer of the person. Thus the write of
 the config of the CLI also has no entry. The controller records each new host
 when its agent joins, in the entries of the admission. The write of the spec
 goes through the API, with its audit entry. So does the `PUT` of the config of
-an agent, with the version of the config. The update of the NATS permissions
-writes its local entry, `natsauth.update`. Its user is the user of the SSH
-connection ([The audit trail](audit.md)). With two hosts, there are
-[two more entries](#nats-and-the-controller-on-two-hosts).
+an agent, with the version of the config. NATS writes the entry of its new
+permissions, `natsauth.update`, at its start ([The audit trail](audit.md)). With
+two hosts, there are [two more entries](#nats-and-the-controller-on-two-hosts).
 
 The command makes a root span `cluster.apply`, and `reset` makes
 `cluster.reset`. The SSH connection to each host is a child span `cluster.dial`.
@@ -757,7 +776,7 @@ child span `cluster.client.write`, with the path of the file in `osapi.path`.
 
 A host gets its config only when the Cluster reconciler runs `install update` on
 it. Thus `apply` reads `GET /api/reconciler/cluster` each 2 seconds until each
-host is at the revision of the spec that it wrote. The result of a key gets
+host is at the revision of the spec that it wrote. The result of a key has
 `revision`, which the handler sets to the revision that it read. A host is at
 the revision when its result is `done` with that revision or a later one. A host
 with `remove: true` can be gone, so `apply` does not wait for it.
@@ -850,34 +869,14 @@ a 4xx other than that 404.
 
 #### The NATS permissions of a new build
 
-NATS signs the permissions of each role at its first start, with the build of
-that time. A later build can add a subject or a bucket to a role. That change
-does not reach NATS by itself, and NATS refuses the new subject or bucket. Thus
-on the host with `nats`, `apply` signs them again for a new build. It uses the
-same keys, so no agent joins again. The lab does the same for each build
-(osapi-io/osapi-lab#94).
+A new build can add a subject or a bucket to a role. NATS refuses it until it
+has the permissions of that build. `apply` does not sign them. NATS signs them
+again at its start on the new build, with the same keys, so no agent joins again
+([What each NATS setup needs](agent-join.md#what-each-nats-setup-needs)).
 
-After the copy of the binary and before the install, `apply` reads `signed-with`
-in `/var/lib/osapi/nats/pki/nats-auth`. When it names a different build, and
-NATS has its keys there:
-
-1. `sudo -n mktemp -d` makes a directory of root.
-2. `osapi-nats`, which owns `nats-auth`, reads each key and `resolver.conf`.
-   Root writes them into that directory, with mode 0600.
-3. Root runs `osapi nats auth operator update --out <directory> --json` with the
-   config of NATS, `/etc/osapi/nats.yaml`. The command connects to NATS on that
-   host with `controller.creds` of `nats-auth`, and writes its audit entry
-   there.
-4. Root reads each file that the update names, and `osapi-nats` writes it into
-   `nats-auth`.
-5. Root removes the directory, also after an error.
-
-The install then restarts NATS and the controller on the new binary, and copies
-the new credentials of the controller. After the install, `osapi-nats` writes
-the SHA-256 of the build to `signed-with`. A run that stops between the copy and
-the install signs at its next run. Each read and write in `nats-auth` runs as
-`osapi-nats`. A new host has no keys before its install, so `apply` only writes
-`signed-with`.
+The credentials of the controller change too. Thus the install restarts NATS
+before the steps of the controller, and then copies the credentials
+([The chain](install.md#the-chain)).
 
 #### NATS and the controller on two hosts
 
@@ -920,11 +919,11 @@ vault key and the key of the API tokens. The controller trusts only
 ([Who trusts whom](agent-join.md#who-trusts-whom)).
 
 A second run does the same steps, and also continues a run that stopped in the
-middle. For a new build, it first signs
-[the NATS permissions](#the-nats-permissions-of-a-new-build) again on the host
-with `nats`. Step 3 then carries the new credentials, and restarts the
-controller when they changed. While a certificate rotates, step 2 also reads
-`nats.next.crt`, so `nats-ca.pem` has the two.
+middle. For a new build, step 1 restarts NATS, which signs
+[its permissions](#the-nats-permissions-of-a-new-build) again. Step 3 then
+carries the new credentials, and restarts the controller when they changed.
+While a certificate rotates, step 2 also reads `nats.next.crt`, so `nats-ca.pem`
+has the two.
 
 A reconcile carries no credential. The config that it writes still names the
 copies of step 3. It also keeps the URL of NATS
@@ -962,6 +961,8 @@ Step 3 writes the local audit entry `natsauth.copy` when a file changed, with
 the fingerprints of the credentials and the certificate. NATS writes
 `controller_key.trust` when it takes the key of step 4. Each command is a span
 `cluster.ssh`. A test fails when a span or an entry has a file of `nats-auth`.
+The job `cluster` of `go-int.yml` runs `apply` over SSH on two containers with
+systemd, one for each role, and then `reset`.
 
 #### The config of the CLI
 
@@ -984,6 +985,15 @@ keeps its other keys and its comments, and gets the mode 0600 too.
 CLI trusts only that certificate ([TLS](configuration.md#tls)). The cost is that
 a new certificate of the API needs a new run of `apply`. An `http` URL gets no
 `fingerprint`.
+
+A run keeps the token of this file, so that a file that a person applies each
+day does not leave many tokens. It makes a new one, which lives for 3 months,
+unless each of these is true:
+
+- The file has the URL of the cluster file.
+- The token is for an admin, for each permission and each host.
+- The token lives for 30 days more.
+- The controller accepts the token.
 
 A run that cannot write the file loses its token. Thus `apply` stops before the
 first connection in each of these cases:
@@ -1018,9 +1028,11 @@ that only `osapi client cluster update` set goes at the next `apply`.
 
 The `tracing` of the file goes in `config` of the spec too, as the
 `telemetry.tracing` keys of each component. The values are those that the
-install wrote. The reconciler writes each config from the spec, so without these
-keys its first run removes the tracing. `apply` refuses a `telemetry.tracing`
-key in `config` when the file also has `tracing`, so each value has one source.
+install wrote. `url` of `tracing` is where the controller reads the traces, so
+`telemetry.tracing.url` goes only in the config of the controller. The
+reconciler writes each config from the spec, so without these keys its first run
+removes the tracing. `apply` refuses a `telemetry.tracing` key in `config` when
+the file also has `tracing`, so each value has one source.
 
 The install of `apply` does not set the keys of `config`. A component gets them
 at the first reconcile of its host. The install keeps a config of NATS or of the
@@ -1031,14 +1043,13 @@ controller needs at its first start goes in `/etc/osapi/nats.yaml` or
 key that the install writes. The key goes in `config` too, because the
 reconciler writes the config from the spec.
 
-A certificate of the operator for NATS is such a key, although NATS starts
-without it. A cluster that gets it only from `config` stops at the first
-reconcile. The controller and the agents trust the certificate that NATS made at
-its first start, and refuse the next one. Before the first `apply`:
+A certificate of the operator for NATS goes only in the files of the hosts.
+`config` refuses each key of `nats.server.tls`, because the controller and the
+agents trust the certificate that NATS had when they joined. A reconcile keeps
+the keys of the file. Before the first `apply`:
 
 - `/etc/osapi/nats.yaml` has `nats.server.tls.cert_file` and
-  `nats.server.tls.key_file`, as `config` has them. The user `osapi-nats` can
-  read the key.
+  `nats.server.tls.key_file`. The user `osapi-nats` can read the key.
 - `/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
   certificate names. The certificate also names the host that the agents dial,
   which is the host of `url` in the cluster file. With the two roles on two

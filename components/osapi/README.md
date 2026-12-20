@@ -14,7 +14,9 @@ client manages no host. The controller and the NATS server of that build also
 start on macOS, as a plain process. osapi installs no service for them there.
 `osapi install` installs each component on a Linux host
 ([Install osapi on a host](install.md)). The agent refuses to start on a host
-that is not Linux, because each provider reads and writes a Linux host.
+that is not Linux, because each provider reads and writes a Linux host. It also
+refuses a Linux family
+[that osapi does not support](behaviors.md#how-a-behavior-is-served).
 
 **osapi queues work for a host. It does not call the host.** The controller runs
 nothing itself. A request becomes a job. An agent takes the job, and a provider

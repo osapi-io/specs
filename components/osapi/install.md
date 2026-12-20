@@ -51,7 +51,12 @@ step has the checks and the tests of its behavior.
     waits up to a minute for the files that NATS makes at its first start. These
     are the certificate of its TLS, and in operator mode the credentials of the
     controller in `nats-auth`. It reads `/etc/osapi/nats.yaml` to know which: a
-    config with static users or a certificate of its own makes fewer.
+    config with static users or a certificate of its own makes fewer. When the
+    unit, the config or the binary of NATS changed and this run did not start
+    it, `service restart` follows. NATS signs its credentials again at its start
+    on a new build, so this restart comes before the copy of step 6. The unit is
+    `Type=notify`, and NATS reports that it is ready after it signed them. The
+    other restarts are at the end.
 06. `file update`: the copy of the NATS files that the controller uses
     ([What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats)).
 07. `service create` and `service start`: the controller.
@@ -78,8 +83,12 @@ With `--agent`, the chain does only the steps of the agent:
 - the units
 
 With `--nats`, it does only the steps of NATS. With `--controller`, it does
-those of the controller and of the agent. `osapi cluster apply` runs the two,
-for
+those of the controller and of the agent. Step 6 then writes the files that
+`--nats-auth -` reads from standard input: the files of NATS that the controller
+uses, as one JSON object. The install refuses them in the flag, as it refuses a
+join string there. When a file changed, the command writes the local audit entry
+`natsauth.copy`, with the fingerprint of each file. `osapi cluster apply` runs
+the two, for
 [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts).
 
 `--privileged` names the behaviors of the enabled list, and `--labels` gives the
@@ -125,8 +134,9 @@ own process ([Through the controller](#through-the-controller)).
 
 A second run of the install changes only what drifted. Each step is idempotent,
 and reports `changed`. The install restarts a component only when its unit, its
-config or its binary changed. `--restart` restarts each component. Thus to
-upgrade a host, replace the binary and run the install again.
+config or its binary changed. A new credential or certificate of NATS also
+restarts the controller. `--restart` restarts each component. Thus to upgrade a
+host, replace the binary and run the install again.
 
 The install keeps the SHA-256 of the binary of each component in
 `/var/lib/osapi/osapi.sha256`, one line for each component. The command installs
@@ -193,7 +203,8 @@ prints, with `ErrJoinNotNATS` (osapi-io/osapi#2199).
 `update` takes, in the same order (osapi-io/osapi#2044):
 
 - the enabled list of the broker
-- the copies of the NATS credentials
+- the copies of the NATS credentials, also of those that a restart of NATS will
+  sign again
 - the rescue units
 - the socket of the broker
 - each unit
@@ -339,15 +350,11 @@ signing key. The owner decided this on 19 December 2026.
 steps attach both as `attestations.jsonl`, one on each line. The release is a
 draft until then. v0.3.0 and the releases before it have no attestations.
 
-The two attestations of the workflow are built. `attestations.jsonl`,
-[the check of osapi cluster apply](#the-check-of-osapi-cluster-apply) and
-[the install script](#the-install-script) are not built. Until then,
-`gh attestation verify` reads the attestations from GitHub, as
-`verify-a-release.md` of the osapi docs tells.
-
-The API of GitHub gives them too, but it takes 60 requests in an hour from one
-IP address with no token. `gh attestation verify` needs an account for the API,
-and none for a file that `--bundle` names. Thus osapi reads the file.
+[The check of osapi cluster apply](#the-check-of-osapi-cluster-apply) and
+[the install script](#the-install-script) read that file. The API of GitHub
+gives the attestations too, but it takes 60 requests in an hour from one IP
+address with no token. `gh attestation verify` needs an account for the API, and
+none for a file that `--bundle` names.
 
 ### The check of osapi cluster apply
 
@@ -421,6 +428,11 @@ list shows it. In `curl ... | sh`, standard input is the script, so `--join -`
 does not work there. To check the script, run `gh attestation verify` on the
 file first. The script writes no audit entry and no span. The controller records
 [the join](agent-join.md#the-join-over-nats).
+
+The job `install-script` of `go-int.yml` runs the script in a container of
+Debian, Ubuntu, Fedora, openSUSE and AlmaLinux. A build of the checkout takes
+the place of a release. A container has no systemd. Thus the job checks what the
+script gives to `osapi install`, and not the install.
 
 ## Platforms
 

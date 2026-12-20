@@ -1114,8 +1114,8 @@ has its files in `/var/lib/osapi/controller/nats-auth`. The keys stay on
 makes new ones.
 
 The permissions of each role are in the account JWT and the credentials files.
-Thus a build that adds a subject does not reach the lab by itself.
-`osapi cluster apply` signs the auth again for a new build, with the same keys
+Thus a build that adds a subject does not reach the lab by itself. NATS signs
+the auth again when it starts on a new build, with the same keys
 ([The NATS permissions of a new build](../osapi/reconcilers.md#the-nats-permissions-of-a-new-build)).
 
 When the lab revokes, rejects or deletes a VM, the controller cuts the VM's NATS

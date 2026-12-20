@@ -767,14 +767,15 @@ While the detail is open, it reads `GET /api/reconciler/{name}` under
 - The hosts, in mode `each`: a table with one row for each controller, agent or
   NATS server. The columns are Host, Queue, Keys, Last run and Last error.
 - The results: a table with one row for each key. The columns are Key, Host,
-  Outcome, Note, Error, Retries and Time. The Host is the one that ran the key,
-  in each mode: the runner sets it on each result
+  Outcome, Note, Revision, Error, Retries and Time. The Host is the one that ran
+  the key, in each mode: the runner sets it on each result
   (`internal/reconciler/manager.go`). The Note is the text that the handler
-  gives, such as `pending removal`. In mode `each`, a key has one row for each
-  host. The CLI prints each result as a block (`table:"sections"`). A table is
-  shorter on a page, and a person can compare the keys. An empty list shows
-  `No key was reconciled yet.`, the `empty` tag of the API. A key that is gone
-  has no row, because its result ends with it
+  gives, such as `pending removal`. The Revision is that of the desired state
+  that the handler read, such as the Cluster spec, or `-`. In mode `each`, a key
+  has one row for each host. The CLI prints each result as a block
+  (`table:"sections"`). A table is shorter on a page, and a person can compare
+  the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
+  the API. A key that is gone has no row, because its result ends with it
   ([The framework](reconcilers.md#the-framework)).
 
 The page decides from the data, not from `mode`. It shows the table of the hosts

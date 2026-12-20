@@ -1381,6 +1381,7 @@ lines for each component:
 
 | Line                   | NATS                                       | Controller                                             |
 | ---------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| `Type=`                | `notify`                                   | none                                                   |
 | `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                     |
 | `StateDirectory=`      | `osapi/nats`, mode 0711                    | none                                                   |
 | `SupplementaryGroups=` | none                                       | none                                                   |

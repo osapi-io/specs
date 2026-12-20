@@ -520,10 +520,11 @@ works the same on each distribution needs a line for each distribution.
 
 osapi runs each behavior on each Linux family that it supports: the Debian
 family, SUSE, Fedora and the RHEL family. `behavior.LinuxFamilies()` names them,
-and the lab has a VM of each. Most behaviors declare one provider, for `linux`.
-A behavior declares a provider of a family only where the family differs. `ntp`
-writes its servers to a different file on the Debian family than on SUSE and the
-RHEL family. Thus it declares `debian`, `suse` and `linux`.
+and the lab has a VM of each. The agent does not start on a host of a different
+family, and its error names the family. Most behaviors declare one provider, for
+`linux`. A behavior declares a provider of a family only where the family
+differs. `ntp` writes its servers to a different file on the Debian family than
+on SUSE and the RHEL family. Thus it declares `debian`, `suse` and `linux`.
 
 One method can run on fewer platforms than its behavior, but only with a reason.
 The `update` and `delete` of `dns` have `.On(behavior.PlatformDebian)`, because
