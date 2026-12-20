@@ -122,6 +122,7 @@ the tags for authors. This page records why the design is as it is.
 | `.Shell()`                                    | `.PermitAs(types.VerbShell)`: an action that runs a shell command line, such as `command shell`. Its permission is `<name>:shell`                                                                                                                                                                                                                                                                                                                                                                                |
 | `.NotAFact("why")`                            | A read that runs a command outside gohai, and why: what it reads is not a fact of the host, such as the updates of the package index. Without it, the `gohai` test check fails each command of a read that does not go through `h.Sources()`                                                                                                                                                                                                                                                                     |
 | `.Key("key")`                                 | The input field addressed in the path, `/{key}`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `.Match("key")`                               | The string field of each item of a `list` that its `match` reads, when it is not `name`. [A list](#a-list) has the rule                                                                                                                                                                                                                                                                                                                                                                                          |
 | `behavior.API`                                | Routes, its part of the OpenAPI spec, and the API reference pages                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `behavior.CLI`                                | Generated commands, with their pages in the CLI reference. It needs `API`, because the commands call the API                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `.Describe`, `.Explain`                       | The one-line description, and the longer text that the help and the CLI page of a command, and the spec, carry. Neither has `<`, `>`, `{` or `}`: the docs site reads them as markup, so `behavior validate` refuses them                                                                                                                                                                                                                                                                                        |
@@ -441,12 +442,75 @@ assumption of a generator that no rule checked. The `version` of
 `package create` was the first one seen. It sent `"version": ""` for a plain
 install, the spec's pattern refused it, and only the integration test saw it.
 
+## A list
+
 An output can be a struct or a slice of structs. A slice becomes one result row
 for each element, and each row has the name of the host. sysctl `list` answers
 in this way now. An empty slice is one row with only the name and the status of
 the host. Thus a host that answered with nothing is different from a host that
 did not answer. The generated API tests expected no row there, until route `get`
 gave the first example with an empty list (osapi-io/osapi#990).
+
+A `list` is a read with a slice output, and `behavior validate` refuses a `list`
+with a different output. A `list` to `_all` answers with the rows of each host.
+A Debian host has more than 1000 packages, so a list of packages adds that many
+rows for each host. Thus each host cuts its own list before it answers
+(osapi-io/osapi#886). `requestFields` adds `limit` to the request of each
+`list`, after the target, and `match` when its items have a name:
+
+```go
+Match string `json:"match,omitempty" validate:"omitempty,max=255,name_pattern" doc:"Only the items whose name matches this pattern, such as nginx*"`
+Limit int    `json:"limit,omitempty" validate:"omitempty,min=1,max=1000"        doc:"The most items for each host; 100 when it is not set"`
+```
+
+Each is a rule of its field. Thus a bad value is a 400 that names the field, and
+no job goes to a host. `name_pattern` refuses a pattern that `path.Match` cannot
+read, such as `[`. 1000 is also the largest `limit` of the audit export
+([audit](audit.md#an-export-reads-one-page)). With the default, a request to
+`_all` gets at most 100 rows from each host.
+
+`match` reads the `name` of each item. `.Match("key")` names a different string
+field of the item, as sysctl does, and `match` replaces the `prefix` of sysctl.
+A `list` whose items have no such field, such as the entries of the journal,
+gets only `limit`.
+
+The two values go in `job.Request`, not in the input of the method. Thus no
+provider changes, and a `behavior.Call` in a chain gets the whole list. After
+`Method.Invoke` returns, the agent keeps the items that match, then the first
+`limit` of them, in the order of the method. When it drops an item, its response
+has `truncated: true`. Dispatch puts `truncated` on each row of that host, as it
+puts `changed` on the rows of a write.
+
+The journal has no end to read to. Thus `log list` reads the newest 1001 entries
+that its filters pass, newest first, and `limit` replaces its `lines`. The agent
+keeps the newest `limit` entries, and knows if there are more.
+
+`behavior validate` refuses an input of a `list` named `match` or `limit`, and
+an output field named `truncated`. It also refuses a `.Match` that is not a
+string field of the item. The generated API tests of each `list` send a `limit`
+of 1001 and a `match` of `[`, and expect a 400.
+
+A user sees the cut in each client:
+
+- The CLI has `--match` and `--limit` on each list command, with the `doc` of
+  each field as its help. A host with a cut list has a line under `Details:`.
+  The line has its name, `truncated` in amber, and a hint to use `--match`, or a
+  `--limit` up to 1000.
+- With `--json` and in the SDK, each row of that host has `truncated`. The
+  `List` of each SDK service takes `Match` and `Limit`, and `osapi sdk` lists
+  them.
+- The UI asks for `match` and `limit` in the form of a list step, as it asks for
+  each input. Under the rows of a host with a cut list, it shows the line of the
+  CLI.
+- The `osapi` skill tells one time that each list takes `--match` and `--limit`,
+  and what `truncated` means.
+
+A `list` changes nothing, so it writes no audit entry of its own. Its `GET`
+makes the entry of each read, with no summary, so the entry does not keep
+`match` ([audit](audit.md#a-read-is-recorded-and-not-summarised)). The
+`job.process` span of the agent records `match`, `limit` and `truncated`.
+
+## The tags the platform reads
 
 The platform, not the schema, reads these tags:
 
