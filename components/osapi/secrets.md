@@ -120,6 +120,31 @@ field reads it with no new code. The operation has `sealed_from`, the public key
 of a new P-256 key for the job, because the controller has no encryption key of
 its own.
 
+Not built (osapi-io/osapi#2171): the job client seals the job key to each agent
+with HPKE (`crypto/hpke`): the KEM MLKEM768-P256, HKDF-SHA256 and the
+export-only AEAD. `hpke.NewSender` gets the info `osapi-seal-v2`.
+`Sender.Export` gets the job ID as its exporter context, and gives 32 bytes. The
+agent does the same with `hpke.NewRecipient` and `Recipient.Export`. AES-256-GCM
+with a random nonce encrypts the job key with the 32 bytes, as the seal does
+now. This works in only mode with each module. The HPKE AEAD selects its own GCM
+nonce, which only mode with the module v1.0.0 refuses. The values stay under the
+job key. The KEM uses P-256, not X25519, because FIPS 140-3 approves P-256.
+
+The job client seals to each agent in the suite of the public key of that agent
+([The suite](crypto.md#the-suite)). Each sealed key starts with the suite ID,
+then its own encapsulation, in place of `sealed_from`. Thus a sealed key for one
+agent is 1,214 bytes, not 60. A sealed value is `sealed:`, then base64url of the
+suite ID, the nonce and the ciphertext. A reader refuses an ID that it does not
+know, with an error that names the ID. `seal.One` also seals the NATS password
+of a join to the agent (`internal/controller/admission/join_nats.go`). Thus
+`JoinNATS` loses `password_from`, as the operation loses `sealed_from`.
+
+A sealed key is base64url in `sealed_keys`, and the envelope encodes the payload
+as base64 again. Thus a job with a secret for more than about 450 agents (6,600
+now) is larger than the 1 MiB maximum payload of NATS. The job client refuses it
+before it publishes, with an error that gives the number of agents. The seal
+writes no audit entry, and runs in the `job.publish` span, as now.
+
 ## Secrets in a chain
 
 A vault is not a behavior. A behavior runs on a host, as a job. A vault as a
@@ -198,15 +223,31 @@ swamp has the same design. Its backend interface is `get`, `put`, `list` and
 in. AWS, Azure and 1Password are extensions. `swamp vault migrate` copies the
 keys to a new type and keeps the name.
 
-## Encryption at rest
+## Each secret on the bus
 
-JetStream encryption at rest is built
-([osapi #1242](https://github.com/osapi-io/osapi/issues/1242)).
-`nats.server.jetstream.key_file` turns it on, and NATS makes its key at its
-first start (osapi-io/osapi#2068). That key protects each stream and bucket on
-the disk, not only the secrets. It does not protect against a NATS user, which
-is why the vault encrypts each value too.
-[The message bus](transport.md#the-streams-are-encrypted-on-the-disk) has it.
+osapi seals each secret that it writes to NATS itself. It does not rely on the
+key of the JetStream store
+([The message bus](transport.md#the-streams-are-encrypted-on-the-disk)). The
+table names each store as the config names it:
+
+| Store                         | Secret                          | Sealed now                          |
+| ----------------------------- | ------------------------------- | ----------------------------------- |
+| `secrets` KV                  | each value of a `nats` vault    | yes, AES-256-GCM with the vault key |
+| `JOBS` stream, `job-queue` KV | each `secret.Value` of a job    | yes, to the target agents           |
+| `agent-enrollment` KV         | each join token                 | no value: only its SHA-256 hash     |
+| `AUDIT` stream, `cluster` KV  | a reference, not a value        | nothing to seal                     |
+| `file-objects` object store   | the content of an uploaded file | no                                  |
+
+The other stores have no secret, and each private key stays on its host. osapi
+does not know which uploaded file has a secret. Thus the disk encryption of the
+host covers the files, with the facts, the results and the audit. Give a secret
+to a host as a `secret.Value` input, not in a file.
+
+```sh
+cd ~/git/osapi-io/osapi
+git grep -nE 'func [A-Za-z]+(KV|Stream|Store)\(|Name: +streamName' \
+  internal/bus/bus.go internal/bus/setup.go
+```
 
 ## References in the config
 
@@ -275,6 +316,10 @@ Each part is an issue in osapi, in this order:
 11. The vault types of extensions, after osapi #1064.
 12. Built: the default vault `default`, whose key the controller makes at its
     first start ([Vaults](vaults.md#the-config)), osapi-io/osapi#1308.
+13. The seal with HPKE and MLKEM768-P256, and the hybrid signatures:
+    osapi-io/osapi#2171 ([Post-quantum keys](crypto.md#post-quantum-keys)).
+14. In FIPS 140-3 only mode, a validator refuses the JetStream key:
+    osapi-io/osapi#1549.
 
 ## What this page does not cover
 

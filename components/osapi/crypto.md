@@ -54,6 +54,11 @@ that calls the module in a way that the mode refuses. One use does this now:
 | ------------------- | ----------------------------------- | ------------------- |
 | The JetStream store | nats-server picks its own GCM nonce | osapi-io/osapi#1549 |
 
+Not built (osapi-io/osapi#1549): osapi does not need the store key for a secret
+([Each secret on the bus](secrets.md#each-secret-on-the-bus)). Thus in only mode
+a validator refuses `nats.server.jetstream.key_file`, with the error in
+[The message bus](transport.md#the-streams-are-encrypted-on-the-disk).
+
 NATS JWTs failed until nkeys v0.4.18, which makes a key from a seed in a way
 that only mode accepts (osapi-io/osapi#1527).
 
@@ -66,6 +71,172 @@ claim:
 - For each use that fails, the job runs the same call that the library makes,
   and expects it to fail. When a fix upstream makes the call work, the test
   fails until the use says that it works.
+
+## Post-quantum keys
+
+Not built: osapi-io/osapi#2171. Each key that seals or signs a record on the bus
+becomes a hybrid. It has a classic part and a post-quantum part from the Go
+standard library. The seal of a job key uses HPKE with MLKEM768-P256, in place
+of P-256 ECDH. Each osapi key that signs has an Ed25519 part and an ML-DSA-65
+part. It signs jobs, responses, registrations, requests of admission and records
+of the controller. A quantum computer breaks P-256 and Ed25519, and ML-KEM and
+ML-DSA are new, so a hybrid holds while one of its two parts holds.
+
+### The suite
+
+One table selects each algorithm: the suites in `internal/pki/suite.go`. A row
+of the table is a suite. It has a one-byte ID, a name, and the algorithm of each
+key:
+
+| ID  | Name     | Signs                 | Seals                                | Certificate | NATS key |
+| --- | -------- | --------------------- | ------------------------------------ | ----------- | -------- |
+| 1   | `hybrid` | Ed25519 and ML-DSA-65 | HPKE MLKEM768-P256, then AES-256-GCM | ECDSA P-256 | Ed25519  |
+
+The setting `crypto.suite` names the suite of each key that a process makes: at
+its first start, and at each rotation. Its default is `hybrid`. A validator
+refuses a name that the table does not have. The code that makes or reads a key
+takes its algorithm from the table, in place of its own choice:
+
+- `internal/pki/keypair.go`, the signing key (Ed25519 now)
+- `internal/pki/encryption.go`, the encryption key of an agent (P-256 now)
+- `internal/secret/seal/seal.go`, the seal of a job key (P-256 now)
+- `internal/controllerkey/follow.go`, the key of the controller that NATS takes
+  in `Follower.Take`, which accepts only an Ed25519 key now (`ErrKeySize`)
+- `internal/config/selfsigned.go`, the key of a self-signed certificate
+- `internal/natsauth` and `internal/natsjwt`, the nkeys
+
+`internal/cryptoreport/uses.go` reads the name of each algorithm from the same
+table. Thus the report and the code cannot disagree.
+
+Each public key, signature, sealed key and sealed value of osapi starts with the
+ID of its suite. A reader reads the ID first, and uses the algorithms of its
+row. It refuses an ID that its table does not have, with an error that names the
+ID, such as `signature: unknown suite ID 7`. A verifier also refuses a signature
+with an ID that is not the ID of the key of the signer. The bytes that a
+signature covers start with the ID, and the additional data of a seal has the
+ID. Thus a changed ID does not verify or open. A certificate and an nkey name
+their algorithm in their own format.
+
+A hybrid signature is the suite ID, the Ed25519 signature, then the ML-DSA-65
+signature with the context `osapi-sign-v1`, over the same bytes. A verifier
+needs both. It refuses a record when one of the two does not verify, as it
+refuses a bad signature now.
+
+Each process keeps its private keys in new files, each the suite ID and then the
+32-byte seed of each part. `agent.skey` and `controller.skey` have the signing
+key: the Ed25519 seed, then the ML-DSA-65 seed. `agent.kkey` has the seed of the
+MLKEM768-P256 key. A process makes a file that does not exist, then removes
+`agent.key`, `controller.key` and `agent.ekey`, as osapi-io/osapi#1382 removed
+`agent.xkey`. Thus an upgraded agent does not read the PKCS #8 PEM of its old
+P-256 key as a seed. `{prefix}.pub` and `agent.epub` keep their names, and each
+public key in them starts with the suite ID. A rotation writes
+`{prefix}.next.skey` and `agent.next.kkey`. A later suite uses the same files,
+because the ID tells which suite a file has.
+
+`pki.FingerprintOfKeys` gives the fingerprint of an agent. It is the SHA-256 of
+the public signing key, then the public encryption key. Each starts with its
+suite ID. The signing key is the ID, the 32-byte Ed25519 key and the 1,952-byte
+ML-DSA-65 key. The encryption key is the ID and the 1,249-byte MLKEM768-P256
+key. `pki.FingerprintOf` gives the fingerprint of the controller: the SHA-256 of
+its public signing key in the same form. Thus a fingerprint also covers the
+suite.
+
+A signature is 3,374 bytes (64 now). A public signing key is 1,985 bytes (32
+now). The public encryption key of an agent is 1,250 bytes (65 now). Each size
+includes the byte of the ID.
+
+The FIPS 140-3 status of each algorithm in Go:
+
+| Algorithm                            | Standard                           | Approved in the module |
+| ------------------------------------ | ---------------------------------- | ---------------------- |
+| ML-KEM-768                           | FIPS 203                           | v1.0.0 and later       |
+| ML-DSA-65                            | FIPS 204                           | v1.26.0 and later      |
+| Ed25519                              | FIPS 186-5                         | v1.0.0 and later       |
+| P-256 ECDH, HKDF-SHA256, AES-256-GCM | SP 800-56A, SP 800-56C, SP 800-38D | v1.0.0 and later       |
+
+HPKE is RFC 9180, not a FIPS standard, and each algorithm in the suite that
+osapi uses is approved. `crypto/mldsa` returns an error with the module v1.0.0,
+which the `osapi-fips` build links now. Thus that build links v1.26.0, which the
+toolchain lists as in process, not certified:
+
+```sh
+cat "$(go env GOROOT)"/lib/fips140/{certified,inprocess}.txt
+```
+
+### What stays classic
+
+The TLS certificates stay ECDSA P-256, because `crypto/x509` makes no ML-DSA
+certificate. The NATS nkeys stay Ed25519, because the NATS protocol uses only
+Ed25519. The TLS key exchange is SecP256r1MLKEM768, first in `tlspolicy.Groups`,
+so a recorded connection between osapi processes stays closed.
+
+A broken certificate or nkey gives at most a connection to NATS. That connection
+gets no secret and runs no command. ML-KEM or the vault key seals each secret,
+and an agent runs only a job with the hybrid signature of the controller. The
+connection reads what each NATS user reads now: facts, results and the audit. An
+API token relies on the certificate of the API at the time of the request. The
+API tokens (HS256), the vault key and the job key are symmetric keys of 256
+bits, which a quantum computer does not break.
+
+### The switch
+
+osapi keeps no compatibility. One release changes each key:
+
+1. Let the job queue empty. A record from before has no suite ID, so a reader
+   refuses it, and a sealed value from before does not open.
+2. Upgrade the controller and the agents. Each process makes its new keys in
+   `{prefix}.skey` and `agent.kkey`, and removes its old key files. NATS takes
+   the new `controller.pub` as it takes the first key
+   ([Who trusts whom](agent-join.md#who-trusts-whom)). `Follower.Take` reads the
+   suite ID of the key in place of its length, and refuses an ID that it does
+   not know.
+3. Admit each machine again, as in
+   [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-x25519-key).
+   On each host, delete `enrolled-controller.pub` and restart the agent. The
+   agent then sends an enrollment request with its new keys. Admit the new
+   fingerprint. The agent gets the hybrid key of the controller with its
+   admission.
+
+`osapi pki key rotate` rotates the two parts of a hybrid key together. The
+request of a rotation has the hybrid signatures of the current key and the next
+key.
+
+When a process makes a key at its start, it writes the audit entry `key.create`
+of the actor `system`. The entry has the name and the algorithm of the key, and
+the span is `pki.key.create`. The entry and the span do not have the key. A
+signature and a seal change no state, so they run in the spans that they run in
+now. `osapi pki key list` and the report name the new algorithms, with
+`approved` and `only_mode`, and the report gives the module version.
+
+The join request of the API changes for its callers. In
+`internal/controller/endpoints/agent/types.go`, `public_key`, `encryption_key`
+and `signature` have a `max` of 128, 128 and 256 characters now. The hybrid
+signing key is 2,648 characters in base64, the MLKEM768-P256 key is 1,667 in
+base64url, and the hybrid signature is 4,500 in base64. Thus the validators
+`suite_signing_key`, `suite_encryption_key` and `suite_signature` replace each
+`max`. Each reads the suite ID. It refuses an ID that the table does not have,
+and a length that is not the length of its suite. The doc string of each field,
+and of `controller_public_key` in the reply, names the suite in place of Ed25519
+or P-256. The OpenAPI spec and the `internal/apicontract` golden file change
+with them. No command or path changes, so no skill reference changes.
+
+### A later change of an algorithm
+
+A later change adds a row to the suite table. A release with the new row reads
+the records of each suite in its table. Then set `crypto.suite` to the name of
+the row, and run the rotations that exist. Each rotation makes its next key in
+the suite of the setting, and the current key signs the record of the rotation.
+Thus the change needs no new format, no empty queue and no new admission:
+
+| Change                                             | Row                                   | Rotation                                                                  |
+| -------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
+| Pure ML-KEM or pure ML-DSA                         | `hpke.MLKEM768()`, or ML-DSA-65 alone | `osapi pki key rotate --name agent` on each host, and `--name controller` |
+| ML-DSA certificates, when `crypto/x509` makes them | an ML-DSA-65 certificate key          | `osapi pki cert rotate --name api` and `--name nats`                      |
+| Post-quantum nkeys, when NATS has them             | the new nkey                          | `osapi nats auth operator update`                                         |
+
+The operator update keeps each nkey of the suite, as it does now. It makes a new
+nkey in place of an nkey of a different suite, then signs the credentials again.
+Remove a row in a later release, when no key of its suite is left.
 
 ## Not covered
 
