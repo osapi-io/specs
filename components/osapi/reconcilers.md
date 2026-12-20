@@ -18,6 +18,7 @@ reconcilers are built. The reconcilers are `hostname`, `revocation`,
 - the `note` of a result
 - [the check `reconcilers`](#the-health-of-the-loops) of the health
 - [the end of the result](#the-framework) of a key with a delete marker
+- [the wait of `apply` for the hosts](#the-wait-for-the-hosts)
 - [the removal of a host](#a-host-that-leaves-the-cluster)
 - the process of a definition, and
   [the loops of each process](#the-loops-of-each-process) as reconcilers. The
@@ -648,8 +649,9 @@ The command runs on the computer of a person, in this order:
    revision again, and writes one more time. The read and the write wait for the
    controller, as the uploads do.
 
-9. It writes [the config of the CLI](#the-config-of-the-cli). Then it prints the
-   URL, the admin token, the revision of the spec and the path of that config.
+9. It writes [the config of the CLI](#the-config-of-the-cli). Then it
+   [waits for the hosts](#the-wait-for-the-hosts), and prints the URL, the admin
+   token, the revision of the spec and the path of that config.
 
 The spec has the URL, the version of this binary as it reports it, and the
 binary of each platform. Each host has its address, its machine ID, its roles,
@@ -746,6 +748,34 @@ span `cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of
 the SDK is its child. The routes of the object store and of the Cluster spec
 write an audit entry for each write. The write of the config of the CLI is the
 child span `cluster.client.write`, with the path of the file in `osapi.path`.
+
+#### The wait for the hosts
+
+A host gets its config only when the Cluster reconciler runs `install update` on
+it. Thus `apply` reads `GET /api/reconciler/cluster` each 2 seconds until each
+host is at the revision of the spec that it wrote. The result of a key gets
+`revision`, which the handler sets to the revision that it read. A host is at
+the revision when its result is `done` with that revision or a later one. A host
+with `remove: true` can be gone, so `apply` does not wait for it.
+
+The wait ends with exit code 1 in these cases:
+
+- No other host got to the revision in 5 minutes. Thus a large cluster gets the
+  time that it needs, with 4 hosts at a time.
+- Each late host is `ended` at that revision. The same spec gets the same
+  refusal.
+- The reconciler is paused. The message gives
+  `osapi client reconciler resume --name cluster`.
+
+`apply` still prints its output. Each late host has its reason in `error`: the
+error of its result, or that the registry has no admitted agent for it. The
+config of the CLI has the admin token already. A read that fails does not end
+the wait, because the controller restarts when its own config changes.
+
+The span is `cluster.wait`, with `osapi.cluster.revision` and
+`osapi.cluster.late`, the count of late hosts. Each read has the audit entry of
+its request. The doc of `apply` and the `osapi-operations` skill tell what to do
+for a late host.
 
 #### The hosts that leave
 
