@@ -277,12 +277,13 @@ steps one time, before the first deploy of the design:
    "grants": [
      {"src": ["tag:osapi-lab"], "dst": ["tag:osapi-lab"], "ip": ["*"]},
      {"src": ["autogroup:member"], "dst": ["tag:osapi-lab"], "ip": ["*"]},
-     {"src": ["tag:osapi-lab"], "dst": ["lab-mac"], "ip": ["tcp:4317"]},
+     {"src": ["tag:osapi-lab"], "dst": ["lab-mac"], "ip": ["tcp:4317", "tcp:16686"]},
      {"src": ["autogroup:member"], "dst": ["autogroup:member"], "ip": ["*"]},
    ]
    ```
 
-   The third grant is for the traces that the VMs send to Jaeger.
+   The third grant is for the traces. The VMs send them to Jaeger on port 4317,
+   and the controller on `hub-1` reads them on port 16686.
 
    The fourth grant is for your machine and the Mac, because each connects to
    the other. Your machine uses SSH, the UI of Jaeger and, for the traces of
@@ -738,16 +739,16 @@ for [the certificate](#the-certificate).
 
 #### What goes and what stays
 
-| Part                                                         | Then                                                                            |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `nats_server`, `controller`, `lab_agent`, most of `hub_host` | gone: `osapi install` makes the users, the units, the configs and the keys      |
-| `hub_tls`                                                    | only for Jaeger                                                                 |
-| `secrets`                                                    | only the SSH key of the VMs: osapi makes the signing key and the admin token    |
-| The config and the join token in an image                    | gone: `cluster apply` gives each agent a token over SSH                         |
-| `lab_vm`                                                     | also joins the VM to the tailnet. It still deletes the admission before a clone |
-| `client`                                                     | writes `mcp.json`, and copies `controller.creds` for the `nats` CLI             |
-| The firewall entry of osapi on the Mac                       | gone, and a deploy admits no build of osapi                                     |
-| Tart, Packer, Jaeger, `vm_inventory`, `vm_check`, the lock   | stay, in Ansible                                                                |
+| Part                                                         | Then                                                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `nats_server`, `controller`, `lab_agent`, most of `hub_host` | gone: `osapi install` makes the users, the units, the configs and the keys                             |
+| `hub_tls`                                                    | only for Jaeger                                                                                        |
+| `secrets`                                                    | only the SSH key of the VMs: osapi makes the signing key and the admin token                           |
+| The config and the join token in an image                    | gone: `cluster apply` gives each agent a token over SSH                                                |
+| `lab_vm`                                                     | also joins the VM to the tailnet. It still deletes the admission before a clone                        |
+| `client`                                                     | writes `mcp.json` and the SSH config. `just nats` reads `controller.creds` over SSH, and keeps no copy |
+| The firewall entry of osapi on the Mac                       | gone, and a deploy admits no build of osapi                                                            |
+| Tart, Packer, Jaeger, `vm_inventory`, `vm_check`, the lock   | stay, in Ansible                                                                                       |
 
 #### The tailnet
 
@@ -761,6 +762,7 @@ time. These are the connections:
  your machine ───────────────────────── :22 ──► each VM           just ssh, osapi cluster apply
  the agent of each VM ─────────────── :4222 ──► osapi-lab-hub-1
  each VM ──────────────────────────── :4317 ──► the Mac           Jaeger, Tart, Packer
+ osapi-lab-hub-1 ─────────────────── :16686 ──► the Mac           Jaeger, where the controller reads traces
  your machine ────────── :22, :4317, :16686 ──► the Mac           SSH, Jaeger
  the Mac ──────────────────────────── :8765 ──► your machine      osapi-mcp
 ```
@@ -797,7 +799,19 @@ page of the admin console before the next `just rebuild` or `just deploy`. If
 you do not, wait until Tailscale removes it.
 
 Tailscale uses a relay when it finds no direct path between two VMs.
-`tailscale ping osapi-lab-hub-1` on a VM shows the path.
+`tailscale ping osapi-lab-hub-1` on a VM shows the path. On 19 December 2026,
+two VMs on the Mac had no direct path, and a ping through the relay took 33 to
+35 ms.
+
+The agent, and the controller on `hub-1`, start after `tailscale-online.target`.
+An agent that starts first resolves the name, and its connection goes through
+the Mac, which is on the tailnet too. Tailscale then takes the route, and the
+connection stops. In the trial, such an agent did not come back in five minutes
+after a reboot. With the order, the reboot scenario of osapi's suite passed in
+75 seconds.
+
+Jaeger listens for traces only on the tailnet address of the Mac, as its UI
+does, because no VM sends them on the vmnet bridge.
 
 #### The certificate
 
@@ -822,11 +836,19 @@ config:
   nats:
     nats.server.tls.cert_file: /run/credentials/osapi-nats.service/tls.crt
     nats.server.tls.key_file: /run/credentials/osapi-nats.service/tls.key
+    nats.kv.ttl: 24h
   controller:
     controller.api.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
     controller.api.tls.key_file: /run/credentials/osapi-controller.service/tls.key
     controller.pki.delete_after: 24h
+    nats.kv.ttl: 24h
+    nats.server.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
+    nats.server.tls.key_file: /run/credentials/osapi-controller.service/tls.key
 ```
+
+The controller tells from its own config if NATS serves a certificate of the
+operator. Thus its config names the certificate too. `nats.kv.ttl` keeps a job
+on the Jobs page for as long as the stream keeps it (osapi-io/osapi#1096).
 
 `cluster apply` puts `config` in the Cluster spec. Without it, the Cluster
 reconciler removes these keys when it writes the configs again
@@ -839,7 +861,8 @@ new `hub-1`, the run writes `/etc/osapi/nats.yaml` and
 ([A second run](../osapi/install.md#a-second-run)). They have what the install
 writes, the tracing and the keys of `config`. `controller.nats.urls` has the
 tailnet name, because the certificate does not name `localhost`. The reconciler
-keeps that key.
+keeps that key. The two files have the form that the reconciler writes. Thus its
+first run changes nothing, and does not restart NATS.
 
 #### A deploy
 
@@ -878,8 +901,15 @@ For a new build, the command also signs the permissions of NATS again
 - The certificate is the same, because `osapi.yaml` pins it.
 
 Thus a second `just deploy` changes nothing. `just bump` is steps 3 to 5 with a
-new build. `just logs`, `restart`, `stop` and `start` of `nats` and `controller`
-use `journalctl` and `systemctl` on `hub-1`.
+new build. After step 5, the run waits until the Cluster reconciler did each
+host, because the reconciler can restart NATS and the controller.
+
+The file has each VM, because the spec has each host. Thus each `deploy`, `bump`
+and `rebuild` puts the build on each VM, and needs each VM to run. A target,
+such as `just deploy ubuntu-1`, limits only the images and the clones.
+
+`just logs`, `restart`, `stop` and `start` of `nats` and `controller` use
+`journalctl` and `systemctl` on `hub-1`.
 
 #### The NATS cluster
 
@@ -923,29 +953,28 @@ runs. In the other store it stays admitted until `controller.pki.delete_after`.
 
 #### The move to hub-1
 
-The run makes `hub-1` and a test VM first, while the lab of today still runs.
-`hub-1` has its own tailnet address. Thus its ports 4222 and 8080 are not those
-of the Mac. The run does these steps:
+Nobody writes code for a move that occurs one time. A person or an agent does
+these steps:
 
-1. It clones `hub-1`, and clones the test VM from the image of `ubuntu-1`. It
-   joins both to the tailnet.
-2. It puts the certificate, the drop-ins and the two configs on `hub-1`.
-3. It runs `osapi cluster apply` with only `hub-1` and the test VM as the hosts.
-4. It waits until the agent of the test VM is `Ready`, and connects from the
-   test VM to port 4317 of the Mac.
-5. It removes the launchd agents of NATS and the controller from the Mac.
-6. It clones each other VM one time, `debian-lts` too, and runs
-   `osapi cluster apply` with each host of the lab. Thus each agent joins the
-   new hub.
-7. It deletes the test VM and its admission.
+1. Run `playbooks/lab.yml` of the new lab on two VMs with other names, while the
+   lab of today still runs. The run uses the key, `tailscale cert` and each
+   grant of [the tailnet](#set-up-the-tailnet). Give it these values, so that it
+   does not change the lab of today:
+   - its own `lab_vms`, `.lab`, state directory on the Mac and launchd prefix
+   - `-e lab_images_prune=false`, because a `deploy` deletes each image on the
+     Mac that its own VMs do not use
+   - `--skip-tags jaeger`, because a second Jaeger would use the ports of the
+     first. The two VMs send their traces to the Jaeger of today.
+2. If a step fails, stop. If no step fails, run `playbooks/teardown.yml` with
+   the same `lab_vms`, `.lab`, state directory and launchd prefix. It logs the
+   two VMs out of the tailnet, and deletes them and their launchd agents. The
+   `just deploy` of step 4 deletes their images.
+3. Run `just teardown` from the commit of osapi-lab before the move. It removes
+   NATS and the controller from the Mac, with the firewall entry of osapi. Ask
+   the owner first.
+4. Run `just deploy` from the commit of the move.
 
-Steps 1 to 4 use the key, `tailscale cert` and each grant of
-[the tailnet](#set-up-the-tailnet). If one of them fails, the run stops before
-it changes the lab of today.
-
-The new hub starts empty. The old store stays in `~/.osapi-lab` on the Mac until
-`just teardown` deletes it. To go back, stop `hub-1`, check out the commit of
-osapi-lab before the move, and run `just rebuild`.
+The new hub starts empty, because the teardown deletes the old store.
 
 After the move, `just rebuild` with no name does not replace `hub-1`.
 `just rebuild hub-1` makes a new cluster, so it replaces each other VM too.
