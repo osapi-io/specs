@@ -409,7 +409,8 @@ runs them in a Linux VM on it.
 
 - Each file, unit and sandbox that the install writes:
   [Least privilege](least-privilege.md).
-- The join of an agent: [Agent join](agent-join.md).
+- The join of an agent: [Agent join](agent-join.md), also
+  [with no SSH](agent-join.md#join-a-machine-with-no-ssh).
 - A deb or an rpm package. osapi has none.
 - The exchange between NATS and a controller on two hosts:
   [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts).
