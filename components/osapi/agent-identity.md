@@ -72,9 +72,10 @@ completes, the agent reads its new hostname and registers with it at once, not
 at its next heartbeat. Then its registrations and its answers have the new
 hostname, and they verify.
 
-A rename that osapi did not do, such as `hostnamectl` on the host, does not
-change the record. The agent with the new hostname does not verify, and gets no
-jobs, until an operator revokes it and it enrolls again (osapi-io/osapi#1352).
+Before the controller makes the job, it checks that no different machine holds
+the name ([A name is for one machine](#a-name-is-for-one-machine)). The record
+also follows a rename that osapi did not do, such as `hostnamectl` on the host
+([The hostname follows the machine](#the-hostname-follows-the-machine)).
 
 ## The encryption key
 
@@ -157,12 +158,16 @@ makes *targeting* trustworthy. This half is less clear.
 
 A registration has the hostname, labels, machine ID and status, and targeting
 reads it. Without verification, a second machine can publish the same hostname
-and get the jobs for the first machine. **Targeting uses only verified
-registrations.** Thus an unverified registration cannot get work.
+and get the jobs for the first machine. **A target of a hostname needs a
+verified registration.** The admitted key signed such a registration, and its
+hostname is the hostname of the record. A target of a machine ID needs only the
+signature of the admitted key. Thus a host that a person renamed by hand still
+gets work by its machine ID
+([A name is for one machine](#a-name-is-for-one-machine)).
 
 The effect on a result depends on the target of the job:
 
-- A job for a named host that has no verified registration cannot find a target.
+- A job for a hostname that has no verified registration cannot find a target.
 - A broadcast is different. `ExpectedAgentHostnames` makes the expected set from
   verified registrations. Thus an unverified agent is **not in the set and makes
   no row**. It does not show as `timeout`, because nothing expected it.
@@ -184,14 +189,10 @@ registration first, so it also finds a rename that occurred while the controller
 was down. When the key of a machine signed a registration with a hostname that
 is not the hostname of the record, the controller does these steps:
 
-1. It looks for another admitted machine whose registration and record have that
-   hostname.
-2. If there is one, it refuses the registration, and logs "registration claims
-   the hostname of another admitted machine". Thus an admitted agent cannot take
-   the name of a different host (GHSA-j73r). The move of the record refuses a
-   hostname that the record of any other admitted machine has, also when that
-   machine is offline (`admission.ErrHostnameHeld`). Jobs and sealed secrets go
-   to a hostname.
+1. It looks for a different admitted machine that holds the name.
+2. If there is one, the record keeps its hostname, and the controller logs
+   "registration claims the hostname of another admitted machine". Thus an
+   admitted agent cannot take the name of a different host (GHSA-j73r).
 3. If there is none, it moves the record to the new hostname. It logs "an
    agent's hostname changed". It writes a `hostname_changed` event to the
    timeline of the machine.
@@ -214,6 +215,67 @@ registry again when its cached list does not have the name.
 
 A config that sets `agent.hostname` pins the hostname. A rename of the host then
 does not change the hostname that the agent reports.
+
+## A name is for one machine
+
+A job and its sealed secrets go to a name, and a target can be a hostname or a
+machine ID. Thus a name that is the hostname or the machine ID of an admitted
+machine is not for a different machine. The machine holds its name online and
+offline: the check reads the admitted records, not the registry
+(`refuseHeldName` in `internal/controller/admission/keystore.go`). The error is
+`job.HostnameHeldError`, and it names the machine that holds the name.
+
+The check and the write of the record are two steps. Thus two requests for one
+free name at the same time can both pass, and two records then have the name. A
+target of that name goes to the lowest machine ID. One record for each name,
+made with a KV create, would remove this limit. osapi does not have such a
+record.
+
+| Event                          | Where the check is         | When a different machine holds the name              |
+| ------------------------------ | -------------------------- | ---------------------------------------------------- |
+| `node hostname update`         | `checkRename`, job client  | 409, and no job                                      |
+| A retry of that job            | `checkRename`, job client  | 409, and no job                                      |
+| A join with a token            | `join`, before the consume | 409, and the token keeps its use                     |
+| An admit by an operator        | `recordAgentKey`           | 409, and the request stays pending                   |
+| `auto_admit`                   | `recordAgentKey`           | The request stays pending, and the log has the error |
+| A registration with a new name | `RenameAgentKey`           | The record keeps its hostname                        |
+
+The API, the CLI, the SDK and the UI get the same answer, because the job client
+of the controller makes each job. The machine that holds the name passes. Thus a
+host can set the name that it has, and a rebuilt host with the same machine ID
+keeps its name. A join checks the token before the name, so only a join with a
+token that admits gets the error that names a machine. An admission also checks
+that the machine ID of the new machine is not the hostname of a different one.
+
+One name is not for more than one host. An update whose target is `_all` or a
+label, and that two or more hosts match, is a 400. A target of `_any` can be
+each host that takes jobs, so the name must be free for each of them.
+
+A person can rename a host by hand to a name that a different machine holds. The
+two machines then report one hostname. These rules apply:
+
+- A target of the hostname goes only to the machine that holds it. When that
+  machine is not in the registry, the controller refuses the target, and the
+  error names the two machines.
+- `agent get`, `agent drain`, `agent undrain` and `agent config` select the
+  agent of a hostname in the same way (`getAgent` in
+  `internal/job/client/agent.go`). When the machine that holds the name is not
+  in the registry, they answer 404.
+- A target of the machine ID goes to the renamed host, because the admitted key
+  of the host signed its registration. Thus osapi can rename it again.
+- A registration that the admitted key did not sign gets no work by its hostname
+  or its machine ID.
+- A job to `_all`, `_any` or a label can still reach the renamed host, and an
+  agent whose registration the admitted key did not sign. Each agent reads the
+  jobs of those targets itself (`jobConsumers` in `internal/agent/consumer.go`).
+- A token scope that names the hostname does not cover the renamed host.
+
+When more than one registration claims a target, a verified registration comes
+first. Then a machine ID comes before a hostname, then an agent that is not
+pending, then the lowest machine ID (`claimant` in
+`internal/validation/target.go`). The integration scenario "a name of an offline
+machine is refused to each other machine" shows the first three rules of the
+list. It uses `agent drain` for the second rule.
 
 ## Rotation without an outage
 
@@ -359,9 +421,10 @@ connect. This mechanism controls which messages osapi believes after the
 connection. An attacker with valid NATS credentials still cannot make a false
 response.
 
-Two machines with the same hostname is a supported state, not an error, because
-the identity is the machine ID. The two machines exist. Targeting selects one by
-a fixed rule, not by the order of arrival.
+A hostname is not an identity, but it is for one machine
+([A name is for one machine](#a-name-is-for-one-machine)). When two machines
+report one hostname, targeting uses the admitted records, not the order of
+arrival.
 
 A machine ID that a second machine uses again does not get trust. The usual
 cause is a restored VM image. Only an accepted enrollment replaces the stored

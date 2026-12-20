@@ -9,8 +9,11 @@ admission. This page tells how a machine gets that key, and who decides.
 ## The four states
 
 Each machine has one admission record. The **machine ID** is the key of the
-record, not the hostname. A hostname can change, and two machines can have the
-same hostname.
+record, not the hostname, because a hostname can change. A hostname is for one
+admitted machine.
+[A name is for one machine](agent-identity.md#a-name-is-for-one-machine) has
+what a join, an admit and automatic admission answer when a different machine
+holds the name.
 
 | State      | Means                                                 | Next                   |
 | ---------- | ----------------------------------------------------- | ---------------------- |
