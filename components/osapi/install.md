@@ -5,7 +5,8 @@ one command. On a host that runs each component, the only input is `--url`, the
 URL where a person reaches the controller. `osapi uninstall` removes it. Both
 run the `install` behavior in the process of the command. The behavior is a
 chain of the behaviors that osapi has: `group`, `user`, `directory`, `file`,
-`service` and `sysctl`. osapi has no installer script.
+`service` and `sysctl`. [The install script](#the-install-script) puts the
+binary on the host first.
 
 ```bash
 sudo osapi install --url <url>                       # NATS, the controller and the agent
@@ -365,6 +366,37 @@ refusal. A refusal writes no audit entry, because the file gets to no host.
 `verify-a-release.md` of the osapi docs and `references/components.md` of the
 `osapi-operations` skill tell the check and the two hosts that it needs.
 
+### The install script
+
+`install.sh` gets osapi onto a Linux or macOS machine, on `amd64` or `arm64`:
+
+```bash
+curl -fsSLO https://github.com/osapi-io/osapi/releases/latest/download/install.sh
+sudo sh install.sh                        # the latest release
+sudo sh install.sh --version v0.4.0       # the release that you name
+sudo sh install.sh --join join.txt        # also the agent, which joins a controller
+sudo sh install.sh --join - < join.txt    # the same, from standard input
+```
+
+1. It refuses a different OS or CPU, and names what `uname` gave. With `--join`
+   it also refuses macOS, as `osapi install` does.
+2. It takes the latest version from the redirect of `releases/latest`, which
+   needs no API and no token.
+3. It compares the SHA-256 of the binary with `checksums.txt`. When the machine
+   has `gh attestation verify`, the script also verifies the binary, with the
+   workflow and the tag that `apply` requires. A check that fails stops it.
+4. It renames the binary into place at `/usr/local/bin/osapi`.
+5. It prints the version and its check: `the GitHub attestation`, or
+   `only the checksum, which does not prove who built the file`.
+6. With `--join`, it gives the join string to `osapi install --agent --join -`
+   on standard input.
+
+The script refuses a join string as the value of `--join`, because the process
+list shows it. In `curl ... | sh`, standard input is the script, so `--join -`
+does not work there. To check the script, run `gh attestation verify` on the
+file first. The script writes no audit entry and no span. The controller records
+[the join](agent-join.md#the-join-over-nats).
+
 ## Platforms
 
 The install runs on each Linux family with systemd: the Debian family, Fedora,
@@ -378,5 +410,6 @@ runs them in a Linux VM on it.
 - Each file, unit and sandbox that the install writes:
   [Least privilege](least-privilege.md).
 - The join of an agent: [Agent join](agent-join.md).
+- A deb or an rpm package. osapi has none.
 - The exchange between NATS and a controller on two hosts:
   [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts).
