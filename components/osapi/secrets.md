@@ -245,7 +245,8 @@ to a host as a `secret.Value` input, not in a file.
 
 ```sh
 cd ~/git/osapi-io/osapi
-git grep -nE 'func [A-Za-z]+(KV|Stream|Store)\(' internal/bus/bus.go
+git grep -nE 'func [A-Za-z]+(KV|Stream|Store)\(|Name: +streamName' \
+  internal/bus/bus.go internal/bus/setup.go
 ```
 
 ## References in the config
