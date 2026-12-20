@@ -128,9 +128,10 @@ option of the endpoint DSL makes a method a cursor list, and `TestConventions`
 accepts `next` in place of `total_items` (osapi-io/osapi#1861).
 
 A node operation answers `results`, which is not a list of things. It is the
-answer of each host. The catalog, `GET /api/catalog`, is one document, not a
-list of things, as the health is. `TestConventions` does not ask them for
-`items`.
+answer of each host. Each host cuts the answer of a `list` to its `limit`, and
+each row of a cut list has `truncated` ([a list](behaviors.md#a-list)). The
+catalog, `GET /api/catalog`, is one document, not a list of things, as the
+health is. `TestConventions` does not ask them for `items`.
 
 ## A read is a GET
 

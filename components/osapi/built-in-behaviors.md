@@ -27,9 +27,10 @@ Linux family (osapi-io/osapi#964).
 
 ## sysctl
 
-`list` reads each parameter under `/proc/sys`, with an optional `prefix`. `get`
-reads any key. Each entry tells if osapi manages it. `update` sets a parameter
-and manages it, also when osapi did not manage it before.
+`list` reads each parameter under `/proc/sys`, and its `match` reads the key,
+such as `net.ipv4.*`. `get` reads any key. Each entry tells if osapi manages it.
+`update` sets a parameter and manages it, also when osapi did not manage it
+before.
 
 Thus sysctl reads the host as it is, as Ansible, Salt and Puppet do, and not
 only the parameters that osapi wrote.
