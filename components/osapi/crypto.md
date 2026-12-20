@@ -131,6 +131,14 @@ public key in them starts with the suite ID. A rotation writes
 `{prefix}.next.skey` and `agent.next.kkey`. A later suite uses the same files,
 because the ID tells which suite a file has.
 
+`pki.FingerprintOfKeys` gives the fingerprint of an agent. It is the SHA-256 of
+the public signing key, then the public encryption key. Each starts with its
+suite ID. The signing key is the ID, the 32-byte Ed25519 key and the 1,952-byte
+ML-DSA-65 key. The encryption key is the ID and the 1,249-byte MLKEM768-P256
+key. `pki.FingerprintOf` gives the fingerprint of the controller: the SHA-256 of
+its public signing key in the same form. Thus a fingerprint also covers the
+suite.
+
 A signature is 3,374 bytes (64 now). A public signing key is 1,985 bytes (32
 now). The public encryption key of an agent is 1,250 bytes (65 now). Each size
 includes the byte of the ID.
