@@ -549,8 +549,11 @@ sudo osapi pki key rotate --name jetstream --key-file jetstream.new
 The rule `jetstream_new_key` on the field `key_file` refuses the input before
 NATS stops. The name `jetstream` requires the field, and each other name refuses
 it. The rule refuses a file with no key of 32 bytes as hex. It also refuses a
-store with no key, and the key that the store has now. On the host of the
-embedded server, the command then does these steps:
+store with no key, and the key that the store has now. It refuses a host where
+no `osapi-nats` unit runs the server. It refuses a file system of `store_dir`
+with less free space than `jetstream/`, because the rotation makes a second copy
+of the store. On the host of the embedded server, the command then does these
+steps:
 
 1. It stops `osapi-nats`, so that nothing writes after the snapshot.
 2. It writes the ID of the new key to `rotate/key_id` of `store_dir`. Then it
@@ -565,20 +568,30 @@ embedded server, the command then does these steps:
    it.
 5. It compares the counts of messages and of consumers of each stream on the two
    servers, and stops them.
-6. It gives the new store the owner and the mode of the old store.
+6. It gives the new store the owner and the mode of the old store. Then it syncs
+   each file and directory of the new store and of `rotate/` to the disk. A
+   clean stop of NATS does not sync the blocks. Without the sync, a loss of
+   power after step 7 can leave a short store under the new key.
 7. It writes the new key to `key_file` with one rename, with the owner and the
    mode of the old file. This write is the one point where the new store becomes
    the store.
 8. It starts `osapi-nats` and waits until it is ready.
 9. It removes `rotate/`.
 
-When a count is different or a step fails, the command undoes the rotation in
-this order. It writes the old key to `key_file`, removes the new store, moves
-the old store back and removes `rotate/`. Then it starts `osapi-nats`. The
-snapshot goes from one server to the other in memory, because a snapshot of NATS
-has each message in clear text. The rotation needs free space for a second copy
-of the store. Step 9 also removes an account directory that the server does not
-load, such as the `$G` directory above.
+When a count is different or a step fails, the command undoes only the steps
+that occurred, in this order:
+
+1. When step 7 occurred, it writes the old key to `key_file`. From this write,
+   each start of NATS gets the refusal below until the old store is back.
+2. It stops `osapi-nats`, because systemd starts the unit again 5 seconds after
+   it fails.
+3. When `rotate/jetstream/` exists, it removes `jetstream/` and moves
+   `rotate/jetstream/` back to `jetstream/`.
+4. It removes `rotate/` and starts `osapi-nats`.
+
+A failure before step 7 writes no key, so a full disk does not stop the undo.
+The snapshot goes from one server to the other in memory, because a snapshot of
+NATS has each message in clear text.
 
 `rotate/jetstream/` is the record of a rotation that did not complete. A stop of
 the process, a full disk or a loss of power can leave it. While it exists, the
