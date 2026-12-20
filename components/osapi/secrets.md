@@ -122,12 +122,13 @@ its own.
 
 Not built (osapi-io/osapi#2171): the job client seals the job key to each agent
 with HPKE (`crypto/hpke`): the KEM MLKEM768-P256, HKDF-SHA256 and the
-export-only AEAD. HPKE exports 32 bytes for the info `osapi-seal-v2` and the job
-ID. AES-256-GCM with a random nonce encrypts the job key with them, as the seal
-does now. This works in only mode with each module. The HPKE AEAD selects its
-own GCM nonce, which only mode with the module v1.0.0 refuses. The values stay
-under the job key. The KEM uses P-256, not X25519, because FIPS 140-3 approves
-P-256.
+export-only AEAD. `hpke.NewSender` gets the info `osapi-seal-v2`.
+`Sender.Export` gets the job ID as its exporter context, and gives 32 bytes. The
+agent does the same with `hpke.NewRecipient` and `Recipient.Export`. AES-256-GCM
+with a random nonce encrypts the job key with the 32 bytes, as the seal does
+now. This works in only mode with each module. The HPKE AEAD selects its own GCM
+nonce, which only mode with the module v1.0.0 refuses. The values stay under the
+job key. The KEM uses P-256, not X25519, because FIPS 140-3 approves P-256.
 
 The job client seals to each agent in the suite of the public key of that agent
 ([The suite](crypto.md#the-suite)). Each sealed key starts with the suite ID,
