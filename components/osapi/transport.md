@@ -481,9 +481,20 @@ ChaCha20-Poly1305.
 
 The server does not open a stream with no messages that ChaCha20-Poly1305
 encrypted. Thus a store from before osapi-io/osapi#1528 is removed, and each
-agent joins again. In FIPS 140-3 only mode the server still does not make an
-encrypted stream. The cause is that it makes the GCM with a nonce that it
-selects (osapi-io/osapi#1549). With no `key_file`, the server does not encrypt.
+agent joins again. With no `key_file`, the server does not encrypt.
+
+In FIPS 140-3 only mode the server does not make an encrypted stream, because it
+makes the GCM with a nonce that it selects. Not built (osapi-io/osapi#1549): in
+that mode the validator `no_fips_only` of the field refuses `key_file` when the
+config loads, and the process does not start:
+
+```
+nats.server.jetstream.key_file: FIPS 140-3 only mode cannot encrypt the
+JetStream store. osapi seals each secret that it writes to NATS, and the disk
+encryption of the host covers the rest. Remove key_file.
+```
+
+The refusal changes no state, so it writes no audit entry and makes no span.
 
 `key_file` has no default, so encryption is opt-in. NATS makes the key at its
 first start, in the span `nats.jetstream_key.create` (osapi-io/osapi#2068). It
@@ -520,10 +531,11 @@ Four things can surprise you:
   The server does not start, and the files stay on the disk. Keep a copy of the
   key apart from the backup of `store_dir`.
 
-The key protects the files from a person who reads the disk or a backup. It does
-not protect a value from a NATS user, because the server decrypts each message
-for each user that can read the stream. [Secrets](secrets.md) has the design
-that also encrypts each secret for its user.
+osapi does not rely on this key for a secret. It seals each secret itself
+([Each secret on the bus](secrets.md#each-secret-on-the-bus)). The key protects
+the other files from a person who reads the disk or a backup. It does not
+protect a value from a NATS user, because the server decrypts each message for
+each user that can read the stream.
 
 The key is for the embedded server only. A NATS server that osapi does not run
 has its own `jetstream { key }` setting, and `osapi nats setup` does not change
@@ -638,6 +650,8 @@ docs gives the rotation.
 A job and a response both go as a `SignedEnvelope`, in `internal/job/types.go`.
 The envelope has an Ed25519 signature over the payload. An agent verifies it
 before it acts. The controller verifies it before it records the result.
+osapi-io/osapi#2171 adds an ML-DSA-65 signature, and a verifier needs both
+([Post-quantum keys](crypto.md#post-quantum-keys)).
 
 Publish access to NATS puts a message on a subject. It does not make the message
 run. Thus [agent identity](agent-identity.md) can say that only enrollment

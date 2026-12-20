@@ -54,6 +54,11 @@ that calls the module in a way that the mode refuses. One use does this now:
 | ------------------- | ----------------------------------- | ------------------- |
 | The JetStream store | nats-server picks its own GCM nonce | osapi-io/osapi#1549 |
 
+Not built (osapi-io/osapi#1549): osapi does not need the store key for a secret
+([Each secret on the bus](secrets.md#each-secret-on-the-bus)). Thus in only mode
+a validator refuses `nats.server.jetstream.key_file`, with the error in
+[The message bus](transport.md#the-streams-are-encrypted-on-the-disk).
+
 NATS JWTs failed until nkeys v0.4.18, which makes a key from a seed in a way
 that only mode accepts (osapi-io/osapi#1527).
 
@@ -66,6 +71,83 @@ claim:
 - For each use that fails, the job runs the same call that the library makes,
   and expects it to fail. When a fix upstream makes the call work, the test
   fails until the use says that it works.
+
+## Post-quantum keys
+
+Not built: osapi-io/osapi#2171. Each key that seals or signs a record on the bus
+becomes a hybrid. It has a classic part and a post-quantum part from the Go
+standard library. The seal of a job key uses HPKE with MLKEM768-P256, in place
+of P-256 ECDH. Each osapi key that signs has an Ed25519 part and an ML-DSA-65
+part. It signs jobs, responses, registrations, requests of admission and records
+of the controller. A quantum computer breaks P-256 and Ed25519, and ML-KEM and
+ML-DSA are new, so a hybrid holds while one of its two parts holds.
+
+A hybrid signature is the Ed25519 signature, then the ML-DSA-65 signature with
+the context `osapi-sign-v1`, over the same bytes. A verifier needs both. It
+refuses a record when one of the two does not verify, as it refuses a bad
+signature now. `agent.mkey` and `controller.mkey` keep the 32-byte seed of each
+ML-DSA-65 key, and `agent.ekey` the seed of the MLKEM768-P256 key. A signature
+is 3,373 bytes (64 now). A public signing key is 1,984 bytes (32 now). The
+public encryption key of an agent is 1,249 bytes (65 now).
+
+The FIPS 140-3 status of each algorithm in Go:
+
+| Algorithm                            | Standard                           | Approved in the module |
+| ------------------------------------ | ---------------------------------- | ---------------------- |
+| ML-KEM-768                           | FIPS 203                           | v1.0.0 and later       |
+| ML-DSA-65                            | FIPS 204                           | v1.26.0 and later      |
+| Ed25519                              | FIPS 186-5                         | v1.0.0 and later       |
+| P-256 ECDH, HKDF-SHA256, AES-256-GCM | SP 800-56A, SP 800-56C, SP 800-38D | v1.0.0 and later       |
+
+HPKE is RFC 9180, not a FIPS standard, and each algorithm in the suite that
+osapi uses is approved. `crypto/mldsa` returns an error with the module v1.0.0,
+which the `osapi-fips` build links now. Thus that build links v1.26.0, which the
+toolchain lists as in process, not certified:
+
+```sh
+cat "$(go env GOROOT)"/lib/fips140/{certified,inprocess}.txt
+```
+
+### What stays classic
+
+The TLS certificates stay ECDSA P-256, because `crypto/x509` makes no ML-DSA
+certificate. The NATS nkeys stay Ed25519, because the NATS protocol uses only
+Ed25519. The TLS key exchange is SecP256r1MLKEM768, first in `tlspolicy.Groups`,
+so a recorded connection between osapi processes stays closed.
+
+A broken certificate or nkey gives at most a connection to NATS. That connection
+gets no secret and runs no command. ML-KEM or the vault key seals each secret,
+and an agent runs only a job with the hybrid signature of the controller. The
+connection reads what each NATS user reads now: facts, results and the audit. An
+API token relies on the certificate of the API at the time of the request. The
+API tokens (HS256), the vault key and the job key are symmetric keys of 256
+bits, which a quantum computer does not break.
+
+### The switch
+
+osapi keeps no compatibility. One release changes each key:
+
+1. Let the job queue empty. A reader refuses a record with one signature, and a
+   sealed value from before does not open.
+2. Upgrade the controller and the agents. Each process keeps its Ed25519 key and
+   makes its ML-DSA-65 key. An agent makes its MLKEM768-P256 key in place of its
+   P-256 key.
+3. An agent with a new fingerprint and no ML-DSA-65 key of the controller is
+   pending again, and sends an enrollment request. Admit each machine again, as
+   in
+   [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-x25519-key).
+
+`osapi pki key rotate` rotates the two parts of a hybrid key together. The
+request of a rotation has the hybrid signatures of the current key and the next
+key.
+
+When a process makes a key at its start, it writes the audit entry `key.create`
+of the actor `system`. The entry has the name and the algorithm of the key, and
+the span is `pki.key.create`. The entry and the span do not have the key. A
+signature and a seal change no state, so they run in the spans that they run in
+now. `osapi pki key list` and the report name the new algorithms, with
+`approved` and `only_mode`, and the report gives the module version. No command
+changes, so no skill reference changes.
 
 ## Not covered
 
