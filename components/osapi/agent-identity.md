@@ -382,8 +382,9 @@ controller signs with a key that it does not have.
 NATS follows the same records. It can also take the key of a controller on a
 different host as its next key
 ([Who trusts whom](agent-join.md#who-trusts-whom)). The current key then signs
-the rotation to that key, and NATS and each agent follow it as in each rotation
-(osapi-io/osapi#1991). An agent takes no key in this way.
+the rotation to that key, and NATS and each agent follow it as in each rotation.
+[A move of the controller](reconcilers.md#the-move-of-the-controller) is such a
+rotation (osapi-io/osapi#1991). An agent takes no key in this way.
 
 `osapi client pki key get` shows the next key and each agent that the switch
 waits for. An agent that is away for the whole grace period does not trust the
@@ -393,7 +394,9 @@ The record goes in the state bucket, which each agent already reads, so the
 rotation needs no new NATS subject or permission. An agent can also write that
 bucket. Thus the controller takes a record only when its own key signed it. An
 agent cannot start a rotation or cause a switch, but it can remove the record.
-Only the controller that has the key files rotates the key.
+Only the controller that has the key files rotates the key. With the move, the
+controllers keep the record in the `reconcile` bucket, and `pki.controller` is a
+copy ([Which controller works](reconcilers.md#which-controller-works)).
 
 ## Failure is never silent
 

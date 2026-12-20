@@ -251,7 +251,9 @@ readable.
 
 `create` and `rotate` refuse a vault whose key is in `key_env`, because they
 write `key_file`. A key in an environment variable is rotated outside osapi.
-They also refuse a vault of a type that is not `nats`.
+They also refuse a vault of a type that is not `nats`. With
+[the move of the controller](reconcilers.md#what-a-move-refuses), which is not
+built, they refuse while a move runs.
 
 ## How a route resolves a reference
 

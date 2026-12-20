@@ -238,7 +238,13 @@ base of the install on two hosts (osapi-io/osapi#1991).
   `nats_url` and `nats_ca` are text. The controller seals each `secret.Value` to
   the key of the agent of the host, as it seals the secrets of a job
   ([Secrets](secrets.md)). The Cluster reconciler does not send these inputs
-  yet. It sends them in osapi-io/osapi#1991, which is not built.
+  yet. It sends them in
+  [a move of the controller](reconcilers.md#the-steps-of-a-move), which is not
+  built (osapi-io/osapi#1991). That move also adds the inputs `next_key` and
+  `controller_pub`, and the result `controller_key`. An install with
+  `controller_pub` writes that key for NATS, and copies none from the host. With
+  the move, `managed` also removes the controller from a host whose `components`
+  do not have it.
 
 `update` and `delete` are `Disrupts`, so their examples never run on the host of
 the integration test. `get` takes `components` as a list in its query, one

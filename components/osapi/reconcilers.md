@@ -13,7 +13,8 @@ reconcilers are built. The reconcilers are `hostname`, `revocation`,
 `conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`,
 `keycache` and `cluster`. These parts are not built:
 
-- the install of NATS and the controller on two hosts (osapi-io/osapi#1991)
+- [the move of the controller](#the-move-of-the-controller) to a different host
+  (osapi-io/osapi#1991)
 - the `note` of a result
 - [the removal of a host](#a-host-that-leaves-the-cluster)
 - the process of a definition, and
@@ -218,9 +219,9 @@ agent join, or `osapi cluster apply` runs it over SSH.
 After that, the reconcile of a host reads what its agent reports. It fixes each
 role that is missing and each version that is not the version of the spec. It
 runs the `install` behavior on the agent of the host, as a job
-([Through the controller](install.md#through-the-controller)). The controller
-seals the credentials of NATS to the key of the agent of a new controller host.
-This is the install on two hosts of osapi-io/osapi#1991.
+([Through the controller](install.md#through-the-controller)).
+[The move of the controller](#the-move-of-the-controller) to a different host is
+such a job too.
 
 An upgrade of the agent restarts the agent that runs the job, so the result of
 the job can be lost. The reconcile does not depend on that result. The next
@@ -243,6 +244,7 @@ it from the cluster file, with no `ssh` block. A person can also write it with
 
 ```yaml
 url: https://ops.example.com
+nats_url: tls://ops.example.com:4222
 version: 0.3.0
 binaries:
   - platform: linux/arm64
@@ -269,6 +271,10 @@ config:
 ```
 
 - `url` is where a person reaches the controller.
+- `nats_url` is where the agents and the controller reach NATS. The route sets
+  it from the host of the first `url`, and keeps it in each later spec. It
+  refuses a different value. This key is a part of
+  [the move](#the-move-of-the-controller), which is not built.
 - `version` is the version of osapi on each host. It is the version that the
   binary of `osapi cluster apply` reports, and that each agent reports. A
   release has no `v`, such as `0.3.0`. A build of a branch has a Go
@@ -318,9 +324,9 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - Each host has a unique address, and a unique machine ID of 32 hex digits.
 - Each host has the role `agent`, because the reconciler works only through an
   agent. The roles are `nats`, `controller` and `agent`.
-- One host has `controller` and `nats`. The two roles can be on two hosts when
-  osapi-io/osapi#1991 is built. Until then, the route refuses such a spec,
-  because nothing moves the controller to a different host.
+- One host has `controller` and one host has `nats`. They are the same host
+  until [a move](#the-move-of-the-controller) gives `controller` to a different
+  one. [What a move refuses](#what-a-move-refuses) has the rules of such a spec.
 - A host with `remove` has only the role `agent`. The controller and NATS do the
   removal, so their hosts cannot go.
 - The host with `nats` is the host on which NATS runs. NATS holds the state of
@@ -478,6 +484,259 @@ it over SSH, as a new host. Before that install, `apply` writes the stored spec
 without `remove` for the host. Else the reconciler finds the new admission and
 the old `remove: true`, and removes the host again.
 
+### The move of the controller
+
+The controller can move to a different host that has an agent. NATS stays on its
+host, because it holds the state of osapi. The move is not built
+(osapi-io/osapi#1991).
+
+A person gives `controller` to the line of the other host, changes `url`, and
+runs `osapi cluster apply`:
+
+```yaml
+url: https://192.0.2.11:8080                           # was https://ops.example.com
+hosts:
+  - { address: 192.0.2.10, roles: [nats, agent] }      # had controller too
+  - { address: 192.0.2.11, roles: [controller, agent] }
+```
+
+The old controller works until the switch, which is one write. Then it answers
+503 with the new `url`, and its host loses the role. No agent joins again, and
+each API token stays valid. `apply` waits for the switch, and writes the new
+`url` and the fingerprint of the new certificate in
+[the config of the CLI](#the-config-of-the-cli). Each other client of the API
+needs the two values. An `osapi://` join string from before the move names the
+old controller, so a person makes it again.
+
+The run changes only these two values. The move needs a new `url`, because the
+two controllers run at the same time. The old name stays with NATS, because each
+agent keeps the host of the first `url` from its join and reaches NATS there.
+The spec has that address as `nats_url`.
+
+#### The steps of a move
+
+1. The Cluster reconciler of the old controller runs `install update` on the
+   agent of the new host. The controller seals its own secrets to that agent:
+   `nats_auth`, `vault_key` and `signing_key`. The input also has `nats_url`,
+   `nats_ca` and a new field, `next_key`. Each install until the switch has
+   these inputs, and replaces the copies on the host. A later install has only
+   `nats_url`. `nats_ca` is the content of the `ca_file` with which the old
+   controller trusts NATS. It is empty when that controller has none, and trusts
+   the roots of the system.
+2. With `next_key`, the install makes a key pair on the new host, as
+   `controller.next.key` and `controller.next.pub`. It keeps a pair that is
+   there. The result has the public key as `controller_key`, and the agent signs
+   the result. The private key does not leave the host. On a host with NATS,
+   this install does not wait for `controller.pub`, and does not give NATS the
+   next key. NATS takes that key from the record.
+3. The new controller starts, and waits.
+4. The old controller signs the record of a rotation to that key, with the mark
+   `move`. NATS and each agent take the next key from the record
+   ([The rotation](agent-identity.md#the-rotation-of-the-controllers-key)). When
+   a person installed the new host again, its new key replaces the next key of
+   the record, and the grace period starts again. The record also has the
+   [key ID](vaults.md#the-vault-key) of each vault key of the old controller.
+   When these keys change, the old controller writes the record again.
+5. The new controller signs the switch, because only its host has the private
+   key. First it waits until NATS and each agent that a rotation waits for have
+   the next key. The registration of the NATS server reports the key of the
+   controller that it trusts, and its next key. It also waits until it has each
+   vault key that the record names. Else it could not read the secrets, and step
+   7 removes the key files of the old host. The end of the grace period ends
+   only the wait for the agents. After the write, the new controller moves the
+   key pair in place.
+6. The old controller reads the switch in at most 10 seconds, and stops its
+   work. The new controller then takes each lease.
+7. The new controller reconciles the old host. With `managed`, `install update`
+   removes the controller from a host whose roles do not have `controller`. Its
+   config, its keys and its copies of the credentials go too. The files of NATS
+   stay.
+
+A controller does not reconcile its own host while the spec gives `controller`
+to a different one. Thus it never removes itself. A reconcile reads the record
+before each job. It sends no job when the key of its controller is in the list
+[`moved`](#which-controller-works). Thus the old controller sends no job after
+it can read the switch.
+
+The installs after the switch need no secret. They find the copies of the
+credentials of NATS on the host, and write the same keys of `controller.join` as
+the installs before it. Thus the controller continues to renew the NATS users of
+the agents.
+
+The reconciler gives `nats_url` to the host with `nats` and to the host with
+`controller`. The install writes it as `nats.server.url` and as
+`controller.join.urls`, in place of the `url`. Thus a join string and the next
+certificate of NATS continue to name the host of NATS. The new controller
+connects to `nats_url`. The install writes `nats_ca` as `nats-ca.pem`, the
+`ca_file` of the new controller:
+
+- When NATS made its certificate, the file has that certificate.
+- When NATS serves a `cert_file` of the operator, the file has the CA that the
+  operator gave the old controller. With no such CA, there is no file, and the
+  new controller trusts the roots of the system. Thus it connects again after
+  the operator renews the certificate.
+
+In a rotation of the certificate that NATS made, the `nats-cert` reconciler of
+the new controller keeps `nats-ca.pem`. It adds the next certificate to the file
+before it signs the switch. The switch waits for that write, also after the
+grace period. Else the controller could not connect again, and it reads the
+record only over that connection. When NATS serves the next certificate, the
+file keeps only that one.
+
+An agent keeps the last serial on its disk. The controller does not need this
+for `nats-ca.pem`. It takes only a record that a key of the controller signed,
+and whose serial is not lower than `certserial.nats`
+([Who trusts whom](agent-join.md#who-trusts-whom)). Thus a restored store cannot
+stop the write.
+
+The host with `nats` also gets the new input `controller_pub`, the public key of
+the controller that works. The install writes it as the `controller.pub` of
+NATS, in place of a copy of the file on the host. NATS reads that file again at
+each pass, not only while it has no key. Thus the next reconcile corrects the
+key that NATS trusts, at most one hour later. NATS can have an old key when a
+person restored its files from a backup. A repair over SSH on a host that the
+controller left can also copy one.
+
+#### Which controller works
+
+The record of the rotation tells it. An agent can write `pki.controller`. Thus
+the controllers keep the record in the key `controllerkey.record` of the
+`reconcile` bucket, which no agent can write. `pki.controller` is a copy for
+NATS and the agents. The `controller-key` reconciler writes the copy again when
+it is absent or different. Each write of the record names the revision that the
+controller read. Thus one of two writes at the same time fails.
+
+At the first start of this build, `reconcile` has no record. The controller then
+takes the one at `pki.controller` when its own key signed it. That record has
+the previous key and the retired keys.
+
+A controller reads the record before it loads or makes a key, and before it
+takes a lease, a subscription or a request. When the next key on its host is the
+current key of the record, a switch stopped after its write. The controller then
+moves that key pair in place, or the one file that did not move. It makes no
+`controller.key` while a next key is there, and
+`osapi pki key create --name controller` refuses there. It does not work in two
+cases:
+
+- It has a next key and no key. This is the new controller before the switch.
+- Its key is in the list `moved` of the record. The switch of a move adds the
+  key of the old controller to that list, and nothing removes it.
+
+In each other case it works, as in a cluster with no move. This includes a
+controller in a container, one whose keys a person restored on a new machine,
+and one beside a restored store of NATS.
+
+A controller that does not work answers 503 to each request except those of
+Health. The error says that it waits for the switch, or gives the `url` of the
+controller that works. It rotates no key and no certificate, also not with
+`osapi pki key rotate` on its host. It opens no vault and makes no vault key.
+Thus its 503 can name each vault key that is not on its host. It keeps its
+heartbeat and `controller-key`, which reads the record each 10 seconds. When the
+answer changes, the process ends, and systemd starts it again. Thus a controller
+never changes between the two while it runs.
+
+For the seconds before the old controller reads the switch, agents take its jobs
+too, because its key is the previous key. But the answer to a join has the key
+of the controller. Thus a controller reads the record before each such answer,
+and refuses after a switch.
+
+#### A move that stops
+
+A move that stops loses no data. The reconciler tries each step again, and each
+step finds what is done.
+
+| What stops it                                                    | Which controller works        | What ends it                                                                        |
+| ---------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
+| The new host does not answer, or its install fails               | the old one                   | the next try, or [the way back](#the-way-back)                                      |
+| The new controller does not start or does not reach NATS         | the old one                   | a fix on the new host, or the way back                                              |
+| An agent does not have the next key                              | the old one                   | the agent answers, or `controller.pki.rotation_grace_period` ends                   |
+| NATS does not have the next key                                  | the old one                   | NATS reads the record, or the way back                                              |
+| The new host does not have a vault key                           | the old one                   | the next install, the key file on the new host, or the way back                     |
+| A person paused the `cluster` or the `controller-key` reconciler | the old one                   | `osapi client reconciler resume`                                                    |
+| `apply` stops, or its wait ends                                  | the old one, then the new one | the move continues, and the same `apply` waits again                                |
+| The old controller stops before the switch                       | none                          | it starts again, or the new one switches when the record has its key                |
+| The new controller stops after the switch                        | none                          | it starts again, or [the next `apply`](#a-run-that-moves-the-controller) repairs it |
+| The old host does not answer after the switch                    | the new one                   | the host answers, and loses the role                                                |
+
+`osapi client reconciler get --name cluster` shows the error of the install on
+the new host. `osapi client pki key get` shows the next key, and NATS and each
+agent that the switch waits for. The 503 of the new controller names each vault
+key that the switch waits for. A key of `config` that names a file, such as a
+certificate of the API, needs that file on the new host before the move. The key
+file of a vault that is not the default one is such a file.
+
+#### The way back
+
+Change the two values back, and run `osapi cluster apply`.
+
+Before the switch, the `PUT` of the spec ends the move. The route first signs
+the record with no next key, and then writes the spec. NATS and the agents drop
+the next key. The reconciler removes the controller from the new host when that
+host answers.
+
+When the switch occurs first, the write of the record fails, because it names an
+older revision. The route then answers 503 with the `url` of the controller that
+works. It stores no spec, so no host loses its controller.
+
+The route holds one lock for its two writes. The reconciler takes the same lock
+to read the spec and to give the record its next key. Thus the record has the
+next key of a move only while the stored spec has that move. The reconciler
+removes a controller only when its key cannot become the current key. When the
+write of the spec fails, the move continues, and the record gets the next key
+again.
+
+After the switch, the same change is a move in the other direction, with a new
+key.
+
+#### What a move refuses
+
+A spec moves the controller when it gives `controller` to a host that is not the
+host of the controller that works. A controller compares the machine ID of its
+host with the spec. A move runs while the stored spec has the host of the
+controller that works, and gives `controller` to a different one.
+
+A spec that gives `controller` to the host of the controller that works is not a
+move, also when it has other changes. It ends a move that runs. Thus a person
+can restore the keys of the controller on a new machine. The stored spec does
+not have that machine, so no move runs, and the route takes the next spec with
+the new machine ID.
+
+The route or `apply` refuses these cases, in place of a mechanism for each:
+
+| Case                                                                                                                             | Answer                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `nats` and `controller` on two hosts in the first spec                                                                           | 400. `apply` stops before an install. Move the controller in a second run               |
+| A move with a different change, such as a new build, a new host or `remove`                                                      | 400, with each difference. Make the change before the move or after it                  |
+| A `url` with the same host as before, or with the host of `nats_url` while the roles are on two hosts                            | 400. Each controller needs its own address, and agents look for NATS at `nats_url`      |
+| A move while the key of the controller or the certificate of NATS rotates                                                        | 409. Wait until the rotation ends, or [start it again](agent-join.md#when-a-step-fails) |
+| While a move runs, such a rotation, a new vault key, or a different spec that does not end the move                              | 409, with the address of the new host                                                   |
+| A move while NATS does not have the key of the controller that works                                                             | 409. `osapi client reconciler run --name cluster` gives NATS that key                   |
+| A change of `config` that changes the NATS permissions of a role, such as the name of a bucket, while the roles are on two hosts | 400. Move the controller back to the host with `nats`, and make the change there        |
+| NATS that is not in operator mode                                                                                                | 400, because osapi has no credentials for the new host                                  |
+| A move by a controller whose host the stored spec does not have, such as one in a container                                      | 400, because the reconciler moves a controller only from a host of the spec             |
+
+NATS signs its credentials again when the permissions of a role change. On one
+host, the next install copies them to the controller. On two hosts, only
+[`apply`](#the-nats-permissions-of-a-new-build) copies them. Until then, NATS
+refuses the new bucket to the controller. Thus the route refuses such a change.
+
+On the host of the old controller, `osapi pki key create` and
+`osapi pki key rotate` refuse a new vault key in the same way. A rotation of a
+vault key that started before the move continues. Its key file has the old key
+and the new one until it ends, so the new host gets the two keys.
+
+#### A controller host that is lost
+
+The old controller does the first steps of a move. Thus the controller cannot
+move away from a host that is lost. Its key is lost too, and no agent trusts a
+different one. `apply` then changes nothing, and its error names the way out:
+
+1. Delete the line of the lost host. Give `nats` and `controller` to one host.
+2. Run `osapi cluster reset`, then `osapi cluster apply`.
+
+Each agent joins again. The reset also removes the store of NATS, with the jobs,
+the audit log and the secrets.
+
 ### Audit and spans
 
 - The middleware of the API writes the entry of each request: `GetCluster` and
@@ -486,10 +745,24 @@ the old `remove: true`, and removes the host again.
   such as `[multipart/form-data, 436 bytes]`. It has no value of the spec
   ([Redaction](audit.md#redaction-is-a-denylist-and-that-is-the-thing-to-watch)).
 - `Fix` writes the entry of each run of `install update` and `install delete`,
-  with the principal `reconciler:cluster` and the machine ID as the target.
+  with the principal `reconciler:cluster` and the machine ID as the target. The
+  write of `controller_pub` is a step of that job, with its fingerprint.
 - The delete of an admission record writes the entry `agent.delete`, as the
   delete by `delete_after` does, with the principal `reconciler:cluster`. Its
   span is `admission.delete`.
+- The old controller of a move writes the entry `key.move` for the record with
+  the next key, with the principal `reconciler:cluster`. The route writes
+  `key.move.cancel` when a spec ends the move, with the user of the request. The
+  new controller writes `key.rotate` at the switch, as in each rotation. Each
+  entry has fingerprints and no key. A controller that writes `pki.controller`
+  writes the entry `key.record.copy`.
+- The span `controller_key.move` is a child of the reconcile, and
+  `controller_key.move.cancel` is a child of the request. The span
+  `controller_key.step` gets `osapi.controller_key.works`.
+- Each write of `nats-ca.pem` by the `nats-cert` reconciler writes the entry
+  `cert.trust`, with the principal `reconciler:nats-cert` and the target `nats`.
+  It has the fingerprints of the certificates in the file. Its span is
+  `nats_cert.trust`, a child of `nats_cert.step`.
 - The store opens the span `cluster.get` or `cluster.update` under the span of
   the request. Each has `osapi.cluster.revision`, and `cluster.update` also has
   `osapi.cluster.hosts`, the count of hosts.
@@ -510,7 +783,9 @@ of the reconciler. The `osapi-operations` skill names the commands in
 each host needs. The same reference tells how to remove a host with the keys
 `remove` and `machine_id`, and what the notes `pending removal` and `removed`
 say. For a host that never answers again, it names
-`osapi client admission delete`.
+`osapi client admission delete`. It also tells how to move the controller and
+how to go back. It explains the 503 of a controller that does not work, and the
+loss of the host of the controller.
 
 ### The decisions of the owner
 
@@ -573,11 +848,11 @@ the TLS of the API, and the admin token goes to that URL.
 The command runs on the computer of a person, in this order:
 
 1. It validates the file before it connects to a host. One host has
-   `controller`, and until osapi-io/osapi#1991 is built, it also has `nats`. No
-   other host has `nats`, each host has `agent`, and no address is there two
-   times. A key that the file does not know is refused. It also checks the
-   [`config` of the file](#the-config-in-the-cluster-file), and that it can
-   write [the config of the CLI](#the-config-of-the-cli).
+   `controller`, and one host has `nats`. They are two hosts only after
+   [a move](#a-run-that-moves-the-controller). Each host has `agent`, and no
+   address is there two times. A key that the file does not know is refused. It
+   also checks the [`config` of the file](#the-config-in-the-cluster-file), and
+   that it can write [the config of the CLI](#the-config-of-the-cli).
 
 2. It connects to each host with `golang.org/x/crypto/ssh`, which osapi already
    has in `go.mod`, through the package `internal/sshexec`. The key of each host
@@ -675,14 +950,17 @@ the build of this run when the host has a different build. Then it runs
 `osapi install` again with no join token. On a host with `nats` and
 `controller`, that is `osapi install --url`. On each other host it is
 `osapi install --agent`, with the labels of the file. `--url` also installs
-NATS. Thus a host with `controller` and no `nats` gets `--agent`, and the
-reconciler updates its controller. The install restarts each component whose
-binary changed. It sets the labels and the tracing in the config file of the
-agent ([A second run](install.md#a-second-run)). The command reads the config of
-the agent over SSH. An admission record has the hostname of an agent, not the
-address of the file, so the controller cannot tell it. The second run writes the
-spec again, and the reconciler upgrades and fixes each host through its agent. A
-run also writes the labels in the config that the controller signs
+NATS. Thus a host with `controller` and no `nats` gets `--agent`. `apply` then
+restarts its controller on the new build
+([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)),
+and the reconciler updates its config and its unit. The install restarts each
+component whose binary changed. It sets the labels and the tracing in the config
+file of the agent ([A second run](install.md#a-second-run)). The command reads
+the config of the agent over SSH. An admission record has the hostname of an
+agent, not the address of the file, so the controller cannot tell it. The second
+run writes the spec again, and the reconciler upgrades and fixes each host
+through its agent. A run also writes the labels in the config that the
+controller signs
 ([The labels in the signed config](#the-labels-in-the-signed-config)). For a new
 build, it signs the NATS permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
@@ -725,6 +1003,8 @@ span `cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of
 the SDK is its child. The routes of the object store and of the Cluster spec
 write an audit entry for each write. The write of the config of the CLI is the
 child span `cluster.client.write`, with the path of the file in `osapi.path`.
+The wait for the switch of a move is the child span `cluster.move`, with
+`osapi.host`.
 
 #### The hosts that leave
 
@@ -757,6 +1037,89 @@ it also works while the host is offline. With `--json`, these hosts are the list
 `osapi cluster reset` purges a host with `remove: true` as each other host. When
 the connection to such a host fails, `reset` reports the host and continues with
 the next one.
+
+#### A run that moves the controller
+
+On a host with no controller, `osapi install --url` makes one with a new key,
+which no agent trusts. Thus `apply` finds the controller that works before it
+changes a host. It asks the one in
+[the config of the CLI](#the-config-of-the-cli), and then the one at the `url`
+of the file. The first one that works decides. For the second one, `apply` reads
+the fingerprint over SSH.
+
+When there is no such config, or the controller answers 401 to its token,
+`apply` makes a token over SSH and asks again. A token gets 401 after it
+expires, and after a reset. `apply` makes it on a host of the file that has the
+unit of the controller. The two controllers of a move have the same signing key,
+so the token is good for each.
+
+The answer of `GET /api/cluster` gets a new field, `controller`. It is the
+machine ID of the host of the controller that answers. The run is a move, in one
+direction or the other, when the two statements are true:
+
+- The stored spec has that host.
+- The file or the stored spec gives `controller` to a different host.
+
+Each other run is not a move. Before `osapi install --url`, it compares the
+machine ID of the host with that of the controller that works. When they are
+different, it stops.
+
+A controller of a build with no move gives no `controller` in its answer. The
+run is then not a move, and it compares no machine ID. It continues when the
+host with `controller` in the file has the unit of the controller. The install
+of that host then brings the new build. Else the run stops, and the error says
+to install the new build before the move.
+
+When no controller works, the run continues only in these cases, which `apply`
+finds over SSH:
+
+- The host with `nats` has no unit of NATS. This is a first run, also after a
+  reset.
+- The file gives the two roles to one host, and that host has the unit of the
+  controller, or has no agent yet. No controller answers. The config of the CLI
+  names the `url` of the file, or does not exist. `osapi install --url` then
+  repairs the host.
+- The file gives the two roles to two hosts, and the host with `controller` has
+  the unit of the controller. One example is a build that does not start. The
+  run copies the build of this run to each host, and
+  [restarts NATS and the controller](#the-nats-permissions-of-a-new-build). It
+  makes no controller. Then it asks the controllers again, and continues when
+  one works.
+
+In each other case, the run stops before it changes a host. For example, a host
+with NATS and an agent but no controller lost its controller in a move. When a
+controller answers that it does not work, the error gives the `url` that it
+names. Else the error says to start the controller, or to put its `url` and its
+fingerprint in the config of the CLI. When its host is lost, the error names
+[the way out](#a-controller-host-that-is-lost).
+
+A run that moves the controller makes no install over SSH. It does these steps:
+
+1. It compares the file with the stored spec. Only `controller` and `url` can be
+   different. It takes each machine ID from the stored spec, so it connects to
+   no host. Thus the way back also operates when the new host does not answer.
+2. It writes the spec, except when it is the stored one.
+3. It waits for the controller at the `url` of the file, up to five minutes.
+   When that `url` is new, `apply` first reads the fingerprint over SSH on the
+   host of that controller. It tries again until the install made the
+   certificate. The way back before the switch has no new `url`, so it makes no
+   connection. The wait ends when that controller works and the record has no
+   next key of a move. When the five minutes end first, the error names NATS,
+   the agents or the vault keys that the switch waits for. It also names a
+   reconciler of the move that a person paused.
+4. It writes the config of the CLI with the new `url` and the new fingerprint.
+   The token stays, except when this run made a new one.
+
+When a different value is also different in step 1, the run stops and names each
+difference. The error also names `osapi.yaml` and the `url` of the controller
+that answered. Two cluster files in one directory share that config, so the
+answer can be from a different cluster. There is one exception: the file gives
+`controller` to the host of the controller that works. The run is then not a
+move, and the write of its spec ends the move. For example, the file no longer
+has the line of a new host that is lost.
+
+`osapi client cluster update` with the same spec moves the controller too. The
+person then changes the config of the CLI.
 
 #### The labels in the signed config
 
@@ -798,8 +1161,8 @@ a 4xx other than that 404.
 NATS signs the permissions of each role at its first start, with the build of
 that time. A later build can add a subject or a bucket to a role. That change
 does not reach NATS by itself, and NATS refuses the new subject or bucket. Thus
-on the host of the controller, `apply` signs them again for a new build. It uses
-the same keys, so no agent joins again. The lab does the same for each build
+on the host with `nats`, `apply` signs them again for a new build. It uses the
+same keys, so no agent joins again. The lab does the same for each build
 (osapi-io/osapi-lab#94).
 
 After the copy of the binary and before the install, `apply` reads `signed-with`
@@ -809,17 +1172,36 @@ NATS has its keys there:
 1. `sudo -n mktemp -d` makes a directory of root.
 2. `osapi-nats`, which owns `nats-auth`, reads each key and `resolver.conf`.
    Root writes them into that directory, with mode 0600.
-3. Root runs `osapi nats auth operator update --out <directory> --json` with the
-   config of the controller. Thus the command writes its audit entry through the
-   connection of the controller to NATS.
+3. Root runs `osapi nats auth operator update --out <directory> --json` with
+   `/etc/osapi/nats.yaml`, which the host has also after
+   [a move](#the-move-of-the-controller). The command writes its audit entry
+   over a connection to NATS on that host, with the `controller.creds` of
+   `nats-auth`. Until osapi-io/osapi#1991 is built, it uses the config of the
+   controller.
 4. Root reads each file that the update names, and `osapi-nats` writes it into
    `nats-auth`.
 5. Root removes the directory, also after an error.
 
 The install then restarts NATS and the controller on the new binary, and copies
-the new credentials of the controller. After the install, `osapi-nats` writes
-the SHA-256 of the build to `signed-with`. A run that stops between the copy and
-the install signs at its next run. Each read and write in `nats-auth` runs as
+the new credentials of the controller. No install does this when the two are on
+two hosts. Then `apply` does these steps over SSH at each run, after the
+installs and before the write of the spec:
+
+1. It compares each copy on the host of the controller with the file in
+   `nats-auth`, by the SHA-256. It writes each copy that is different. The copy
+   gets the owner and the mode that the install gives it
+   ([What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats)).
+2. It restarts the unit of NATS, and then each unit of the controller on a host
+   of the file. It does this when the run signed the permissions or wrote a
+   copy, or when no controller works. NATS is first, because it makes the
+   buckets of a new build at its start.
+
+Thus a run with the same build also corrects old copies, such as after
+`osapi client cluster update` upgraded the two.
+
+After these steps, `osapi-nats` writes the SHA-256 of the build to
+`signed-with`. A run that stops after the copy of the binary and before this
+write signs at its next run. Each read and write in `nats-auth` runs as
 `osapi-nats`. A new host has no keys before its install, so `apply` only writes
 `signed-with`.
 

@@ -87,7 +87,7 @@ operating system.
 | [Install osapi on a host](install.md)             | `osapi install` and `osapi uninstall`: the chain of behaviors that installs each component as a service, in the process of the command, and what a second run changes                             |
 | [Least privilege](least-privilege.md)             | A design, partly built: the agent as a user that is not root, the exact calls and privileged steps that a behavior declares, the rule and the checks for them, and the root broker that runs them |
 | [D-Bus and polkit](dbus-and-polkit.md)            | Why the broker talks to systemd over D-Bus, and which root operations a system D-Bus service with polkit can do instead of the broker                                                             |
-| [Reconcilers](reconcilers.md)                     | The loops of the controller that make the observed state equal the desired state: the framework, the reconciler DSL, Cluster, and how `osapi install` runs it                                     |
+| [Reconcilers](reconcilers.md)                     | The loops of the controller that make the observed state equal the desired state: the framework, the reconciler DSL, Cluster, the move of the controller, and how `osapi install` runs it         |
 | [Workflows](workflows.md)                         | A proposal: named, ordered behavior calls in a file, checked against the registry, and run again with the same result                                                                             |
 
 ## Where it sits

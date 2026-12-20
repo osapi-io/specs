@@ -285,7 +285,9 @@ it, with the domain prefix `osapi-cert-v1`. NATS writes one key,
      `controller.pki.rotation_grace_period` trusts the next certificate
    - the grace period ends
 
-   The value of `switch` is the reason: `trusted` or `grace`.
+   The value of `switch` is the reason: `trusted` or `grace`. After
+   [a move of the controller](reconcilers.md#the-steps-of-a-move), which is not
+   built, the controller first adds `next` to its own CA file.
 
 6. NATS reads the switch, and renames its next files into place: the key first,
    then the certificate. It serves the new certificate at its next handshake,
@@ -368,12 +370,22 @@ that an older signed record has no effect:
   write of a record writes its serial there, unless a different controller wrote
   a higher one.
 
+The serial of a request is the Unix time in seconds, or the highest serial plus
+one when that is larger. Each later record of the rotation adds one. A store
+that a person restored has an old highest serial, and the readers keep higher
+ones on their disks. The time is higher than each of these, because a rotation
+adds only three to the time of its request. Thus each reader takes the new
+rotation. This is not built (osapi-io/osapi#1991). Today a request takes the
+highest serial plus one.
+
 NATS keeps the public key of the controller as `controller.pub` in
 `nats.server.key_dir`, with mode 0644. On one host, `osapi install` copies it
 from the key directory of the controller, after the controller makes it. The
 install waits up to a minute for the key. A controller that does not make its
-key in time fails the install with `ErrControllerNotReady`. The install copies
-the NATS files to the controller in the same way.
+key in time fails the install with `ErrControllerNotReady`. With
+[the move of the controller](reconcilers.md#the-steps-of-a-move), which is not
+built, each reconcile of the host gives NATS this key. The install copies the
+NATS files to the controller in the same way.
 
 NATS follows the record of the rotation of the controller's key at
 `pki.controller`, as each agent does
@@ -426,7 +438,9 @@ the key and the machine ID, and never the key. When a rotation record names a
 taken key, the endorsement writes `controller_key.next.endorse`, which names
 only the file. No span and no entry holds the JWT of the credential or the seed
 of its user. The controller side, which mints the credential and seals it to the
-agent of the new host, is not built (osapi-io/osapi#1991).
+agent of the new host, is not built.
+[A move of the controller](reconcilers.md#the-steps-of-a-move) does not use it:
+the result of the install has the key, and NATS takes it from the record.
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
@@ -468,6 +482,11 @@ and writes no file there.
   certificate. A start renames it too, before NATS checks its certificate. Else
   a start would find a pair that does not load, and make a new certificate that
   no agent trusts.
+- A restored store has a request or a switch with a certificate that NATS does
+  not have. A rotation in progress becomes such a switch when the grace period
+  ends. NATS keeps its files, so the rotation does not end. When NATS does not
+  answer such a record for one minute, `osapi client pki nats rotate` writes a
+  new request in its place. This is not built (osapi-io/osapi#1991).
 
 ### Audit and spans
 
