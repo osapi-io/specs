@@ -316,8 +316,13 @@ the other parts stay.
 failed subtest names nothing new, so the tool reports only the deepest failures.
 `known-failures.yaml` of the osapi-lab checkout names each known failure. Each
 failure has a test, which also covers its subtests, the URL of its issue, and
-VMs and clients that limit it. A failure with no failed test, such as a build
-error, gives the last 20 lines of the log.
+VMs and clients that limit it. A failure with no failed test gives the last 20
+lines of the log. A build error and a run that matched no test are examples.
+
+The VMs of one run can share the clients. When the caller names no client, the
+tool gives only the clients that a VM has a log of. A VM with no log is
+`missing` through each client. When the caller names a client, a VM with no log
+of that client is `missing`.
 
 `denials` reads each VM in parallel, with `ausearch --input-logs` where auditd
 runs and with `journalctl -k`. It counts a record that both have one time. The
