@@ -54,6 +54,11 @@ value until the next reboot.
 A `create` or an `update` of a conf file that has the content and no record
 records the file and applies it (osapi-io/osapi#1808).
 
+`create` and `update` refuse each key under `net.` except four, such as
+`net.ipv4.ip_forward`, because such a key can cut the host off from osapi.
+[A network parameter of the kernel](pending-changes.md#a-network-parameter-of-the-kernel)
+has the list, the reason and the way to set such a key by hand.
+
 ## Packages
 
 Packages are two behaviors (osapi-io/osapi#964). `package` reads through gohai
