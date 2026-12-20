@@ -576,10 +576,11 @@ steps:
    mode of the old file. This write is the one point where the new store becomes
    the store.
 8. It starts `osapi-nats` and waits until it is ready.
-9. It removes `rotate/`.
+9. It removes `rotate/jetstream/` first and `rotate/key_id` last, then
+   `rotate/`. Thus `rotate/key_id` stays while a part of the old store stays.
 
-When a count is different or a step fails, the command undoes only the steps
-that occurred, in this order:
+When a count is different or a step before step 9 fails, the command undoes only
+the steps that occurred, in this order:
 
 1. When step 7 occurred, it writes the old key to `key_file`. From this write,
    each start of NATS gets the refusal below until the old store is back.
@@ -588,6 +589,10 @@ that occurred, in this order:
 3. When `rotate/jetstream/` exists, it removes `jetstream/` and moves
    `rotate/jetstream/` back to `jetstream/`.
 4. It removes `rotate/` and starts `osapi-nats`.
+
+After step 8 the new store is the store, with each write since step 8. Thus a
+failure of step 9 does not undo. The command returns the error with the warning
+that names `rotate/`, as `server.New` does when the IDs are the same.
 
 A failure before step 7 writes no key, so a full disk does not stop the undo.
 The snapshot goes from one server to the other in memory, because a snapshot of
@@ -617,11 +622,11 @@ consumer keeps its state, so a job that no agent acknowledged comes again.
 The command writes the audit entry `key.rotate`, of the actor `local` and the
 target `jetstream`, after step 8. The audit log is a stream of the store. Its
 summary has the ID of the new key, and the counts of streams, messages and
-consumers. A rotation that fails writes the same entry with the code 500 and the
-error. The span `nats.jetstream_key.rotate` has `osapi.path`, and a child span
-`nats.stream.copy` for each stream has its name and its two counts. Neither the
-entry nor a span has a key, and `audittest.Leaks` checks the old key and the new
-key.
+consumers. A rotation that fails before step 9 writes the same entry with the
+code 500 and the error. The span `nats.jetstream_key.rotate` has `osapi.path`,
+and a child span `nats.stream.copy` for each stream has its name and its two
+counts. Neither the entry nor a span has a key, and `audittest.Leaks` checks the
+old key and the new key.
 
 The help of `osapi pki key rotate`, and its page in the docs, give the steps,
 the stop of NATS and the free space. The reference `keys.md` of the
