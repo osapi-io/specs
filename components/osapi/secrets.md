@@ -131,14 +131,18 @@ P-256.
 
 The job client seals to each agent in the suite of the public key of that agent
 ([The suite](crypto.md#the-suite)). Each sealed key starts with the suite ID,
-then its own encapsulation, in place of `sealed_from`. A sealed value is
-`sealed:`, then base64url of the suite ID, the nonce and the ciphertext. A
-reader refuses an ID that it does not know, with an error that names the ID.
-Thus a sealed key for one agent is 1,214 bytes, not 60. The envelope encodes the
-payload as base64 again. Thus a job with a secret for more than about 450 agents
-(6,600 now) is larger than the 1 MiB maximum payload of NATS. The job client
-refuses it before it publishes, with an error that gives the number of agents.
-The seal writes no audit entry, and runs in the `job.publish` span, as now.
+then its own encapsulation, in place of `sealed_from`. Thus a sealed key for one
+agent is 1,214 bytes, not 60. A sealed value is `sealed:`, then base64url of the
+suite ID, the nonce and the ciphertext. A reader refuses an ID that it does not
+know, with an error that names the ID. `seal.One` also seals the NATS password
+of a join to the agent (`internal/controller/admission/join_nats.go`). Thus
+`JoinNATS` loses `password_from`, as the operation loses `sealed_from`.
+
+A sealed key is base64url in `sealed_keys`, and the envelope encodes the payload
+as base64 again. Thus a job with a secret for more than about 450 agents (6,600
+now) is larger than the 1 MiB maximum payload of NATS. The job client refuses it
+before it publishes, with an error that gives the number of agents. The seal
+writes no audit entry, and runs in the `job.publish` span, as now.
 
 ## Secrets in a chain
 
