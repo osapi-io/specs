@@ -225,11 +225,15 @@ offline: the check reads the admitted records, not the registry
 (`refuseHeldName` in `internal/controller/admission/keystore.go`). The error is
 `job.HostnameHeldError`, and it names the machine that holds the name.
 
-Each change of an admitted record holds one lock of the controller (`recordMu`
-of the `Watcher`), from its first read to its write. The changes are a join, an
-admit, a rename, a key rotation and a removal. Thus when hosts that start from
-one image join with one name at the same time, the controller admits one of
-them. The lock also keeps a rename from writing back a record that a rotation
+A join, an admit and a rename write a name in an admitted record. Each of them
+holds one lock of the controller (`recordMu` of the `Watcher`), from the check
+of the name to the write. Thus when hosts that start from one image join with
+one name at the same time, the controller admits one of them.
+
+A key rotation and a removal do not take the lock. A join, an admit, a rename
+and a rotation write the record at the revision that they read
+(`changeAgentKey`). When the record changed in between, they read it and check
+the request again. Thus a rename does not write back a record that a rotation
 changed or a removal deleted.
 
 The lock is of one controller. Thus two controllers can each admit a machine
