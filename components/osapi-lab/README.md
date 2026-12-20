@@ -933,9 +933,11 @@ SDK.
 
 A run through the SDK has `OSAPI_INTEGRATION_CLIENT=sdk`. That setting sends
 each request of the CLI through the typed method of `pkg/sdk/client` for its
-operation. With two or more VMs, each VM takes one client, in turn. Thus both
-clients run in the time of one. One VM alone runs both.
-`LAB_INT_CLIENTS="cli sdk"` runs both on each VM.
+operation. One VM alone runs both clients. With two or more VMs, each VM takes
+one client, in turn. Thus both clients run in the time of one. The cost is that
+one run does not cover both clients on each distribution.
+`LAB_INT_CLIENTS="cli sdk"` runs both on each VM, and `LAB_INT_CLIENTS=cli` runs
+only the CLI.
 
 `LAB_INT_RUN` names the tests to run, as `go test -run` does. Use it to fix a
 test that fails, in place of the complete suite:
