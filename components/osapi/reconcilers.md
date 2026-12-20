@@ -10,12 +10,6 @@ Kubernetes. The controller is the operator of osapi, as
 The framework, the reconciler DSL, `osapi client reconciler`,
 [the Reconcilers page](ui.md#the-reconcilers-page) of the UI and the reconcilers
 are built. `osapi dsl reconciler list` prints each reconciler and its process.
-These parts are not built:
-
-- [the check `reconcilers`](#the-health-of-the-loops) of the health, and
-  [the last error](#the-framework) that a key that is done does not hide. Today
-  the last error is that of the last run
-- [the end of the result](#the-framework) of a key with a delete marker
 
 ## Why a framework
 
@@ -63,7 +57,11 @@ sufficient. The API adds the permission check, the input validation and the
 audit entry in its route and its middleware, not in `Run`. Thus `Fix` does these
 three steps itself:
 
-- It validates the input with the `validate` tags of the behavior.
+- It validates the input with the `validate` tags of the behavior, with the
+  target of the fix. Thus a rule with a
+  [lookup](behaviors.md#a-check-of-a-request-is-a-rule-of-its-field), such as
+  `free_hostname`, reads the hosts of that target. When a rule cannot read what
+  it needs, the key runs again with the backoff.
 - It checks the permission of the reconciler. Each reconciler has its own
   service principal, `reconciler:<name>`, with only the permissions that its
   definition declares.
@@ -109,8 +107,11 @@ runs in the controller.
   bucket. When it is in none, the manager forgets the key and removes its
   result, so the resync does not run it again. The rule is the same for a key
   with a delete marker and for a key whose TTL ended, which leaves no marker. A
-  read that fails keeps the key. A tick is not a key of a bucket, so it keeps
-  its result.
+  read that fails keeps the key. A tick and a key that the map of a source gave
+  are not keys of a bucket, so they keep their results. A person can run a key
+  that no bucket can hold, such as a key with a space. Each run of it fails, so
+  it ends with no result, and the backoff and the next start do not run it
+  again.
 
   The handler still runs for the key, and it can answer a gone key with a
   requeue. The next reconcile of that key writes no result while the key is gone
