@@ -25,8 +25,8 @@ the failure as real.
 
 ## Use the lab
 
-[The lab](components/osapi-lab/README.md) runs osapi on a Mac hub and on Linux
-VMs. An agent can deploy the lab with no person present. The hub and the VMs
+[The lab](components/osapi-lab/README.md) runs osapi on Linux VMs on a Mac, the
+hub. An agent can deploy the lab with no person present. The hub and the VMs
 have passwordless sudo, so no recipe asks for a password.
 
 Deploy the lab when a change needs a real host: to run the integration tests, or
@@ -35,9 +35,9 @@ to see that a read or a write operates on Linux.
 - `just lab-session <name> "<commands>"` in osapi-lab holds the lab for your
   deploy and your tests, and gives it back at the end, also when a step fails.
   Use the issue as the name, such as `osapi-1139`. Other agents wait for it.
-- `just bump` in osapi-lab puts your osapi build on the hub and in each running
-  VM, and restarts them, in about two minutes. Use it first for a change to
-  osapi: it bakes no image. Run it in your session, with `LAB_SESSION` set.
+- `just bump` in osapi-lab puts your osapi build on each VM, and restarts osapi
+  there, in about two minutes. Use it first for a change to osapi: it bakes no
+  image. Run it in your session, with `LAB_SESSION` set.
 - `just deploy` in osapi-lab bakes new images and clones the VMs again, in about
   twenty minutes. Use it when `packer/` changed, such as the config of an agent.
   `just bump` refuses to run then, and says so.
@@ -48,10 +48,10 @@ to see that a read or a write operates on Linux.
   session after `just bump`, for each change that a real host can show. The only
   difference from CI is the target: CI uses `_any` on its runner.
 
-A test in the lab includes the UI. The controller of the hub serves it, at the
-URL that `.lab/config/cli.yaml` of osapi-lab names. For each flow that the
-change touches, add its methods as steps on the Plans page, run them, and look
-at the result: the fields that it asks for, the rows that it shows, and a
+A test in the lab includes the UI. The controller on `controller-1` serves it,
+at the URL that `.lab/config/osapi.yaml` of osapi-lab names. For each flow that
+the change touches, add its methods as steps on the Plans page, run them, and
+look at the result: the fields that it asks for, the rows that it shows, and a
 refusal. Then report the UI results with the CLI and integration results. A
 passing type check of the UI is not a test of it. On 21 November 2026 a route
 change went to review with the UI only type-checked, and a person had to ask for
