@@ -771,7 +771,8 @@ While the detail is open, it reads `GET /api/reconciler/{name}` under
   for each controller. The CLI prints each result as a block
   (`table:"sections"`). A table is shorter on a page, and a person can compare
   the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
-  the API.
+  the API. A key that is gone has no row, because its result ends with it
+  ([The framework](reconcilers.md#the-framework)).
 
 The page decides from the data, not from `mode`. It shows the table of the
 controllers when `controllers` has an item, which occurs only in mode `each`.

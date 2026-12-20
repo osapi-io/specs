@@ -17,6 +17,7 @@ reconcilers are built. The reconcilers are `hostname`, `revocation`,
   (osapi-io/osapi#1991)
 - the `note` of a result
 - [the check `reconcilers`](#the-health-of-the-loops) of the health
+- [the end of the result](#the-framework) of a key with a delete marker
 - [the removal of a host](#a-host-that-leaves-the-cluster)
 - the process of a definition, and
   [the loops of each process](#the-loops-of-each-process) as reconcilers. The
@@ -110,16 +111,22 @@ runs in the controller.
   needs no TTL on the key, and it does not compare the clocks of two hosts. A
   holder that cannot renew stops its reconciles at once.
 
-- **A key whose TTL ended.** Such a key leaves no delete marker, so the watch
-  keeps it. After a reconcile of a known key ends with no error, the manager
-  reads the key in each watched bucket. When it is in none, the manager forgets
-  the key and removes its result, so the resync does not run it again. A read
-  that fails keeps the key.
+- **A key that is gone.** The result of a key ends with the key. After a
+  reconcile ends with no error, the manager reads the key in each watched
+  bucket. When it is in none, the manager forgets the key and removes its
+  result, so the resync does not run it again. The rule is the same for a key
+  with a delete marker and for a key whose TTL ended, which leaves no marker. A
+  read that fails keeps the key. A tick is not a key of a bucket, so it keeps
+  its result.
 
   The handler still runs for the key, and it can answer a gone key with a
-  requeue. The next reconcile of that key writes no result while the key is
-  gone. A key with a delete marker keeps its result, as a tick does
+  requeue. The next reconcile of that key writes no result while the key is gone
   (osapi-io/osapi#2227).
+
+  A key can also go while no controller runs the reconciler. Thus the start of a
+  reconciler also runs the key of each stored result. The audit entry and the
+  span of a change stay after its result. The term `Watch` of
+  `osapi dsl reconciler spec get` tells the rule.
 
 - **Two holders.** A holder that stalls for more than 15 seconds can run for a
   short time beside the next holder. Thus each fix must be safe to run two
