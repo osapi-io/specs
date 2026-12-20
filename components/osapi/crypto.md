@@ -118,8 +118,19 @@ their algorithm in their own format.
 A hybrid signature is the suite ID, the Ed25519 signature, then the ML-DSA-65
 signature with the context `osapi-sign-v1`, over the same bytes. A verifier
 needs both. It refuses a record when one of the two does not verify, as it
-refuses a bad signature now. `agent.mkey` and `controller.mkey` keep the 32-byte
-seed of each ML-DSA-65 key, and `agent.ekey` the seed of the MLKEM768-P256 key.
+refuses a bad signature now.
+
+Each process keeps its private keys in new files, each the suite ID and then the
+32-byte seed of each part. `agent.skey` and `controller.skey` have the signing
+key: the Ed25519 seed, then the ML-DSA-65 seed. `agent.kkey` has the seed of the
+MLKEM768-P256 key. A process makes a file that does not exist, then removes
+`agent.key`, `controller.key` and `agent.ekey`, as osapi-io/osapi#1382 removed
+`agent.xkey`. Thus an upgraded agent does not read the PKCS #8 PEM of its old
+P-256 key as a seed. `{prefix}.pub` and `agent.epub` keep their names, and each
+public key in them starts with the suite ID. A rotation writes
+`{prefix}.next.skey` and `agent.next.kkey`. A later suite uses the same files,
+because the ID tells which suite a file has.
+
 A signature is 3,374 bytes (64 now). A public signing key is 1,985 bytes (32
 now). The public encryption key of an agent is 1,250 bytes (65 now). Each size
 includes the byte of the ID.
@@ -163,9 +174,8 @@ osapi keeps no compatibility. One release changes each key:
 
 1. Let the job queue empty. A record from before has no suite ID, so a reader
    refuses it, and a sealed value from before does not open.
-2. Upgrade the controller and the agents. Each process keeps its Ed25519 key and
-   makes its ML-DSA-65 key. An agent makes its MLKEM768-P256 key in place of its
-   P-256 key.
+2. Upgrade the controller and the agents. Each process makes its new keys in
+   `{prefix}.skey` and `agent.kkey`, and removes its old key files.
 3. An agent with a new fingerprint and no ML-DSA-65 key of the controller is
    pending again, and sends an enrollment request. Admit each machine again, as
    in
