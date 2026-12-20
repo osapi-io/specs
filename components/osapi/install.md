@@ -259,6 +259,11 @@ names the object in `object` and its SHA-256 in `sha256`. The rule
 object over NATS, because an agent reaches NATS and nothing else
 ([Agent join](agent-join.md#why-nats-is-the-transport)).
 
+The agent pulls the object in parts of 1 MiB: `ObjectGetBytes` of nats-client
+asks for 8 chunks of 128 KiB at a time. If NATS pushed the object, it would keep
+up to 32 MiB in its memory for each host. It would also drop the connection of a
+host whose link does not carry that in 10 seconds.
+
 The agent writes the object at `/var/lib/osapi/agent/osapi.upgrade`. Then the
 step `install` reads that file one time through the guard, and checks the
 SHA-256 of the bytes as root. It writes the same bytes to `binary`. Thus the

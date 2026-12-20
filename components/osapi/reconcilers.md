@@ -427,8 +427,9 @@ A reconcile of a key does these steps:
    version that the agent reports is not the version of the spec, the input also
    has the binary of the agent's platform. That binary is its object and its
    SHA-256. A host with only one of `nats` and `controller` gets
-   [no binary](#nats-and-the-controller-on-two-hosts). The input also has
-   `managed`, and the keys of the config of each component of the host
+   [no binary](#nats-and-the-controller-on-two-hosts). No host gets a binary
+   when the controller is newer than the spec. The input also has `managed`, and
+   the keys of the config of each component of the host
    ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
 4. It ends the key as `Fix` sorts the result. `osapi cluster apply` enables
    `install` on each host, and each reconcile keeps it in the enabled list. A
@@ -444,6 +445,13 @@ reconciler keeps no copy of the observed state, and the next resync fixes a
 change by hand. A run that changes nothing is a job with `changed` false. The
 platform of an agent comes from the architecture that it reports: `x86_64` or
 `amd64` is `linux/amd64`, and `aarch64` or `arm64` is `linux/arm64`.
+
+The controller is newer than the spec when its binary was installed after the
+spec was written. The spec also does not name the SHA-256 of that binary. This
+occurs during `osapi cluster apply`, which installs the host of the controller
+first and writes the new spec at its end. The spec of the earlier build would
+put the earlier binary back on each host. The result of the host then has the
+note `no upgrade: the controller is newer than the spec`.
 
 `osapi client reconciler get --name cluster` shows the result of each host. No
 other route shows the state of a host.
