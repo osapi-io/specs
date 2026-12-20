@@ -1371,9 +1371,10 @@ A host with the three components runs three services under three users.
 The install of the controller reads two things that NATS made at its first
 start: the credentials of the controller and the certificate of NATS. Thus
 `osapi install` starts NATS first, on the same host, and waits for its files
-([The chain](install.md#the-chain)). NATS on a different host is not in the
-install. `osapi uninstall` stops each unit and removes it. With `--purge` it
-also removes the config files and the state directories.
+([The chain](install.md#the-chain)). For NATS on a different host,
+[`osapi cluster apply`](reconcilers.md#nats-and-the-controller-on-two-hosts)
+carries the two. `osapi uninstall` stops each unit and removes it. With
+`--purge` it also removes the config files and the state directories.
 
 Each of the three uses one sandbox function of `internal/initsys`, with these
 lines for each component:

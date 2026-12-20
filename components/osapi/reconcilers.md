@@ -13,7 +13,8 @@ reconcilers are built. The reconcilers are `hostname`, `revocation`,
 `conditions`, `stale-machine`, `controller-key`, `pending-confirm`, `nats-cert`,
 `keycache` and `cluster`. These parts are not built:
 
-- the install of NATS and the controller on two hosts (osapi-io/osapi#1991)
+- [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts)
+  (osapi-io/osapi#1991)
 - the `note` of a result
 - [the removal of a host](#a-host-that-leaves-the-cluster)
 - the process of a definition, and
@@ -218,9 +219,9 @@ agent join, or `osapi cluster apply` runs it over SSH.
 After that, the reconcile of a host reads what its agent reports. It fixes each
 role that is missing and each version that is not the version of the spec. It
 runs the `install` behavior on the agent of the host, as a job
-([Through the controller](install.md#through-the-controller)). The controller
-seals the credentials of NATS to the key of the agent of a new controller host.
-This is the install on two hosts of osapi-io/osapi#1991.
+([Through the controller](install.md#through-the-controller)). NATS and the
+controller stay on the hosts that the first `apply` gave them
+([NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts)).
 
 An upgrade of the agent restarts the agent that runs the job, so the result of
 the job can be lost. The reconcile does not depend on that result. The next
@@ -318,19 +319,22 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - Each host has a unique address, and a unique machine ID of 32 hex digits.
 - Each host has the role `agent`, because the reconciler works only through an
   agent. The roles are `nats`, `controller` and `agent`.
-- One host has `controller` and `nats`. The two roles can be on two hosts when
-  osapi-io/osapi#1991 is built. Until then, the route refuses such a spec,
-  because nothing moves the controller to a different host.
+- One host has `nats` and one host has `controller`, the same host or two hosts.
 - A host with `remove` has only the role `agent`. The controller and NATS do the
   removal, so their hosts cannot go.
-- The host with `nats` is the host on which NATS runs. NATS holds the state of
-  osapi, the spec included, and a new NATS server has none of it. The route
-  compares the machine ID of the host with `machine_id`, a new field in the
+- The host with `nats` is the host on which NATS runs, and the host with
+  `controller` is the host of the controller that answers. Neither role moves.
+  NATS holds the state of osapi, the spec included, and a new NATS server has
+  none of it. The rule is `cluster_servers` on the field `hosts`
+  ([A check of a request is a rule of its field](behaviors.md#a-check-of-a-request-is-a-rule-of-its-field)).
+  It compares the machine IDs. That of NATS is `machine_id`, a new field in the
   registration of the NATS server. After a person restored the store of NATS on
   a new machine, the spec has the machine ID of that machine, and the rule
   passes. `osapi cluster apply` reads that ID over SSH. A person who uses
-  `osapi client cluster update` writes it. While the registry has no NATS
-  server, the route answers 503.
+  `osapi client cluster update` writes it. With the two roles on two hosts, the
+  rule also refuses a new address of the host with `nats`. The handler reads the
+  registry before the rule, in the span `validate.cluster_servers`. While the
+  registry has no NATS server, the handler answers 503.
 - Each host has at most 5 labels, as an agent has.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
@@ -409,8 +413,9 @@ A reconcile of a key does these steps:
    to that list, because a list without it refuses the next reconcile. When the
    version that the agent reports is not the version of the spec, the input also
    has the binary of the agent's platform. That binary is its object and its
-   SHA-256. The input also has `managed`, and the keys of the config of each
-   component of the host
+   SHA-256. A host with only one of `nats` and `controller` gets
+   [no binary](#nats-and-the-controller-on-two-hosts). The input also has
+   `managed`, and the keys of the config of each component of the host
    ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
 4. It ends the key as `Fix` sorts the result. `osapi cluster apply` enables
    `install` on each host, and each reconcile keeps it in the enabled list. A
@@ -572,10 +577,10 @@ the TLS of the API, and the admin token goes to that URL.
 
 The command runs on the computer of a person, in this order:
 
-1. It validates the file before it connects to a host. One host has
-   `controller`, and until osapi-io/osapi#1991 is built, it also has `nats`. No
-   other host has `nats`, each host has `agent`, and no address is there two
-   times. A key that the file does not know is refused. It also checks the
+1. It validates the file before it connects to a host. One host has `nats` and
+   one host has `controller`, the same host or two hosts. Also, each host has
+   `agent`, and no address is there two times. A key that the file does not know
+   is refused. It also checks the
    [`config` of the file](#the-config-in-the-cluster-file), and that it can
    write [the config of the CLI](#the-config-of-the-cli).
 
@@ -593,9 +598,11 @@ The command runs on the computer of a person, in this order:
    `binaries` for its platform, `linux/amd64` or `linux/arm64`. With no path, it
    gets the binary of the release of this build.
 
-4. On the host with `controller`, it runs `sudo osapi install --url <url>`.
-   Then, in the same session, it makes the first admin token and a join token
-   with one use for each other host.
+4. On the host with `nats` and `controller`, it runs
+   `sudo osapi install --url <url>`. For two hosts, it does the steps of
+   [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts).
+   Then, on the host with `controller`, it makes the first admin token and a
+   join token with one use for each other host.
 
 5. On each other host, it runs `sudo osapi install --agent --join -`. The join
    string goes on the standard input of the session. It never goes in a file, an
@@ -674,12 +681,13 @@ A second run updates a host that has the config of an agent, over SSH. It copies
 the build of this run when the host has a different build. Then it runs
 `osapi install` again with no join token. On a host with `nats` and
 `controller`, that is `osapi install --url`. On each other host it is
-`osapi install --agent`, with the labels of the file. `--url` also installs
-NATS. Thus a host with `controller` and no `nats` gets `--agent`, and the
-reconciler updates its controller. The install restarts each component whose
-binary changed. It sets the labels and the tracing in the config file of the
-agent ([A second run](install.md#a-second-run)). The command reads the config of
-the agent over SSH. An admission record has the hostname of an agent, not the
+`osapi install --agent`, with the labels of the file. With two hosts, NATS and
+the controller get
+[the installs of the first run](#nats-and-the-controller-on-two-hosts). The
+install restarts each component whose binary changed. It sets the labels and the
+tracing in the config file of the agent
+([A second run](install.md#a-second-run)). The command reads the config of the
+agent over SSH. An admission record has the hostname of an agent, not the
 address of the file, so the controller cannot tell it. The second run writes the
 spec again, and the reconciler upgrades and fixes each host through its agent. A
 run also writes the labels in the config that the controller signs
@@ -688,7 +696,7 @@ build, it signs the NATS permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
 `osapi cluster reset --file <file>` runs `sudo -n osapi uninstall --purge` over
-SSH on each host. It does the agents first, and the host of the controller last.
+SSH on each host. It does the agents first, then the controller, and NATS last.
 It needs no controller. It skips a host with no osapi, and prints whether it
 removed or skipped each host. `reset` has no default file, because it purges
 each host of the file.
@@ -708,7 +716,8 @@ when its agent joins, in the entries of the admission. The write of the spec
 goes through the API, with its audit entry. So does the `PUT` of the config of
 an agent, with the version of the config. The update of the NATS permissions
 writes its local entry, `natsauth.update`. Its user is the user of the SSH
-connection ([The audit trail](audit.md)).
+connection ([The audit trail](audit.md)). With two hosts, there are
+[two more entries](#nats-and-the-controller-on-two-hosts).
 
 The command makes a root span `cluster.apply`, and `reset` makes
 `cluster.reset`. The SSH connection to each host is a child span `cluster.dial`.
@@ -798,8 +807,8 @@ a 4xx other than that 404.
 NATS signs the permissions of each role at its first start, with the build of
 that time. A later build can add a subject or a bucket to a role. That change
 does not reach NATS by itself, and NATS refuses the new subject or bucket. Thus
-on the host of the controller, `apply` signs them again for a new build. It uses
-the same keys, so no agent joins again. The lab does the same for each build
+on the host with `nats`, `apply` signs them again for a new build. It uses the
+same keys, so no agent joins again. The lab does the same for each build
 (osapi-io/osapi-lab#94).
 
 After the copy of the binary and before the install, `apply` reads `signed-with`
@@ -810,8 +819,9 @@ NATS has its keys there:
 2. `osapi-nats`, which owns `nats-auth`, reads each key and `resolver.conf`.
    Root writes them into that directory, with mode 0600.
 3. Root runs `osapi nats auth operator update --out <directory> --json` with the
-   config of the controller. Thus the command writes its audit entry through the
-   connection of the controller to NATS.
+   config of NATS, `/etc/osapi/nats.yaml`. The command connects to NATS on that
+   host with `controller.creds` of `nats-auth`, and writes its audit entry
+   there.
 4. Root reads each file that the update names, and `osapi-nats` writes it into
    `nats-auth`.
 5. Root removes the directory, also after an error.
@@ -822,6 +832,90 @@ the SHA-256 of the build to `signed-with`. A run that stops between the copy and
 the install signs at its next run. Each read and write in `nats-auth` runs as
 `osapi-nats`. A new host has no keys before its install, so `apply` only writes
 `signed-with`.
+
+#### NATS and the controller on two hosts
+
+```yaml
+hosts:
+  - { address: 192.0.2.10, roles: [nats, agent] }
+  - { address: 192.0.2.11, roles: [controller, agent] }
+```
+
+Only the first `apply` can put the two roles on two hosts. Each host reaches
+NATS at `tls://192.0.2.10:4222`, the address of that host in the file. `apply`
+has SSH to the two hosts, so it carries between them what each one needs:
+
+1. On the host with `nats`, it runs
+   `sudo osapi install --nats --nats-url tls://192.0.2.10:4222`. NATS makes its
+   keys, its credentials and its certificate at its first start.
+2. It reads `nats.crt` and
+   [the files that the controller takes](least-privilege.md#what-the-controller-takes-from-nats)
+   there. With no `nats-auth`, such as with static users, it stops. A
+   certificate of the operator needs no copy
+   ([The config in the cluster file](#the-config-in-the-cluster-file)).
+3. On the host with `controller`, it runs `sudo osapi install --controller` with
+   `--url`, the same `--nats-url`, and `--nats-auth -`. The files go on the
+   standard input, as one JSON object. They are in no argument, no log and no
+   file on the computer of the person. The install writes the credentials in
+   `/var/lib/osapi/controller/nats-auth`, and the certificate as `nats-ca.pem`
+   in `controller.pki.key_dir`. Then it installs the agent of that host.
+4. When the `controller.pub` of NATS is not there, or differs from that of the
+   controller, `apply` copies the file from the host of the controller. NATS
+   reads the file every 10 seconds, also when it has a key, and takes a new key
+   with no restart. Thus a NATS that missed a rotation of the key gets the key
+   again.
+
+The agent of the host with `nats` then joins as each other agent does. At the
+end, the host of NATS has `nats-auth`, the key of its certificate, the JetStream
+key and `controller.pub`. The host of the controller has the copies of step 3.
+The controller makes its other keys there at its first start: its key pair, the
+vault key and the key of the API tokens. The controller trusts only
+`nats-ca.pem`, its `ca_file`. NATS trusts the key in `controller.pub`
+([Who trusts whom](agent-join.md#who-trusts-whom)).
+
+A second run does the same steps, and also continues a run that stopped in the
+middle. For a new build, it first signs
+[the NATS permissions](#the-nats-permissions-of-a-new-build) again on the host
+with `nats`. Step 3 then carries the new credentials, and restarts the
+controller when they changed. While a certificate rotates, step 2 also reads
+`nats.next.crt`, so `nats-ca.pem` has the two.
+
+A reconcile carries no credential. The config that it writes still names the
+copies of step 3. It also keeps the URL of NATS
+([The config from the cluster](configuration.md#the-config-from-the-cluster)). A
+reconcile brings no new build to the two hosts, because only `apply` carries the
+new credentials. When the version differs, the error of the key says to run
+`osapi cluster apply`.
+
+Neither role moves to a different host later, also when one host has the two.
+The route refuses the change, and `apply` refuses it before it changes a host:
+
+- Before it connects, it compares the addresses of the two roles with the stored
+  spec, which it reads with [the config of the CLI](#the-config-of-the-cli).
+  When it cannot read the spec, such as at the first run, it continues.
+- After it connects, it looks for the keys of the two roles: those of NATS in
+  `nats.server.key_dir`, and that of the controller in `controller.pki.key_dir`.
+  It refuses a key on a host that does not have the role in the file. It also
+  refuses when only the controller has its key, or when NATS has a
+  `controller.pub` and the controller has no key. `osapi uninstall` with no
+  `--purge` keeps the keys, so the next `apply` starts the same cluster again.
+
+The error names the host that has the role. It says that a different host needs
+a new cluster: `osapi cluster reset` with the old file, then
+`osapi cluster apply`. `reset` stops at a host that does not answer, and skips a
+host with no osapi. Thus, when a host is gone, the error says to put the new
+host in its place in the old file before the `reset`.
+
+With the roles on two hosts, the host with `nats` keeps its address. The configs
+of the two roles, the certificate of NATS and the join of each agent name it.
+The error for a new address also says that it needs a new cluster. The host with
+`controller` can get a new address, also when it has the two roles. Write that
+address with `osapi client cluster update` before the `apply`.
+
+Step 3 writes the local audit entry `natsauth.copy` when a file changed, with
+the fingerprints of the credentials and the certificate. NATS writes
+`controller_key.trust` when it takes the key of step 4. Each command is a span
+`cluster.ssh`. A test fails when a span or an entry has a file of `nats-auth`.
 
 #### The config of the CLI
 
@@ -900,10 +994,11 @@ its first start, and refuse the next one. Before the first `apply`:
   `nats.server.tls.key_file`, as `config` has them. The user `osapi-nats` can
   read the key.
 - `/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
-  certificate names. The certificate also names the host of `url` in the cluster
-  file, because the agents dial that host. For a CA that the system does not
-  trust, this file has `controller.nats.tls.ca_file` too. `config` refuses these
-  keys, and the reconciler keeps those of the host.
+  certificate names. The certificate also names the host that the agents dial,
+  which is the host of `url` in the cluster file. With the two roles on two
+  hosts, the agents dial the address of the host with `nats`. For a CA that the
+  system does not trust, this file has `controller.nats.tls.ca_file` too.
+  `config` refuses these keys, and the reconciler keeps those of the host.
 
 A new host has no config of the agent before the first `apply`. `apply` gives no
 join token to a host that has `/etc/osapi/osapi.yaml`. The install refuses a
@@ -918,8 +1013,11 @@ config of the agent with no join string and no NATS settings of its own
 key of the cluster file, and `osapi config list` has
 `controller.client.tls.fingerprint`. The `osapi-operations` skill names them in
 `references/components.md`, which tells how the components run together or
-apart. The reference gives their `--json` use and links their docs pages. The
-test of osapi-io/osapi#1473 fails a command group that no skill names.
+apart. The reference gives their `--json` use and links their docs pages. It
+also shows a file with two hosts. It says that each host must reach port 4222 of
+NATS, and that the two roles do not move. It says to use a DNS name for the host
+with `nats` when the address of that host can change. The test of
+osapi-io/osapi#1473 fails a command group that no skill names.
 
 ## Which loops move
 
@@ -966,25 +1064,24 @@ Each background loop of osapi is a reconciler, so there is one way to run, see,
 log and trace a loop. The owner decided this on 19 December 2026. These loops
 move to the framework, each in mode `each`:
 
-| Reconciler                | Process      | Runs                                                 | Keeps                                                                        |
-| ------------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `enrollment-requests`     | `controller` | each 10 seconds                                      | the subscription to the enrollment requests                                  |
-| `join-requests`           | `controller` | each 10 seconds                                      | the subscription to the joins over NATS                                      |
-| `renew-requests`          | `controller` | each 10 seconds, in operator mode                    | the subscription to the renewals of a NATS user                              |
-| `rotate-requests`         | `controller` | each 10 seconds                                      | the subscription to the key rotations of agents                              |
-| `auth-callout`            | `controller` | each 10 seconds, when the config has the callout     | the connection and the subscription of the auth callout                      |
-| `health-metrics`          | `controller` | each 15 seconds                                      | the cache of the metrics that the health endpoint reads                      |
-| `controller-heartbeat`    | `controller` | each 10 seconds                                      | the registration of the controller                                           |
-| `nats-heartbeat`          | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
-| `nats-follow`             | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
-| `controller-key-requests` | `nats`       | each 10 seconds                                      | the subscription to the key that a controller on a different host sends      |
-| `agent-heartbeat`         | `agent`      | each 10 seconds                                      | the registration of the agent, and the time that it last reported            |
-| `agent-follow`            | `agent`      | each 10 seconds                                      | the key of the controller and the certificate of NATS that the agent trusts  |
-| `agent-config`            | `agent`      | each 10 seconds                                      | the drain state, the signed config, and the keys of the agent from its files |
-| `agent-enroll`            | `agent`      | each 10 seconds, while the agent is pending          | the subscription to the answer of the enrollment, and the request            |
-| `agent-facts`             | `agent`      | at the interval of the facts                         | the facts of the host                                                        |
-| `agent-pending`           | `agent`      | each 5 seconds                                       | the report of each pending change and each rescue                            |
-| `agent-renew`             | `agent`      | each minute                                          | the JWT of the NATS user of the agent                                        |
+| Reconciler             | Process      | Runs                                                 | Keeps                                                                        |
+| ---------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `enrollment-requests`  | `controller` | each 10 seconds                                      | the subscription to the enrollment requests                                  |
+| `join-requests`        | `controller` | each 10 seconds                                      | the subscription to the joins over NATS                                      |
+| `renew-requests`       | `controller` | each 10 seconds, in operator mode                    | the subscription to the renewals of a NATS user                              |
+| `rotate-requests`      | `controller` | each 10 seconds                                      | the subscription to the key rotations of agents                              |
+| `auth-callout`         | `controller` | each 10 seconds, when the config has the callout     | the connection and the subscription of the auth callout                      |
+| `health-metrics`       | `controller` | each 15 seconds                                      | the cache of the metrics that the health endpoint reads                      |
+| `controller-heartbeat` | `controller` | each 10 seconds                                      | the registration of the controller                                           |
+| `nats-heartbeat`       | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
+| `nats-follow`          | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
+| `agent-heartbeat`      | `agent`      | each 10 seconds                                      | the registration of the agent, and the time that it last reported            |
+| `agent-follow`         | `agent`      | each 10 seconds                                      | the key of the controller and the certificate of NATS that the agent trusts  |
+| `agent-config`         | `agent`      | each 10 seconds                                      | the drain state, the signed config, and the keys of the agent from its files |
+| `agent-enroll`         | `agent`      | each 10 seconds, while the agent is pending          | the subscription to the answer of the enrollment, and the request            |
+| `agent-facts`          | `agent`      | at the interval of the facts                         | the facts of the host                                                        |
+| `agent-pending`        | `agent`      | each 5 seconds                                       | the report of each pending change and each rescue                            |
+| `agent-renew`          | `agent`      | each minute                                          | the JWT of the NATS user of the agent                                        |
 
 The heartbeat of the agent does the work of `agent-follow`, `agent-config` and
 the request of `agent-enroll` today. Each one becomes a loop, so a slow read of
@@ -1025,9 +1122,8 @@ error of the connection, and `nats-client` only logs it. Thus `nats-client` gets
 a method that gives the refusal of a subject since its last subscribe. The
 reconcile takes a refusal as an error.
 
-`controller-key-requests` and `agent-enroll` keep their subscriptions in the
-same way. `agent-enroll` subscribes before it sends the request, so the answer
-finds the subscription.
+`agent-enroll` keeps its subscription in the same way. It subscribes before it
+sends the request, so the answer finds the subscription.
 
 #### The framework in an agent and in NATS
 

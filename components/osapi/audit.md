@@ -77,12 +77,11 @@ account and the credentials again for its version
 ([What each NATS setup needs](agent-join.md#what-each-nats-setup-needs)). It
 writes `controller_key.next.keep`, `controller_key.next.drop` and
 `controller_key.switch` for the files of the controller's key that it follows.
-It writes `controller_key.take` for the key that a controller on a different
-host sends, and `controller_key.next.endorse` when a rotation record names that
-key. In a rotation of its certificate, it writes `cert.create` of
-`nats.next.crt` and `cert.switch` to it
+It writes `controller_key.trust` when it takes a key from `controller.pub`. In a
+rotation of its certificate, it writes `cert.create` of `nats.next.crt` and
+`cert.switch` to it
 ([A rotation of the NATS server's certificate](agent-join.md#audit-and-spans)).
-The two entries of the rotation of the certificate and `controller_key.take`
+The two entries of the rotation of the certificate and `controller_key.trust`
 have fingerprints, and `cert.switch` has the reason `trusted` or `grace`. The
 other entries of the controller's key name only the file.
 
@@ -164,8 +163,8 @@ config keeps each reference as a reference.
 
 A behavior adds to the list, and you do not edit the list. Also, osapi redacts
 each input field of type `secret.Value`, of each behavior and each endpoint
-group, by name. Examples are `nats_auth`, `vault_key` and `signing_key` of
-`install`. The fixed list is for the hand-written domains.
+group, by name. An example is `join` of `install`. The fixed list is for the
+hand-written domains.
 
 osapi also redacts the value of each secret key of the config, by the name of
 the key, at each level of a JSON body. An example is
