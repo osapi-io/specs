@@ -673,6 +673,63 @@ cut from the bus.
 A host that has the join string can send the join request. Without a valid token
 and the agent's signature, the controller admits nothing.
 
+## Join a machine with no SSH
+
+Nothing connects to the machine that joins. It gets osapi from GitHub with
+[the install script](install.md#the-install-script), and joins over NATS. The
+token has one use for each other machine:
+
+```bash
+# On the first machine
+sudo sh install.sh && sudo osapi install --url https://ops.example.ts.net
+sudo osapi -f /etc/osapi/controller.yaml controller join token create --expires 1h --uses 3 --labels group=web
+# On each other machine, with the join string in join.txt
+sudo sh install.sh --join join.txt
+```
+
+A cloud machine joins at its first boot, with this file for cloud-init:
+
+```yaml
+#cloud-config
+packages: [curl]
+write_files:
+  - path: /run/osapi-join.txt
+    permissions: "0600"
+    content: "tls://nats.example.ts.net:4222?creds=...&token=..."
+runcmd:
+  - curl -fsSLo /run/install.sh https://github.com/osapi-io/osapi/releases/download/v0.4.0/install.sh
+  - sh /run/install.sh --version v0.4.0 --join /run/osapi-join.txt
+  - rm -f /run/osapi-join.txt
+```
+
+Name the version that the controller runs. A new machine has no `gh`, so the
+script compares only the checksum. cloud-init runs the `rm` also when the line
+before it failed. But the user data keeps the join string, and these can read
+it:
+
+- root on the machine, in the copy that cloud-init keeps
+- each process on the machine, when the metadata service of the cloud gives the
+  user data with no login, as that of EC2 does
+- each person whose cloud account can read the settings of the machine
+
+With it, each of them can join a machine, which gets the labels of the token and
+the jobs for those labels. Thus give the token a short life and only the uses
+that you need. `osapi controller join token revoke` ends a token that has uses
+left. Put no other secret in the user data.
+
+A machine that joined in this way keeps its version until you upgrade it:
+
+- Run the install script on it with no `--join`, then
+  `sudo osapi install --agent`.
+- Or run `sudo osapi agent privileged enable --name install` on it one time,
+  also as a line of `runcmd`. Then `osapi client node install update` upgrades
+  it ([The trust](install.md#the-trust)).
+
+It cannot be in the file of `osapi cluster apply`, which connects to each host
+over SSH. `osapi client cluster update` can put it in the Cluster spec, but the
+next `apply` writes a spec without it. `operate/join.md` of the osapi docs has
+these steps, and the `osapi-operations` skill names that page.
+
 ## Hosts that come and go
 
 A NATS administrator never makes a NATS user for each host. Agents share the
@@ -682,7 +739,8 @@ up and down needs nothing from the administrator at each host.
 - **One join token for each group of hosts.** A token with enough uses and an
   expiry that outlives the image. It has the labels of the group, such as
   `role=web`. Each host that joins with it gets the labels. Rotate the token in
-  the image or the launch template.
+  the image or the launch template often:
+  [others can read it there](#join-a-machine-with-no-ssh).
 - **A machine ID for each host.** An agent's identity is `/etc/machine-id` on
   Linux. An image that ships a filled-in machine ID gives each clone the same
   identity, and the second clone replaces the first in admission. Ship the image
