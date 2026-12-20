@@ -762,6 +762,7 @@ time. These are the connections:
  your machine ───────────────────────── :22 ──► each VM           just ssh, osapi cluster apply
  the agent of each VM ─────────────── :4222 ──► osapi-lab-hub-1
  each VM ──────────────────────────── :4317 ──► the Mac           Jaeger, Tart, Packer
+ osapi-lab-hub-1 ─────────────────── :16686 ──► the Mac           Jaeger, where the controller reads traces
  your machine ────────── :22, :4317, :16686 ──► the Mac           SSH, Jaeger
  the Mac ──────────────────────────── :8765 ──► your machine      osapi-mcp
 ```
