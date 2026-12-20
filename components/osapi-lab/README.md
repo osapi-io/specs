@@ -1160,14 +1160,6 @@ bytes change while it runs. The `jaeger` role unpacks a new version beside the
 old one and renames it over the target, which gives the new binary its own
 inode.
 
-**Fedora and openSUSE run with `IGNORE_LINUX=1`.** The agent of osapi stops at
-startup on a distribution that is not on its supported list. The images of these
-two have the override of osapi in a systemd drop-in. Thus the agent starts, runs
-the generic Linux providers and skips the others. The Ubuntu and Debian images
-do not have this override. Thus the check for supported distributions still runs
-where it passes. The two are the `debian` platform of osapi, so each behavior
-runs on them.
-
 **Ansible goes through the hub, also to a VM on the tailnet.** A new clone is
 only on the vmnet subnet of the hub. Nothing on your network can reach it before
 it joins the tailnet in the run. Thus Ansible jumps through the hub to each VM,
