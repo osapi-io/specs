@@ -379,11 +379,7 @@ file, or the file of a different key, gives no switch. A host that has a next
 key, but saw only the record of the switch, does not switch. It logs that the
 controller signs with a key that it does not have.
 
-NATS follows the same records. It can also take the key of a controller on a
-different host as its next key
-([Who trusts whom](agent-join.md#who-trusts-whom)). The current key then signs
-the rotation to that key, and NATS and each agent follow it as in each rotation
-(osapi-io/osapi#1991). An agent takes no key in this way.
+NATS follows the same records.
 
 `osapi client pki key get` shows the next key and each agent that the switch
 waits for. An agent that is away for the whole grace period does not trust the

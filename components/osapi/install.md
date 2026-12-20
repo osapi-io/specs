@@ -16,7 +16,7 @@ sudo osapi uninstall                                 # stop and remove each comp
 sudo osapi uninstall --purge                         # also remove the configs and the state
 ```
 
-Without `--agent`, the install requires `--url`, such as
+Without `--agent` or `--nats`, the install requires `--url`, such as
 `https://ops.example.com`. With no `--url` it refuses, and names the flag. The
 new config of the controller gets the URL as `controller.api.url` and
 `controller.ui.url`. An `https` URL also sets `controller.api.tls.enabled`. The
@@ -75,6 +75,11 @@ With `--agent`, the chain does only the steps of the agent:
 - its config with the join string of `--join`
 - the range of ping
 - the units
+
+With `--nats`, it does only the steps of NATS. With `--controller`, it does
+those of the controller and of the agent. `osapi cluster apply` runs the two,
+for
+[NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts).
 
 `--privileged` names the behaviors of the enabled list, and `--labels` gives the
 labels of the host.
@@ -200,8 +205,7 @@ It prints each step that the install would change. It changes nothing.
 
 osapi-io/osapi#2264 and osapi-io/osapi#2265 built this, for osapi-io/osapi#1954.
 The controller runs the install as a job, on a host that has an agent. The owner
-decided on 8 December 2026 that it comes before the Cluster reconciler, as the
-base of the install on two hosts (osapi-io/osapi#1991).
+decided on 8 December 2026 that it comes before the Cluster reconciler.
 
 - `install` is a served behavior, in the area software. It has `PUT`, `GET` and
   `DELETE` at `/api/node/{hostname}/install`, and the commands
@@ -233,21 +237,16 @@ base of the install on two hosts (osapi-io/osapi#1991).
   because a host with no agent has no path for a job. That agent comes from
   `sudo osapi install --agent`, or from
   [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) over SSH.
-- A new controller host with no NATS gets what it needs in the request.
-  `nats_auth`, `vault_key` and `signing_key` have the type `secret.Value`.
-  `nats_url` and `nats_ca` are text. The controller seals each `secret.Value` to
-  the key of the agent of the host, as it seals the secrets of a job
-  ([Secrets](secrets.md)). The Cluster reconciler does not send these inputs
-  yet. It sends them in osapi-io/osapi#1991, which is not built.
+- The request takes no credential of NATS. Only `osapi install` on the host does
+  ([NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts)).
 
 `update` and `delete` are `Disrupts`, so their examples never run on the host of
 the integration test. `get` takes `components` as a list in its query, one
 parameter for each item, such as `?components=nats&components=agent`
 ([The API](api.md)).
 
-A topology file that osapi-orchestrator runs is not part of the design. The
-owner decided on 8 December 2026 that the Cluster reconciler places NATS and the
-controller (osapi-io/osapi#1991), so the Cluster spec is the topology.
+The Cluster spec is the topology, and the first `osapi cluster apply` puts NATS
+and the controller on their hosts.
 
 ### The binary of an upgrade
 
@@ -286,9 +285,9 @@ enabled list.
 
 ### Audit and spans
 
-The route writes the audit entry of each request. The join string and the sealed
-credentials are `secret.Value` inputs, so the entry has them replaced. The job
-has its chain, with each root step of the broker
+The route writes the audit entry of each request. The join string is a
+`secret.Value` input, so the entry has it replaced. The job has its chain, with
+each root step of the broker
 ([Root steps in the chain record](least-privilege.md#root-steps-in-the-chain-record)).
 The spans are those of a job, of each call of a behavior, and of each request to
 the broker
@@ -319,5 +318,5 @@ runs them in a Linux VM on it.
 - Each file, unit and sandbox that the install writes:
   [Least privilege](least-privilege.md).
 - The join of an agent: [Agent join](agent-join.md).
-- An install on a host that runs NATS on a different host. The install of the
-  controller reads files that NATS makes on the same host.
+- The exchange between NATS and a controller on two hosts:
+  [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts).

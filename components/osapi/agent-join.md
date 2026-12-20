@@ -239,6 +239,12 @@ agents read. Thus the rotation works on one host and on two hosts in the same
 way. The controller needs no access to the files of NATS
 ([The files of NATS](#the-files-of-nats)).
 
+On two hosts, the controller trusts its own copy of the certificate,
+`nats-ca.pem`. The `nats-cert` reconciler writes the two certificates there
+before the record with `next`, and only the new one when NATS serves it. Thus
+the controller can connect again at each step. Each write has the span
+`nats_cert.trust` and the audit entry `cert.trust`, with the fingerprints.
+
 The record at `pki.cert.nats`, in the state bucket, has `current`, `next`,
 `started_at`, `requested_at`, `switch` and `refused`. The controller's key signs
 it, with the domain prefix `osapi-cert-v1`. NATS writes one key,
@@ -373,7 +379,9 @@ NATS keeps the public key of the controller as `controller.pub` in
 from the key directory of the controller, after the controller makes it. The
 install waits up to a minute for the key. A controller that does not make its
 key in time fails the install with `ErrControllerNotReady`. The install copies
-the NATS files to the controller in the same way.
+the NATS files to the controller in the same way. On two hosts,
+[`osapi cluster apply`](reconcilers.md#nats-and-the-controller-on-two-hosts)
+copies them over SSH.
 
 NATS follows the record of the rotation of the controller's key at
 `pki.controller`, as each agent does
@@ -384,49 +392,6 @@ the agent and NATS use one copy. NATS keeps the next key as
 heartbeat runs. Each change of a key file has a span. NATS keeps its audit entry
 through `audit.Pending`, with the actor `system`, the user `nats` and the file,
 and never the key.
-
-A controller on a different host from NATS gives NATS its public key one time
-(osapi-io/osapi#2105). It sends the key with a NATS credential of one use, which
-expires after 10 minutes. The owner decided this on 12 December 2026. The
-request is on `<namespace>.controller.key`, and NATS answers on the inbox of the
-credential, `_INBOX_ck_<user>`. The user of the credential can publish that
-subject and subscribe its own inbox, and nothing else. The operator of osapi has
-a third scoped signing key for it, `controller-key-signing.nk`. The controller
-gets it through `controller.join.controller_key_signing_key_file`.
-`osapi nats auth operator update` makes it for a setup that has none.
-
-`controllerkey.Taker` answers the request in a span `controller_key.request`. It
-takes the key only when each of these is true:
-
-- NATS runs in operator mode.
-- A key of the account signed the JWT of the credential: the scoped signing key
-  `controller-key-signing.nk`, or a key with those permissions and no others.
-- The JWT has an expiry that has not passed.
-- The user nkey of the credential signed the request.
-- The credential sent no key before.
-
-NATS keeps the ID of each used credential in `controller-key.used` until it
-expires, before it takes the key. It refuses when it cannot keep the ID. It
-refuses each other sender, and the reply says why. A take and a pass of the
-followers run one at a time.
-
-`Follower.Take` keeps the key as the next key, `controller.next.pub`, in place
-of a next key that NATS had (osapi-io/osapi#1991). It keeps the current key, so
-NATS still takes the records that the current key signs. The current key then
-signs the rotation to the taken key, as in each rotation
-([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
-The new controller can send its key before the controller that moves writes that
-record. Thus `Take` writes the time of the take in `controller.next.pub.taken`.
-A taken key waits at most one hour, `TakeGrace`, for a record that names a
-rotation, also after a restart. After that, it goes with
-`controller_key.next.drop`.
-
-The take writes the audit entry `controller_key.take`, with the fingerprint of
-the key and the machine ID, and never the key. When a rotation record names a
-taken key, the endorsement writes `controller_key.next.endorse`, which names
-only the file. No span and no entry holds the JWT of the credential or the seed
-of its user. The controller side, which mints the credential and seals it to the
-agent of the new host, is not built (osapi-io/osapi#1991).
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
