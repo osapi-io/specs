@@ -129,8 +129,12 @@ own GCM nonce, which only mode with the module v1.0.0 refuses. The values stay
 under the job key. The KEM uses P-256, not X25519, because FIPS 140-3 approves
 P-256.
 
-Each sealed key starts with its own encapsulation, in place of `sealed_from`.
-Thus a sealed key for one agent is 1,213 bytes, not 60. The envelope encodes the
+The job client seals to each agent in the suite of the public key of that agent
+([The suite](crypto.md#the-suite)). Each sealed key starts with the suite ID,
+then its own encapsulation, in place of `sealed_from`. A sealed value is
+`sealed:`, then base64url of the suite ID, the nonce and the ciphertext. A
+reader refuses an ID that it does not know, with an error that names the ID.
+Thus a sealed key for one agent is 1,214 bytes, not 60. The envelope encodes the
 payload as base64 again. Thus a job with a secret for more than about 450 agents
 (6,600 now) is larger than the 1 MiB maximum payload of NATS. The job client
 refuses it before it publishes, with an error that gives the number of agents.

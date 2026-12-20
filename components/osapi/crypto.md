@@ -82,13 +82,47 @@ part. It signs jobs, responses, registrations, requests of admission and records
 of the controller. A quantum computer breaks P-256 and Ed25519, and ML-KEM and
 ML-DSA are new, so a hybrid holds while one of its two parts holds.
 
-A hybrid signature is the Ed25519 signature, then the ML-DSA-65 signature with
-the context `osapi-sign-v1`, over the same bytes. A verifier needs both. It
-refuses a record when one of the two does not verify, as it refuses a bad
-signature now. `agent.mkey` and `controller.mkey` keep the 32-byte seed of each
-ML-DSA-65 key, and `agent.ekey` the seed of the MLKEM768-P256 key. A signature
-is 3,373 bytes (64 now). A public signing key is 1,984 bytes (32 now). The
-public encryption key of an agent is 1,249 bytes (65 now).
+### The suite
+
+One table selects each algorithm: the suites in `internal/pki/suite.go`. A row
+of the table is a suite. It has a one-byte ID, a name, and the algorithm of each
+key:
+
+| ID  | Name     | Signs                 | Seals                                | Certificate | NATS key |
+| --- | -------- | --------------------- | ------------------------------------ | ----------- | -------- |
+| 1   | `hybrid` | Ed25519 and ML-DSA-65 | HPKE MLKEM768-P256, then AES-256-GCM | ECDSA P-256 | Ed25519  |
+
+The setting `crypto.suite` names the suite of each key that a process makes: at
+its first start, and at each rotation. Its default is `hybrid`. A validator
+refuses a name that the table does not have. The code that makes or reads a key
+takes its algorithm from the table, in place of its own choice:
+
+- `internal/pki/keypair.go`, the signing key (Ed25519 now)
+- `internal/pki/encryption.go`, the encryption key of an agent (P-256 now)
+- `internal/secret/seal/seal.go`, the seal of a job key (P-256 now)
+- `internal/config/selfsigned.go`, the key of a self-signed certificate
+- `internal/natsauth` and `internal/natsjwt`, the nkeys
+
+`internal/cryptoreport/uses.go` reads the name of each algorithm from the same
+table. Thus the report and the code cannot disagree.
+
+Each public key, signature, sealed key and sealed value of osapi starts with the
+ID of its suite. A reader reads the ID first, and uses the algorithms of its
+row. It refuses an ID that its table does not have, with an error that names the
+ID, such as `signature: unknown suite ID 7`. A verifier also refuses a signature
+with an ID that is not the ID of the key of the signer. The bytes that a
+signature covers start with the ID, and the additional data of a seal has the
+ID. Thus a changed ID does not verify or open. A certificate and an nkey name
+their algorithm in their own format.
+
+A hybrid signature is the suite ID, the Ed25519 signature, then the ML-DSA-65
+signature with the context `osapi-sign-v1`, over the same bytes. A verifier
+needs both. It refuses a record when one of the two does not verify, as it
+refuses a bad signature now. `agent.mkey` and `controller.mkey` keep the 32-byte
+seed of each ML-DSA-65 key, and `agent.ekey` the seed of the MLKEM768-P256 key.
+A signature is 3,374 bytes (64 now). A public signing key is 1,985 bytes (32
+now). The public encryption key of an agent is 1,250 bytes (65 now). Each size
+includes the byte of the ID.
 
 The FIPS 140-3 status of each algorithm in Go:
 
@@ -127,8 +161,8 @@ bits, which a quantum computer does not break.
 
 osapi keeps no compatibility. One release changes each key:
 
-1. Let the job queue empty. A reader refuses a record with one signature, and a
-   sealed value from before does not open.
+1. Let the job queue empty. A record from before has no suite ID, so a reader
+   refuses it, and a sealed value from before does not open.
 2. Upgrade the controller and the agents. Each process keeps its Ed25519 key and
    makes its ML-DSA-65 key. An agent makes its MLKEM768-P256 key in place of its
    P-256 key.
@@ -148,6 +182,24 @@ signature and a seal change no state, so they run in the spans that they run in
 now. `osapi pki key list` and the report name the new algorithms, with
 `approved` and `only_mode`, and the report gives the module version. No command
 changes, so no skill reference changes.
+
+### A later change of an algorithm
+
+A later change adds a row to the suite table. A release with the new row reads
+the records of each suite in its table. Then set `crypto.suite` to the name of
+the row, and run the rotations that exist. Each rotation makes its next key in
+the suite of the setting, and the current key signs the record of the rotation.
+Thus the change needs no new format, no empty queue and no new admission:
+
+| Change                                             | Row                                   | Rotation                                                                  |
+| -------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
+| Pure ML-KEM or pure ML-DSA                         | `hpke.MLKEM768()`, or ML-DSA-65 alone | `osapi pki key rotate --name agent` on each host, and `--name controller` |
+| ML-DSA certificates, when `crypto/x509` makes them | an ML-DSA-65 certificate key          | `osapi pki cert rotate --name api` and `--name nats`                      |
+| Post-quantum nkeys, when NATS has them             | the new nkey                          | `osapi nats auth operator update`                                         |
+
+The operator update keeps each nkey of the suite, as it does now. It makes a new
+nkey in place of an nkey of a different suite, then signs the credentials again.
+Remove a row in a later release, when no key of its suite is left.
 
 ## Not covered
 

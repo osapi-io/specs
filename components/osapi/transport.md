@@ -650,8 +650,8 @@ docs gives the rotation.
 A job and a response both go as a `SignedEnvelope`, in `internal/job/types.go`.
 The envelope has an Ed25519 signature over the payload. An agent verifies it
 before it acts. The controller verifies it before it records the result.
-osapi-io/osapi#2171 adds an ML-DSA-65 signature, and a verifier needs both
-([Post-quantum keys](crypto.md#post-quantum-keys)).
+osapi-io/osapi#2171 adds an ML-DSA-65 signature, and the ID of the suite in
+front of the two. A verifier needs both ([The suite](crypto.md#the-suite)).
 
 Publish access to NATS puts a message on a subject. It does not make the message
 run. Thus [agent identity](agent-identity.md) can say that only enrollment
