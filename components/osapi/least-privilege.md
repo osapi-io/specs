@@ -2059,7 +2059,7 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
     `architecture/security.md` into it (osapi-io/osapi#1908).
 07. Done in osapi-lab: each agent of the lab runs as `osapi` with the broker
     (osapi-io/osapi-lab#115). NATS and the controller run as their own users on
-    `hub-1` (osapi-io/osapi-lab#159), as
+    `controller-1` (osapi-io/osapi-lab#159), as
     [osapi-lab](../osapi-lab/README.md#each-component-as-its-own-user)
     describes.
 08. Done in osapi-io/osapi#1909: the `break-a-behavior` skill, as
