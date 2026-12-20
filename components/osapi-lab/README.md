@@ -373,11 +373,13 @@ two VMs on the Mac had no direct path, and a ping through the relay took 33 to
 35 ms.
 
 The agent, and the controller on `hub-1`, start after `tailscale-online.target`.
-An agent that starts first resolves the name, and its connection goes through
-the Mac, which is on the tailnet too. Tailscale then takes the route, and the
-connection stops. On 19 December 2026, such an agent did not come back in five
-minutes after a reboot. With the order, the reboot scenario of osapi's suite
-passed in 75 seconds.
+A systemd drop-in of each service gives this order. Each image has the drop-in
+of the agent, and the run writes the drop-in of the controller. An agent that
+starts first resolves the name, and its connection goes through the Mac, which
+is on the tailnet too. Tailscale then takes the route, and the connection stops.
+On 19 December 2026, such an agent did not come back in five minutes after a
+reboot. With the order, the reboot scenario of osapi's suite passed in 75
+seconds.
 
 ### The certificate
 
@@ -389,8 +391,8 @@ nothing for an agent.
 
 Each run calls `tailscale cert --min-validity 720h`, which renews the
 certificate in its last 30 days. The first request of a new VM can fail with a
-404 of the CA, and the next one gets the certificate. Thus the run asks up to
-five times.
+404 of the CA, and the next one gets the certificate. Thus the run asks again up
+to five times.
 
 Only root can read the files. A drop-in of each unit has `LoadCredential=`,
 which gives them to the service. systemd reads them when the unit starts. Thus
@@ -1127,11 +1129,12 @@ has no system user, so the server-wide reports of `nats server` do not work.
 ## What will surprise you
 
 **The hub needs passwordless sudo.** The macOS firewall of the hub admits a
-binary by its code signature. Each run of the `jaeger` role admits Jaeger
-through sudo. A recipe does not ask for a password. Thus the user on the hub
-must have a `NOPASSWD: ALL` rule in `/etc/sudoers.d`. A rule for one command is
-not sufficient, because Ansible runs a different command through sudo each time.
-The VMs also have passwordless sudo for the user that the lab logs in as. The
+binary by its code signature. The `jaeger` role reads the state of Jaeger
+through sudo on each run. It admits Jaeger when the firewall blocks it or does
+not have it. A recipe does not ask for a password. Thus the user on the hub must
+have a `NOPASSWD: ALL` rule in `/etc/sudoers.d`. A rule for one command is not
+sufficient, because Ansible runs a different command through sudo each time. The
+VMs also have passwordless sudo for the user that the lab logs in as. The
 `osapi` user of the agent has no sudo rule. Thus an agent can deploy the lab
 with no person present; [AGENTS.md](../../AGENTS.md#use-the-lab) says when.
 
@@ -1140,12 +1143,13 @@ bytes change while it runs. The `jaeger` role unpacks a new version beside the
 old one and renames it over the target, which gives the new binary its own
 inode.
 
-**Fedora runs with `IGNORE_LINUX=1`.** The agent of osapi stops at startup on a
-distribution that is not on its supported list. The Fedora image has the
-override of osapi in a systemd drop-in. Thus the agent starts, runs the generic
-Linux providers and skips the others. The Ubuntu and Debian images have no
-drop-in. Thus the check for supported distributions still runs where it passes.
-The two are the `debian` platform of osapi, so each behavior runs on them.
+**Fedora and openSUSE run with `IGNORE_LINUX=1`.** The agent of osapi stops at
+startup on a distribution that is not on its supported list. The images of these
+two have the override of osapi in a systemd drop-in. Thus the agent starts, runs
+the generic Linux providers and skips the others. The Ubuntu and Debian images
+do not have this override. Thus the check for supported distributions still runs
+where it passes. The two are the `debian` platform of osapi, so each behavior
+runs on them.
 
 **Ansible goes through the hub, also to a VM on the tailnet.** A new clone is
 only on the vmnet subnet of the hub. Nothing on your network can reach it before

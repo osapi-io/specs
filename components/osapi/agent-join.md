@@ -796,10 +796,11 @@ that stopped reporting ([Admission](admission.md#machines-that-stop-reporting)).
 
 ## The lab joins in the same way
 
-The lab's images bake a join string, not the NATS settings and credentials of an
-agent. The hub makes a token for the lab when it bakes the images, with enough
-uses and an expiry that outlives them. Thus each VM joins as a host in
-production does, and a break in the join breaks the lab first.
+An image of the lab has no join string and no token. `osapi cluster apply` gives
+a join string to each new agent, as it does in production. Thus a break in the
+join breaks the lab first.
+[NATS in operator mode and the join](../osapi-lab/README.md#nats-in-operator-mode-and-the-join)
+tells how a VM joins.
 
 ## What this page does not cover
 

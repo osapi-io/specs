@@ -28,10 +28,10 @@ command.
 
 The controller serves `/mcp` on the listener of the API, with the TLS of the
 API. The MCP server has no process, port or config key of its own. Each
-controller that serves the API also serves `/mcp`, and the controller of the
-lab's hub is one of them. No `osapi mcp serve` command exists, because Claude
-Code connects over HTTP with a header. A local stdio process is a second client
-with its own config.
+controller that serves the API also serves `/mcp`, and the controller of the lab
+is one of them. No `osapi mcp serve` command exists, because Claude Code
+connects over HTTP with a header. A local stdio process is a second client with
+its own config.
 
 The transport is streamable HTTP, from the official Go SDK of MCP,
 `github.com/modelcontextprotocol/go-sdk`. osapi-mcp uses the same module. The
