@@ -16,6 +16,9 @@ reconcilers are built. The reconcilers are `hostname`, `revocation`,
 - [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts)
   (osapi-io/osapi#1991)
 - the `note` of a result
+- [the check `reconcilers`](#the-health-of-the-loops) of the health
+- [the end of the result](#the-framework) of a key with a delete marker
+- [the wait of `apply` for the hosts](#the-wait-for-the-hosts)
 - [the removal of a host](#a-host-that-leaves-the-cluster)
 - the process of a definition, and
   [the loops of each process](#the-loops-of-each-process) as reconcilers. The
@@ -109,16 +112,22 @@ runs in the controller.
   needs no TTL on the key, and it does not compare the clocks of two hosts. A
   holder that cannot renew stops its reconciles at once.
 
-- **A key whose TTL ended.** Such a key leaves no delete marker, so the watch
-  keeps it. After a reconcile of a known key ends with no error, the manager
-  reads the key in each watched bucket. When it is in none, the manager forgets
-  the key and removes its result, so the resync does not run it again. A read
-  that fails keeps the key.
+- **A key that is gone.** The result of a key ends with the key. After a
+  reconcile ends with no error, the manager reads the key in each watched
+  bucket. When it is in none, the manager forgets the key and removes its
+  result, so the resync does not run it again. The rule is the same for a key
+  with a delete marker and for a key whose TTL ended, which leaves no marker. A
+  read that fails keeps the key. A tick is not a key of a bucket, so it keeps
+  its result.
 
   The handler still runs for the key, and it can answer a gone key with a
-  requeue. The next reconcile of that key writes no result while the key is
-  gone. A key with a delete marker keeps its result, as a tick does
+  requeue. The next reconcile of that key writes no result while the key is gone
   (osapi-io/osapi#2227).
+
+  A key can also go while no controller runs the reconciler. Thus the start of a
+  reconciler also runs the key of each stored result. The audit entry and the
+  span of a change stay after its result. The term `Watch` of
+  `osapi dsl reconciler spec get` tells the rule.
 
 - **Two holders.** A holder that stalls for more than 15 seconds can run for a
   short time beside the next holder. Thus each fix must be safe to run two
@@ -143,6 +152,10 @@ runs in the controller.
   writes the status of the reconciler: the leader, the queue length and the last
   error. A runner also writes its status at each renew of a lease, every 5
   seconds.
+
+  A reconciler has an error while the last outcome of one of its keys is `error`
+  or `ended`. The last error is that of the first such key, by name, so a key
+  that is done does not hide it. A pending fix is a `requeue` and not an error.
 
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
@@ -636,8 +649,9 @@ The command runs on the computer of a person, in this order:
    revision again, and writes one more time. The read and the write wait for the
    controller, as the uploads do.
 
-9. It writes [the config of the CLI](#the-config-of-the-cli). Then it prints the
-   URL, the admin token, the revision of the spec and the path of that config.
+9. It writes [the config of the CLI](#the-config-of-the-cli). Then it
+   [waits for the hosts](#the-wait-for-the-hosts), and prints the URL, the admin
+   token, the revision of the spec and the path of that config.
 
 The spec has the URL, the version of this binary as it reports it, and the
 binary of each platform. Each host has its address, its machine ID, its roles,
@@ -734,6 +748,34 @@ span `cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of
 the SDK is its child. The routes of the object store and of the Cluster spec
 write an audit entry for each write. The write of the config of the CLI is the
 child span `cluster.client.write`, with the path of the file in `osapi.path`.
+
+#### The wait for the hosts
+
+A host gets its config only when the Cluster reconciler runs `install update` on
+it. Thus `apply` reads `GET /api/reconciler/cluster` each 2 seconds until each
+host is at the revision of the spec that it wrote. The result of a key gets
+`revision`, which the handler sets to the revision that it read. A host is at
+the revision when its result is `done` with that revision or a later one. A host
+with `remove: true` can be gone, so `apply` does not wait for it.
+
+The wait ends with exit code 1 in these cases:
+
+- No other host got to the revision in 5 minutes. Thus a large cluster gets the
+  time that it needs, with 4 hosts at a time.
+- Each late host is `ended` at that revision. The same spec gets the same
+  refusal.
+- The reconciler is paused. The message gives
+  `osapi client reconciler resume --name cluster`.
+
+`apply` still prints its output. Each late host has its reason in `error`: the
+error of its result, or that the registry has no admitted agent for it. The
+config of the CLI has the admin token already. A read that fails does not end
+the wait, because the controller restarts when its own config changes.
+
+The span is `cluster.wait`, with `osapi.cluster.revision` and
+`osapi.cluster.late`, the count of late hosts. Each read has the audit entry of
+its request. The doc of `apply` and the `osapi-operations` skill tell what to do
+for a late host.
 
 #### The hosts that leave
 
@@ -1207,6 +1249,25 @@ is the state of the five request handlers and of `controller-key`.
 `error` with the name of the loop that has an error. A subject that NATS refused
 and a run that is past its deadline are errors. Thus Health shows a handler that
 does not answer.
+
+The `checks` of `GET /api/health/status` also have one check for all the
+reconcilers, `reconcilers`. It comes from the list that
+`osapi client reconciler list` prints, with the loops of the agents and of NATS.
+Its status is `ok`, `paused` or `error`. Its text has the counts and the names,
+such as `2 have an error: cluster, hostname; 1 paused: nats-cert`. A read of the
+list that fails is an error too.
+
+An error makes the overall status `degraded`, as each other check does. A pause
+is a notice: a person chose it and a Resume undoes it, so the overall status
+stays `ok`. A paused one with an error counts as an error. The readiness probe
+does not read the check, because a controller whose reconciler has an error
+still answers requests. The check does not give the text of an error, because
+the auditor and observer roles have `health:read` and not `reconciler:read`.
+
+`health-metrics` reads the list with the metrics, so the check is up to 15
+seconds old. The read is a `reconciler.list` span under the span of that run,
+and it writes no audit entry. `osapi client health status` prints the check, and
+the `osapi-operations` skill names `osapi client reconciler get` for an error.
 
 #### The audit and the spans of the loops
 
