@@ -110,7 +110,7 @@ Healthy FactEquals    HasCondition NoCondition MatchAll
 ```sh
 grep -cE '^func \(s \*Step\) OnlyIf' pkg/orchestrator/step.go   # 8 guards
 grep -cE '^func \(s \*Step\) When' pkg/orchestrator/step.go     # 2, the predicate route
-grep -cE '^func \(s \*Step\) [A-Z]' pkg/orchestrator/step.go    # 15 methods on Step
+grep -cE '^func \(s \*Step\) [A-Z]' pkg/orchestrator/step.go    # 16 methods on Step
 grep -cE '^func [A-Z][A-Za-z]*\(' pkg/orchestrator/predicate.go  # 10 predicates
 ```
 
@@ -120,12 +120,17 @@ the consumer already knew.
 
 ## The rest of the step vocabulary
 
-`Named` gives a step an identity, so that `After` can refer to it. `Retry` sets
-the attempts. `OnError` and `ContinueOnError` decide if a failure stops the
-plan, or if the engine records it and continues. A retry is separate from the
-error strategy: a step can retry, and then continue the plan when its last
+`Named` gives a step a name, so that a guard and the report can refer to it. A
+step without `Named` has an automatic name from its operation, such as
+`get-hostname`, then `get-hostname-2`. An automatic name skips each name that a
+step of the plan has. `Run` refuses a plan where two steps have the same name.
+
+`Retry` sets the attempts. `RetryUnsafe` lets a step whose operation is not
+idempotent run again. `OnError` and `ContinueOnError` decide if a failure stops
+the plan, or if the engine records it and continues. A retry is separate from
+the error strategy: a step can retry, and then continue the plan when its last
 attempt fails. `WhenFact` takes the `AgentList` step and makes the step run
-after it. `Step` has fifteen methods.
+after it. `Step` has sixteen methods.
 
 When a step fails, `Run` returns the report with the error. The steps that did
 not run are in the report as skipped, with the reason `plan stopped`. The error
@@ -144,9 +149,14 @@ internal/engine/      plan.go, task.go, runner.go, bridge.go, result.go
 ```
 
 **`internal/engine` imports the SDK of osapi directly**, in `bridge.go`,
-`plan.go` and `task.go`. Thus the engine uses the generated types of osapi, not
-an abstraction. The word `internal` controls visibility. It does not make the
-engine independent. Refer to the limitations below.
+`plan.go`, `retryable.go` and `task.go`. Thus the engine uses the generated
+types of osapi, not an abstraction. The word `internal` controls visibility. It
+does not make the engine independent.
+
+The public package has its own result types: `Result`, `TaskResult`,
+`HostResult`, `TaskStatus` and `Report`. It converts them from and to the types
+of the engine. No exported name has a type of the engine. A consumer cannot
+import `internal/engine`, and the docs of the package do not show its fields.
 
 ## Where it sits
 
@@ -166,19 +176,38 @@ organization.
 
 ## The contract
 
-The contract is the exported API of `pkg/orchestrator`: 18 functions, 13 types
+The contract is the exported API of `pkg/orchestrator`: 21 functions, 13 types
 and 128 methods. 100 of the methods are the operations. Nothing under
 `internal/` is part of the contract, **also the parts that import the SDK of
 osapi.**
 
-`pkg/orchestrator` declares **no interfaces.** `nats-client` and `nats-server`
-each declare exactly one. Each uses it to replace what it wraps in tests. This
-package can replace nothing. Thus a consumer cannot replace the SDK under it,
-and the tests of the repository use the generated client of osapi directly.
+The types of the SDK are part of the contract. An operation takes the input of
+its SDK call. A predicate takes an `osapi.AgentInfo`, and a `TaskFunc` gets the
+`*osapi.Client`. A wrapper for each type would be a second copy of the SDK with
+the same changes. Thus a change of an SDK type is a compile error at the pin
+update, here and in the consumer.
+
+A host result holds its row as JSON data, and `Decode` matches the JSON names of
+the fields. Decode into the type of the SDK, because that type always has the
+names that the row has. A test runs each host operation against a row with fixed
+JSON names. Thus a renamed `hostname`, `status` or `changed` fails the test at
+the pin update.
+
+`New` makes the client of osapi. `WithClientOptions` gives it the options of the
+SDK, such as the HTTP transport and the logger:
+
+```go
+o := orchestrator.New(url, token,
+	orchestrator.WithClientOptions(osapi.WithHTTPTransport(transport)))
+```
+
+Each step and `Discover` use that one client. The transport is the place to
+replace the controller in a test. `pkg/orchestrator` declares no exported
+interface, because the client of osapi is a struct.
 
 ## Documentation coverage is exact, and nothing keeps it that way
 
-There are 119 pages and 85 Go files. **100 operation pages map one to one to 100
+There are 119 pages and 87 Go files. **100 operation pages map one to one to 100
 operation methods.** No page is without a method, and no method is without a
 page.
 
@@ -202,20 +231,12 @@ It is the only documentation set in the organization where the two agree.
 
 ## How big it is
 
-There are 100 operation methods, and 119 documentation pages for 85 Go files.
+There are 100 operation methods, and 119 documentation pages for 87 Go files.
 
 To count them, do not match on `) *Step {`. Most signatures wrap, and that
 pattern returns 2.
 
 ## Known limitations
-
-**The engine is not isolated from the SDK of osapi.** Four files in
-`internal/engine` import it. This repository exists to use that dependency, so
-maybe an abstraction is not necessary. But no document states the decision, and
-a consumer cannot find it.
-
-**No interface means no seam.** A consumer who wants to replace the client of
-osapi cannot do it.
 
 **Nothing verifies the documentation mapping.** It is true now, and a person
 checked it by hand. Somebody can add the 101st operation without a page, and no
@@ -224,7 +245,7 @@ documentation coverage in the organization.
 
 ## Not covered here
 
-What each of the 101 operations does. Each has its own page under
+What each of the 100 operations does. Each has its own page under
 `docs/operations/`. The shape that they share is above.
 
 What the SDK of osapi does. [The osapi page](../osapi/README.md) covers that.
