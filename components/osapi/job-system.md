@@ -44,8 +44,9 @@ lists sorted by hostname, each with its hostname. It has the operation as its
 `type` and its `data`. The controller writes the definition inside a signed
 envelope. Each reader of the definition, the list, the detail and a retry
 included, takes the envelope's payload. It checks the signature with the
-controller's key first. A reader that parsed the envelope as the definition
-would find no created time and no operation.
+controller's key first, and then that the signed ID is the ID of the job that it
+reads. A reader that parsed the envelope as the definition would find no created
+time and no operation.
 
 ### A secret in the definition is sealed
 
@@ -164,6 +165,13 @@ acknowledges the message in all cases.
 A malformed payload, a subject that the agent cannot parse, and a failed
 signature stop the message immediately. None of them can succeed on a second
 try.
+
+The controller signs the ID and the subject of a job in its definition. Nothing
+signs the notification or the key of the definition in the bucket. Thus the
+agent compares the signed ID and the signed subject with those of the
+notification. When one is different, it stops the message, and the operation
+does not run. The `job.process` span of a job that the agent refuses has the job
+ID, the host and the reason as its error.
 
 A failure to read the job data can be temporary. Thus the agent lets the bus
 deliver the message again. `internal/agent/handler.go` makes that decision.

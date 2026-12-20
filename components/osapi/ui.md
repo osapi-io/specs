@@ -711,10 +711,10 @@ The age is `up` and the time from `started_at`, as `FormatAge` of the CLI prints
 it. The uptime of the system is in the tooltip. The memory line is
 `7.7 GB total, 3.4 GB used, 4.3 GB free`, as `osapi client agent get` prints it.
 
-A drain or an undrain applies at the agent's next heartbeat, up to 20s after the
-controller accepts it. The card shows the request at once. The badge reads
-`Draining` or `Undraining` in amber. The button has a spinner. A line says that
-the request was accepted and when it applies.
+A drain or an undrain applies up to 10s after the controller accepts it, when
+the `agent-config` loop of the agent reads it. The card shows the request at
+once. The badge reads `Draining` or `Undraining` in amber. The button has a
+spinner. A line says that the request was accepted and when it applies.
 
 The card then polls the agents every 2s, not each 10s, until the state the agent
 reports matches. After 60s it says that the agent has not acted on it yet. A
@@ -724,7 +724,8 @@ until the next heartbeat and poll, and a failure was silent.
 ## The Reconcilers page
 
 The Reconcilers page shows the [reconcilers](reconcilers.md) of the controller,
-with the status and the three actions of `osapi client reconciler`.
+the agents and the NATS server. It has the status and the three actions of
+`osapi client reconciler`.
 
 The page is at `/admin/reconcilers`. Its link in the Admin menu shows under
 `canCall("GetReconcilers")`. The page reads `GET /api/reconciler` through
@@ -741,6 +742,7 @@ then Last error:
 | ---------- | ------------------------------------------------------------------ |
 | Name       | `name`, such as `hostname`                                         |
 | Kind       | `kind`, the thing that it owns, such as `AgentHostname`            |
+| Process    | where it runs: `controller`, `agent` or `nats`                     |
 | Mode       | `leader` or `each`                                                 |
 | Leader     | the host of the controller that holds the lease, `each`, or `none` |
 | Paused     | yes or no                                                          |
@@ -750,34 +752,34 @@ then Last error:
 | Last error | `last_error` in red, on one line                                   |
 
 `none` and `never` are the `none` tags of the API type. The CLI prints them for
-an empty value. In mode `each`, the last error starts with the host of the
-controller. The table of the CLI does not have the last error (`table:"-"`),
-because a long error makes a line too wide for a terminal. The page has the
-column, because osapi-io/osapi#2109 asks for it, and a person looks for the
-reconciler that fails. The cell cuts the error at the end of its line. The
-detail shows all of it.
+an empty value. In mode `each`, the last error starts with its host. The table
+of the CLI does not have the last error (`table:"-"`), because a long error
+makes a line too wide for a terminal. The page has the column, because
+osapi-io/osapi#2109 asks for it, and a person looks for the reconciler that
+fails. The cell cuts the error at the end of its line. The detail shows all of
+it.
 
 A click on a row opens its detail under the row, as on the Jobs and Audit pages.
 While the detail is open, it reads `GET /api/reconciler/{name}` under
 `canCall("GetReconciler")`, each 10 seconds. It shows what
 `osapi client reconciler get` prints:
 
-- The controllers, in mode `each`: a table with the host, the queue, the keys,
-  the last run and the last error of each controller.
-- The results: a table with one row for each key. The columns are Key,
-  Controller, Outcome, Error, Retries and Time. The Controller is the host of
-  the controller that ran the key, in each mode: the runner sets it on each
-  result (`internal/reconciler/manager.go`). In mode `each`, a key has one row
-  for each controller. The CLI prints each result as a block
-  (`table:"sections"`). A table is shorter on a page, and a person can compare
-  the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
-  the API. A key that is gone has no row, because its result ends with it
+- The hosts, in mode `each`: a table with one row for each controller, agent or
+  NATS server. The columns are Host, Queue, Keys, Last run and Last error.
+- The results: a table with one row for each key. The columns are Key, Host,
+  Outcome, Note, Error, Retries and Time. The Host is the one that ran the key,
+  in each mode: the runner sets it on each result
+  (`internal/reconciler/manager.go`). The Note is the text that the handler
+  gives, such as `pending removal`. In mode `each`, a key has one row for each
+  host. The CLI prints each result as a block (`table:"sections"`). A table is
+  shorter on a page, and a person can compare the keys. An empty list shows
+  `No key was reconciled yet.`, the `empty` tag of the API. A key that is gone
+  has no row, because its result ends with it
   ([The framework](reconcilers.md#the-framework)).
 
-The page decides from the data, not from `mode`. It shows the table of the
-controllers when `controllers` has an item, which occurs only in mode `each`.
-Thus the page compares no string with `each`, and `mode` stays a string in the
-spec.
+The page decides from the data, not from `mode`. It shows the table of the hosts
+when `hosts` has an item, which occurs only in mode `each`. Thus the page
+compares no string with `each`, and `mode` stays a string in the spec.
 
 The outcome is a status word, with the color that `useStatus` gives it.
 `StatusTones` in `internal/cli/theme.go` gives `done` the ok tone, and `ended`
@@ -794,8 +796,9 @@ change to `ui/` (osapi-io/osapi#2226).
 ### The actions
 
 Each row of the table has Run, and Resume when the reconciler is paused, else
-Pause. Each row of the results has Run for its key. The buttons show under
-`canCall("PauseReconciler")`, `canCall("ResumeReconciler")` and
+Pause. Each row of the results has Run for its key. A loop of an agent or of
+NATS has no button, and a reconciler with `no_pause` has no Pause. The buttons
+show under `canCall("PauseReconciler")`, `canCall("ResumeReconciler")` and
 `canCall("RunReconciler")`. The three operations need `reconciler:write`, and
 only the admin role has it. The operator, automation and read roles have
 `reconciler:read`, so they see the page with no button. The auditor and observer
@@ -861,12 +864,12 @@ Reconcilers.
 ### Files and tests
 
 - `ui/src/pages/reconcilers.tsx`: the page, its two polls and its actions.
-- `ui/src/components/domain/reconciler-detail.tsx`: the controllers and the
-  results of one reconciler. It gets the handler of each action from the page,
-  as `AdmissionCard` gets `canWrite`. Thus `reconciler-detail.test.tsx` renders
-  it with no page, under `WithCatalog`, which gives the colors of the status
-  words. The table of the controllers shows only with its data. No Run shows
-  without its handler.
+- `ui/src/components/domain/reconciler-detail.tsx`: the hosts and the results of
+  one reconciler. It gets the handler of each action from the page, as
+  `AdmissionCard` gets `canWrite`. Thus `reconciler-detail.test.tsx` renders it
+  with no page, under `WithCatalog`, which gives the colors of the status words.
+  The table of the hosts shows only with its data. No Run shows without its
+  handler.
 - The route in `App.tsx`, and the link in `navbar.tsx`.
 
 A click-through in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the

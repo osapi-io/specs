@@ -104,11 +104,11 @@ second way is built for the agent.
   users or an operator. The agent role reads only the `agent-config` keys of the
   bucket, by a direct get. It also has `STREAM.INFO` of the bucket, because
   nats.go reads the info of the stream before a get. The info has the config of
-  the stream, and no key. The agent reads its key again at each heartbeat, and
-  applies a change with no restart. `osapi client agent config update` writes
-  these keys ([The config of the agent](agent-join.md#the-config-of-the-agent)).
-  They are the labels, the maximum of jobs, the log level and the interval of
-  the facts.
+  the stream, and no key. The `agent-config` loop of the agent reads its key
+  each 10 seconds, and applies a change with no restart.
+  `osapi client agent config update` writes these keys
+  ([The config of the agent](agent-join.md#the-config-of-the-agent)). They are
+  the labels, the maximum of jobs, the log level and the interval of the facts.
 
 The controller signs each config with its key, with the domain prefix
 `osapi-agent-config-v1` and the machine ID in it. Each version is one higher
@@ -127,6 +127,15 @@ agent keeps the last version in `config.version` in `agent.pki.key_dir`. At its
 start, it applies that version again. Thus an older signed config has no effect,
 also after a restart. A refusal changes nothing, and logs a warning.
 
+An agent has only the current key and the previous key of the controller. Thus
+`controller-key` signs again each stored config that the current key did not
+sign. It does this after a switch of the key, and at its first step after a
+start. The version and the values stay the same, and each write is at the
+revision that it read. A scan that fails runs again at the next step. A config
+that no key of the controller signed stays as it is, with a warning. Each config
+that is signed again has the audit entry `agent.config.sign`, and the scan has a
+span of the same name. Neither has a value of the config or a key.
+
 The signature is the check that holds with each `auth.type` of NATS, also
 `none`. The owner decided it on 12 December 2026, as for the record of the NATS
 certificate
@@ -138,8 +147,8 @@ as `agent config.set version 7 (changed)`, or the failure. `audit.RecordStep`
 keeps a step of a request with no job. The new version is also in the answer,
 and on the span `agent.config.set` under the request. The KV writes are spans
 under it. A read of a config has the span `agent.config.get`. The agent writes
-`config.version` at a heartbeat, which makes no span
-([Observability](observability.md)).
+`config.version` in a run of `agent-config`, which has
+[its own span](reconcilers.md#the-audit-and-the-spans-of-the-loops).
 
 The reconciler does not change the NATS settings in the file of a component. The
 join wrote them, and the controller does not push them, by the decision of
@@ -151,7 +160,7 @@ The decision replaces the rule of 6 December 2026, in the design of
 osapi-io/osapi#1946. In that rule, each component read each key from a bucket
 and watched it. A component validates its config one time, at its start, and the
 NATS server cannot read a bucket before it starts. The agent already reads a key
-that applies at once at each heartbeat.
+that applies at once each 10 seconds.
 
 A host in the spec gets its file from the reconciler, so an edit of the admin
 goes in the spec. A host that is not in the spec keeps the rule of

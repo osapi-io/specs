@@ -42,7 +42,8 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
 - JWTs that expire and renew (osapi-io/osapi#1380). With
   `controller.join.agent_ttl`, an agent renews its JWT over NATS
   (`<ns>.join.renew`) when a third of its life is left. Its admitted key signs
-  the request. The controller renews only an admitted machine
+  the request. The controller renews only an admitted machine, and only
+  [the NATS user of its record](#one-nats-user-for-each-machine)
 
 - the cut of a removed agent's NATS user at once (osapi-io/osapi#1523). In
   operator mode, a revocation, a rejection or a delete of an admitted machine
@@ -201,6 +202,12 @@ The agent does these steps one time, at its first start:
    message to join again with a new token. The controller has already taken the
    use of the token.
 
+   The agent trusts the server through `nats-join-ca.pem`, which it writes from
+   `nats-join.json` only when the file is not there.
+   [A rotation](#a-rotation-of-the-nats-servers-certificate) writes the new
+   certificate to that file, and a restart of the agent keeps it. A new join
+   removes the file first. When it cannot, the join fails and saves nothing.
+
 A token that does not admit gets a reply that says why, and admits nothing. The
 agent stops with the reason.
 
@@ -208,6 +215,26 @@ A reply can be lost after the controller admitted the machine. The agent then
 asks again. The controller answers again with no second use of the token. The
 machine is admitted, by that token, with the keys that the request has. The
 signature shows that the request holds those keys.
+
+### One NATS user for each machine
+
+In operator mode, the admission record names the NATS user of the machine, and a
+removal revokes that user. Thus the record and the JWTs of a machine always name
+the same user.
+
+The agent makes a new NATS user key for each join, also when it asks again after
+a lost reply. The record takes the new key first, and then the controller
+revokes the user that the key replaces. The record keeps the replaced key until
+the controller recorded the revocation. When the revocation fails, the join
+fails. The agent can join again with the same token, with no second use of it.
+That join, or a removal, revokes each user that is left.
+
+A renewal gives a JWT only for the user of the record. For a different user, or
+a record with no user, the answer is a 403 that says to join again. The
+controller refuses a join whose key is not a NATS user key before it takes a use
+of the token.
+
+### The audit and the spans of a join
 
 Each join writes an audit entry:
 
@@ -258,7 +285,7 @@ it, with the domain prefix `osapi-cert-v1`. NATS writes one key,
    certificate as `current` and the time as `requested_at`. The record has no
    `next`, so each agent keeps only `current`.
 
-2. NATS reads the record at each pass of its heartbeat, after the record of the
+2. NATS reads the record in each run of `nats-follow`, after the record of the
    controller's key. When a controller key that NATS trusts signed a request,
    NATS makes `nats.next.crt` and `nats.next.key` in its `tls` directory. Then
    it writes the offer: the serial of the request and the next certificate. The
@@ -276,14 +303,14 @@ it, with the domain prefix `osapi-cert-v1`. NATS writes one key,
    When NATS refused the rotation, the controller writes the reason in
    `refused`.
 
-4. At its next heartbeat, each agent reads the record. When a controller key
-   that the agent trusts signed it, the agent writes both certificates to the CA
-   file of its join. Its signed registration reports the next one as
-   `nats_cert_next`. An agent on the NATS server's host that trusts `nats.crt`
-   itself only reports it. An agent with its own `agent.nats.tls.fingerprint`
-   trusts only that pin. It keeps no certificate of the record and reports none,
-   so the rotation waits for the grace period. After the switch, that agent
-   needs the new pin to connect again.
+4. The `agent-follow` loop of each agent reads the record each 10 seconds. When
+   a controller key that the agent trusts signed it, the agent writes both
+   certificates to the CA file of its join. Its signed registration reports the
+   next one as `nats_cert_next`. An agent on the NATS server's host that trusts
+   `nats.crt` itself only reports it. An agent with its own
+   `agent.nats.tls.fingerprint` trusts only that pin. It keeps no certificate of
+   the record and reports none, so the rotation waits for the grace period.
+   After the switch, that agent needs the new pin to connect again.
 
 5. The controller writes the record with `switch` when one of these occurs:
 
@@ -345,6 +372,9 @@ signature, and neither trusts a write because it is in the bucket.
   until it joins again.
 - NATS also checks each record against its own files, as the next two paragraphs
   tell. Thus an older signed record has no effect on its files.
+- A signature covers the fingerprint of one certificate. Thus osapi signs and
+  takes only a certificate that is one PEM block, with no PEM header and no
+  other data.
 - The controller takes an offer only when the key of `current` signed it. Only
   the NATS process has that key. A forged offer would make the controller sign a
   certificate of an attacker, and each agent would trust it.
@@ -388,10 +418,10 @@ NATS follows the record of the rotation of the controller's key at
 ([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
 The code that follows the record is a `Follower` in `internal/controllerkey`, so
 the agent and NATS use one copy. NATS keeps the next key as
-`controller.next.pub`, and follows the record every 10 seconds while its
-heartbeat runs. Each change of a key file has a span. NATS keeps its audit entry
-through `audit.Pending`, with the actor `system`, the user `nats` and the file,
-and never the key.
+`controller.next.pub`. Its `nats-follow` loop follows the record at each change,
+and every 10 seconds. Each change of a key file has a span. NATS keeps its audit
+entry through `audit.Pending`, with the actor `system`, the user `nats` and the
+file, and never the key.
 
 The owner selected the signature of the controller's key on 11 December 2026. It
 holds with each `auth.type` of NATS, also `none`, and it is the check that each
@@ -455,11 +485,10 @@ entry of their own either:
 
 - The controller writes its highest serial in the same reconcile as the record.
   Its KV write is a span under `reconciler.reconcile`.
-- Each agent writes its serial file and its CA file when it takes a record at
-  its heartbeat. An agent host keeps no audit log. During a rotation, its signed
-  registration reports the next certificate that it trusts as `nats_cert_next`.
-  The heartbeat makes no span, as no heartbeat does
-  ([Observability](observability.md)).
+- Each agent writes its serial file and its CA file when it takes a record, in
+  the span of the run of `agent-follow`. An agent host keeps no audit log.
+  During a rotation, its signed registration reports the next certificate that
+  it trusts as `nats_cert_next`.
 - A reader that refuses a record with a lower serial changes nothing. It logs a
   warning, and writes no entry.
 
@@ -479,8 +508,8 @@ the write.
 | each step of the reconciler        | `nats_cert.step`, with `osapi.nats_cert.switched`          |
 | the handshake that reads `current` | `pki.nats_cert.served`, under the request or the reconcile |
 
-A pass of NATS that changes nothing makes no span, as a heartbeat makes none. A
-test checks that no entry and no span holds a key or a certificate.
+A run of `nats-follow` that changes nothing has only the span of the run. A test
+checks that no entry and no span holds a key or a certificate.
 
 ### What a user learns without the source
 
@@ -526,13 +555,12 @@ tells the signature and the version. The config has:
 - the log level
 - the interval of the facts
 
-The agent reads its key when it registers at its start, and at each heartbeat,
-every 10 seconds (`heartbeatInterval`). A change thus applies up to 10 seconds
-after its write, with no HTTP. `writeRegistration` calls `applyConfig`
-(`internal/agent/heartbeat.go`), which reads the key with `GetAgentConfig`
-(`internal/agent/config.go`). Nothing needs a restart. The config has a version,
-one higher at each change. `osapi client agent get` and the UI show the version
-that the agent runs, and `behind` when the agent does not have the newest one.
+The `agent-config` loop of the agent reads its key every 10 seconds, with
+`GetAgentConfig` (`internal/agent/config.go`). A change thus applies up to 10
+seconds after its write, with no HTTP. Nothing needs a restart. The config has a
+version, one higher at each change. `osapi client agent get` and the UI show the
+version that the agent runs, and `behind` when the agent does not have the
+newest one.
 
 The config has no NATS settings. A NATS join gives the agent its NATS server,
 its TLS and its user, and the renewal gives it new credentials. The agent reads
@@ -766,7 +794,9 @@ cut the agent from the bus:
 3. The administrator removes the old one.
 
 In operator mode, the controller cuts the NATS user of an admitted machine that
-it removes at once:
+it removes at once. First it writes the `revoked.` record, which stops each
+renewal ([Admission](admission.md#a-removal-that-stops-in-the-middle)). Then it
+does these steps:
 
 1. It records the time of the revocation in the enrollment bucket, as
    `natsrevoked.<user key>`. Only a record that does not write stops the

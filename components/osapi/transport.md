@@ -765,8 +765,8 @@ it does not record the probes: `excludedAuditPaths` in
 `/api/health`.
 
 `Client.Connection()` reads the state of the connection in the process. It sends
-nothing to the server, so it has no span. The heartbeat writes outside a trace,
-and makes no span, as before. `agent.list` and `agent.get` keep their spans
+nothing to the server, so it has no span. The write of a heartbeat is in the
+span of the run of its loop. `agent.list` and `agent.get` keep their spans
 ([observability](observability.md#tracing-carries-across-the-queue)).
 
 ### What teaches it

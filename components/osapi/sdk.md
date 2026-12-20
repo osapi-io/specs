@@ -78,6 +78,10 @@ of the API. A small layer that a person writes sends the requests and makes the
 errors. It is the contract that
 [osapi-orchestrator](../osapi-orchestrator/README.md) depends on.
 
+The client sends its token only to the host and the port of its base URL. A
+redirect to a different host gets no token. A redirect on the same host keeps
+it, but one from `https` to `http` does not.
+
 It has 40 services and 123 generated methods. Each group of the API is a
 service, and each operation of the spec is a method.
 
