@@ -413,6 +413,62 @@ During the wait, the file on the host holds the pending version, and the managed
 version in the record is the old one. Thus `osapi client node file get` gives
 the state `pending` for the file, not `drifted`.
 
+## A network parameter of the kernel
+
+A sysctl write of a key under `net.` can also cut a host off from osapi. For
+example, `net.ipv6.conf.all.forwarding = 1` makes the kernel ignore router
+advertisements. Then the IPv6 default route that the host learned from them
+expires. sysctl does not make such a write pending. `create` and `update` refuse
+each key under `net.`, except these keys:
+
+| Key                                                                         | Why osapi sets it                                                                   |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `net.ipv4.ping_group_range`                                                 | `osapi install` and the integration suite let the group of osapi open a ping socket |
+| `net.ipv4.ip_forward`                                                       | a host of containers forwards their traffic                                         |
+| `net.bridge.bridge-nf-call-iptables`, `net.bridge.bridge-nf-call-ip6tables` | the firewall of a host of containers sees the traffic of its bridge                 |
+
+These keys change no address and no route of the host. The rule `sysctl_network`
+on the `key` field makes the check. Thus the API refuses the request with a 400
+and queues no job. The message of the rule tells the user what to do:
+
+```text
+is a network parameter that can cut the host off from osapi: set it on the host by hand
+```
+
+The docs page of sysctl has the list and the refusal. A refused write changes
+nothing. Its request has an audit entry with the code 400 and no job, and the
+span of the request is its only span. A reboot has nothing to undo.
+
+`delete` does not refuse such a key. It sets no new value: its `apply` step puts
+back the value that the host had before osapi set the key. The privileged steps
+do not make the check, because it keeps osapi in contact with the host and does
+not limit root.
+
+The rescue path does not fit sysctl. It puts the files back and loads them
+again. But a removal of the conf file of a new key does not set the value of the
+kernel back ([sysctl](built-in-behaviors.md#sysctl)). A pending write needs a
+rescue step that sets the value of the `# Before:` line. It also needs the hold
+of a pending path and the rescue calls, which netconfig has and sysctl does not.
+
+To set such a key, use root and a different way into the host, such as a
+console. Keep the old value, and start a timer that puts it back:
+
+```sh
+key=net.ipv6.conf.all.forwarding
+old=$(sysctl -n "$key")
+systemd-run --on-active=5m --unit=undo-sysctl sysctl -w "$key=$old"
+sysctl -w "$key=1"
+```
+
+When osapi still reaches the host, stop the timer. Then keep the value in a file
+of your own. osapi reads the key and does not manage it. Until the file exists,
+a reboot also puts the old value back.
+
+```sh
+systemctl stop undo-sysctl.timer
+echo "$key = 1" > /etc/sysctl.d/90-local.conf
+```
+
 ## What this page does not cover
 
 - A behavior other than netplan. Each one that uses the rescue path declares
