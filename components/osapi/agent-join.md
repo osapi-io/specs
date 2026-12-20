@@ -163,6 +163,12 @@ mode, `create` also makes a bootstrap JWT that expires with its token, signed
 with `controller.join.signing_key_file`. The admission record keeps the token's
 labels, and the join reply gives them to the agent.
 
+The rules of the inputs hold the bounds of a token
+(`internal/cli/commands/join/types.go`). `create` takes an expiry of more than
+zero and at most 5 labels, and each key and value obeys the label rule of a
+target. `revoke` takes an ID of 8 hexadecimal characters. The CLI is the only
+caller of the store, so the store does not check the bounds again.
+
 A token that expired or has no use left admits no one, so the controller deletes
 it. `list` deletes such tokens and does not show them, and each `create` does a
 `list` first. Thus the bucket keeps only the tokens that can still admit an
