@@ -600,8 +600,8 @@ Then each group moves in its own pull request, from the easiest:
 4. job: a filter, 204, and a JSON body with 201. It is served from its
    definition. `job list --json` prints the API's answer, as each generated
    command does. A field of an `in:"body"` struct is a flag, and the `flag` and
-   `short` tags keep retry's `-T/--target`. `endpoint.Invalid` maps an error to
-   400, for a retry of a job with no operation data
+   `short` tags keep retry's `-T/--target`. The rule `retry_job` gives the 400
+   of a retry of a job with no operation data
 
 5. facts: a permission of a different group. It is served from its definition.
    On 24 November 2026 it moved into the agent group, as

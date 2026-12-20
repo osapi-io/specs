@@ -113,6 +113,13 @@ and writes the list with `update`. The interface behavior reads the config part
 with `get` to tell `create` from `update`. The chain of a DNS write is
 `dns → netconfig → managedfile` on each family.
 
+The validate tags of `UpdateInput` hold the rule of one part. `Config` is
+`required_without_all=DNS Routes` and `excluded_with=DNS Routes`, and `DNS` is
+`excluded_with=Routes`. Thus validation refuses an input with no part or with
+two parts, and the providers do not check it again. These tags count an empty
+`Routes` as a part, so `Routes` is `omitnil,min=1`. When the route behavior
+removes the last route, it deletes the routes part.
+
 The rescue delay is not in the input. The provider reads the job from the
 context, as the netplan provider does today.
 

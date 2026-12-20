@@ -257,24 +257,23 @@ job to that name can go to the machine that had the name before. The secrets of
 the job are then sealed to that machine. A target of the machine ID does not
 have this limit.
 
-| Event                          | Where the check is         | When a different machine holds the name              |
-| ------------------------------ | -------------------------- | ---------------------------------------------------- |
-| `node hostname update`         | `free_hostname` on `name`  | 400 on `name`, and no job                            |
-| A retry of that job            | `free_hostname` on `name`  | 400, and no job                                      |
-| A join with a token            | `join`, before the consume | 409, and the token keeps its use                     |
-| An admit by an operator        | `recordAgentKey`           | 409, and the request stays pending                   |
-| `auto_admit`                   | `recordAgentKey`           | The request stays pending, and the log has the error |
-| A registration with a new name | `RenameAgentKey`           | The record keeps its hostname                        |
+| Event                          | Where the check is               | When a different machine holds the name              |
+| ------------------------------ | -------------------------------- | ---------------------------------------------------- |
+| `node hostname update`         | `free_hostname` on `name`        | 400 on `name`, and no job                            |
+| A retry of that job            | `retry_job` on `target_hostname` | 400 on `target_hostname`, and no job                 |
+| A join with a token            | `join`, before the consume       | 409, and the token keeps its use                     |
+| An admit by an operator        | `recordAgentKey`                 | 409, and the request stays pending                   |
+| `auto_admit`                   | `recordAgentKey`                 | The request stays pending, and the log has the error |
+| A registration with a new name | `RenameAgentKey`                 | The record keeps its hostname                        |
 
 The check of an update is a rule of its `name` field
 ([A check of a request is a rule of its field](behaviors.md#a-check-of-a-request-is-a-rule-of-its-field)).
 The API, the CLI, the SDK, the UI and `/mcp` send the same request. Thus they
 get the same answer, and the UI shows it at the field. A retry has no field for
-the name. It runs the rules of the method on the stored input of its job, with
-the target of the retry (`recheck` in
-`internal/controller/endpoints/job/methods.go`). A join, an admit, `auto_admit`
-and a registration have no form, so the store of the admitted records checks
-them.
+the name. Its rule `retry_job` is on the target of the retry
+(`internal/controller/lookups.go`). It runs the rules of the method on the
+stored input of the job, with that target. A join, an admit, `auto_admit` and a
+registration have no form, so the store of the admitted records checks them.
 
 The machine that holds the name passes. Thus a host can set the name that it
 has, and a rebuilt host with the same machine ID keeps its name. A join checks

@@ -888,6 +888,11 @@ The UI has its own checks: `just react-lint`, `just react-test`,
 `src/**/*.test.tsx` files of the UI, and `tsconfig.test.json` checks their
 types. It is one of the quick checks of `just test`, so CI runs it.
 
+`just react-lint` runs oxlint with the rules of `ui/.oxlintrc.json`. Its
+type-aware rules run in tsgolint, which reads the types with TypeScript 7, the
+TypeScript of the UI. The UI does not use ESLint, because typescript-eslint has
+no parser for TypeScript 7.
+
 bun preloads happy-dom (`src/test/dom.ts`). Thus a test renders a component or a
 hook with React Testing Library. `src/test/cleanup.ts` unmounts it after each
 test. The tests cover the logic of the pages, the shared hooks and the shared
