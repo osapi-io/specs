@@ -282,6 +282,36 @@ reasons:
 - the ten-minute maximum
 - the agent stops
 
+### A request that does not wait
+
+A request with `no_wait=true` stops after `job.publish`, and the API answers 202
+with the job ID ([The API conventions](api.md#a-request-that-does-not-wait)).
+The job client does not start `job.collect`, and `controller.api.job_timeout`
+does not apply. The `pending-confirm` reconciler, not the wait, confirms a
+pending change.
+
+`osapi client job get --id <id>`, the job page of the UI and `Job.Get` of the
+SDK read the result. No host gets a `timeout` row. The job stays `submitted` or
+`processing` until the host answers. For one host, the API gives no 404 or 409.
+The job has the status of the host, such as `not_found`, with its cause.
+
+Each command of a behavior has `--no-wait`. With it, the command prints the job
+ID. The SDK has `client.NoWait()`, an option that each method of a behavior
+takes last. It also has `Job.Wait(ctx, id)`, which reads `Job.Get` each second
+until the job is final or `ctx` ends. The UI and osapi-orchestrator do not send
+`no_wait`.
+
+The audit entry has `response_code` 202 and the `job_id`, and no `steps`,
+because the job client collects no response. The request span has
+`osapi.no_wait` `true`. Its child `job.publish` is the parent of the
+`job.process` span of the agent, as for each job. A test of `dispatch.Run` reads
+the entry and the spans.
+
+The spec, `--help` and the page of each command show the `doc` of the field.
+`references/behaviors.md` of the `osapi` skill names `--no-wait --json` and
+links `features/platform/job-system.md` of the docs. `osapi sdk` lists `NoWait`
+and `Job.Wait`, and the `osapi-sdk` skill teaches them from it.
+
 ## What a caller gets back
 
 The result for each host has one of six statuses. The difference between them is
