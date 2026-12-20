@@ -100,6 +100,8 @@ takes its algorithm from the table, in place of its own choice:
 - `internal/pki/keypair.go`, the signing key (Ed25519 now)
 - `internal/pki/encryption.go`, the encryption key of an agent (P-256 now)
 - `internal/secret/seal/seal.go`, the seal of a job key (P-256 now)
+- `internal/controllerkey/follow.go`, the key of the controller that NATS takes
+  in `Follower.Take`, which accepts only an Ed25519 key now (`ErrKeySize`)
 - `internal/config/selfsigned.go`, the key of a self-signed certificate
 - `internal/natsauth` and `internal/natsjwt`, the nkeys
 
@@ -183,7 +185,11 @@ osapi keeps no compatibility. One release changes each key:
 1. Let the job queue empty. A record from before has no suite ID, so a reader
    refuses it, and a sealed value from before does not open.
 2. Upgrade the controller and the agents. Each process makes its new keys in
-   `{prefix}.skey` and `agent.kkey`, and removes its old key files.
+   `{prefix}.skey` and `agent.kkey`, and removes its old key files. NATS takes
+   the new `controller.pub` as it takes the first key
+   ([Who trusts whom](agent-join.md#who-trusts-whom)). `Follower.Take` reads the
+   suite ID of the key in place of its length, and refuses an ID that it does
+   not know.
 3. Admit each machine again, as in
    [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-x25519-key).
    On each host, delete `enrolled-controller.pub` and restart the agent. The
