@@ -17,6 +17,7 @@ work is done, and what the body holds:
 | ---- | ----------------------------------------------- | ------------------ |
 | 200  | The work is done.                               | The result         |
 | 201  | The work is done, and a new resource exists.    | The new resource   |
+| 202  | The job is sent, and the work is not done.      | The job            |
 | 204  | The work is done, and it has nothing to return. | None               |
 | 4xx  | The request is not correct, or not permitted.   | `{"error": "..."}` |
 | 5xx  | The controller failed, or a backend is not set. | `{"error": "..."}` |
@@ -24,22 +25,44 @@ work is done, and what the body holds:
 A 201 has a `Location` header. The header names the resource that the request
 created, such as `/api/job/7c9e6679-...` after a retry.
 
-### No operation answers 202
+### A request that does not wait
 
-A 202 tells the caller that the work is not done yet, and where to poll for it.
-Each osapi operation answers when its work is done. A node operation sends a
-job, waits for the agents, and returns their results. Thus no operation answers
-202\.
+A 202 tells the caller that the work is not done yet, and where to read it. An
+operation of a behavior answers 202 when its request has `no_wait=true`. The
+controller sends the job, and does not wait for the agents
+([The job system](job-system.md#a-request-that-does-not-wait)). The health and
+each operation on the state of the controller, such as a job or the audit log,
+have no `no_wait`.
 
-A mode that sends a job and does not wait is the correct place for 202. Its
-answer is the job ID, and its `Location` header is `/api/job/{id}`. osapi does
-not have this mode.
+The behavior generator adds `no_wait`, a boolean query parameter, to each
+method, next to the target. `no_wait` is in `reservedInputs` with `hostname` and
+`target`, so no input of a behavior can have the name. Its validator,
+`one_host`, refuses it when `_all` or a label names more than one host. It
+permits `_any`, and `_all` or a label of one host. The 400 starts with the
+field. The reason of `refuseManyHosts` names no kind of value: "the target \_all
+is 3 hosts, and the field is for one host". The job does not keep the hosts that
+a broadcast expects, so `job get` cannot tell that a host did not answer yet.
+Each other check of the request runs before the 202, so a refused request makes
+no job.
+
+The 202 body is the output of the method with no rows. `.Answers(202, ...)`
+gives the 202 the schema of the output, and the method returns
+`endpoint.Answer(202)`. Thus the body agrees with the spec, and the SDK
+`Collection` reads it with no change:
+
+```json
+{ "job_id": "550e8400-e29b-41d4-a716-446655440000", "results": [] }
+```
+
+The server sets `Location: /api/job/{job_id}` on the 202, and the generator
+declares the header on the 202 of the spec. `.Location` cannot make it, because
+it makes `/api/<group>/...`, and only on the success status.
 
 ### Node operations and controller operations
 
 An operation under `/api/node/{hostname}` runs on one host or on many hosts. It
 answers with the job ID and the result of each host, in `job_id` and `results`.
-Thus each node operation answers 200, for each verb:
+Thus each node operation that waits answers 200, for each verb:
 
 - A create is not 201. The request can go to many hosts, and an idempotent
   create changes nothing on a host that has the resource already. Each result
@@ -200,8 +223,8 @@ had an integer `code`, which repeated the status, and almost nothing set it.
 It fails when:
 
 - an operationId starts with a small letter
-- an operation answers 202
-- a 201 has no `Location` header
+- an operation outside `/api/node/{hostname}` answers 202
+- a 201 or a 202 has no `Location` header
 - a 4xx or a 5xx is not `ErrorResponse`, except the readiness probe
 - a delete of the controller does not answer 204
 - a list of the controller does not answer `items` and `total_items`
