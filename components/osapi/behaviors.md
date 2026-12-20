@@ -356,15 +356,16 @@ Name string `json:"name" validate:"required,max=253,dns_name,free_hostname"`
 ```
 
 The rules in this table also have a lookup. `one_host` gets it from
-`validation.RegisterOneHostValidator`, and the other three rules get it from
+`validation.RegisterOneHostValidator`, and the other four rules get it from
 `validation.RegisterLookup`:
 
-| Rule               | Field                                                        | Refuses                                                                                              |
-| ------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `one_host`         | the addresses and the MAC of `interface create` and `update` | a static address or a MAC address for a target of more than one host                                 |
-| `install_object`   | the object of `install update`                               | an object that is not osapi, or that is for a different system or CPU than a host of the target      |
-| `idle_components`  | the components of `install delete`                           | `nats` or `controller` while it runs on a host of the target                                         |
-| `schedule_command` | the object of `schedule create` and `update`                 | a raw object that is not one command that systemd can run, or is longer than 1 MiB, its longest line |
+| Rule               | Field                                                        | Refuses                                                                                                                  |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `one_host`         | the addresses and the MAC of `interface create` and `update` | a static address or a MAC address for a target of more than one host                                                     |
+| `install_object`   | the object of `install update`                               | an object that is not osapi, or that is for a different system or CPU than a host of the target                          |
+| `idle_components`  | the components of `install delete`                           | `nats` or `controller` while it runs on a host of the target                                                             |
+| `schedule_command` | the object of `schedule create` and `update`                 | a raw object that is not one command that systemd can run, or is longer than 1 MiB, its longest line                     |
+| `retry_job`        | the ID and the target of `job retry`                         | on the ID, a job with no operation data; on the target, a stored input that a rule of its method refuses for that target |
 
 Each rule reads the target of the same request. `free_hostname` passes a name
 that the host of the target has, because that host can keep it
@@ -376,8 +377,20 @@ gives its own reason, such as the host that runs `nats`, also when an input
 breaks two rules. The agent checks the input again with no lookup, and there the
 rule passes. When the lookup fails, the rule refuses the value, and the message
 says to try again. The caller gets no cause. The span has the cause. For each
-rule except `one_host`, the log of the controller also has it. A retry checks
-the stored input of its job with the same rules.
+rule except `one_host`, the log of the controller also has it.
+
+`retry_job` reads the job with the job client of the controller. On the target,
+it checks the stored input of the job with the rules of its method, for the
+target of the retry. The body of a retry has no `omitempty`, so the rule checks
+an empty body for `_any`. The rule passes these jobs, and the handler or the job
+client refuses them with the status after the colon:
+
+- a job that the token does not see: 404
+- a target outside the scope of the token, or an operation that the token cannot
+  send: 403
+- a job with sealed secrets: 409
+
+A rule on two fields keeps the reason of the field that it refuses.
 
 No input breaks such a rule alone. Thus `rule.RegisterLookup` declares it, and
 `behavior validate` asks for no `.Fails` of it.
