@@ -195,12 +195,15 @@ The agent does these steps one time, at its first start:
 
 6. The agent saves the key as `enrolled-controller.pub`, and the user and the
    server's certificate in `nats-join.json` (mode 0600), in `agent.pki.key_dir`.
-   It connects again with its own user. Each later start reads `nats-join.json`
-   and does not join again. The agent writes `nats-join.json` last.
+   It connects again with its own user. Each later start with the same
+   `agent.join` reads `nats-join.json` and does not join again. The file has the
+   SHA-256 of the join string, never the string. With a different `agent.join`,
+   the agent [joins again](#a-move-to-a-different-nats-server). The agent writes
+   `nats-join.json` last.
 
-   If a write fails, the agent removes the files that it wrote. It stops with a
-   message to join again with a new token. The controller has already taken the
-   use of the token.
+   If a write fails, the agent puts back each file as it was, so an earlier join
+   still works with its own string. It stops with a message to join again with a
+   new token. The controller has already taken the use of the token.
 
    The agent trusts the server through `nats-join-ca.pem`, which it writes from
    `nats-join.json` only when the file is not there.
@@ -405,11 +408,14 @@ that an older signed record has no effect:
   a higher one.
 
 NATS keeps the public key of the controller as `controller.pub` in
-`nats.server.key_dir`, with mode 0644. On one host, `osapi install` copies it
-from the key directory of the controller, after the controller makes it. The
-install waits up to a minute for the key. A controller that does not make its
-key in time fails the install with `ErrControllerNotReady`. The install copies
-the NATS files to the controller in the same way. On two hosts,
+`nats.server.key_dir`, with mode 0644. It reads the file every 10 seconds, and
+takes a new key with no restart. `controller.pub.trusted` has the fingerprint of
+the last key that it took, so each key has one audit entry. On one host,
+`osapi install` copies it from the key directory of the controller, after the
+controller makes it. The install waits up to a minute for the key. A controller
+that does not make its key in time fails the install with
+`ErrControllerNotReady`. The install copies the NATS files to the controller in
+the same way. On two hosts,
 [`osapi cluster apply`](reconcilers.md#nats-and-the-controller-on-two-hosts)
 copies them over SSH.
 
@@ -603,15 +609,16 @@ join of each agent:
 1. Set `controller.join.urls` to the new address of NATS. Make a join token with
    a use for each host and the labels of the hosts:
    `osapi controller join token create --uses <n> --labels <k=v>`.
-2. On each host, stop the agent.
-3. Remove `nats-join.json` from `agent.pki.key_dir`. Do not remove `agent.key`,
-   `agent.ekey` or `enrolled-controller.pub`.
-4. Set `agent.join` to the new join string, and start the agent.
+2. On each host, set `agent.join` to the new join string, and restart the agent.
 
-The agent finds no `nats-join.json`, so it joins with the new string and the
-keys that it has. The controller admits the machine again with those keys, and
-the token gives its labels. The agent writes its NATS user and the certificate
-of the new server again.
+The SHA-256 of the string is then not the one in `nats-join.json`. Thus the
+agent joins with the new string and the keys that it has, and logs it. The
+controller admits the machine again with those keys, and the token gives its
+labels. After the new join worked, the agent replaces the files of the earlier
+one. It also removes the next key of the controller and the serial of the NATS
+certificate, because the new controller can be a different one. A
+`nats-join.json` of an older build has no SHA-256. The agent uses that join, and
+adds the SHA-256 of the `agent.join` that it has then.
 
 A new certificate on the same address does not need a join. The
 [rotation](#a-rotation-of-the-nats-servers-certificate) gives it to each agent.
@@ -688,8 +695,9 @@ the NATS server of osapi compares the templates of the scoped signing keys in
 it signs the account and the credentials again with the same keys, before it
 reads `resolver.conf`. Thus no agent joins again. The update writes the audit
 entry `natsauth.update`, with the summary `type=operator templates`, and the
-span `nats.operator.update`. Restart the controller after that, for its new
-credentials. On a server that osapi does not run,
+span `nats.operator.update`. `osapi install` then copies the new credentials to
+the controller and restarts it ([The chain](install.md#the-chain)). With no
+install, restart the controller. On a server that osapi does not run,
 `osapi nats auth operator update` signs them again.
 
 In each setup, the NATS credential is not the identity of the agent. The
