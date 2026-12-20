@@ -81,6 +81,14 @@ second way is built for the agent.
   `ErrConfig` and each problem. Without `managed`, as for `osapi install`, the
   install writes a config only when the host has none.
 
+  With
+  [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts),
+  the second part also has `nats.server.url`, `nats.server.host` and
+  `controller.join.urls`. A new config has the NATS settings of one host with
+  the two roles. Thus, when the file of NATS or of the controller is not there,
+  the install refuses with `ErrConfig`. The next `osapi cluster apply` writes
+  the file.
+
   With `managed`, an edit of the file goes away at the next reconcile. Thus an
   edit goes in the spec. The keys obey the rules of a key of the spec, because
   `clusterspec.KeyProblems` is the one check of the route and of the install. A

@@ -331,8 +331,10 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   registration of the NATS server. After a person restored the store of NATS on
   a new machine, the spec has the machine ID of that machine, and the rule
   passes. `osapi cluster apply` reads that ID over SSH. A person who uses
-  `osapi client cluster update` writes it. While the registry has no NATS
-  server, the route answers 503.
+  `osapi client cluster update` writes it. With the two roles on two hosts, the
+  rule also refuses a new address of the host with `nats`. The handler reads the
+  registry before the rule, in the span `validate.cluster_servers`. While the
+  registry has no NATS server, the handler answers 503.
 - Each host has at most 5 labels, as an agent has.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
@@ -857,8 +859,11 @@ has SSH to the two hosts, so it carries between them what each one needs:
    file on the computer of the person. The install writes the credentials in
    `/var/lib/osapi/controller/nats-auth`, and the certificate as `nats-ca.pem`
    in `controller.pki.key_dir`. Then it installs the agent of that host.
-4. When NATS has no `controller.pub`, `apply` copies that file from the host of
-   the controller. NATS reads it within 10 seconds, with no restart.
+4. When the `controller.pub` of NATS is not there, or differs from that of the
+   controller, `apply` copies the file from the host of the controller. NATS
+   reads the file every 10 seconds, also when it has a key, and takes a new key
+   with no restart. Thus a NATS that missed a rotation of the key gets the key
+   again.
 
 The agent of the host with `nats` then joins as each other agent does. At the
 end, the host of NATS has `nats-auth`, the key of its certificate, the JetStream
@@ -876,12 +881,11 @@ controller when they changed. While a certificate rotates, step 2 also reads
 `nats.next.crt`, so `nats-ca.pem` has the two.
 
 A reconcile carries no credential. The config that it writes still names the
-copies of step 3. It also keeps the URL of NATS that the host has:
-`nats.server.url` and `nats.server.host`, or `controller.nats` and
-`controller.join.urls`. With no config on the host, the install refuses with
-`ErrConfig`, and the next `apply` writes it. A reconcile brings no new build to
-the two hosts, because only `apply` carries the new credentials. When the
-version differs, the error of the key says to run `osapi cluster apply`.
+copies of step 3. It also keeps the URL of NATS
+([The config from the cluster](configuration.md#the-config-from-the-cluster)). A
+reconcile brings no new build to the two hosts, because only `apply` carries the
+new credentials. When the version differs, the error of the key says to run
+`osapi cluster apply`.
 
 Neither role moves to a different host later, also when one host has the two.
 The route refuses the change, and `apply` refuses it before it changes a host:
@@ -889,15 +893,24 @@ The route refuses the change, and `apply` refuses it before it changes a host:
 - Before it connects, it compares the addresses of the two roles with the stored
   spec, which it reads with [the config of the CLI](#the-config-of-the-cli).
   When it cannot read the spec, such as at the first run, it continues.
-- After it connects, it looks for the units of NATS and of the controller. It
-  refuses a unit on a host that does not have the role in the file. It also
-  refuses when only the controller has a unit, or when NATS has a
-  `controller.pub` and the controller has no unit.
+- After it connects, it looks for the keys of the two roles: those of NATS in
+  `nats.server.key_dir`, and that of the controller in `controller.pki.key_dir`.
+  It refuses a key on a host that does not have the role in the file. It also
+  refuses when only the controller has its key, or when NATS has a
+  `controller.pub` and the controller has no key. `osapi uninstall` with no
+  `--purge` keeps the keys, so the next `apply` starts the same cluster again.
 
 The error names the host that has the role. It says that a different host needs
 a new cluster: `osapi cluster reset` with the old file, then
-`osapi cluster apply`. For a new address of the same host, write the address
-with `osapi client cluster update` first.
+`osapi cluster apply`. `reset` stops at a host that does not answer, and skips a
+host with no osapi. Thus, when a host is gone, the error says to put the new
+host in its place in the old file before the `reset`.
+
+With the roles on two hosts, the host with `nats` keeps its address. The configs
+of the two roles, the certificate of NATS and the join of each agent name it.
+The error for a new address also says that it needs a new cluster. The host with
+`controller` can get a new address, also when it has the two roles. Write that
+address with `osapi client cluster update` before the `apply`.
 
 Step 3 writes the local audit entry `natsauth.copy` when a file changed, with
 the fingerprints of the credentials and the certificate. NATS writes
@@ -981,10 +994,11 @@ its first start, and refuse the next one. Before the first `apply`:
   `nats.server.tls.key_file`, as `config` has them. The user `osapi-nats` can
   read the key.
 - `/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
-  certificate names. The certificate also names the host of `url` in the cluster
-  file, because the agents dial that host. For a CA that the system does not
-  trust, this file has `controller.nats.tls.ca_file` too. `config` refuses these
-  keys, and the reconciler keeps those of the host.
+  certificate names. The certificate also names the host that the agents dial,
+  which is the host of `url` in the cluster file. With the two roles on two
+  hosts, the agents dial the address of the host with `nats`. For a CA that the
+  system does not trust, this file has `controller.nats.tls.ca_file` too.
+  `config` refuses these keys, and the reconciler keeps those of the host.
 
 A new host has no config of the agent before the first `apply`. `apply` gives no
 join token to a host that has `/etc/osapi/osapi.yaml`. The install refuses a
@@ -1001,8 +1015,9 @@ key of the cluster file, and `osapi config list` has
 `references/components.md`, which tells how the components run together or
 apart. The reference gives their `--json` use and links their docs pages. It
 also shows a file with two hosts. It says that each host must reach port 4222 of
-NATS, and that the two roles do not move. The test of osapi-io/osapi#1473 fails
-a command group that no skill names.
+NATS, and that the two roles do not move. It says to use a DNS name for the host
+with `nats` when the address of that host can change. The test of
+osapi-io/osapi#1473 fails a command group that no skill names.
 
 ## Which loops move
 
@@ -1107,9 +1122,8 @@ error of the connection, and `nats-client` only logs it. Thus `nats-client` gets
 a method that gives the refusal of a subject since its last subscribe. The
 reconcile takes a refusal as an error.
 
-`controller-key-requests` and `agent-enroll` keep their subscriptions in the
-same way. `agent-enroll` subscribes before it sends the request, so the answer
-finds the subscription.
+`agent-enroll` keeps its subscription in the same way. It subscribes before it
+sends the request, so the answer finds the subscription.
 
 #### The framework in an agent and in NATS
 
