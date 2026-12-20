@@ -175,7 +175,8 @@ Thus such an agent cannot connect. The refusal, `ErrConfigNoJoin`, tells the
 admin to do one of two things:
 
 - set `agent.join` to a NATS join string of `osapi controller join token create`
-- give the agent a `ca_file` and an auth of its own that it can read
+- give the agent an auth of its own that it can read, and a `fingerprint` or a
+  `ca_file` that it can read
 
 The install never writes such a config. For an agent with no config, `--join` is
 a NATS join string. The install refuses a different join string, such as the
@@ -222,6 +223,11 @@ base of the install on two hosts (osapi-io/osapi#1991).
   inside a guard refuses the sync of a directory that `atomicfile` makes.
   `semodule` and `apparmor_parser` run in the step. The host of the broker keeps
   no state, so the chain takes the local state of `osapi install`.
+- A `delete` that names `agent` removes the units of the broker, and the broker
+  runs the step. The stop of its service would stop the step. Thus the step
+  starts a timer of systemd, and gives its result. Five seconds later the timer
+  runs the uninstall of the same components, in a unit of its own. This part is
+  not built (osapi-io/osapi#1956).
 - It adds a role, `nats` or `controller`, to a host that runs an agent, and it
   upgrades the components of a host. It cannot put the first agent on a host,
   because a host with no agent has no path for a job. That agent comes from
