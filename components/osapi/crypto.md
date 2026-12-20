@@ -180,8 +180,19 @@ of the actor `system`. The entry has the name and the algorithm of the key, and
 the span is `pki.key.create`. The entry and the span do not have the key. A
 signature and a seal change no state, so they run in the spans that they run in
 now. `osapi pki key list` and the report name the new algorithms, with
-`approved` and `only_mode`, and the report gives the module version. No command
-changes, so no skill reference changes.
+`approved` and `only_mode`, and the report gives the module version.
+
+The join request of the API changes for its callers. In
+`internal/controller/endpoints/agent/types.go`, `public_key`, `encryption_key`
+and `signature` have a `max` of 128, 128 and 256 characters now. The hybrid
+signing key is 2,648 characters in base64, the MLKEM768-P256 key is 1,667 in
+base64url, and the hybrid signature is 4,500 in base64. Thus the validators
+`suite_signing_key`, `suite_encryption_key` and `suite_signature` replace each
+`max`. Each reads the suite ID. It refuses an ID that the table does not have,
+and a length that is not the length of its suite. The doc string of each field,
+and of `controller_public_key` in the reply, names the suite in place of Ed25519
+or P-256. The OpenAPI spec and the `internal/apicontract` golden file change
+with them. No command or path changes, so no skill reference changes.
 
 ### A later change of an algorithm
 
