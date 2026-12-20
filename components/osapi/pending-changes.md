@@ -420,12 +420,14 @@ example, `net.ipv6.conf.all.forwarding = 1` makes the kernel ignore router
 advertisements. Then the IPv6 default route that the host learned from them
 expires. sysctl does not make such a write pending.
 
-`create` and `update` refuse only the keys that can cut the host off. The table
-gives the keys under `net.ipv4.conf.<interface>.` and
-`net.ipv6.conf.<interface>.`. The interface can also be `all` or `default`.
-`net.ipv4.ip_default_ttl` is the one key outside those paths. It sets the hop
-limit of IPv4 packets, as `hop_limit` does for IPv6. A value of `1` stops each
-packet at the first router.
+`create` and `update` set a key that can cut the host off only when the request
+has `allow_disruptive`, which is `--allow-disruptive` in the CLI. An admin can
+set each key through osapi, as with other tools of configuration management. The
+flag shows that the admin knows the risk. The table gives the keys under
+`net.ipv4.conf.<interface>.` and `net.ipv6.conf.<interface>.`. The interface can
+also be `all` or `default`. `net.ipv4.ip_default_ttl` is the one key outside
+those paths. It sets the hop limit of IPv4 packets, as `hop_limit` does for
+IPv6. A value of `1` stops each packet at the first router.
 
 | The key changes                | Keys                                                                              |
 | ------------------------------ | --------------------------------------------------------------------------------- |
@@ -434,34 +436,41 @@ packet at the first router.
 | the hop limit of its packets   | `hop_limit`                                                                       |
 | how other hosts reach it       | `rp_filter`, each `arp_*` key                                                     |
 
-`create` and `update` allow each other key under `net.`, such as the tuning keys
-under `net.core.` and `net.ipv4.tcp_`. A tuning key changes no address and no
-route of the host. The rule `sysctl_network` on the `key` field makes the check.
-Thus the API refuses the request with a 400 and queues no job. The message of
-the rule tells the user what to do:
+`create` and `update` allow each other key under `net.` with no flag, such as
+the tuning keys under `net.core.` and `net.ipv4.tcp_`. A tuning key changes no
+address and no route of the host. The rule `sysctl_network` on the `key` field
+makes the check. It lets a key of the table through when the request has
+`allow_disruptive`. Without the flag, the API refuses the request with a 400 and
+queues no job. The message of the rule tells the user why, and what to do:
 
 ```text
-is a network parameter that can cut the host off from osapi: set it on the host by hand
+is a network parameter that can cut the host off from osapi: set allow_disruptive (--allow-disruptive) to write it
 ```
 
 The code of the rule, in `internal/validation` of osapi, has the list of record.
-The docs page of sysctl names the same keys and shows the refusal. A refused
-write changes nothing. Its request has an audit entry with the code 400 and no
-job, and the span of the request is its only span. A reboot has nothing to undo.
+The docs page of sysctl names the same keys, and shows the refusal and the flag.
+A refused write changes nothing. Its request has an audit entry with the code
+400 and no job, and the span of the request is its only span. A reboot has
+nothing to undo. A write with the flag has its job and its spans, as each write
+has. The `request_summary` of its audit entry has `allow_disruptive: true`. Thus
+the audit log shows who set a key that can cut the host off.
 
-`delete` does not refuse such a key. It sets no new value: its `apply` step puts
-back the value that the host had before osapi set the key. The privileged steps
-do not make the check, because it keeps osapi in contact with the host and does
-not limit root.
+`delete` needs no flag for such a key. It sets no new value: its `apply` step
+puts back the value that the host had before osapi set the key. The privileged
+steps do not make the check, because it keeps osapi in contact with the host and
+does not limit root.
 
 The rescue path does not fit sysctl. It puts the files back and loads them
 again. But a removal of the conf file of a new key does not set the value of the
 kernel back ([sysctl](built-in-behaviors.md#sysctl)). A pending write needs a
 rescue step that sets the value of the `# Before:` line. It also needs the hold
 of a pending path and the rescue calls, which netconfig has and sysctl does not.
+An automatic undo of such a write, as netplan has, is a later step, after the
+scope freeze.
 
-To set such a key, use root and a different way into the host, such as a
-console. Keep the old value, and start a timer that puts it back:
+Until then, osapi does not put the old value back when the host stops answering.
+To set such a key with a timed undo, use root and a different way into the host,
+such as a console. Keep the old value, and start a timer that puts it back:
 
 ```sh
 key=net.ipv6.conf.all.forwarding
