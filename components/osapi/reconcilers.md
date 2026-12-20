@@ -860,9 +860,9 @@ is not in the registry until it starts, such as after the reconcile of the
 `apply` before. A different 4xx ends the read at once.
 
 The client of the controller is the SDK, on the computer that runs `apply`. It
-has the URL of the file and the admin token that `apply` makes. For an `https`
-URL, it trusts only one certificate. The host of the controller reports its
-fingerprint with `osapi pki cert get --name api --json` over SSH, which
+has the URL of the file and the admin token that `apply` makes or keeps. For an
+`https` URL, it trusts only one certificate. The host of the controller reports
+its fingerprint with `osapi pki cert get --name api --json` over SSH, which
 `known_hosts` checks. Thus a self-signed controller works, and the computer of
 the person needs no CA file. A different certificate stops the run, and so does
 a 4xx other than that 404.

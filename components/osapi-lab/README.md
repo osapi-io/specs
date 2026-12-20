@@ -400,41 +400,42 @@ the run restarts NATS and the controller after a renewal. Let's Encrypt signs at
 most five certificates for one name in a week, so do not repeat
 `just rebuild hub-1`.
 
-osapi has no setting for Tailscale. It takes the paths in `config` of the
-cluster file:
+osapi has no setting for Tailscale. It takes the paths of the certificate of the
+API in `config` of the cluster file:
 
 ```yaml
 config:
   nats:
-    nats.server.tls.cert_file: /run/credentials/osapi-nats.service/tls.crt
-    nats.server.tls.key_file: /run/credentials/osapi-nats.service/tls.key
     nats.kv.ttl: 24h
   controller:
     controller.api.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
     controller.api.tls.key_file: /run/credentials/osapi-controller.service/tls.key
     controller.pki.delete_after: 24h
     nats.kv.ttl: 24h
-    nats.server.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
-    nats.server.tls.key_file: /run/credentials/osapi-controller.service/tls.key
 ```
 
-The controller tells from its own config if NATS serves a certificate of the
-operator. Thus its config names the certificate too. `nats.kv.ttl` keeps a job
-on the Jobs page for as long as the stream keeps it (osapi-io/osapi#1096).
+`nats.kv.ttl` keeps a job on the Jobs page for as long as the stream keeps it
+(osapi-io/osapi#1096).
 
 `cluster apply` puts `config` in the Cluster spec. Without it, the Cluster
 reconciler removes these keys when it writes the configs again
 ([The config from the cluster](../osapi/configuration.md#the-config-from-the-cluster)).
-NATS then serves a self-signed certificate, and each agent refuses it.
 
+The certificate of NATS is not in `config`, which refuses each key of
+`nats.server.tls`
+([The config in the cluster file](../osapi/reconcilers.md#the-config-in-the-cluster-file)).
 NATS needs the certificate at its first start, before there is a spec. So for a
 new `hub-1`, the run writes `/etc/osapi/nats.yaml` and
 `/etc/osapi/controller.yaml`, and the install keeps them
 ([A second run](../osapi/install.md#a-second-run)). They have what the install
-writes, the tracing and the keys of `config`. `controller.nats.urls` has the
-tailnet name, because the certificate does not name `localhost`. The reconciler
-keeps that key. The two files have the form that the reconciler writes. Thus its
-first run changes nothing, and does not restart NATS.
+writes, the tracing and the keys of `config`. They also have
+`nats.server.tls.cert_file` and `nats.server.tls.key_file`, with the paths of
+the credentials of their unit. The controller tells from its own config if NATS
+serves a certificate of the operator. Thus its file names the certificate too.
+`controller.nats.urls` has the tailnet name, because the certificate does not
+name `localhost`. The reconciler keeps these three keys. The two files have the
+form that the reconciler writes. Thus its first run changes nothing, and does
+not restart NATS.
 
 ## How a build reaches the fleet
 
@@ -621,14 +622,12 @@ hosts:
    tailnet name. It reads only `~/.ssh/known_hosts`. So the run sets `HOME` to a
    directory of `.lab`, and writes there the host keys that it read through the
    hub.
-2. The command writes the URL, the pin of the certificate and a new admin token
-   to `.lab/config/osapi.yaml`, with mode 0600. The run does not print the
-   token.
+2. The command writes the URL, the pin of the certificate and an admin token to
+   `.lab/config/osapi.yaml`, with mode 0600. The run does not print the token.
 3. The run waits until the Cluster reconciler did each host, because the
    reconciler can restart NATS and the controller.
 
-For a new build, the command also signs the permissions of NATS again
-(osapi-io/osapi-lab#94). The run skips the apply when all of these are true:
+The run skips the apply when all of these are true:
 
 - The agent of each VM, and NATS and the controller of `hub-1`, have the build.
 - The cluster file is the same as at the last apply, and that apply succeeded.
@@ -1114,8 +1113,8 @@ has its files in `/var/lib/osapi/controller/nats-auth`. The keys stay on
 makes new ones.
 
 The permissions of each role are in the account JWT and the credentials files.
-Thus a build that adds a subject does not reach the lab by itself. NATS signs
-the auth again when it starts on a new build, with the same keys
+NATS signs them again when it starts on a new build, with the same keys. Thus a
+build that adds a subject needs no other step
 ([The NATS permissions of a new build](../osapi/reconcilers.md#the-nats-permissions-of-a-new-build)).
 
 When the lab revokes, rejects or deletes a VM, the controller cuts the VM's NATS
