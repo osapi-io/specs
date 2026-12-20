@@ -946,10 +946,15 @@ test that fails, in place of the complete suite:
 LAB_INT_RUN=TestBehaviorSmokeSuite/TestWrites/hostname_update just int ubuntu-1 debian-1
 ```
 
-Each run writes `.lab/int/<vm>-<client>.log`. `LAB_INT_DIR` names a different
-directory for the logs, so that osapi-mcp keeps the logs of each of its runs.
-The lab has no recipe of its own for this: `just go-unit-int` in osapi is the
-one entry point.
+`go test` passes when the pattern matches no test. `just int` reports that run
+as failed, and prints the line `[no tests to run]` of its log.
+
+Each run writes `.lab/int/<vm>-<client>.log`. At its start, `just int` removes
+the logs of the last run for its VMs. It then makes an empty log for each client
+that it runs. Thus each log of those VMs is of this run. `LAB_INT_DIR` names a
+different directory for the logs, so that osapi-mcp keeps the logs of each of
+its runs. The lab has no recipe of its own for this: `just go-unit-int` in osapi
+is the one entry point.
 
 **The VMs run at the same time.** A full pass in sequence takes some hours. Each
 VM is a different target, so `just int` starts one chain for each VM in the
