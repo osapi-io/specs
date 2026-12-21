@@ -81,6 +81,7 @@ ansible/
     lab.yml                 each workflow: a mode, the VMs and the parts of the run
     list, logs, teardown    read the lab, or remove it from the hub
     vm-check                checks each VM, as `just int` does after its suites
+    join-test               joins a new VM at its first boot, then removes it
     build, client           the build and the configs of this machine alone
     lock, unlock            the lock, which each other playbook takes
     mcp, firewall-sudoers   osapi-mcp on this machine, and its sudoers file
@@ -101,6 +102,7 @@ ansible/
     fleet_ready             waits until each agent is Ready, and a new process after a restart
     vm_check                checks a VM for a fault that its agent does not show
     nats_consumers          checks that each running agent has its consumers
+    join_test               a new VM that joins at its first boot with cloud-init
     packer                  builds a Packer template on a host      (generic)
     tart_vm                 one Tart VM: clone, launchd, stop, start (generic)
     tart_base               a local base image from a disk image    (generic)
@@ -142,17 +144,18 @@ directly. The version on the path is the version that somebody installed. The
 same module gives `ansible-lint`, `ansible-fmt` and `ansible-test`, which
 `just test` runs.
 
-| Recipe          | Mode      | Does                                                         |
-| --------------- | --------- | ------------------------------------------------------------ |
-| `just deploy`   | `deploy`  | Bake each image that changed, replace its VM, update osapi   |
-| `just bump`     | `bump`    | Put a new build on each VM; bake no image                    |
-| `just rebuild`  | `rebuild` | Bake each image again and replace each VM but `controller-1` |
-| `just restart`  | `restart` | Restart each process; no build and no copy                   |
-| `just stop`     | `stop`    | Stop each process and VM, so that launchd does not start it  |
-| `just start`    | `start`   | Start what `stop` stopped                                    |
-| `just list`     |           | Every VM, its image and its osapi build; changes none        |
-| `just ssh vm`   |           | Refresh `.lab/ssh/config`, then `ssh -F` through it          |
-| `just teardown` |           | Remove the lab from the hub                                  |
+| Recipe           | Mode      | Does                                                         |
+| ---------------- | --------- | ------------------------------------------------------------ |
+| `just deploy`    | `deploy`  | Bake each image that changed, replace its VM, update osapi   |
+| `just bump`      | `bump`    | Put a new build on each VM; bake no image                    |
+| `just rebuild`   | `rebuild` | Bake each image again and replace each VM but `controller-1` |
+| `just restart`   | `restart` | Restart each process; no build and no copy                   |
+| `just stop`      | `stop`    | Stop each process and VM, so that launchd does not start it  |
+| `just start`     | `start`   | Start what `stop` stopped                                    |
+| `just list`      |           | Every VM, its image and its osapi build; changes none        |
+| `just ssh vm`    |           | Refresh `.lab/ssh/config`, then `ssh -F` through it          |
+| `just join-test` |           | Join a new VM at its first boot, then remove it              |
+| `just teardown`  |           | Remove the lab from the hub                                  |
 
 Each recipe with a mode runs `playbooks/lab.yml`. The recipe gives it three
 things:
@@ -490,9 +493,15 @@ files. An OS whose fingerprint did not change is not built again.
   Each image gets its bake and its two records in turn (`tasks/bake.yml`). Thus
   a bake that fails leaves each image before it baked and recorded, and each
   image after it as it was. A run on each VM deletes the images from other
-  builds, except an image that a build recorded in the last hour. A run on some
-  VMs deletes none, because the other VMs run from theirs. It does not bake an
-  image for a VM that upgrades in place while that VM exists.
+  builds (`tasks/prune.yml`). It keeps the image that each VM on the hub was
+  cloned from. `~/.osapi-lab/vms/<vm>.source` names that image. A deploy back to
+  that build clones the VM from it again. On 20 December 2026 a deploy of a
+  different build deleted the six images that the VMs ran. The deploy back baked
+  four of them again. It also keeps an image that a build recorded in the last
+  hour. After the deletes, it lists the images again, and fails when an image
+  that a VM uses is gone. A run on some VMs deletes none, because the other VMs
+  run from theirs. It does not bake an image for a VM that upgrades in place
+  while that VM exists.
 
 - **`lab_vm`** clones a VM again when its image changed. Before that, it deletes
   the admission of the VM and logs the VM out of the tailnet. It clones a VM
@@ -1158,6 +1167,63 @@ from `controller-1` over SSH, and deletes the copy when the command ends. The
 CLI reads the lab's streams, buckets and consumers. It cannot delete a consumer,
 and it has no system user, so the server-wide reports of `nats server` do not
 work.
+
+### The join at the first boot
+
+`just join-test` joins a new VM as
+[Join a machine with no SSH](../osapi/agent-join.md#join-a-machine-with-no-ssh)
+tells. At the first boot, cloud-init runs the install script with a join string.
+Nothing connects to the VM to install osapi. The VMs of the lab do not show this
+path, because `osapi cluster apply` installs each of them over SSH.
+`playbooks/join-test.yml` takes the lock, and the `join_test` role does the run
+on the hub. Run it in a lab session after a deploy:
+
+```sh
+just lab-session join-test "just join-test"
+```
+
+The role first checks for `img-ubuntu-1-<tag>`, the image of `ubuntu-1` of the
+last build, and for a running `controller-1`. When one is missing, it stops and
+tells you to deploy. Then it does these steps:
+
+1. It deletes each admission record with the hostname `join-test`, in each
+   state. A VM of an earlier run that stopped before its end holds that
+   hostname. The controller refuses a join with the hostname of an admitted
+   machine.
+2. It makes a join token on `controller-1`, with one use, an expiry of 15
+   minutes and the label `group=join-test`.
+3. It clones `lab-join-test` from `img-ubuntu-1-<tag>`.
+4. It boots the VM one time with no seed. The base images of Cirrus Labs have
+   `/etc/cloud/cloud.cfg.d/99_cirruslabs.cfg`, which sets
+   `datasource_list: [None]`, so cloud-init ignores a seed. The role removes the
+   file and runs `cloud-init clean --machine-id`. Thus the next boot is the
+   first boot of a new machine, with a new machine ID. Then it stops the VM.
+5. It boots the VM with a NoCloud seed, an ISO with the label `cidata`. The seed
+   has the cloud-config of the guide, the linux build of `.lab/bin`, and
+   `install.sh` of the osapi checkout. The lines of `runcmd` mount the seed and
+   give its files the names of a release. The script reads them through
+   `OSAPI_INSTALL_TEST_URL=file:///run/osapi-release`, not from GitHub. The ISO
+   of `hdiutil makehybrid -joliet` drops the dots of a file name, so the files
+   of the seed have none: `osapi`, `checksums` and `install`.
+6. After the reset, the VM asks DHCP with a different client ID, and the lease
+   of the hub does not name its MAC address. Thus the role removes the address
+   of the first boot from the ARP table of the hub. Tart then finds the new
+   address with `tart ip --resolver arp`.
+7. The `tailnet` role joins the VM to the tailnet over SSH, as it joins each VM.
+   The join string names NATS by its name on the tailnet. The auth key is not in
+   the user data, because other people and processes can read the user data.
+8. The run waits until `osapi client agent list` shows the machine ID of the VM
+   as `Ready`. It passes when the agent has the hostname `join-test` of the meta
+   data and the label of the token.
+
+The `always` part of the block logs the VM out of the tailnet, deletes the VM
+and the seed, and revokes the token. Then it deletes each admission record with
+the hostname `join-test` or the machine ID of the VM, in each state. `lab_vm`
+does the same for a VM that it clones again. A revoke keeps a record of the
+machine, so each run would add one. A task on the VM that cannot connect skips
+the `always` part. Thus the block has `ignore_unreachable`, and a later step
+fails in place of that task. Each boot is an async task with a limit of 30
+minutes. Thus a run that stops before its end does not leave a VM that runs.
 
 ## What will surprise you
 
