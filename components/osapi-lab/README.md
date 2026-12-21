@@ -490,9 +490,15 @@ files. An OS whose fingerprint did not change is not built again.
   Each image gets its bake and its two records in turn (`tasks/bake.yml`). Thus
   a bake that fails leaves each image before it baked and recorded, and each
   image after it as it was. A run on each VM deletes the images from other
-  builds, except an image that a build recorded in the last hour. A run on some
-  VMs deletes none, because the other VMs run from theirs. It does not bake an
-  image for a VM that upgrades in place while that VM exists.
+  builds (`tasks/prune.yml`). It keeps the image that each VM on the hub was
+  cloned from. `~/.osapi-lab/vms/<vm>.source` names that image. A deploy back to
+  that build clones the VM from it again. On 20 December 2026 a deploy of a
+  different build deleted the six images that the VMs ran. The deploy back baked
+  four of them again. It also keeps an image that a build recorded in the last
+  hour. After the deletes, it lists the images again, and fails when an image
+  that a VM uses is gone. A run on some VMs deletes none, because the other VMs
+  run from theirs. It does not bake an image for a VM that upgrades in place
+  while that VM exists.
 
 - **`lab_vm`** clones a VM again when its image changed. Before that, it deletes
   the admission of the VM and logs the VM out of the tailnet. It clones a VM
