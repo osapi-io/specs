@@ -597,8 +597,7 @@ black card, and the token of a card title is `text-card-title`. The type-scale
 test also fails on a `--text-*` token whose name is a `--color-*` token.
 
 Before this scale, the text was 12px, a section heading 14px, and a detail or a
-mark 10px. On 20 December 2026 the dashboard of the lab had 210 text elements at
-12px and 32 at 10px. The owner found the text and the headings too small.
+mark 10px. The owner found the text and the headings too small.
 
 ### What a control looks like at rest
 
