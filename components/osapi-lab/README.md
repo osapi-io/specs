@@ -1182,44 +1182,48 @@ on the hub. Run it in a lab session after a deploy:
 just lab-session join-test "just join-test"
 ```
 
-The role does these steps:
+The role first checks for `img-ubuntu-1-<tag>`, the image of `ubuntu-1` of the
+last build, and for a running `controller-1`. When one is missing, it stops and
+tells you to deploy. Then it does these steps:
 
-1. It clones `lab-join-test` from `img-ubuntu-1-<tag>`, the image of the last
-   build. When the hub has no such image, or `controller-1` does not run, the
-   run stops and tells you to deploy.
-2. It boots the VM one time with no seed. The base images of Cirrus Labs have
+1. It deletes each admission record with the hostname `join-test`, in each
+   state. A VM of an earlier run that stopped before its end holds that
+   hostname. The controller refuses a join with the hostname of an admitted
+   machine.
+2. It makes a join token on `controller-1`, with one use, an expiry of 15
+   minutes and the label `group=join-test`.
+3. It clones `lab-join-test` from `img-ubuntu-1-<tag>`.
+4. It boots the VM one time with no seed. The base images of Cirrus Labs have
    `/etc/cloud/cloud.cfg.d/99_cirruslabs.cfg`, which sets
    `datasource_list: [None]`, so cloud-init ignores a seed. The role removes the
    file and runs `cloud-init clean --machine-id`. Thus the next boot is the
    first boot of a new machine, with a new machine ID. Then it stops the VM.
-3. It makes a join token on `controller-1`, with one use, an expiry of 15
-   minutes and the label `group=join-test`.
-4. It boots the VM with a NoCloud seed, an ISO with the label `cidata`. The seed
+5. It boots the VM with a NoCloud seed, an ISO with the label `cidata`. The seed
    has the cloud-config of the guide, the linux build of `.lab/bin`, and
    `install.sh` of the osapi checkout. The lines of `runcmd` mount the seed and
    give its files the names of a release. The script reads them through
    `OSAPI_INSTALL_TEST_URL=file:///run/osapi-release`, not from GitHub. The ISO
    of `hdiutil makehybrid -joliet` drops the dots of a file name, so the files
    of the seed have none: `osapi`, `checksums` and `install`.
-5. After the reset, the VM asks DHCP with a different client ID, and the lease
+6. After the reset, the VM asks DHCP with a different client ID, and the lease
    of the hub does not name its MAC address. Thus the role removes the address
    of the first boot from the ARP table of the hub. Tart then finds the new
    address with `tart ip --resolver arp`.
-6. The `tailnet` role joins the VM to the tailnet over SSH, as it joins each VM.
+7. The `tailnet` role joins the VM to the tailnet over SSH, as it joins each VM.
    The join string names NATS by its name on the tailnet. The auth key is not in
    the user data, because other people and processes can read the user data.
-7. The run waits until `osapi client agent list` shows the machine ID of the VM
+8. The run waits until `osapi client agent list` shows the machine ID of the VM
    as `Ready`. It passes when the agent has the hostname `join-test` of the meta
    data and the label of the token.
 
 The `always` part of the block logs the VM out of the tailnet, deletes the VM
-and the seed, and revokes the token. It revokes the admission of each admitted
-machine with the hostname `join-test` or the machine ID of the VM. Thus the run
-also revokes the VM of an earlier run that stopped before its end. A task on the
-VM that cannot connect skips the `always` part. Thus the block has
-`ignore_unreachable`, and a later step fails in place of that task. Each boot is
-an async task with a limit of 30 minutes. Thus a run that stops before its end
-does not leave a VM that runs.
+and the seed, and revokes the token. Then it deletes each admission record with
+the hostname `join-test` or the machine ID of the VM, in each state. `lab_vm`
+does the same for a VM that it clones again. A revoke keeps a record of the
+machine, so each run would add one. A task on the VM that cannot connect skips
+the `always` part. Thus the block has `ignore_unreachable`, and a later step
+fails in place of that task. Each boot is an async task with a limit of 30
+minutes. Thus a run that stops before its end does not leave a VM that runs.
 
 ## What will surprise you
 
