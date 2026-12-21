@@ -76,9 +76,13 @@ a value that is not a string as compact JSON. Today `lookupFact` gives
 
 A failed built-in collector keeps the last facts. A failed extension does not
 stop the built-in facts. Its name is not in `facts`, and the agent logs a
-warning with the name and the error. `gohai.New` refuses an extension that
-breaks a rule of registration, such as two extensions with one name. The agent
-stops its start with that error. The agent runs gohai as the user `osapi`
+warning with the name and the error. The agent also leaves out a fact over 64
+KiB, with the same warning. `writeFacts` puts all the facts of a host in one
+entry of the facts bucket. A large fact would take that entry over the NATS
+payload limit of 1 MiB. Then each write would fail, and the facts of the host
+would go away after the TTL of 5m. `gohai.New` refuses an extension that breaks
+a rule of registration, such as two extensions with one name. The agent stops
+its start with that error. The agent runs gohai as the user `osapi`
 ([Least privilege](least-privilege.md)). Thus an extension with
 `collector.Privileged` gives the fact of a run that is not root.
 
@@ -148,10 +152,11 @@ entry. It makes a span `xbuild.build` with each `--with`. A child span
 builder a runner that makes them.
 
 The fact of an extension is part of each run of `agent-facts`: its span
-`reconciler.reconcile`, and the `kv.put` of the facts. A failed extension is an
-event on that span, with its name and its error. The agent writes no audit
-entry, because an agent host keeps no audit log. The copy and the upload of the
-build have the entries and the spans of `osapi cluster apply`.
+`reconciler.reconcile`, and the `kv.put` of the facts. A failed extension, or a
+fact over 64 KiB, is an event on that span, with its name and its error. The
+agent writes no audit entry, because an agent host keeps no audit log. The copy
+and the upload of the build have the entries and the spans of
+`osapi cluster apply`.
 
 ## What a user learns without the source
 
