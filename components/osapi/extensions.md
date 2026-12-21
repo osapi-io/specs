@@ -59,8 +59,11 @@ binaries and reads no fact.
 The agent collects each extension that `gohai.Extensions` gives, with the
 built-in `factCollectors` (`internal/agent/facts.go`). It names each one in
 `gohai.WithCollectors`, also one with `collector.OptIn()`, because the build
-selected it. `factsFromGohai` puts the fact of each extension, from
-`Facts.Fact`, in `facts` of `job.FactsRegistration`, under its name:
+selected it. `factsFromGohai` decodes `Facts.JSON()`, which has the fact of each
+extension under its name. It puts the value of each `Name()` of an extension in
+`facts` of `job.FactsRegistration`. It does not use `Facts.Fact`, because that
+takes a `collector.Key`, and the `collector.Extension` that `gohai.Extensions`
+gives has only its name:
 
 ```json
 { "architecture": "x86_64", "facts": { "acme.raid": { "disks": 2 } } }
