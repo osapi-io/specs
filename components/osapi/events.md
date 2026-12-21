@@ -20,10 +20,15 @@ that changes state, and each of these records already has that writer.
 | `system`     | the audit log                                             | an entry that no request made                       | none                      |
 
 The `agent` events are the timeline that the page of an agent shows. The agent
-writes most of them: `started`, `stopped`, a drain, `cordoned` and a condition.
-It also writes a change of its hostname, its address, its OS or its labels. The
-controller writes `enrollment_requested`, `admitted`, `rejected`, `revoked`,
-`deleted` and `refused`.
+writes most of them: `started`, `stopped`, `cordoned`, `config_applied`, a
+condition, and a change of its address, its OS or its labels. The controller
+writes `hostname_changed`, `enrollment_requested`, `admitted`, `rejected`,
+`revoked`, `deleted` and `refused`.
+
+A drain is two events. The controller writes `drain` with the message
+`Drain initiated via API` when the request comes. The agent writes `drain` with
+`Drain initiated` when it stops taking jobs. An undrain is two events too:
+`Undrain initiated via API` and `Resumed accepting jobs`.
 
 The `system` events are the
 [changes with no request](audit.md#changes-with-no-request), the entries with an
