@@ -22,14 +22,14 @@ published. For a private module, set `GOPRIVATE`, such as
 `GOPRIVATE=github.com/acme/*`. The go command then gets the module from git,
 with the credentials of git, and not through the proxy or the checksum database.
 
-xbuild writes a `main.go` that runs the `main` of osapi and blank-imports each
-package, whose `init` calls `gohai.Register`. It writes a `go.mod` for the
-module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and `go build` with
-the `go` command on `PATH`. The runner that osapi gives the builder sets
-`CGO_ENABLED=0`, as for a release, because the builder of gohai sets no
-environment. `GOOS`, `GOARCH` and `GOFIPS140` of the environment select the
-platform and the FIPS build. The output is one binary on this computer. `--dir`
-keeps the source of a build that failed.
+xbuild writes a `main.go` that runs the `main` of osapi, and an `extensions.go`
+that blank-imports each package, whose `init` calls `gohai.Register`. It writes
+a `go.mod` for the module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and
+`go build` with the `go` command on `PATH`. The runner that osapi gives the
+builder sets `CGO_ENABLED=0`, as for a release, because the builder of gohai
+sets no environment. `GOOS`, `GOARCH` and `GOFIPS140` of the environment select
+the platform and the FIPS build. The output is one binary on this computer.
+`--dir` keeps the source of a build that failed.
 
 The binary builds from the version of the osapi that runs xbuild. Its gohai is
 the newest that osapi or an extension requires. The command refuses with no
@@ -46,9 +46,9 @@ prints the path, the SHA-256, each `--with`, and whether the binary has the UI.
 
 ### The builder is gohai's
 
-gohai makes `internal/xbuild` the public package `pkg/gohai/xbuild`, with the
-module of the program and its `main` as options. That change to gohai merges and
-releases first. The author of an extension tests it with `gohai xbuild`, then
+The builder is the public package `pkg/gohai/xbuild` of gohai. Its options
+include the module of the program and its `main.go`. osapi uses it from a
+release of gohai. The author of an extension tests it with `gohai xbuild`, then
 gives the same `--with` to `osapi xbuild`. One builder gives the two commands
 the same forms, the same refusals and the same rule for a `replace`. A copy in
 osapi would become different. The cost is a public package of gohai that builds

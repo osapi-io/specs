@@ -45,9 +45,10 @@ holds only code of the CLI, and no program calls the CLI.
 | `pkg/gohai/extensiontest`  | yes    | `Check`, which checks an extension against its rules in its own test           |
 | `pkg/gohai/validate`       | yes    | The embedded JSON Schema of the facts, the schemas of extensions, and `JSON`   |
 | `pkg/gohai/ocsf`           | yes    | The conversion of the facts to OCSF                                            |
+| `pkg/gohai/xbuild`         | yes    | `Build`, which builds a binary of a program with extensions compiled in        |
 | `pkg/gohai/internal/...`   | no     | The engine, the source wiring, the mocks, the generators, and the shared code  |
 | `cmd`                      | no     | The CLI commands                                                               |
-| `internal/...`             | no     | The CLI: its output, the catalogs, the specs and rules, the skills, and xbuild |
+| `internal/...`             | no     | The CLI: its output, the catalogs, the specs and rules, and the skills         |
 
 No public signature has a type of a library outside the standard library, avfs
 and gohai. Thus a change of `santhosh-tekuri/jsonschema` or of gomock is not a
@@ -235,19 +236,19 @@ a binary that runs. Thus there are two ways to get an extension into a binary:
 
 - A program imports the module of the extension.
 - `gohai xbuild --with <package>[@<version>|=<dir>]` builds a gohai binary with
-  it, as `xcaddy` builds Caddy. It writes a `main.go` that imports `cmd` of
-  gohai and blank-imports each package, and a `go.mod`. Then it runs the `go`
-  command on `PATH`: `go mod tidy` and `go build`. A `--with` of the gohai
-  module sets the gohai that the binary builds from. `go get` cannot fetch the
-  version of a development or snapshot build of gohai, so that build needs a
-  `--with` of a checkout of gohai. A `replace` in the `go.mod` of an extension
-  does nothing, because Go reads `replace` only in the main module. `--dir`
-  keeps the source of a build that failed.
+  it, as `xcaddy` builds Caddy. It writes a `main.go` that runs the `main` of
+  gohai, an `extensions.go` that blank-imports each package, and a `go.mod`.
+  Then it runs the `go` command on `PATH`: `go mod tidy` and `go build`. A
+  `--with` of the gohai module sets the gohai that the binary builds from.
+  `go get` cannot fetch the version of a development or snapshot build of gohai,
+  so that build needs a `--with` of a checkout of gohai. A `replace` in the
+  `go.mod` of an extension does nothing, because Go reads `replace` only in the
+  main module. `--dir` keeps the source of a build that failed.
 
 A design ([Extensions in osapi](../osapi/extensions.md)) has osapi use them:
 `osapi xbuild` builds an osapi binary with them, and its agent keeps each fact.
-The design makes `internal/xbuild` the public package `pkg/gohai/xbuild`, so
-that the two commands use one builder.
+The two commands use one builder, `pkg/gohai/xbuild`. Its options include the
+module of the program and its `main.go`.
 
 Nothing loads at run time, so gohai needs no plugin protocol, no signature and
 no allowlist. An extension is trusted as each Go dependency is: by the person
