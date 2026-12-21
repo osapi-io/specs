@@ -476,6 +476,11 @@ Each OS records the branch and the commit, and if the tree had changes, in
 source in `<os>.FINGERPRINT`: the commit, the uncommitted diff and the untracked
 files. An OS whose fingerprint did not change is not built again.
 
+A run that has linux also copies `install.sh` of the checkout to
+`.lab/bin/install.sh`, beside the linux build. Thus `just join-test` gets the
+build and the install script of one checkout. A checkout with no `install.sh`
+removes the copy.
+
 - **`hub_tls`** and **`jaeger`** bring Jaeger to its version, get the
   certificate of the hub, and admit Jaeger through the firewall. Jaeger restarts
   only as [How to run it](#how-to-run-it) says.
@@ -1184,7 +1189,9 @@ just lab-session join-test "just join-test"
 
 The role first checks for `img-ubuntu-1-<tag>`, the image of `ubuntu-1` of the
 last build, and for a running `controller-1`. When one is missing, it stops and
-tells you to deploy. Then it does these steps:
+tells you to deploy. It also stops when `.lab/bin` has no `install.sh`, and
+tells you to run `just build` from the osapi checkout of the build of the lab.
+Then it does these steps:
 
 1. It deletes each admission record with the hostname `join-test`, in each
    state. A VM of an earlier run that stopped before its end holds that
@@ -1193,28 +1200,38 @@ tells you to deploy. Then it does these steps:
 2. It makes a join token on `controller-1`, with one use, an expiry of 15
    minutes and the label `group=join-test`.
 3. It clones `lab-join-test` from `img-ubuntu-1-<tag>`.
-4. It boots the VM one time with no seed. The base images of Cirrus Labs have
+4. It boots the VM one time with no seed. The `tailnet` role joins the VM to the
+   tailnet over SSH, as it joins each VM. A cloud machine has its network when
+   cloud-init runs the install script, and the join string names NATS by its
+   name on the tailnet. The auth key is not in the user data, because other
+   people and processes can read the user data.
+5. The base images of Cirrus Labs have
    `/etc/cloud/cloud.cfg.d/99_cirruslabs.cfg`, which sets
    `datasource_list: [None]`, so cloud-init ignores a seed. The role removes the
    file and runs `cloud-init clean --machine-id`. Thus the next boot is the
-   first boot of a new machine, with a new machine ID. Then it stops the VM.
-5. It boots the VM with a NoCloud seed, an ISO with the label `cidata`. The seed
-   has the cloud-config of the guide, the linux build of `.lab/bin`, and
-   `install.sh` of the osapi checkout. The lines of `runcmd` mount the seed and
-   give its files the names of a release. The script reads them through
+   first boot of a new machine, with a new machine ID. The reset keeps the node
+   of Tailscale in `/var/lib/tailscale`, so the VM is on the tailnet at that
+   boot. Then the role stops the VM.
+6. It boots the VM with a NoCloud seed, an ISO with the label `cidata`. The seed
+   has the cloud-config of the guide, and the linux build and `install.sh` of
+   `.lab/bin`. The lines of `runcmd` mount the seed and give its files the names
+   of a release. The script reads them through
    `OSAPI_INSTALL_TEST_URL=file:///run/osapi-release`, not from GitHub. The ISO
    of `hdiutil makehybrid -joliet` drops the dots of a file name, so the files
    of the seed have none: `osapi`, `checksums` and `install`.
-6. After the reset, the VM asks DHCP with a different client ID, and the lease
+7. After the reset, the VM asks DHCP with a different client ID, and the lease
    of the hub does not name its MAC address. Thus the role removes the address
    of the first boot from the ARP table of the hub. Tart then finds the new
    address with `tart ip --resolver arp`.
-7. The `tailnet` role joins the VM to the tailnet over SSH, as it joins each VM.
-   The join string names NATS by its name on the tailnet. The auth key is not in
-   the user data, because other people and processes can read the user data.
 8. The run waits until `osapi client agent list` shows the machine ID of the VM
    as `Ready`. It passes when the agent has the hostname `join-test` of the meta
    data and the label of the token.
+
+When a step fails, the `rescue` part of the block reads the logs of the VM over
+SSH. It shows them with the values of `token=`, `creds=` and `pass=` hidden. The
+logs are the hostname, `cloud-init status --long`, the end of
+`/var/log/cloud-init-output.log`, the jobs of systemd, and the status and the
+journal of `osapi-agent`. Then it fails with the name of the step that failed.
 
 The `always` part of the block logs the VM out of the tailnet, deletes the VM
 and the seed, and revokes the token. Then it deletes each admission record with
@@ -1224,6 +1241,18 @@ machine, so each run would add one. A task on the VM that cannot connect skips
 the `always` part. Thus the block has `ignore_unreachable`, and a later step
 fails in place of that task. Each boot is an async task with a limit of 30
 minutes. Thus a run that stops before its end does not leave a VM that runs.
+
+To read more on the VM of a run that fails, keep it:
+
+```sh
+just lab-session join-test "just join-test -e join_test_keep=true"
+```
+
+A run that fails then keeps the VM, its tailnet node and its admission. It still
+deletes the seed and revokes the token. It shows the `ssh` command that reaches
+the VM through the hub, and how to remove the VM. The VM stops when its boot
+gets to the limit of 30 minutes. Log it out of the tailnet before you delete it.
+Else the next run gets a name with a suffix on the tailnet, and stops.
 
 ## What will surprise you
 
