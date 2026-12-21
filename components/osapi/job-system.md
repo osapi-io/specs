@@ -36,8 +36,13 @@ The definition holds:
 
 The job client lists the agents before it stores the definition, so the signed
 definition has `expected`. `job.ExpectedAgentHostnames` gives the list, the same
-snapshot that the collect waits for. A target of one host or `_any` has no list
-and expects one host.
+snapshot that the collect waits for. Each path that stores a broadcast or a
+label target sets it. These paths are `publishAndCollect`, `publish` for a run
+that does not wait, and `CreateJob` for a retry. A target of one host or `_any`
+has no list and expects one host.
+
+When the list of the agents fails, the job client stores the definition with no
+`expected`, and the collect waits for the full timeout.
 
 The job list and `osapi client job get` show the target from it, not the one
 host that answered. A job stored before targets were kept has none, and the API
@@ -121,6 +126,9 @@ decides whether to remove the bucket or to write the results to it.
 | `hosts_expected` | the length of `expected`, or 1 for a target of one host or `_any`                       |
 | `hosts_done`     | the hosts of `agent_states` with a final status, rank 4 or more in `job.StatusPriority` |
 
+A broadcast with no `expected` takes the count of the hosts in `agent_states` as
+`hosts_expected`. Thus the list does not show `3/0` for such a job.
+
 A host that the controller stopped waiting for has no final status. Thus a job
 with a `timeout` row shows `2/3`. The CLI prints the two counts as the columns
 `DONE` and `EXPECTED`, and the UI shows them as `2/3`
@@ -142,11 +150,13 @@ The dashboard of the UI reads the pending changes of each host each 5 seconds,
 and each read is a broadcast job. Thus the reads of the UI fill the list, and
 the Jobs page sends `writes=true` first.
 
-The tests of the job client check the two counts for a host that answered, a
-host that timed out, and a label target. They also check that `writes` leaves
-out a read and that the counts include only the writes. The test of the endpoint
-refuses `writes=maybe`. The CLI page of `job list` comes from the endpoint, with
-the flag and the two columns. The `job list --writes --json` use goes in
+The tests of the job client check the two counts. The cases are a host that
+answered, a host that timed out, a label target, and a broadcast with no
+`expected`. They check that `publish`, `CreateJob` and `publishAndCollect` store
+`expected` for a broadcast. They also check that `writes` leaves out a read and
+that the counts include only the writes. The test of the endpoint refuses
+`writes=maybe`. The CLI page of `job list` comes from the endpoint, with the
+flag and the two columns. The `job list --writes --json` use goes in
 `references/fleet.md` of the `osapi-operations` skill.
 
 ## Routing and targeting
