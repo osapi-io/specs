@@ -69,8 +69,10 @@ gives has only its name:
 { "architecture": "x86_64", "facts": { "acme.raid": { "disks": 2 } } }
 ```
 
-`facts` already goes through the facts bucket to `AgentInfo`, the API, the SDK
-and the UI. Only the agent changes.
+`facts` already goes through the facts bucket to `AgentInfo`, the API and the
+SDK. Two parts change: the agent fills `facts`, and `@fact.custom.<name>` gives
+a value that is not a string as compact JSON. Today `lookupFact` gives
+`fmt.Sprintf("%v", val)`, such as `map[disks:2]`.
 
 A failed built-in collector keeps the last facts. A failed extension does not
 stop the built-in facts. Its name is not in `facts`, and the agent logs a
@@ -83,14 +85,14 @@ stops its start with that error. The agent runs gohai as the user `osapi`
 ## What each client shows
 
 The fact is plain JSON under its name. osapi does not know its type, so no
-client has a typed screen for it.
+client has a typed screen for it. The text of the CLI and the UI do not show it.
+These clients show it as JSON:
 
 | Client    | What it shows                                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------------------------- |
 | API       | `facts` of `GET /api/agent/{hostname}`, an object with each name                                                    |
 | SDK       | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.     |
-| CLI       | `facts` in `osapi client agent get --json`. The text has a `Facts:` section, with one line of JSON for each name.   |
-| UI        | A `Facts` disclosure on the agent card, below `Identity`, with the JSON of each name in a block                     |
+| CLI       | `facts` in `osapi client agent get --json`                                                                          |
 | Reference | `@fact.custom.acme.raid` gives the fact as compact JSON. A template reads `index .Facts.facts "acme.raid" "disks"`. |
 
 `osapi agent extension` mounts the commands of gohai from
