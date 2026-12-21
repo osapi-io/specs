@@ -107,10 +107,15 @@ servers that the cluster announces, and connects to one of them when the
 connection drops. A consumer gives each server of a cluster that it knows. The
 connect needs only one of them to run.
 
-`Connect` refuses an empty list with `ErrNoURLs`. The credentials go in
-`Options.Auth`, not in a URL. osapi refuses a URL with a user in its config.
-`Connect` removes the user part of each URL from its log, and `Connection()`
-from its fields.
+`Connect` refuses an empty list with `ErrNoURLs`, unless
+`Options.InProcessServer` is set. The credentials go in `Options.Auth`, not in a
+URL. osapi refuses a URL with a user in its config. `Connect` removes the user
+part of each URL from its log, and `Connection()` from its fields.
+
+`Options.InProcessServer` is a server in the same process. `Connect` connects to
+it in memory, in place of the list. The rotation of the store key in osapi uses
+it, because its two servers have no listener. A test connects to a server with
+no listener with it.
 
 It is a list because a connection to a cluster that an admin runs needs each
 server (osapi-io/nats-client#313).
