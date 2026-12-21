@@ -114,16 +114,23 @@ binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-lin
 
 [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) copies the path of
 each platform to its hosts, also for the platform of this computer. It uploads
-the binary for the upgrades of the reconciler. A host of a platform with no path
-gets the release, which has no extension. `apply` checks no attestation of a
-path, and only the release workflow signs a binary
+the binary for the upgrades of the reconciler. For a platform with no path,
+`apply` uses the binary that runs it on the platform of this computer. On each
+other platform, it uses the release of its version, which has no extension.
+`apply` checks no attestation of a path, and only the release workflow signs a
+binary
 ([The check of osapi cluster apply](install.md#the-check-of-osapi-cluster-apply)).
 Thus the row of a custom build says `not a verified release`.
 
-Two checks change for a custom build:
+Three checks change for a custom build:
 
-- It reports the version of the osapi module in its build info, as a binary of
-  `gohai xbuild` does. Without this, it reports `(devel)`, which is no release.
+- It reports the version of the osapi module in its build info, as
+  `gohai xbuild` finds its own gohai version. Without this, it reports `devel`,
+  which is no release.
+- A build from a directory has no release version. Its build info gives `v0.0.0`
+  and a `Replace` for the osapi module, so it reports `devel`. When the binary
+  that runs `apply` has no release version, `apply` refuses a platform of the
+  hosts with no path. Its error names `binaries`.
 - The rule `install_object` refuses an object whose main package is not osapi
   ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)). It also
   accepts the main package `osapi.invalid/xbuild`, when the build info has the
