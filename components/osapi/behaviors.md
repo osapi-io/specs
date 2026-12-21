@@ -444,11 +444,12 @@ are lowercase letters and digits, with no dash, because the generators make Go
 names of them (osapi-io/osapi#976).
 
 An input field has a `json` name and a `doc`. It has no `default`, because the
-server does not apply one. It is not named `hostname` or `target`, because every
-request has those fields (osapi-io/osapi#975, osapi-io/osapi#978,
-osapi-io/osapi#980, osapi-io/osapi#981). A key is required, because it is a path
-segment. A struct that an output holds is named in one spec for every behavior,
-so two behaviors cannot each have a different `Usage` (osapi-io/osapi#979).
+server does not apply one. It is not named `hostname`, `target` or `no_wait`,
+because every request of a behavior has those fields (osapi-io/osapi#975,
+osapi-io/osapi#978, osapi-io/osapi#980, osapi-io/osapi#981). A key is required,
+because it is a path segment. A struct that an output holds is named in one spec
+for every behavior, so two behaviors cannot each have a different `Usage`
+(osapi-io/osapi#979).
 
 An audit of the three DSLs on 20 November 2026 found these: each was an
 assumption of a generator that no rule checked. The `version` of

@@ -306,10 +306,11 @@ no `refused` event. Thus the job reads `refused`, not `completed` with no
 result, and the first refusal of the machine writes `agent.refuse`.
 
 Each command of a behavior has `--no-wait`. With it, the command prints the job
-ID. The SDK has `client.NoWait()`, an option that each method of a behavior
-takes last. It also has `Job.Wait(ctx, id)`, which reads `Job.Get` each second
-until the job is final or `ctx` ends. The UI and osapi-orchestrator do not send
-`no_wait`.
+ID. The SDK sends `no_wait` as it sends each optional parameter of a query.
+`NoWait` is a field of the params of each method of a behavior, such as
+`client.HostnameGetParams{NoWait: true}`. The SDK also has `Job.Wait(ctx, id)`,
+which reads `Job.Get` each second until the job is final or `ctx` ends. The UI
+and osapi-orchestrator do not send `no_wait`.
 
 The audit entry has `response_code` 202 and the `job_id`, and no `steps`,
 because the job client collects no response. The request span has
