@@ -134,8 +134,18 @@ it writes the status colors of the UI. A test fails when a file is stale.
 `docs/src/css/custom.css` uses the palette, and copies the parts of the UI that
 it names.
 
+`internal/cli/docs_palette.go` writes the headings of the palette from
+`headingColors`: cyan, magenta and blue, `--osapi-heading-1` to `-3`. The yellow
+and the green of the logo are not heading colors, because they look like the
+amber and the green of a status ([Color](cli.md#color)). Thus each rotation of
+`custom.css`, over the `h2`, the cards, the sidebar sections and the flowchart
+nodes, uses `3n`, and `mermaid-colors.ts` uses three colors. The strings of a
+code block and the POST chip are yellow, and they are not headings. Thus the
+palette also writes the logo yellow as `--osapi-yellow`, and `palette.gen.ts`
+has it as `yellow`. The PUT chip takes `--osapi-heading-3`, the blue.
+
 - The type is the UI's: the system font, a page title of 1.75rem, and a section
-  heading of 1.125rem. Each `h2` takes a logo color in page order, after the
+  heading of 1.125rem. Each `h2` takes a heading color in page order, after the
   dark-blue bar, as a section of the UI does. Under a heading, the text is the
   text color and gray.
 - A link is a word in the logo's cyan, underlined only under the pointer.

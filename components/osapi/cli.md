@@ -757,7 +757,9 @@ Red is never a heading, because it means an error. The yellow and the green of
 the logo are not headings either, because they look like the amber and the green
 of a status. Thus a heading never has the color of the text under it, and a
 green `Agents:` heading is not above green `Ready` words. The UI has the same
-three ([The embedded UI](ui.md#color-one-palette-with-the-cli)).
+three ([The embedded UI](ui.md#color-one-palette-with-the-cli)). The docs
+palette comes from `headingColors` too, so the docs site has the same three
+([The look](docs-site.md#the-look)).
 
 Status colors mean state and nothing else. An HTTP `POST` is not green, and a
 write is not amber, because green already means "ok" and amber means "skipped".
