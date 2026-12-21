@@ -444,8 +444,9 @@ no `--target`, and the reboot does not go to each host. `--target _all` is the
 fan-out, and the caller sets it (osapi-io/osapi#1786).
 `TestEveryHostCommandNeedsATarget` in `cmd/` fails on a command whose `--target`
 is not there, has a default, or is not required. `client node` has no `--target`
-of its own. A command of the controller, such as `agent`, `job` or `audit`, has
-no target.
+of its own. A command of the controller, such as `agent`, `job` or `audit`,
+selects no host. `audit list` has a `--target` of its own, with no `-T`: it
+shows only the entries whose target is exactly its value.
 
 ## JSON returns before anything is formatted
 

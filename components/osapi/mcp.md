@@ -203,14 +203,14 @@ person puts the value in a vault with `osapi client secret create --value -`.
 
 ## The resources
 
-| URI                                                         | API request                 | Permission   |
-| ----------------------------------------------------------- | --------------------------- | ------------ |
-| `osapi://agent`                                             | `GET /api/agent`            | `agent:read` |
-| `osapi://agent/{hostname}`                                  | `GET /api/agent/{hostname}` | `agent:read` |
-| `osapi://job{?status,limit,offset}`                         | `GET /api/job`              | `job:read`   |
-| `osapi://job/{id}`                                          | `GET /api/job/{id}`         | `job:read`   |
-| `osapi://audit{?limit,offset,writes,user,operation,status}` | `GET /api/audit`            | `audit:read` |
-| `osapi://audit/{id}`                                        | `GET /api/audit/{id}`       | `audit:read` |
+| URI                                                                | API request                 | Permission   |
+| ------------------------------------------------------------------ | --------------------------- | ------------ |
+| `osapi://agent`                                                    | `GET /api/agent`            | `agent:read` |
+| `osapi://agent/{hostname}`                                         | `GET /api/agent/{hostname}` | `agent:read` |
+| `osapi://job{?status,limit,offset}`                                | `GET /api/job`              | `job:read`   |
+| `osapi://job/{id}`                                                 | `GET /api/job/{id}`         | `job:read`   |
+| `osapi://audit{?limit,offset,writes,user,operation,status,target}` | `GET /api/audit`            | `audit:read` |
+| `osapi://audit/{id}`                                               | `GET /api/audit/{id}`       | `audit:read` |
 
 A read of a resource is an API request, as a call is. Its result is the body of
 the response, as `application/json`. The list of the resources and the list of

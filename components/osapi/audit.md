@@ -255,12 +255,17 @@ A read from the store has a five-second fetch timeout.
 
 ## Filters read the whole log
 
-`GET /api/audit` and `osapi client audit list` take four filters:
+`GET /api/audit` and `osapi client audit list` take five filters:
 
 - `writes` (each method but GET)
 - `user`
 - `operation` (text of the operation ID or of the path, in any case)
 - `status`
+- `target` (the exact `target` of an entry, such as the name of a certificate)
+
+The `target` filter gives the timeline of one thing. The entries of a
+certificate have its name in `target`, not in the path, so `operation` does not
+find them.
 
 An entry is listed when it matches each filter that is set. The stream pages by
 sequence, so it cannot skip the entries that do not match. Thus a request with a
