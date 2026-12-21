@@ -51,7 +51,7 @@ osapi client event list --kind agent --host web-01 --limit 1 --json
       "object": "4c1f9e2a7b3d4e5f8a9b0c1d2e3f4a5b"
     }
   ],
-  "next": "2026-12-20T20:31:05.123456789Z"
+  "next": "1797798665123456789"
 }
 ```
 
@@ -77,23 +77,25 @@ it.
 | ---------------- | ------------------------- | ----------- | ------------ |
 | `GET /api/event` | `osapi client event list` | `GetEvents` | `agent:read` |
 
-| Input   | Validator                                                | Default          |
-| ------- | -------------------------------------------------------- | ---------------- |
-| `kind`  | `omitempty,oneof=agent job reconciler system`            | each kind        |
-| `host`  | `omitempty,hostname_rfc1123`                             | each host        |
-| `limit` | `omitempty,min=1,max=500`                                | 100              |
-| `after` | `omitempty,datetime=2006-01-02T15:04:05.999999999Z07:00` | the newest event |
+| Input   | Validator                                     | Default          |
+| ------- | --------------------------------------------- | ---------------- |
+| `kind`  | `omitempty,oneof=agent job reconciler system` | each kind        |
+| `host`  | `omitempty,min=1,max=255`                     | each host        |
+| `limit` | `omitempty,min=1,max=500`                     | 100              |
+| `after` | `omitempty,max=20`, with `pattern:"^[0-9]*$"` | the newest event |
 
-Each input is in the query. The validator refuses a bad value with 400 and
-`invalid_request`, with the error on its field. A host that no agent has is not
-an error, because the list tells the past.
+Each input is in the query. Each validator is a standard tag, so the input needs
+no new rule. `host` has the rule of the hostname filters of `agent` and `pki`,
+and `after` has the cursor rule of `audit export`. The validator refuses a bad
+value with 400 and `invalid_request`, with the error on its field. A host that
+no agent has is not an error, because the list tells the past.
 
 It is a [cursor list](api.md#a-list-is-items-and-total_items),
 `.Pages("after", "next")`: `items`, newest first, and `next`. `next` is the time
-of the last event of the page, and the next request sends it as `after`. A page
-holds the events older than `after`. A page does not end between two events with
-the same time, so it can hold more than `limit` events. On the last page, `next`
-is empty.
+of the last event of the page, in unix nanoseconds, as the key of a timeline has
+it. The next request sends it as `after`. A page holds the events older than
+`after`. A page does not end between two events with the same time, so it can
+hold more than `limit` events. On the last page, `next` is empty.
 
 ### Each kind needs the permission of its record
 
@@ -170,8 +172,9 @@ of the operation, not its data. A `system` entry has no key or credential, and
 ### Tests
 
 - The definition has a `Fails` case for each rule of the input. A kind that is
-  not in the list, a limit of 0 or 501, and a host with a space fail. An `after`
-  that is not a time fails too. The endpoint DSL runs each case.
+  not in the list, a limit of 0 or 501, and a host of 256 characters fail. An
+  `after` that is not a number, or that has 21 digits, fails too. The endpoint
+  DSL runs each case.
 - The tests of the handler use the mocks of the four reads. They check the order
   of the events, and that a page does not end between two events with the same
   time. They also check `next` and `after`, the filters, a kind that the token
