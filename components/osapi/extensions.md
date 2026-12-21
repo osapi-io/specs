@@ -168,9 +168,18 @@ and the upload of the build have the entries and the spans of
 ## What a user learns without the source
 
 The guide `operate/add-a-gohai-extension.md` of the docs site is "Add a gohai
-extension to osapi". It links the guide of gohai that writes an extension. Then
-it shows `osapi xbuild`, `osapi agent extension validate`, `binaries` with
-`osapi cluster apply`, and `osapi client agent get --json`. The page
-`features/node/system-facts.md` links it. The `osapi-operations` skill names
-`osapi xbuild` and `osapi agent extension` in `references/components.md`, with
-their `--json` use.
+extension to osapi". It tells only the osapi part: `osapi xbuild`,
+`osapi agent extension validate`, `binaries` with `osapi cluster apply`, and
+`osapi client agent get --json`. For the extension, it links three parts of
+gohai `docs/extensions.md`, and does not repeat what they teach:
+
+- [the page](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md),
+  which writes and tests an extension
+- [Start an extension](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#start-an-extension),
+  for `gohai extension init`
+- [Build a gohai binary with it](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#build-a-gohai-binary-with-it),
+  for `gohai xbuild`
+
+The page `features/node/system-facts.md` links it. The `osapi-operations` skill
+names `osapi xbuild` and `osapi agent extension` in `references/components.md`,
+with their `--json` use.
