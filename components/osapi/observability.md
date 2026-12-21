@@ -470,9 +470,10 @@ not in `total`, but it stays in `admitted` until
 tile shows `5/6` for a fleet with one host down, where `ready/total` showed
 `5/5`. `osapi client health status` prints the three counts. A token with a
 target scope gets no `agents` count, and thus no `admitted`
-([Permissions](permissions.md#a-tokens-target-scope)). The read adds the span
-`admission.list` under the request. It adds no audit entry, because the audit
-middleware does not record `/api/health`.
+([Permissions](permissions.md#a-tokens-target-scope)). The health status keeps
+its metrics in a cache for 15 seconds, `metricsCacheTTL`. Thus a request adds
+the span `admission.list` only when the cache is stale. It adds no audit entry,
+because the audit middleware does not record `/api/health`.
 
 The agent takes jobs only when it is `Ready`, with one set of consumers.
 `startConsumers` at startup starts them only in `Ready`, because the loops start
