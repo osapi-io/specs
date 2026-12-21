@@ -144,9 +144,19 @@ runs in the controller.
   `note` that a handler can set in its `Result`, such as `pending removal`. The
   handler can also set `revision`, the revision of the desired state that it
   read. Only the Cluster reconciler sets it, to that of the spec. The framework
-  also writes the status of the reconciler: the leader, the queue length and the
-  last error. A runner also writes its status at each renew of a lease, every 5
-  seconds.
+  also writes the status of the reconciler: the leader, the queue length, the
+  keys, `ready` and the last error. `ready` is the count of the keys whose last
+  outcome is `done`, so it is never more than `keys`. A key that waits in a
+  `requeue` is not ready. A tick is not a key, so a loop that only ticks has
+  `keys` and `ready` 0. A runner also writes its status at each renew of a
+  lease, every 5 seconds.
+
+  `ready` and `keys` are the desired and the current count of a reconciler, as
+  the UI shows them: `6/6`. The runner counts `ready` from the results that it
+  writes, so the list reads no result. `osapi client reconciler list` prints the
+  column `READY`. A test of the manager checks `ready` after a done key, an
+  error key and a requeue. The field adds no read and no write, so its audit
+  entry and its spans are those of the list.
 
   A reconciler has an error while the last outcome of one of its keys is `error`
   or `ended`. The last error is that of the first such key, by name, so a key
@@ -155,9 +165,10 @@ runs in the controller.
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each
   one names the controller. `reconciler list` merges the status of each
-  controller. It gives the sum of the queues, the most keys, the last run and
-  the first error, with its host. `reconciler get` shows each controller, and
-  the result of each key in each controller.
+  controller. It gives the sum of the queues, the most keys, the smallest
+  `ready`, the last run and the first error, with its host. Thus `ready` equals
+  `keys` only when each controller is done with each key. `reconciler get` shows
+  each controller, and the result of each key in each controller.
 
   A status that the NATS server stored more than 15 seconds before the newest
   one is of a controller that stopped. The two commands leave it out. The

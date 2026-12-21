@@ -60,26 +60,33 @@ name does not separate them. Put a new file where those two answers put it.
 
 The shared components that each page uses for the same thing:
 
-| Thing                   | Component                                                            |
-| ----------------------- | -------------------------------------------------------------------- |
-| a card                  | `components/ui/card.tsx`                                             |
-| a table                 | `components/ui/data-table.tsx`: CLI headers, and "None." if empty    |
-| a status                | `Badge`, `HealthDot` and `Text`, with `useStatus`                    |
-| a page that loads       | `components/ui/spinner.tsx`                                          |
-| a page without its perm | `components/layout/permission-denied.tsx`                            |
-| an empty page           | `components/ui/empty-state.tsx`                                      |
-| an error                | `components/ui/error-banner.tsx`                                     |
-| key-value pairs         | `components/ui/kv-list.tsx`: the values line up, as `PrintKV`        |
-| a count                 | `components/ui/count.tsx`, with the count tones of the catalog       |
-| a result's summary line | `components/domain/result-summary.tsx`                               |
-| a job                   | `JobView` in `components/domain/job-detail.tsx`, as `job get`        |
-| a time, age or duration | `lib/format.ts`                                                      |
-| a pick from a list      | `Picker` in `components/ui/popover.tsx`, with a hook for the list    |
-| a list of words         | `components/ui/tag-input.tsx`                                        |
-| a read, write or action | `KindMark` in `components/domain/method-kind.tsx`                    |
-| a text field            | `Input`, with an `icon`, and `Textarea` in `components/ui/input.tsx` |
-| a checkbox              | `components/ui/checkbox.tsx`                                         |
-| a load for a form       | `hooks/use-load.ts`, under each resource hook such as `useObjects`   |
+| Thing                      | Component                                                            |
+| -------------------------- | -------------------------------------------------------------------- |
+| a card                     | `components/ui/card.tsx`                                             |
+| a tile that opens a page   | `StatCard` with `to`, in `components/ui/stat-card.tsx`               |
+| a table                    | `components/ui/data-table.tsx`: CLI headers, and "None." if empty    |
+| tabs                       | `components/ui/tabs.tsx`: a bar under the active tab, and a count    |
+| a chip                     | `components/ui/chip.tsx`; `LabelTag` is a chip                       |
+| a host                     | `Host` in `components/domain/host.tsx`, with `useHostnames`          |
+| the JSON of a resource     | `components/ui/raw-json.tsx`, read only, with copy                   |
+| a question before a change | `components/ui/confirm-modal.tsx`                                    |
+| an icon-only button        | `IconButton`, with its `label`                                       |
+| a status                   | `Badge`, `HealthDot` and `Text`, with `useStatus`                    |
+| a page that loads          | `components/ui/spinner.tsx`                                          |
+| a page without its perm    | `components/layout/permission-denied.tsx`                            |
+| an empty page              | `components/ui/empty-state.tsx`                                      |
+| an error                   | `components/ui/error-banner.tsx`                                     |
+| key-value pairs            | `components/ui/kv-list.tsx`: the values line up, as `PrintKV`        |
+| a count                    | `components/ui/count.tsx`, with the count tones of the catalog       |
+| a result's summary line    | `components/domain/result-summary.tsx`                               |
+| a job                      | `JobView` in `components/domain/job-detail.tsx`, as `job get`        |
+| a time, age or duration    | `lib/format.ts`                                                      |
+| a pick from a list         | `Picker` in `components/ui/popover.tsx`, with a hook for the list    |
+| a list of words            | `components/ui/tag-input.tsx`                                        |
+| a read, write or action    | `KindMark` in `components/domain/method-kind.tsx`                    |
+| a text field               | `Input`, with an `icon`, and `Textarea` in `components/ui/input.tsx` |
+| a checkbox                 | `components/ui/checkbox.tsx`                                         |
+| a load for a form          | `hooks/use-load.ts`, under each resource hook such as `useObjects`   |
 
 A table header is in capitals and gray. A page uses these, not a raw `<button>`,
 `<input>` or `<textarea>`. A picker of a resource gives `Picker` only its
@@ -103,7 +110,13 @@ formatters of `internal/cli/ui.go` in TypeScript:
 
 A page does not call `toLocaleString` or write a formatter of its own. A field
 has the name that the CLI gives it, such as `Machine ID`. A page lists the
-fields in the order of the CLI command for the same resource.
+fields in the order of the CLI command for the same resource. Two counts of the
+same things are two columns in the CLI and one cell on a page, such as `2/3`. An
+example is the hosts of a job that are done, and the hosts that it expects. A
+field with `render:"time"` shows the time, and a field with `render:"age"` shows
+the age, as the CLI prints them. The tooltip of each shows the other one, and
+the time zone. Thus the Audit and Jobs pages keep the time, and the Events page
+shows an age.
 
 A result's summary line is `2 hosts: 1 ok, 1 skipped`, then the whole job ID in
 gray, as the CLI prints it. A job ID is never cut. The status of a host is the
@@ -117,9 +130,8 @@ it as `failed` (osapi-io/osapi#1338).
 **A result links its job and its trace.** On the Plans page, each step that ran
 shows a line under its card. The line has the job and the trace of its call,
 whole, each with a copy button (`RunLinks` in
-`components/domain/run-links.tsx`). A click on the job opens `/admin/jobs/<id>`,
-which shows the detail of that job above the list. A click on the trace opens
-`/admin/traces/<id>`.
+`components/domain/run-links.tsx`). A click on the job opens `/jobs/<id>`, the
+page of that job. A click on the trace opens `/admin/traces/<id>`.
 
 The trace comes from the `traceresponse` header of the answer. The controller
 sets this header on each answer. The CLI reads it for its trace line
@@ -130,6 +142,8 @@ sets this header on each answer. The CLI reads it for its trace line
 The UI's own polling reads fill the log, and an operator looks for a change. A
 box shows the reads. The filters are the user, text of the operation or the
 path, and the status, and the controller applies them to the whole log.
+`/admin/audit?id=<id>` opens one entry, as the Events page links a `system`
+event.
 
 The columns are the time, the user, the method, the operation, the status and
 the duration. The operation column shows the path when the entry has no
@@ -198,9 +212,13 @@ the token. Any other status means that the server accepted the token, and the
 page keeps it. This is the verification of the server, not of the UI. The server
 still checks each request after sign-in.
 
-A token in `localStorage` from an earlier session gets no check. If the server
-refuses it, the catalog does not load, and the UI shows the reason with a sign
-out.
+A token in `localStorage` from an earlier session gets no check. The server
+checks it at the first request. **A 401 after sign-in signs out.** `apiFetch` in
+`ui/src/sdk/fetch.ts` sees each answer. When a request that sent a token gets
+401, it removes the token, and the sign-in page says
+`Your session expired. Sign in again.` A 403 does not sign out, because it
+refuses one operation and not the token. Before, a token that expired gave each
+page the error `Invalid token`, and the person had to find Sign out.
 
 The sign-in page needs no catalog. `SessionProvider` (`ui/src/lib/session.tsx`)
 keeps the token, and `useSession()` reads it. After sign-in, the UI loads the
@@ -310,11 +328,12 @@ are enums of the spec, from the `Values()` of each type
 list of the permissions, and `OperationID` reads the registries.
 
 `CatalogProvider` (`ui/src/lib/catalog-provider.tsx`) loads the catalog one time
-after sign-in. Until it has the catalog, it shows a spinner, and no page. When
-the load fails, it shows the reason, with Retry and Sign out. Each page reads
-the catalog only through `useCatalog()` in `ui/src/hooks/use-catalog.ts`, and
-`useStatus()` gives the colors of a status word from its tones.
-`ui/src/lib/catalog-index.ts` indexes the catalog:
+after sign-in. Until it has the catalog, it shows the top bar with the logo and
+Sign out, and a spinner under it, and no page. Thus a reload does not show a
+blank window. When the load fails, it shows the reason, with Retry and Sign out.
+Each page reads the catalog only through `useCatalog()` in
+`ui/src/hooks/use-catalog.ts`, and `useStatus()` gives the colors of a status
+word from its tones. `ui/src/lib/catalog-index.ts` indexes the catalog:
 
 - the behaviors by name
 - the sections of the Behaviors page by area
@@ -367,7 +386,9 @@ levels look different:
 - A method is on the page of its behavior only.
 
 The marks use colors of the logo, not the status colors. A read is gray, a write
-is the blue of the logo, and an action is magenta. A write is not a warning.
+is the blue of the logo, and an action is magenta. A write is not a warning. A
+mark is `text-small` and has its kind as a tooltip. A legend above the list
+tells the three, on the Behaviors page and on the Plans page.
 
 A mark is faint when the role of the viewer does not have the permission of the
 method. A behavior whose methods the role cannot run has a lock. The filter
@@ -546,6 +567,163 @@ both use `JobView`. Under the result of a step, `JobChain` shows the same tree
 with no click. Before osapi-io/osapi#1162 the UI did not show the steps that the
 job API returns.
 
+## The design system
+
+The rules of this section apply to each page. A page that needs a thing that is
+not here adds it here first. `ui/src/index.css` holds the tokens of the type
+scale and of the colors, and a page uses only the tokens.
+
+### The type scale
+
+| Token             | Size | Weight   | For                                       |
+| ----------------- | ---- | -------- | ----------------------------------------- |
+| `text-title`      | 28px | semibold | the title of the page, one on each page   |
+| `text-section`    | 18px | semibold | a section heading, `SectionLabel`         |
+| `text-card-title` | 16px | semibold | the title of a card or of a modal         |
+| `text-body`       | 14px | normal   | text, and the cells of a table            |
+| `text-small`      | 12px | normal   | labels, table headers, details and badges |
+| `text-code`       | 13px | normal   | monospace: IDs, keys and code blocks      |
+
+No text is smaller than 12px. Each token is a `--text-*` variable in the
+`@theme` block, with its line height and its weight. Tailwind makes the class
+`text-section` from `--text-section`. `ui/src/lib/type-scale.test.ts` reads each
+`.tsx` file under `src` and fails on a size class that is not a token, such as
+`text-xs`, `text-sm` or `text-[10px]`. Thus a page cannot add a size.
+
+A size token never has the name of a color token. Tailwind compiles
+`text-<name>` to a color when `--color-<name>` exists, and gives it no size.
+`--color-card` is the background of a card, so `text-card` is black text on the
+black card, and the token of a card title is `text-card-title`. The type-scale
+test also fails on a `--text-*` token whose name is a `--color-*` token.
+
+Before this scale, the text was 12px, a section heading 14px, and a detail or a
+mark 10px. The owner found the text and the headings too small.
+
+### What a control looks like at rest
+
+A person sees at rest what a click does. A hover only confirms it.
+
+| Thing                              | At rest                                              | On hover and focus                        |
+| ---------------------------------- | ---------------------------------------------------- | ----------------------------------------- |
+| a tile or a card that opens a page | a border, and an arrow at the top right              | a pointer, a lighter border, a focus ring |
+| a text link                        | the link color, the cyan of the logo                 | an underline                              |
+| a row that opens or expands        | a chevron at the right; it turns down on an open row | a background, a focus ring                |
+| tabs                               | a bar under the active tab, and a count on each tab  | the text color                            |
+| a button                           | a filled or an outlined shape with a label           | a lighter fill                            |
+| an icon-only button                | the icon, and its label as a tooltip                 | a background                              |
+| a change that cannot be undone     | red text or a red outline                            | it asks first                             |
+| a disabled control                 | 50% opacity, and a tooltip that tells why            | no pointer                                |
+| a chip that filters                | filled                                               | a pointer                                 |
+| a static value, card or chip       | no link color; a chip has an outline only            | no change                                 |
+
+A static `Card` has no hover. Before, each card got a lighter border on hover.
+Thus the Failed jobs and Dead letters tiles looked the same as the Agents tile.
+They were links and it was not, but only a hover showed it.
+
+Text that is not a link does not use the link color. A section heading can be
+cyan ([Color](#color-one-palette-with-the-cli)), but it is a heading, with a bar
+at its left.
+
+### The keyboard and a screen reader
+
+The shared components do this, so a page does not:
+
+- `DataTable`: a row that opens or expands is a focus stop. Enter and Space act
+  as a click, and an expanding row has `aria-expanded`. A row has no buttons, so
+  each row has one height. The actions of a resource are on its page. A table
+  that is wider than the window scrolls in its card.
+- `Modal`: it has the role `dialog`, `aria-modal`, and its title as its label.
+  Esc closes it. The focus stays in it while it is open, and goes back to the
+  control that opened it.
+- `IconButton`: `label` is a required property. It is the tooltip and the
+  `aria-label`. Thus TypeScript fails the build on an icon-only button with no
+  label.
+- `HealthDot`: it has its status word as text for a screen reader. Thus the
+  color is not the only sign of a status.
+- The Admin menu opens with Enter, moves with the arrow keys, and closes with
+  Esc.
+
+### A question before a change
+
+A button that changes the fleet asks first, in `ConfirmModal`: a delete, a
+reject, a revoke, a drain, a pause and a run. The modal names the resource and
+tells what the change does. A Resume and an Undrain do not ask, because each
+undoes the change before it. An Admit does not ask, because its fingerprint
+field is its check. A delete, a reject and a revoke have the red button and a
+trash icon. The other actions have the primary button.
+
+The CLI does not ask. A person types a command for one resource, but a click can
+hit the wrong row. Before, the Admission page asked with a second click, the
+Secrets and Jobs pages with a modal, and the Reconcilers page did not ask.
+
+### An error keeps the data
+
+`usePolling` keeps the last answer when a call fails. A page shows that answer
+under an `ErrorBanner`, which has Retry and the time of the last answer. Retry
+calls `refresh` of the poll. A page shows only the banner when it has no answer
+yet. Before, the Dashboard, the Jobs page and the Audit page hid their data on
+an error, so one failed poll made the page empty.
+
+### A host has its hostname
+
+The UI calls a computer a host, as a target and a result do. The agent is the
+osapi process on the host, with its version, its state and a drain. `Machine ID`
+is the name of a field.
+
+`Host` shows a machine ID as the hostname of its host, with the machine ID in
+its tooltip and a copy button. `useHostnames` makes the map from the agents
+(`GET /api/agent`) and the admission records (`GET /api/admission`), each under
+`canCall`. It reads the two lists one time for each page, and again each minute.
+A machine ID that the map does not have shows as the ID. The Jobs, Reconcilers,
+Events and Admission pages use it.
+
+### A filter is in the URL
+
+Each filter of a list is a parameter of the URL of the page, such as
+`/jobs?status=failed` or `/events?kind=agent&host=web-01`. Thus Back, a reload
+and a shared link keep the filter. A page reads its filters from
+`useSearchParams` of React Router, and keeps no copy in its state. A tile or a
+link that opens a list with a filter sets the parameter.
+
+### The page of a resource
+
+An agent, a job and a reconciler each have a page, at a URL that names the
+resource ([Navigation](#navigation)). The page has tabs: Overview first, then
+the parts of the resource, then Raw. Raw shows the JSON of the answer that the
+page read, read only, with a copy button (`RawJson`). It is the JSON that
+`osapi client <resource> get --json` prints. It shows nothing that the API did
+not send, so it has no secret. The job API masks each secret of an operation,
+and the other answers have none. An admission record has no page, so its card
+has Raw.
+
+## Navigation
+
+The top bar has the pages of daily work: Dashboard, Jobs, Events, Reconcilers,
+Behaviors and Plans. The Admin menu has Audit Log, Admission, Secrets, Roles and
+Traces, each with its own icon. A link shows under `canCall` of the operation of
+its page. Admission has a count of the pending requests in amber, from
+`GET /api/admission?state=pending`, each 10 seconds, under
+`canCall("GetAdmissions")`. When the window is narrower than the `lg` width of
+Tailwind, the links of the top bar go into one menu.
+
+| Page        | Path                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------- |
+| Dashboard   | `/`                                                                                   |
+| an agent    | `/agents/<hostname>`                                                                  |
+| Jobs        | `/jobs`, `/jobs/<id>`                                                                 |
+| Events      | `/events`                                                                             |
+| Reconcilers | `/reconcilers`, `/reconcilers/<name>`                                                 |
+| Behaviors   | `/behaviors`, `/behaviors/<name>`                                                     |
+| Plans       | `/plans/new`                                                                          |
+| Admin       | `/admin/audit`, `/admin/admission`, `/admin/secrets`, `/admin/roles`, `/admin/traces` |
+
+Jobs and Reconcilers are not in the Admin menu, because an operator opens them
+each day. `/admin/jobs` and `/admin/reconcilers` are gone.
+
+`:` opens the command palette, and a Search button in the top bar shows the key.
+The palette finds each page that the role can open, each host, which opens the
+page of its agent, each behavior and each reconciler.
+
 ## Color: one palette with the CLI
 
 The UI and the CLI use one palette. The palette is the six colors of the logo,
@@ -561,7 +739,7 @@ terminal. A change to a color changes both.
 | amber `#ffd787`     | needs attention: pending, retried           | `status-pending`                            |
 | red `#ef4444`       | wrong: failed, error                        | `status-error`                              |
 | gray `#8a8a8a`      | secondary text, labels, and a count of zero | `text-muted`                                |
-| the logo colors     | section headings                            | `heading-1` to `heading-5`                  |
+| the logo colors     | section headings                            | `heading-1` to `heading-3`                  |
 | dark blue `#2300fd` | the logo accent: the heading bar            | `accent`                                    |
 
 **Green, amber and red mean status, and nothing else.** The chrome is neutral:
@@ -573,8 +751,10 @@ hover, as a link of the docs site is. A URL that a browser cannot open, such as
 when the status is not ok. The green dot says ok, so a card of healthy rows has
 one mark on each row, not two.
 
-**Section headings take the logo colors in page order:** cyan, magenta, yellow,
-green, blue. These are the five heading colors of the CLI. The CLI mixes their
+**Section headings take the logo colors in page order:** cyan, magenta, blue.
+These are the three heading colors of the CLI. The yellow and the green of the
+logo are not heading colors, because they look like the amber and the green of a
+status. A green Agents heading was above green Ready badges. The CLI mixes the
 order for each run; the UI keeps one order, so a page looks the same on each
 load. `PageLayout` sets `data-heading-color` on each `SectionLabel` when the
 page changes. Thus two headings next to each other never have the same color.
@@ -596,18 +776,18 @@ labels do. Under the green Agents heading, the dark green labels mixed with the
 status green of the Ready badges and the health dots. The cards had too much
 color. The CLI keeps its tints.
 
-The logo has two colors that a heading cannot use as they are:
-
-- The dark blue `#2300fd` has a contrast of 2.3:1 on the page. That is too low
-  for text. Thus a heading uses `#6b5cff`, the `LogoBlueText` of the CLI, and
-  the dark blue is only a shape: the heading bar and the background network.
-- The logo green `#45ae17` is darker than the ok green `#67ea94`. Thus a green
-  heading does not look like a status.
+The dark blue of the logo, `#2300fd`, has a contrast of 2.3:1 on the page. That
+is too low for text. Thus a heading uses `#6b5cff`, the `LogoBlueText` of the
+CLI, and the dark blue is only a shape: the heading bar and the background
+network.
 
 **The background network is part of the design.** `network-map-background.tsx`
 draws it in the dark blue. A flood that moves through it sparkles white. Do not
 remove it to make a page quieter. osapi-io/osapi#1031 removed it, and
-osapi-io/osapi#1052 put it back.
+osapi-io/osapi#1052 put it back. A card and a table are opaque, so the network
+shows only between them, and no dot moves behind text. When the browser asks for
+reduced motion (`prefers-reduced-motion`), the network draws one time and does
+not move.
 
 The loading spinner takes one heading color, which `spinner-color.ts` selects
 one time for each page load.
@@ -645,22 +825,39 @@ Courier.
 
 ## The dashboard
 
-The dashboard shows what needs attention first. Its four tiles are:
+The dashboard shows what needs attention first. Each tile is a link to the page
+of what it counts:
 
-- the agents that are ready
+| Tile              | Value                                              | Opens                              |
+| ----------------- | -------------------------------------------------- | ---------------------------------- |
+| Agents            | `ready/admitted`, such as `5/6`                    | the agent cards, `#agents`         |
+| Pending admission | the pending requests, amber above zero             | `/admin/admission?state=pending`   |
+| Failed jobs       | the `failed` jobs, with the `not_found` jobs apart | `/jobs?status=failed`              |
+| Dead letters      | the jobs that used up their retries                | `/jobs?view=deadletters`           |
+| Reconcilers       | `healthy/total`, with the error and paused counts  | `/reconcilers`                     |
+| Certificates      | the days until the first certificate expires       | the TLS section, `#tls`            |
+| Controller        | the uptime and the version                         | the controller card, `#controller` |
 
-- the failed jobs, with the `not_found` jobs counted apart
+A count of zero is gray and a count of failures is red. The Agents tile counts
+the hosts that admission admitted, not the agents that report
+([Observability](observability.md#a-sub-component-has-an-address-and-a-url)).
+Thus an admitted host that stopped reporting is a host that is not ready. The
+tile of the failed jobs counts only `failed`. Its detail counts the `not_found`
+jobs apart, in amber, as text. A read that found no item is an answer, not a
+failure ([The status not_found](job-system.md#the-status-not_found)). A tile is
+one link, so its detail has no link of its own; the Jobs page has a chip for
+each status.
 
-- the dead letters (the jobs that used up their retries)
+The Reconcilers tile reads `GET /api/reconciler` under
+`canCall("GetReconcilers")`. A reconciler is healthy when it is not paused and
+has no `last_error`, the rule of the `reconcilers` check of the health status.
+The tile shows the count with an error in red, and the paused count in amber.
+The Pending admission tile reads `GET /api/admission?state=pending` under
+`canCall("GetAdmissions")`. A role without the operation does not see the tile.
 
-- the uptime and version of the controller
-
-A count of zero is gray and a count of failures is red. The tile of the failed
-jobs counts only `failed`. Its detail counts the `not_found` jobs apart, in
-amber, and links them to `/admin/jobs?status=not_found`. A read that found no
-item is an answer, not a failure
-([The status not_found](job-system.md#the-status-not_found)). The link of a tile
-covers the tile under its text, so the count in the detail is a link of its own.
+A label chip of an agent card is a filter. A click sets `?label=distro:ubuntu`,
+and the dashboard shows only the cards of the agents with that label. The chip
+is filled while it filters, and a second click clears it.
 
 The NATS version and its URL are a line of the NATS card. The controller card
 has a NATS line too. It gives the name and the address of the NATS server that
@@ -674,8 +871,9 @@ The controller card has one row for all the reconcilers. It is the check
 seconds ([The health of the loops](reconcilers.md#the-health-of-the-loops)).
 When the check is not `ok`, the row has its status and its text. An error is
 red. A pause is amber, because `StatusTones` gives `paused` the warn tone. The
-name links to [the Reconcilers page](#the-reconcilers-page) under
-`canCall("GetReconcilers")`.
+name is a link to [the Reconcilers page](#the-reconcilers-page) under
+`canCall("GetReconcilers")`. It has the link color and an arrow, so it does not
+look like the static rows next to it.
 
 The line at the top comes from the overall status of that answer. It is
 `Some components are not healthy` while a reconciler has an error, and stays
@@ -688,7 +886,7 @@ shows its version only when the version is not the version of the controller,
 and then in amber. A mismatch is the case that a person looks for. An age is
 `up 2m`, not `2m`, so that the number has a meaning.
 
-## The agent cards
+## The agent cards and the agent page
 
 The dashboard shows a card for each agent. The registry of agents gives the
 agents in no fixed order. Thus `use-agents.ts` sorts them by hostname. Without
@@ -700,26 +898,82 @@ gives the NATS server that the agent is on, from `agent.nats`, with the tooltip
 of the controller card. `NATSServer` in `components/domain/nats-server.tsx`
 makes the two lines (osapi-io/osapi#2231). `agent-card.test.tsx` reads the line
 of an agent card. `pages/dashboard.test.tsx` renders the dashboard with its data
-hooks mocked, and reads the line of the controller card. The machine ID and the
-fingerprint are in an `Identity` disclosure below the health checks, because
-nobody scans them. The card shows the version of the agent only when it is not
-the version of the controller, in amber. The metrics row always has two columns,
-the age and the load. A value that the agent does not report is `-`. Thus the
-cards align when a host, such as Fedora, does not report the load.
+hooks mocked, and reads the line of the controller card. The card shows the
+version of the agent only when it is not the version of the controller, in
+amber. The metrics row always has two columns, the age and the load. A value
+that the agent does not report is `-`. Thus the cards align when a host, such as
+Fedora, does not report the load.
 
 The age is `up` and the time from `started_at`, as `FormatAge` of the CLI prints
 it. The uptime of the system is in the tooltip. The memory line is
 `7.7 GB total, 3.4 GB used, 4.3 GB free`, as `osapi client agent get` prints it.
 
+The card is a tile that opens `/agents/<hostname>`, the page of the agent. The
+card has no button and no disclosure. Before, the Identity and the Timeline of
+an agent opened inside its card, and an open card made its row of the grid
+taller.
+
+The page of the agent reads `GET /api/agent/{hostname}`
+(`osapi client agent get`) each 10 seconds, under `canCall("GetAgentDetails")`.
+Its tabs:
+
+| Tab        | Shows                                                                            |
+| ---------- | -------------------------------------------------------------------------------- |
+| Overview   | the fields of `agent get`, in its order, with the machine ID and the fingerprint |
+| Conditions | a table of the conditions: the type, the reason, and the last change as an age   |
+| Timeline   | the timeline of the agent, newest first                                          |
+| Raw        | the JSON of the answer                                                           |
+
+The header of the page has Drain or Undrain, under `canCall("DrainAgent")` and
+`canCall("UndrainAgent")`. Drain asks first
+([A question before a change](#a-question-before-a-change)).
+
 A drain or an undrain applies up to 10s after the controller accepts it, when
-the `agent-config` loop of the agent reads it. The card shows the request at
+the `agent-config` loop of the agent reads it. The page shows the request at
 once. The badge reads `Draining` or `Undraining` in amber. The button has a
 spinner. A line says that the request was accepted and when it applies.
 
-The card then polls the agents every 2s, not each 10s, until the state the agent
+The page then reads the agent every 2s, not each 10s, until the state the agent
 reports matches. After 60s it says that the agent has not acted on it yet. A
-request that fails shows its error on the card. Before, the card showed nothing
+request that fails shows its error on the page. Before, the card showed nothing
 until the next heartbeat and poll, and a failure was silent.
+
+## The Jobs page
+
+`/jobs` lists the jobs, as `osapi client job list` does, each 10 seconds under
+`canCall("GetJobs")`. Two tabs, Jobs and Dead letters (`?view=deadletters`),
+each have their count.
+
+Under the title, a chip for each status has its count from `status_counts`, in
+plain words: `not found`, `partial failure`. A click on a chip sets `?status=`.
+The list hides the reads at first, and a box shows them. The page sends
+`writes=true` ([The job list](job-system.md#the-job-list)). The dashboard reads
+the pending changes of each host each 5 seconds, and each read is a job of the
+person who looks. Thus the reads hide the jobs that a person ran, as they hide
+the changes on the Audit page.
+
+The columns are the columns of the CLI. The target shows through `Host`. Hosts
+shows `hosts_done/hosts_expected`, such as `2/3`. A row opens `/jobs/<id>`, the
+page of the job: `JobView`, then Raw.
+
+## The Events page
+
+`/events` shows the [event list](events.md), as `osapi client event list` does,
+each 10 seconds under `canCall("GetEvents")`. The columns are Age, Kind, Host,
+Reason and Message. The reason is a status word, with the color that `useStatus`
+gives it. Chips for the four kinds set `?kind=`, and a host field sets `?host=`.
+Older reads the next page with `after`.
+
+Each line links to its resource:
+
+| Kind         | Opens                                                      |
+| ------------ | ---------------------------------------------------------- |
+| `agent`      | `/agents/<hostname>`                                       |
+| `job`        | `/jobs/<id>`                                               |
+| `reconciler` | `/reconcilers/<name>`                                      |
+| `system`     | `/admin/audit?id=<id>`, under `canCall("GetAuditLogByID")` |
+
+A kind that the role cannot read is not in the list, and its chip does not show.
 
 ## The Reconcilers page
 
@@ -727,7 +981,7 @@ The Reconcilers page shows the [reconcilers](reconcilers.md) of the controller,
 the agents and the NATS server. It has the status and the three actions of
 `osapi client reconciler`.
 
-The page is at `/admin/reconcilers`. Its link in the Admin menu shows under
+The page is at `/reconcilers`. Its link in the top bar shows under
 `canCall("GetReconcilers")`. The page reads `GET /api/reconciler` through
 `usePolling` each 10 seconds, as the Audit, Jobs, Admission and Secrets pages
 do. The page has no list of names. Thus a reconciler that a later change
@@ -736,36 +990,41 @@ registers, such as a loop of
 UI.
 
 The table has the columns of `osapi client reconciler list`, in that order, and
-then Last error:
+then Last error. The rows are in groups by Process, so the process is the row
+above each group and not a column:
 
 | Column     | Value                                                              |
 | ---------- | ------------------------------------------------------------------ |
 | Name       | `name`, such as `hostname`                                         |
 | Kind       | `kind`, the thing that it owns, such as `AgentHostname`            |
-| Process    | where it runs: `controller`, `agent` or `nats`                     |
 | Mode       | `leader` or `each`                                                 |
 | Leader     | the host of the controller that holds the lease, `each`, or `none` |
 | Paused     | yes or no                                                          |
 | Queue      | the keys that wait in its queue                                    |
-| Keys       | the keys that its sources saw                                      |
+| Ready      | `ready/keys`, such as `6/6`, or `-` when `keys` is 0               |
 | Last run   | the age of `last_run`, such as `30s`, or `never`                   |
 | Last error | `last_error` in red, on one line                                   |
+
+`ready` is the count of the keys whose last outcome is `done`
+([The framework](reconcilers.md#the-framework)). A loop that only ticks, such as
+`agent-config`, has no key, so its Ready is `-`. Its last error tells its
+health.
 
 `none` and `never` are the `none` tags of the API type. The CLI prints them for
 an empty value. In mode `each`, the last error starts with its host. The table
 of the CLI does not have the last error (`table:"-"`), because a long error
 makes a line too wide for a terminal. The page has the column, because
 osapi-io/osapi#2109 asks for it, and a person looks for the reconciler that
-fails. The cell cuts the error at the end of its line. The detail shows all of
-it.
+fails. The cell cuts the error at the end of its line. The page of the
+reconciler shows all of it.
 
-A click on a row opens its detail under the row, as on the Jobs and Audit pages.
-While the detail is open, it reads `GET /api/reconciler/{name}` under
+A row has no button, and it opens `/reconcilers/<name>`, the page of the
+reconciler. The page reads `GET /api/reconciler/{name}` under
 `canCall("GetReconciler")`, each 10 seconds. It shows what
-`osapi client reconciler get` prints:
+`osapi client reconciler get` prints, then Raw:
 
 - The hosts, in mode `each`: a table with one row for each controller, agent or
-  NATS server. The columns are Host, Queue, Keys, Last run and Last error.
+  NATS server. The columns are Host, Queue, Ready, Last run and Last error.
 - The results: a table with one row for each key. The columns are Key, Host,
   Outcome, Note, Revision, Error, Retries and Time. The Host is the one that ran
   the key, in each mode: the runner sets it on each result
@@ -776,7 +1035,8 @@ While the detail is open, it reads `GET /api/reconciler/{name}` under
   (`table:"sections"`). A table is shorter on a page, and a person can compare
   the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
   the API. A key that is gone has no row, because its result ends with it
-  ([The framework](reconcilers.md#the-framework)).
+  ([The framework](reconcilers.md#the-framework)). A key that is a machine ID,
+  or ends with one, shows the hostname through `Host`.
 
 The page decides from the data, not from `mode`. It shows the table of the hosts
 when `hosts` has an item, which occurs only in mode `each`. Thus the page
@@ -796,22 +1056,23 @@ change to `ui/` (osapi-io/osapi#2226).
 
 ### The actions
 
-Each row of the table has Run, and Resume when the reconciler is paused, else
-Pause. Each row of the results has Run for its key. A loop of an agent or of
-NATS has no button, and a reconciler with `no_pause` has no Pause. The buttons
-show under `canCall("PauseReconciler")`, `canCall("ResumeReconciler")` and
-`canCall("RunReconciler")`. The three operations need `reconciler:write`, and
-only the admin role has it. The operator, automation and read roles have
-`reconciler:read`, so they see the page with no button. The auditor and observer
-roles have neither, so they do not see the link.
-`osapi controller role get --name <role>` shows what a role has.
+The header of the page of a reconciler has Run, and Resume when the reconciler
+is paused, else Pause. Each row of the results has Run for its key. A loop of an
+agent or of NATS has no button, and a reconciler with `no_pause` has no Pause.
+The buttons show under `canCall("PauseReconciler")`,
+`canCall("ResumeReconciler")` and `canCall("RunReconciler")`. The three
+operations need `reconciler:write`, and only the admin role has it. The
+operator, automation and read roles have `reconciler:read`, so they see the page
+with no button. The auditor and observer roles have neither, so they do not see
+the link. `osapi controller role get --name <role>` shows what a role has.
 
 - Pause sends `POST /api/reconciler/{name}/pause`, and Resume sends
   `POST /api/reconciler/{name}/resume`. After the 204, the page reads the list
   again. The manager reads `paused` from the control key in the bucket, not from
   the status that a runner writes each 5 seconds. Thus the next read shows the
-  change at once. The page does not poll faster after the action, as an agent
-  card does after a drain ([The agent cards](#the-agent-cards)).
+  change at once. After the action, the page does not poll faster. The page of
+  an agent polls faster after a drain
+  ([The agent cards and the agent page](#the-agent-cards-and-the-agent-page)).
 - Run sends `POST /api/reconciler/{name}/run`. The Run of a row sends no key,
   and each key that the reconciler saw goes in its queue. The Run of a result
   sends `{"key": "<key>"}`. The API answers 204 when the keys are in the queue,
@@ -823,10 +1084,10 @@ roles have neither, so they do not see the link.
 - A refusal shows the `error` of the answer in an `ErrorBanner`, as on the
   Secrets page.
 
-No action asks for a confirmation. On the other pages, a delete and a revoke
-ask, and a drain does not ask. A pause is like a drain, because a Resume undoes
-it. The CLI does not ask either. A pause stays until a Resume, also after a
-restart of the controller, and the Paused column shows it.
+Pause and Run ask first, and Resume does not
+([A question before a change](#a-question-before-a-change)). A pause stays until
+a Resume, also after a restart of the controller, and the Paused column shows
+it.
 
 The page has no field for a key that is not in the results.
 `osapi client reconciler run --key` takes any key.
@@ -856,22 +1117,25 @@ owns, such as `agents.web-01`.
 
 ### What a user learns without the source
 
-The page adds no command, no endpoint and no SDK service. The `osapi-operations`
-skill names `osapi client reconciler` in its `references/fleet.md`. The page of
-the UI in the docs, `docs/docs/sidebar/architecture/ui.md`, has a
-`### Reconcilers (/admin/reconcilers)` section. Its list of the Admin menu has
-Reconcilers.
+The page adds no command and no SDK service. `ready` is a field of the list that
+exists, so `osapi client reconciler list` prints it as the column `READY`. The
+`osapi-operations` skill names `osapi client reconciler` in its
+`references/fleet.md`. The page of the UI in the docs,
+`docs/docs/sidebar/architecture/ui.md`, has a `### Reconcilers (/reconcilers)`
+section.
 
 ### Files and tests
 
-- `ui/src/pages/reconcilers.tsx`: the page, its two polls and its actions.
+- `ui/src/pages/reconcilers.tsx`: the list, in groups by process.
+- `ui/src/pages/reconciler.tsx`: the page of one reconciler, its poll and its
+  actions.
 - `ui/src/components/domain/reconciler-detail.tsx`: the hosts and the results of
   one reconciler. It gets the handler of each action from the page, as
   `AdmissionCard` gets `canWrite`. Thus `reconciler-detail.test.tsx` renders it
   with no page, under `WithCatalog`, which gives the colors of the status words.
   The table of the hosts shows only with its data. No Run shows without its
   handler.
-- The route in `App.tsx`, and the link in `navbar.tsx`.
+- The routes in `App.tsx`, and the link in `navbar.tsx`.
 
 A click-through in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the
 page, its actions, its roles, and the audit entries and the spans of its calls.
@@ -926,10 +1190,70 @@ the API gives as an enum comes from the orval client's constants, such as
 `GetJobsStatus`. A job status and an agent state are examples. The page does not
 use a typed string for it (osapi-io/osapi#1234).
 
+## The checks of the design system
+
+Each rule of [the design system](#the-design-system) has a test in `bun test`:
+
+| Test                                   | Fails when                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `lib/type-scale.test.ts`               | a `.tsx` file has a size class that is not a token, or a size token has the name of a color token |
+| `components/ui/data-table.test.tsx`    | a row that opens has no chevron, is not a focus stop, or ignores Enter and Space                  |
+| `components/ui/modal.test.tsx`         | the modal has no role `dialog`, Esc does not close it, or the focus leaves it                     |
+| `components/ui/confirm-modal.test.tsx` | the action runs before the confirm, or a delete is not red                                        |
+| `components/ui/stat-card.test.tsx`     | a tile with `to` has no arrow, or a static tile changes on hover                                  |
+| `components/ui/health-dot.test.tsx`    | the dot has no text for a screen reader                                                           |
+| `components/ui/error-banner.test.tsx`  | Retry does not call its handler                                                                   |
+| `components/ui/raw-json.test.tsx`      | the text is not the JSON of the value, or copy does not copy it                                   |
+| `components/domain/host.test.tsx`      | a known machine ID does not show its hostname, or its tooltip has no ID                           |
+| `sdk/fetch.test.ts`                    | a 401 with a token does not sign out with the reason, or a 403 signs out                          |
+| `pages/dashboard.test.tsx`             | a tile is not a link to its page, or an error hides the tiles                                     |
+
+The type check fails an `IconButton` with no `label`. The API changes that the
+pages read have their own tests:
+
+- [the event list](events.md#tests)
+- `ready` ([The framework](reconcilers.md#the-framework))
+- the hosts of a job and `writes` ([The job list](job-system.md#the-job-list))
+- `admitted`
+  ([Observability](observability.md#a-sub-component-has-an-address-and-a-url))
+
+A click-through in the lab checks each flow that changed. A person signs in, and
+then the agent continues ([AGENTS.md](../../AGENTS.md#use-the-lab)):
+
+- Each tile of the dashboard opens its page, with its filter in the URL.
+- A token that expires sends the page to sign-in with the reason.
+- The page of an agent shows its tabs. A drain asks, and an undrain does not.
+- The Jobs page has the status chips, the box of the reads, and the hosts as
+  `2/3`. A row opens the page of its job, with Raw.
+- The drain of a host is an `agent` event on the Events page, and the event
+  opens the agent. The kind and the host filters stay after a reload.
+- The Reconcilers page shows the groups. A row opens its page. A pause and a run
+  ask, and a resume does not.
+- On the Admission page, a revoke and a delete ask.
+- Tab moves to a row, Enter opens it, and Esc closes a modal.
+- The computed text sizes of each page are on the scale, and none is below 12px.
+
+The pages add no change of state of their own. Each action goes through its
+route, which writes its audit entry and its spans
+([Audit and spans of the page](#audit-and-spans-of-the-page)). Thus the
+click-through also finds an entry for each action on the Audit page, and its
+trace on the Traces page. Undrain the host and resume each reconciler at the
+end.
+
+## What a user learns of the UI
+
+The page of the UI in the docs, `docs/docs/sidebar/architecture/ui.md`, has a
+section for each page with its path, the paths of [Navigation](#navigation)
+included. It tells the tiles of the dashboard and what each opens. It also tells
+the page of an agent, the Jobs page and its box of the reads, and the Events
+page. The new command and the new fields are in the skill of their user:
+[the event list](events.md#what-a-user-learns) and the pages of the fields.
+
 ## Where this connects
 
 [Behaviors](behaviors.md#generated-and-committed) tells what the client comes
 *from*, and the checks that hold the full specification to the server.
+[The event list](events.md) is the API of the Events page.
 
 ______________________________________________________________________
 

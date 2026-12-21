@@ -222,11 +222,15 @@ the others.
 ## The UI
 
 Admin › Admission shows the records in four sections, in the order of the states
-above. Each card shows the fingerprint and the public encryption key. A pending
-card has Admit and Reject. Admit opens a field for the fingerprint, and the
-button stays off until it has a value. An admitted card has Revoke, which needs
-a second click. Each card has Delete, which also needs a second click. A token
+above. Each card leads with the hostname and shows the fingerprint, the public
+encryption key and Raw, the JSON of the record. A pending card has Admit and
+Reject. Admit opens a field for the fingerprint, and the button stays off until
+it has a value. An admitted card has Revoke. Each card has Delete. Reject,
+Revoke and Delete are red, and each asks in a modal that names the host
+([A question before a change](ui.md#a-question-before-a-change)). A token
 without `admission:write` sees the cards without the buttons.
+`/admin/admission?state=pending` shows only the pending section; the dashboard
+tile and the count in the Admin menu open it.
 
 ## What this page does not cover
 

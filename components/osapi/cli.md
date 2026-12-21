@@ -749,15 +749,17 @@ Data is in the default color of the terminal. Bold marks what a reader looks
 for: names, hostnames, `TYPE`, HTTP verbs and writes. Headers and labels have a
 tint, but are not bold. Thus a label never uses bold.
 
-The heading colors are cyan, magenta, yellow, green, and a lighter form of the
-blue of the logo, `#6b5cff`. The original `#2300fd` is almost invisible on a
-dark terminal. osapi mixes their order one time for each run, and each heading
-takes the next. Thus no two headings in one output have the same color until all
-five are used. Red is never a heading, because it means an error.
-
-A heading never has the color of the text under it. `Details:` lists skips in
-amber and failures in red. Thus it skips the yellow and green of the logo, and
-the skipped color moves into the next position.
+The heading colors are cyan, magenta, and a lighter form of the blue of the
+logo, `#6b5cff`. The original `#2300fd` is almost invisible on a dark terminal.
+osapi mixes their order one time for each run, and each heading takes the next.
+Thus no two headings in one output have the same color until all three are used.
+Red is never a heading, because it means an error. The yellow and the green of
+the logo are not headings either, because they look like the amber and the green
+of a status. Thus a heading never has the color of the text under it, and a
+green `Agents:` heading is not above green `Ready` words. The UI has the same
+three ([The embedded UI](ui.md#color-one-palette-with-the-cli)). The docs
+palette comes from `headingColors` too, so the docs site has the same three
+([The look](docs-site.md#the-look)).
 
 Status colors mean state and nothing else. An HTTP `POST` is not green, and a
 write is not amber, because green already means "ok" and amber means "skipped".

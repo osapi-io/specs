@@ -31,6 +31,18 @@ The definition holds:
 - its NATS subject
 - the target that the request gave (`_all`, a hostname or a label)
 - its operation
+- `expected`, the hostnames of the agents that a broadcast or a label target
+  expects
+
+The job client lists the agents before it stores the definition, so the signed
+definition has `expected`. `job.ExpectedAgentHostnames` gives the list, the same
+snapshot that the collect waits for. Each path that stores a broadcast or a
+label target sets it. These paths are `publishAndCollect`, `publish` for a run
+that does not wait, and `CreateJob` for a retry. A target of one host or `_any`
+has no list and expects one host.
+
+When the list of the agents fails, the job client stores the definition with no
+`expected`, and the collect waits for the full timeout.
 
 The job list and `osapi client job get` show the target from it, not the one
 host that answered. A job stored before targets were kept has none, and the API
@@ -103,6 +115,51 @@ that something was queued, started and failed, in that order.
 result in `job-queue` under `responses.{job-id}.{host}.{time}`. Thus
 `job-responses` stays empty, and its TTL limits nothing. osapi-io/osapi#1095
 decides whether to remove the bucket or to write the results to it.
+
+## The job list
+
+`GET /api/job` and `osapi client job list` list the jobs, newest first, with
+`total_items` and `status_counts`. Each item has two counts of hosts:
+
+| Field            | Is                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `hosts_expected` | the length of `expected`, or 1 for a target of one host or `_any`                       |
+| `hosts_done`     | the hosts of `agent_states` with a final status, rank 4 or more in `job.StatusPriority` |
+
+A broadcast with no `expected` takes the count of the hosts in `agent_states` as
+`hosts_expected`. Thus the list does not show `3/0` for such a job.
+
+A host that the controller stopped waiting for has no final status. Thus a job
+with a `timeout` row shows `2/3`. The CLI prints the two counts as the columns
+`DONE` and `EXPECTED`, and the UI shows them as `2/3`
+([The Jobs page](ui.md#the-jobs-page)). The job client counts them when it
+builds an item, from the definition and the events that it reads already. Thus
+the list reads nothing more.
+
+`writes=true` (`--writes`) lists only the jobs that change a host, the jobs on
+the modify queue. `queueOf` finds the queue from the stored subject, as a retry
+does. It reads `job.JobsModifyPrefix`, which is `<namespace>.jobs.modify` when
+`nats.server.namespace` is set. Without `writes`, the list has each job. The
+filter reads the definition of each job before it counts and pages them, as the
+list of a token with a target scope does. Thus `total_items` and `status_counts`
+count only the jobs that match. The input is a boolean, so the route refuses a
+value that is not `true` or `false` with 400 and `invalid_request`. The
+`job.list` span has the attribute `job.writes`. The request is a read, so its
+audit entry is the entry of each `GET`, with no summary.
+
+The dashboard of the UI reads the pending changes of each host each 5 seconds,
+and each read is a broadcast job. Thus the reads of the UI fill the list, and
+the Jobs page sends `writes=true` first.
+
+The tests of the job client check the two counts. The cases are a host that
+answered, a host that timed out, a label target, and a broadcast with no
+`expected`. They check that `publish`, `CreateJob` and `publishAndCollect` store
+`expected` for a broadcast. They also check that `writes` leaves out a read,
+with a namespace and without one, and that the counts include only the writes.
+The test of the endpoint refuses `writes=maybe`. The CLI page of `job list`
+comes from the endpoint, with the flag and the two columns. The
+`job list --writes --json` use goes in `references/fleet.md` of the
+`osapi-operations` skill.
 
 ## Routing and targeting
 
