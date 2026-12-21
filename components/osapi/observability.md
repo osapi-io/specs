@@ -121,6 +121,8 @@ A request that sends no job has one of these spans instead of `job.publish`:
 | `agent.list`, `agent.get`, `agent.timeline`                         | the job client                  | the count, or the agent   |
 | `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete` | `internal/controller/admission` | the count, or the machine |
 | `audit.list`, `audit.get`, `audit.scan`                             | `internal/audit`                | the count, or the entry   |
+| `event.list`                                                        | the `event` endpoint group      | the count, `12 events`    |
+| `reconciler.results`                                                | `internal/reconciler`           | the count                 |
 | `traces.read`                                                       | `internal/telemetry/traces`     | the trace ID              |
 
 Without them, `trace get` showed `GET /api/job` with only the two response
@@ -450,14 +452,27 @@ that they are registered.
 drain that the agent has not applied yet is `Draining`, and it is `Cordoned`
 only once the agent reports that its consumers stopped. `agent list` had said
 `Cordoned` as soon as the flag was set, while the agent could still be running
-jobs (osapi-io/osapi#884). The UI's card waits for `Cordoned` before it clears
-the feedback of a drain.
+jobs (osapi-io/osapi#884). The page of the agent in the UI waits for `Cordoned`
+before it clears the feedback of a drain.
 
 The `agents` count of the health status, the dashboard's Agents tile, follows
 the same state. `ready` counts the agents whose state is `Ready`, and `total`
 counts each registered agent. A drained agent is in `total` and not in `ready`.
 The count had `ready` equal to `total`, so the tile said `3/3 ready` with an
 agent cordoned.
+
+`admitted` counts the machines whose admission record is `admitted`, from the
+`admission.list` read of the enrollment bucket. It is the count that the fleet
+must have, and `ready` is the count that it has. The tile shows
+`ready/admitted`. A machine that stopped reporting leaves the registry, so it is
+not in `total`, but it stays in `admitted` until
+[delete_after](admission.md#machines-that-stop-reporting) deletes it. Thus the
+tile shows `5/6` for a fleet with one host down, where `ready/total` showed
+`5/5`. `osapi client health status` prints the three counts. A token with a
+target scope gets no `agents` count, and thus no `admitted`
+([Permissions](permissions.md#a-tokens-target-scope)). The read adds the span
+`admission.list` under the request. It adds no audit entry, because the audit
+middleware does not record `/api/health`.
 
 The agent takes jobs only when it is `Ready`, with one set of consumers.
 `startConsumers` at startup starts them only in `Ready`, because the loops start
