@@ -171,10 +171,11 @@ summary, as for each read
 state, so it writes no other entry.
 
 The handler starts `event.list` under the span of the request, with the
-attribute `osapi.event.kind` and the count of events. The trace tree shows the
-count, such as `12 events`, from `opCounts`. The reads are its children, each
-with the span of its method: `agent.timeline` with no machine ID, `job.list` for
-each status, `reconciler.results`, and `audit.scan`
+attributes `osapi.event.kind` and `osapi.event.count`. `opCounts` gets the row
+`osapi.event.count` to `events`, so the trace tree shows the count as
+`events=12`. The reads are its children, each with the span of its method:
+`agent.timeline` with no machine ID, `job.list` for each status,
+`reconciler.results`, and `audit.scan`
 ([Observability](observability.md#the-span-tree-of-a-request)).
 
 No entry, span or event has a secret. The message of a `job` event has the type

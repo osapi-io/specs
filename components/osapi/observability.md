@@ -121,7 +121,7 @@ A request that sends no job has one of these spans instead of `job.publish`:
 | `agent.list`, `agent.get`, `agent.timeline`                         | the job client                  | the count, or the agent   |
 | `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete` | `internal/controller/admission` | the count, or the machine |
 | `audit.list`, `audit.get`, `audit.scan`                             | `internal/audit`                | the count, or the entry   |
-| `event.list`                                                        | the `event` endpoint group      | the count, `12 events`    |
+| `event.list`                                                        | the `event` endpoint group      | the count, `events=12`    |
 | `reconciler.results`                                                | `internal/reconciler`           | the count                 |
 | `traces.read`                                                       | `internal/telemetry/traces`     | the trace ID              |
 
