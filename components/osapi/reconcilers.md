@@ -941,8 +941,10 @@ The route refuses the change, and `apply` refuses it before it changes a host:
   When it cannot read the spec, such as at the first run, it continues.
 - After it connects, it looks for the keys of the two roles: those of NATS in
   `nats.server.key_dir`, and that of the controller in `controller.pki.key_dir`.
-  It refuses a key on a host that does not have the role in the file. It also
-  refuses when only the controller has its key, or when NATS has a
+  First it refuses a host with a key file from before
+  [the suite](crypto.md#the-suite): `controller.key`, `agent.key` or
+  `agent.ekey`. It refuses a key on a host that does not have the role in the
+  file. It also refuses when only the controller has its key, or when NATS has a
   `controller.pub` and the controller has no key. `osapi uninstall` with no
   `--purge` keeps the keys, so the next `apply` starts the same cluster again.
 
@@ -951,6 +953,12 @@ a new cluster: `osapi cluster reset` with the old file, then
 `osapi cluster apply`. `reset` stops at a host that does not answer, and skips a
 host with no osapi. Thus, when a host is gone, the error says to put the new
 host in its place in the old file before the `reset`.
+
+The error for a key file from before the suite names the host and the file. It
+says that this build does not read the file. The cluster then needs a new
+install: `osapi cluster reset` with the file, then `osapi cluster apply`. The
+check comes first because such a controller has no `controller.skey`. Without
+it, the error says that the controller is on a different host.
 
 With the roles on two hosts, the host with `nats` keeps its address. The configs
 of the two roles, the certificate of NATS and the join of each agent name it.

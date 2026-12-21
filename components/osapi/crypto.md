@@ -189,7 +189,9 @@ osapi keeps no compatibility. One release changes each key:
    the new `controller.pub` as it takes the first key
    ([Who trusts whom](agent-join.md#who-trusts-whom)). `Follower.Take` reads the
    suite ID of the key in place of its length, and refuses an ID that it does
-   not know.
+   not know. `osapi cluster apply` does not do this step. It refuses a host with
+   an old key file, and the cluster needs a new install
+   ([NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts)).
 3. Admit each machine again, as in
    [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-x25519-key).
    On each host, delete `enrolled-controller.pub` and restart the agent. The
