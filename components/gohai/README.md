@@ -244,6 +244,11 @@ a binary that runs. Thus there are two ways to get an extension into a binary:
   does nothing, because Go reads `replace` only in the main module. `--dir`
   keeps the source of a build that failed.
 
+A design ([Extensions in osapi](../osapi/extensions.md)) has osapi use them:
+`osapi xbuild` builds an osapi binary with them, and its agent keeps each fact.
+The design makes `internal/xbuild` the public package `pkg/gohai/xbuild`, so
+that the two commands use one builder.
+
 Nothing loads at run time, so gohai needs no plugin protocol, no signature and
 no allowlist. An extension is trusted as each Go dependency is: by the person
 who adds it to the build, and by `go.sum` and the checksum database.
