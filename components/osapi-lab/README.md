@@ -1211,7 +1211,10 @@ Then it does these steps:
    file and runs `cloud-init clean --machine-id`. Thus the next boot is the
    first boot of a new machine, with a new machine ID. The reset keeps the node
    of Tailscale in `/var/lib/tailscale`, so the VM is on the tailnet at that
-   boot. Then the role stops the VM.
+   boot. Then the role runs `sync` and stops the VM. `tart stop` ends the VM at
+   once, with no shutdown of the guest. The root file system of the image
+   commits its journal each 30 seconds. Without `sync`, the reset does not get
+   to the disk, and the next boot reads no seed.
 6. It boots the VM with a NoCloud seed, an ISO with the label `cidata`. The seed
    has the cloud-config of the guide, and the linux build and `install.sh` of
    `.lab/bin`. The lines of `runcmd` mount the seed and give its files the names
@@ -1219,10 +1222,11 @@ Then it does these steps:
    `OSAPI_INSTALL_TEST_URL=file:///run/osapi-release`, not from GitHub. The ISO
    of `hdiutil makehybrid -joliet` drops the dots of a file name, so the files
    of the seed have none: `osapi`, `checksums` and `install`.
-7. After the reset, the VM asks DHCP with a different client ID, and the lease
-   of the hub does not name its MAC address. Thus the role removes the address
-   of the first boot from the ARP table of the hub. Tart then finds the new
-   address with `tart ip --resolver arp`.
+7. After the reset, the VM asks DHCP with a different client ID, and can get a
+   different address. The role finds the address of each boot with
+   `tart ip --resolver agent`, from the guest agent of Tart in the VM. The lease
+   file of the hub keeps the old address for the MAC address of the VM. The ARP
+   table of the hub can also name the address of `docker0` in the VM.
 8. The run waits until `osapi client agent list` shows the machine ID of the VM
    as `Ready`. It passes when the agent has the hostname `join-test` of the meta
    data and the label of the token.
