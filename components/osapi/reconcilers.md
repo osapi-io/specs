@@ -662,7 +662,9 @@ The command runs on the computer of a person, in this order:
    on the host of the controller. Each install also gets the `tracing` of the
    file: `otlp_endpoint` as `--tracing`, and the `tls` settings as
    `--tracing-tls`, `--tracing-server-name` and `--tracing-ca-file`. Thus NATS,
-   the controller and each agent send their traces to that endpoint.
+   the controller and each agent send their traces to that endpoint. `fips` of
+   the file goes to each install as `--fips`
+   ([The mode of a process](crypto.md#the-mode-of-a-process)).
 
 6. On each host with an agent, it enables `install` with
    `sudo osapi agent privileged enable --name install`. Each run does this,

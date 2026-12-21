@@ -45,6 +45,49 @@ not export that list. Outside FIPS 140-3 mode it includes X25519, which FIPS
 140-3 does not approve. Thus such a listener is approved only in FIPS 140-3
 mode, where crypto/tls negotiates only approved suites and groups.
 
+## The mode of a process
+
+`osapi install --fips <mode>` sets the mode of NATS, the controller and the
+agent of the host: `off`, `on` or `only`. The install writes this line in the
+`[Service]` section of the unit of each:
+
+```ini
+Environment=GODEBUG=fips140=on
+```
+
+A changed unit restarts its service, and the report of the process then shows
+the mode. The root broker and the rescue units have no line, so they run in the
+mode of the build.
+
+With no mode, the install keeps the line of the unit on the host. A unit with no
+line has the mode of its build: `off`, or `on` for `osapi-fips`, whose
+`DefaultGODEBUG` is `fips140=on`. Thus the install adds a line only for a mode
+that a person gives.
+
+Only `osapi install` sets the mode. `FIPS` of `install.UpdateInput` and
+`install.GetInput` is `json:"-"`, so a request and a job have none. The input of
+the broker step `install` carries it as `fips`, with the shape `(off|on|only)?`.
+Thus the install of the Cluster reconciler, and an upgrade, keep the mode of
+each unit. The API, the SDK and the Cluster spec do not change, because a person
+sets the mode on the host or in the cluster file.
+
+`fips` of the cluster file is the mode of each component of each host.
+[`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) gives it to each
+install as `--fips`. A host has no mode of its own, as it has no tracing of its
+own. With no `fips`, each unit keeps its mode. To turn the mode off, a person
+gives `fips: off`.
+
+The install refuses `only` for NATS when `/etc/osapi/nats.yaml` of the host sets
+`nats.server.jetstream.key_file`, with `install.ErrFIPSStore`, before it changes
+the host. Only that file can set the key: a new config has none, and the Cluster
+spec does not take it ([The route](reconcilers.md#the-route)). It refuses a mode
+that is not one of the three with `install.ErrFIPSMode`. `--dry-run` reads the
+same mode and makes the same refusals.
+
+The mode adds no audit entry and no span to those of the install. The result has
+the step `service update` of each unit that changed, and its restart, as each
+install has them.
+
 ## How a test holds `only_mode` true
 
 An approved algorithm can still fail in FIPS 140-3 only mode. The cause is code
@@ -57,7 +100,9 @@ that calls the module in a way that the mode refuses. One use does this now:
 Not built (osapi-io/osapi#1549): osapi does not need the store key for a secret
 ([Each secret on the bus](secrets.md#each-secret-on-the-bus)). Thus in only mode
 a validator refuses `nats.server.jetstream.key_file`, with the error in
-[The message bus](transport.md#the-streams-are-encrypted-on-the-disk).
+[The message bus](transport.md#the-streams-are-encrypted-on-the-disk). The
+install also refuses only mode for such a NATS
+([The mode of a process](#the-mode-of-a-process)).
 
 NATS JWTs failed until nkeys v0.4.18, which makes a key from a seed in a way
 that only mode accepts (osapi-io/osapi#1527).

@@ -13,6 +13,7 @@ sudo osapi install --url <url>                       # NATS, the controller and 
 sudo osapi install --agent --join - < join.txt       # only an agent, which joins a controller
 sudo osapi install --url <url> --dry-run             # what the install changes, and no change
 sudo osapi install --url <url> --restart             # also restart each component
+sudo osapi install --url <url> --fips on             # each component in FIPS 140-3 mode
 sudo osapi uninstall                                 # stop and remove each component
 sudo osapi uninstall --purge                         # also remove the configs and the state
 ```
@@ -134,9 +135,11 @@ own process ([Through the controller](#through-the-controller)).
 
 A second run of the install changes only what drifted. Each step is idempotent,
 and reports `changed`. The install restarts a component only when its unit, its
-config or its binary changed. A new credential or certificate of NATS also
-restarts the controller. `--restart` restarts each component. Thus to upgrade a
-host, replace the binary and run the install again.
+config or its binary changed. A new FIPS 140-3 mode changes the unit
+([The mode of a process](crypto.md#the-mode-of-a-process)), and a run with no
+mode keeps it. A new credential or certificate of NATS also restarts the
+controller. `--restart` restarts each component. Thus to upgrade a host, replace
+the binary and run the install again.
 
 The install keeps the SHA-256 of the binary of each component in
 `/var/lib/osapi/osapi.sha256`, one line for each component. The command installs
