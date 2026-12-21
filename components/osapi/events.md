@@ -35,9 +35,7 @@ a machine is in two records, so it is two events: `deleted` of the agent, and
 
 ## An event
 
-```sh
-osapi client event list --kind agent --host web-01 --limit 1 --json
-```
+One page of `GET /api/event?kind=agent&host=web-01&limit=1`:
 
 ```json
 {
@@ -96,6 +94,15 @@ of the last event of the page, in unix nanoseconds, as the key of a timeline has
 it. The next request sends it as `after`. A page holds the events older than
 `after`. A page does not end between two events with the same time, so it can
 hold more than `limit` events. On the last page, `next` is empty.
+
+The command reads each page until `next` is empty, as
+`osapi client audit export` does, and prints each page when it reads it. With
+`--json`, each page is one JSON document. Thus
+`osapi client event list --kind agent --host web-01 --json` prints each event of
+`web-01` that the records keep, in documents of 100 events. `--limit` sets the
+size of a page. Each page reads the four records again from the newest entry,
+and skips the entries newer than `after`. The UI reads one page, and Older reads
+the next ([The Events page](ui.md#the-events-page)).
 
 ### Each kind needs the permission of its record
 
