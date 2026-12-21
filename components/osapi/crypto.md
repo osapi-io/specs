@@ -5,6 +5,30 @@ each agent. FIPS 140-3 mode is a setting of a process, not of the fleet.
 `GODEBUG=fips140` sets it when the process starts. Thus the report is per
 process.
 
+## The binary
+
+osapi has one binary for each platform. Its build sets `GOFIPS140=v1.26.0`, from
+the `[env]` of `.mise.toml`. Through mise, that file gives it to `just`, to `go`
+and to the build of the lab. Each workflow that builds osapi reads it from the
+same file: CI, the release and the image. A second binary out of FIPS 140-3 mode
+gives nothing that `GODEBUG=fips140=off` does not give, so osapi ships none. The
+owner decided this on 20 December 2026.
+
+The binary links the frozen Go Cryptographic Module v1.26.0, and starts in FIPS
+140-3 mode (`DefaultGODEBUG=fips140=on`). In this mode, it uses the approved
+algorithms of the module. `GODEBUG` of the process changes the mode:
+
+| `GODEBUG`      | Mode   | What Go does                                                |
+| -------------- | ------ | ----------------------------------------------------------- |
+| Not set        | `on`   | FIPS 140-3 mode                                             |
+| `fips140=off`  | `off`  | The mode is off                                             |
+| `fips140=only` | `only` | FIPS 140-3 mode, and it refuses each algorithm not approved |
+
+`just go-fips-build-check` fails when `go version -m` of a binary does not show
+the `GOFIPS140` of `.mise.toml` and `DefaultGODEBUG=fips140=on`. The
+`fips140=only` CI job runs it on a build, and the release runs it on each binary
+while the release is a draft.
+
 ## What a report has
 
 The package `internal/cryptoreport` makes the report. A process makes it at its
@@ -155,9 +179,9 @@ The FIPS 140-3 status of each algorithm in Go:
 | P-256 ECDH, HKDF-SHA256, AES-256-GCM | SP 800-56A, SP 800-56C, SP 800-38D | v1.0.0 and later       |
 
 HPKE is RFC 9180, not a FIPS standard, and each algorithm in the suite that
-osapi uses is approved. `crypto/mldsa` returns an error with the module v1.0.0,
-which the `osapi-fips` build links now. Thus that build links v1.26.0, which the
-toolchain lists as in process, not certified:
+osapi uses is approved. `crypto/mldsa` returns an error with the module v1.0.0.
+Thus [the binary](#the-binary) links v1.26.0, which the toolchain lists as in
+process:
 
 ```sh
 cat "$(go env GOROOT)"/lib/fips140/{certified,inprocess}.txt
