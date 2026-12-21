@@ -25,10 +25,11 @@ with the credentials of git, and not through the proxy or the checksum database.
 xbuild writes a `main.go` that runs the `main` of osapi and blank-imports each
 package, whose `init` calls `gohai.Register`. It writes a `go.mod` for the
 module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and `go build` with
-the `go` command on `PATH`, with `CGO_ENABLED=0` as for a release. `GOOS`,
-`GOARCH` and `GOFIPS140` of the environment select the platform and the FIPS
-build. The output is one binary on this computer. `--dir` keeps the source of a
-build that failed.
+the `go` command on `PATH`. The runner that osapi gives the builder sets
+`CGO_ENABLED=0`, as for a release, because the builder of gohai sets no
+environment. `GOOS`, `GOARCH` and `GOFIPS140` of the environment select the
+platform and the FIPS build. The output is one binary on this computer. `--dir`
+keeps the source of a build that failed.
 
 The binary builds from the version of the osapi that runs xbuild. Its gohai is
 the newest that osapi or an extension requires. The command refuses with no
