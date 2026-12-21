@@ -294,8 +294,8 @@ When a process makes a key at its start, it writes the audit entry `key.create`
 of the actor `system`. The entry has the name and the algorithm of the key, and
 the span is `pki.key.create`. The entry and the span do not have the key. A
 signature and a seal change no state, so they have no audit entry and no span of
-their own. `osapi pki key list` and the report name the algorithms of the suite,
-with `approved` and `only_mode`, and the report gives the module version.
+their own. `osapi pki key list` names the algorithms of the suite with
+`approved`. The report also gives `only_mode` and the module version.
 
 In `internal/controller/endpoints/agent/types.go`, the validators
 `suite_signing_key`, `suite_encryption_key` and `suite_signature` check
