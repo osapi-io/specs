@@ -183,3 +183,8 @@ gohai `docs/extensions.md`, and does not repeat what they teach:
 The page `features/node/system-facts.md` links it. The `osapi-operations` skill
 names `osapi xbuild` and `osapi agent extension` in `references/components.md`,
 with their `--json` use.
+
+gohai `docs/extensions.md` says that osapi does not use extensions yet. After
+the osapi release that has the guide, gohai replaces that paragraph with a short
+link to the guide. The `pkg/gohai/xbuild` change does not change it, because
+gohai releases that change first, before the guide exists.
