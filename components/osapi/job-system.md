@@ -131,10 +131,9 @@ A broadcast with no `expected` takes the count of the hosts in `agent_states` as
 
 A host that the controller stopped waiting for has no final status. Thus a job
 with a `timeout` row shows `2/3`. The CLI prints the two counts as the columns
-`DONE` and `EXPECTED`, and the UI shows them as `2/3`
-([The Jobs page](ui.md#the-jobs-page)). The job client counts them when it
-builds an item, from the definition and the events that it reads already. Thus
-the list reads nothing more.
+`DONE` and `EXPECTED`. The job client counts them when it builds an item, from
+the definition and the events that it reads already. Thus the list reads nothing
+more.
 
 `writes=true` (`--writes`) lists only the jobs that change a host, the jobs on
 the modify queue. `queueOf` finds the queue from the stored subject, as a retry
@@ -512,11 +511,10 @@ message.
 #### The dashboard and the colors
 
 The `jobs` of `osapi client health status` has `not_found`, from the counts of
-the job list (osapi-io/osapi#2277). The tile of the failed jobs on the dashboard
-counts only `failed`, and counts the `not_found` jobs apart
-([The dashboard](ui.md#the-dashboard)). `StatusTones` and `CountTones` give
-`not_found` the tone of `skipped`, amber. Thus the terminal and each page of the
-UI show it in the same color
+the job list (osapi-io/osapi#2277). The Failed jobs count of the dashboard
+counts only `failed` ([The dashboard](ui.md#the-dashboard)). `StatusTones` and
+`CountTones` give `not_found` the tone of `skipped`, amber. Thus the terminal
+and each page of the UI show it in the same color
 ([The embedded UI](ui.md#color-one-palette-with-the-cli)).
 
 #### osapi-orchestrator

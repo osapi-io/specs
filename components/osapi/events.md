@@ -3,8 +3,9 @@
 The event list tells what happened on the fleet. It has the joins, the admission
 decisions, the drains and the changes of a condition. It also has the failed
 jobs, the reconcile errors, and the rotations of a certificate or a key.
-`GET /api/event` and `osapi client event list` answer it, and
-[the Events page](ui.md#the-events-page) of the UI shows it.
+`GET /api/event` and `osapi client event list` answer it. The UI does not read
+the list: the Timeline tab of each page reads the record of its thing and the
+audit log ([The timeline](ui.md#the-timeline)).
 
 The list has no store of its own. At each request, the controller reads it from
 four records that osapi already keeps. A new stream needs a writer at each place
@@ -65,10 +66,9 @@ One page of `GET /api/event?kind=agent&host=web-01&limit=1`:
 | `message` | the message           | the operation and the error | the key and the error  | the user and the target           |
 | `object`  | the machine ID        | the job ID                  | the reconciler         | the ID of the entry               |
 
-`time` has `render:"age"`, so the CLI prints the column `AGE`, and the UI shows
-an age. `reason` has `render:"status"`, so `failed`, `error` and `ended` are red
-in the terminal and on the page. `object` is what the Events page links
-([The Events page](ui.md#the-events-page)).
+`time` has `render:"age"`, so the CLI prints the column `AGE`. `reason` has
+`render:"status"`, so `failed`, `error` and `ended` are red in the terminal.
+`object` names the thing of the event.
 
 ## The API
 
@@ -106,8 +106,7 @@ The command reads each page until `next` is empty, as
 `osapi client event list --kind agent --host web-01 --json` prints each event of
 `web-01` that the records keep, in documents of 100 events. `--limit` sets the
 size of a page. Each page reads the four records again from the newest entry,
-and skips the entries newer than `after`. The UI reads one page, and Older reads
-the next ([The Events page](ui.md#the-events-page)).
+and skips the entries newer than `after`.
 
 ### Each kind needs the permission of its record
 
@@ -211,7 +210,7 @@ skills fails on a command group or a service that no skill names
 
 ## What this page does not cover
 
-- A push of events. The Events page reads the list again each 10 seconds.
+- A push of events. The CLI reads the list when it runs.
 - A store of events. When a record must keep its events longer, its own TTL or
   retention changes.
 - The timeline of one job: `osapi client job get` and the page of the job.

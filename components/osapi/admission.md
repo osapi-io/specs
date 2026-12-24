@@ -221,16 +221,24 @@ the others.
 
 ## The UI
 
-Admin › Admission shows the records in four sections, in the order of the states
-above. Each card leads with the hostname and shows the fingerprint, the public
-encryption key and Raw, the JSON of the record. A pending card has Admit and
-Reject. Admit opens a field for the fingerprint, and the button stays off until
-it has a value. An admitted card has Revoke. Each card has Delete. Reject,
-Revoke and Delete are red, and each asks in a modal that names the host
-([A question before a change](ui.md#a-question-before-a-change)). A token
-without `admission:write` sees the cards without the buttons.
-`/admin/admission?state=pending` shows only the pending section; the dashboard
-tile and the count in the Admin menu open it.
+The Admission page, at `/admission`, lists the records in one table, in the
+order of the states above. A chip for each state has its count. A row has the
+status, the hostname, the age of the last report and the start of the
+fingerprint. The list has no action. `/admission?status=pending` shows only the
+pending records. The Pending admission count of the dashboard and the count on
+the Admission link of the side bar open it.
+
+A row opens `/admission/<machine ID>`, the page of the machine. Its Overview has
+the card of the record: the hostname, the fingerprint, the public encryption
+key, and Admit and Reject for a pending record. Admit opens a field for the
+fingerprint, and the button stays off until it has a value. The menu of the page
+has Revoke for an admitted record, and Delete. Reject, Revoke and Delete are
+red, and each asks in a modal that names the host
+([A question before a change](ui.md#a-question-before-a-change)). A Delete goes
+back to the list. A token without `admission:write` sees the page without the
+buttons. The Timeline tab has the admission events of the agent and each action
+of a person on the record ([The timeline](ui.md#the-timeline)). Raw has the JSON
+of the record.
 
 ## What this page does not cover
 
