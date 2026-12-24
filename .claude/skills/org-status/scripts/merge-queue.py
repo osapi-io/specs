@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 POLL = 20
 CHECKS_TIMEOUT = 45 * 60
 REBASE_TIMEOUT = 15 * 60
-MODULE_FILE = re.compile(r"(^|/)(go\.mod|go\.sum|package\.json|bun\.lock|package-lock\.json)$")
+MODULE_FILE = re.compile(r"(^|/)(go\.mod|go\.sum|package\.json|bun\.lock|package-lock\.json|pyproject\.toml|uv\.lock)$")
 
 
 def gh(*args, check=True):
@@ -186,7 +186,7 @@ def main():
                 continue
             if dry:
                 say(n, f"would rebase (shares {', '.join(sorted(shared))}), vet again, wait for checks, merge")
-                merged_files |= files
+                merged_files |= {f for f in files if MODULE_FILE.search(f)}
                 continue
             if not rebase(repo, n):
                 continue

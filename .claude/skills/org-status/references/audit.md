@@ -69,10 +69,10 @@ for r in $repos; do (cd ~/git/osapi-io/$r && git fetch -q origin); "$s/deps.sh" 
   sort -u | "$s/osv-malicious.sh"
 ```
 
-`deps.sh` reads `go.sum`, `bun.lock` and `package-lock.json` from `origin/HEAD`,
-not from the working tree. Thus a local branch cannot hide what ships. On
-stderr, it names each kind of lockfile that it cannot parse. Report those,
-because a lockfile that nobody scanned is not clean.
+`deps.sh` reads `go.sum`, `bun.lock`, `package-lock.json` and `uv.lock` from
+`origin/HEAD`, not from the working tree. Thus a local branch cannot hide what
+ships. On stderr, it names each kind of lockfile that it cannot parse. Report
+those, because a lockfile that nobody scanned is not clean.
 
 `osv-malicious.sh` prints `MALICIOUS` for a version on the OpenSSF
 malicious-packages list (`MAL-` ids). It also prints it for a version whose
@@ -152,7 +152,7 @@ done
 Each line of output is a finding. Each line is an entry that proposes a release
 on the day that it ships, before people can find and remove a hijacked release.
 The convention is `default-days: 7` on each entry, and `semver-major-days: 14`
-on the ecosystems that use semver (`gomod`, `bun`, `npm`, `swift`).
+on the ecosystems that use semver (`gomod`, `bun`, `npm`, `uv`, `swift`).
 
 Never put the `semver-*` keys on `github-actions` or `docker`. Dependabot then
 refuses the full file and runs no updates. The only sign is a failed
@@ -182,6 +182,7 @@ declares:
 | `go.sum` | `gomod` |
 | `bun.lock` | `bun` |
 | `package-lock.json` | `npm` |
+| `uv.lock` | `uv` |
 | `.github/workflows/*.yml` | `github-actions` |
 | `Dockerfile` | `docker` |
 
