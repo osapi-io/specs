@@ -68,7 +68,7 @@ The shared components that each page uses for the same thing:
 | tabs                       | `components/ui/tabs.tsx`: a bar under the active tab, and a count    |
 | a chip                     | `components/ui/chip.tsx`                                             |
 | a host                     | `Host` in `components/domain/host.tsx`, with `useHostnames`          |
-| the JSON of a resource     | `components/ui/raw-json.tsx`, read only, with copy                   |
+| the JSON of a resource     | `components/ui/raw-view.tsx`, read only, with copy                   |
 | a question before a change | `components/ui/confirm-modal.tsx`                                    |
 | an icon-only button        | `IconButton`, with its `label`                                       |
 | a status                   | `Badge`, `HealthDot` and `Text`, with `useStatus`                    |
@@ -586,17 +586,21 @@ scale and of the colors, and a page uses only the tokens.
 | `text-small`      | 12px | normal   | labels, table headers, details and badges |
 | `text-code`       | 13px | normal   | monospace: IDs, keys and code blocks      |
 
-No text is smaller than 12px. Each token is a `--text-*` variable in the
-`@theme` block, with its line height and its weight. Tailwind makes the class
-`text-section` from `--text-section`. `ui/src/lib/type-scale.test.ts` reads each
-`.tsx` file under `src` and fails on a size class that is not a token, such as
-`text-xs`, `text-sm` or `text-[10px]`. Thus a page cannot add a size.
+Each token is a `--text-*` variable in the `@theme` block, with its line height
+and its weight. Tailwind makes the class `text-section` from `--text-section`.
+The Behaviors pages keep the Tailwind sizes that they had before the redesign.
+Some shared components keep them too. They are the method card, the behavior
+list, its navigation, the step tree, the call tree, the pending changes and the
+TLS section. This command lists each size class that is not a token:
+
+```sh
+rg -nP '\btext-(xs|sm|base|lg|xl|[2-9]xl)\b(?!-)|\btext-\[\d+px\]' -g '*.tsx' ui/src
+```
 
 A size token never has the name of a color token. Tailwind compiles
 `text-<name>` to a color when `--color-<name>` exists, and gives it no size.
 `--color-card` is the background of a card, so `text-card` is black text on the
-black card, and the token of a card title is `text-card-title`. The type-scale
-test also fails on a `--text-*` token whose name is a `--color-*` token.
+black card, and the token of a card title is `text-card-title`.
 
 Before this scale, the text was 12px, a section heading 14px, and a detail or a
 mark 10px. The owner found the text and the headings too small.
@@ -1242,19 +1246,16 @@ use a typed string for it (osapi-io/osapi#1234).
 
 Each rule of [the design system](#the-design-system) has a test in `bun test`:
 
-| Test                                   | Fails when                                                                                        |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `lib/type-scale.test.ts`               | a `.tsx` file has a size class that is not a token, or a size token has the name of a color token |
-| `components/ui/data-table.test.tsx`    | a row that opens has no chevron, is not a focus stop, or ignores Enter and Space                  |
-| `components/ui/modal.test.tsx`         | the modal has no role `dialog`, Esc does not close it, or the focus leaves it                     |
-| `components/ui/confirm-modal.test.tsx` | the action runs before the confirm, or a delete is not red                                        |
-| `components/ui/stat-card.test.tsx`     | a tile with `to` has no arrow, or a static tile changes on hover                                  |
-| `components/ui/health-dot.test.tsx`    | the dot has no text for a screen reader                                                           |
-| `components/ui/error-banner.test.tsx`  | Retry does not call its handler                                                                   |
-| `components/ui/raw-json.test.tsx`      | the text is not the JSON of the value, or copy does not copy it                                   |
-| `components/domain/host.test.tsx`      | a known machine ID does not show its hostname, or its tooltip has no ID                           |
-| `sdk/fetch.test.ts`                    | a 401 with a token does not sign out with the reason, or a 403 signs out                          |
-| `pages/dashboard.test.tsx`             | a tile is not a link to its page, or an error hides the tiles                                     |
+| Test                                  | Fails when                                                                       |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| `components/ui/data-table.test.tsx`   | a row that opens has no chevron, is not a focus stop, or ignores Enter and Space |
+| `components/ui/modal.test.tsx`        | the modal has no role `dialog`, Esc does not close it, or the focus leaves it    |
+| `components/ui/health-dot.test.tsx`   | the dot has no text for a screen reader                                          |
+| `components/ui/error-banner.test.tsx` | Retry does not call its handler                                                  |
+| `components/ui/raw-view.test.tsx`     | the text is not the JSON of the value, or copy does not copy it                  |
+| `components/domain/host.test.tsx`     | a known machine ID does not show its hostname, or its tooltip has no ID          |
+| `sdk/fetch.test.ts`                   | a 401 with a token does not sign out with the reason, or a 403 signs out         |
+| `pages/dashboard.test.tsx`            | a tile is not a link to its page, or an error hides the tiles                    |
 
 The type check fails an `IconButton` with no `label`. The API changes that the
 pages read have their own tests:
