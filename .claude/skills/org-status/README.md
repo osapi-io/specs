@@ -39,7 +39,7 @@ Ask in plain language, or invoke it directly with `/org-status`.
 | `fix it` `dismiss them` `bump it` | The fix for that verdict, shown before it runs |
 | `is #631 safe?` `could any PR be malicious?` | A vetting verdict: provenance, files, typosquats, release age, known-malicious versions |
 | `have we been hacked?` `do we depend on anything malicious?` | A compromise audit: access, commit authors, every lockfile against OSV, Action advisories, release tags, then missing cooldowns and unwatched lockfiles |
-| `merge the open PRs` `work the queue` | The merge order, a rebase for each bump, and a verdict for anything red |
+| `merge the open PRs` `work the queue` | The merge order, a rebase only for a bump that shares a lockfile or module file with a merged one, and a verdict for anything red |
 
 Reading is the default. Two paths write, and they differ in what they ask of
 you.
