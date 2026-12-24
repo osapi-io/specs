@@ -622,9 +622,8 @@ A static `Card` has no hover. Before, each card got a lighter border on hover.
 Thus the Failed jobs and Dead letters tiles looked the same as the Agents tile.
 They were links and it was not, but only a hover showed it.
 
-Text that is not a link does not use the link color. A section heading can be
-cyan ([Color](#color-one-palette-with-the-cli)), but it is a heading, with a bar
-at its left.
+Text that is not a link does not use the link color. A section heading has the
+ink color.
 
 ### The keyboard and a screen reader
 
