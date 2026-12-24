@@ -393,7 +393,7 @@ declares `secret:reveal` too, because `reveal` names it with `.Permission`. A
 request needs it for each reference that it gives
 ([How a route resolves a reference](#how-a-route-resolves-a-reference)).
 
-The UI has a Secrets page in the Admin menu, at `/admin/secrets`
+The UI has a Secrets page in the Security group of the side bar, at `/secrets`
 ([The UI](ui.md#the-four-kinds-of-component)).
 
 ## What this page does not cover
