@@ -53,11 +53,12 @@ bump.
 
 Branch protection has `strict: false`. Thus a pull request that is behind the
 default branch merges when its own checks passed. Only a pull request that
-shares a file with a merged one waits for a rebase.
+shares a lockfile or module file with a merged one waits for a rebase.
 
 1. **Human PRs that are already green.** They have the work. Bumps are noise
    around them.
-2. **Merge the bumps that share no file** with a merged pull request.
+2. **Merge the bumps that share no lockfile or module file** with a merged pull
+   request.
 3. **Rebase the others**, one at a time, and merge each one that comes back
    green.
 
