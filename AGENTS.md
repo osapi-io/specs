@@ -101,10 +101,10 @@ for the steps of the change that you do now.
 ## Make a change
 
 **Work in a worktree from a new `origin/main`.** Rebase it onto `origin/main`
-again just before you open the pull request, and again before the merge. When
-the owner wants to see each edit as you make it, for example in the Docusaurus
-dev server, work on a branch in the main checkout. Never leave changes behind in
-a checkout after the work merged or moved.
+again just before you open the pull request. When the owner wants to see each
+edit as you make it, for example in the Docusaurus dev server, work on a branch
+in the main checkout. Never leave changes behind in a checkout after the work
+merged or moved.
 
 **Put changes that edit the same files in sequence.** Changes that edit the same
 registration lists or generated files cannot all stay mergeable at the same
