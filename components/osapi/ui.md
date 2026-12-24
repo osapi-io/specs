@@ -66,7 +66,7 @@ The shared components that each page uses for the same thing:
 | a tile that opens a page   | `StatCard` with `to`, in `components/ui/stat-card.tsx`               |
 | a table                    | `components/ui/data-table.tsx`: CLI headers, and "None." if empty    |
 | tabs                       | `components/ui/tabs.tsx`: a bar under the active tab, and a count    |
-| a chip                     | `components/ui/chip.tsx`; `LabelTag` is a chip                       |
+| a chip                     | `components/ui/chip.tsx`                                             |
 | a host                     | `Host` in `components/domain/host.tsx`, with `useHostnames`          |
 | the JSON of a resource     | `components/ui/raw-json.tsx`, read only, with copy                   |
 | a question before a change | `components/ui/confirm-modal.tsx`                                    |
@@ -779,8 +779,8 @@ terminal. A change to a color changes both.
 | amber `#ffd787`     | needs attention: pending, retried           | `status-pending`                            |
 | red `#ef4444`       | wrong: failed, error                        | `status-error`                              |
 | gray `#8a8a8a`      | secondary text, labels, and a count of zero | `text-muted`                                |
-| the logo colors     | section headings                            | `heading-1` to `heading-3`                  |
-| dark blue `#2300fd` | the logo accent: the heading bar            | `accent`                                    |
+| the logo colors     | links, the active page and the spinner      | `heading-1` to `heading-3`                  |
+| dark blue `#2300fd` | the logo accent: a border, such as a box    | `accent`                                    |
 
 **Green, amber and red mean status, and nothing else.** The chrome is neutral:
 borders, the navigation, the stat numbers and URLs. A count of zero is gray,
@@ -791,14 +791,9 @@ hover, as a link of the docs site is. A URL that a browser cannot open, such as
 when the status is not ok. The green dot says ok, so a card of healthy rows has
 one mark on each row, not two.
 
-**Section headings take the logo colors in page order:** cyan, magenta, blue.
-These are the three heading colors of the CLI. The yellow and the green of the
-logo are not heading colors, because they look like the amber and the green of a
-status. A green Agents heading was above green Ready badges. The CLI mixes the
-order for each run; the UI keeps one order, so a page looks the same on each
-load. `PageLayout` sets `data-heading-color` on each `SectionLabel` when the
-page changes. Thus two headings next to each other never have the same color.
-Each heading has a short bar in the dark blue of the logo at its left.
+**A section heading has the ink color.** `SectionLabel` gives each heading the
+text color and no bar. A color on a page tells a status. The CLI gives its
+headings the logo colors, and the UI does not.
 
 **A label is gray, under each heading.** A label is one of these:
 
@@ -808,8 +803,7 @@ Each heading has a short bar in the dark blue of the logo at its left.
 - the icon of a `MetricValue`
 - the icon of a card
 
-A value has the text color. An ID, a unit and a missing value are gray too. Only
-the heading takes the color of its section.
+A value has the text color. An ID, a unit and a missing value are gray too.
 
 Before 21 November 2026 a label took a dark tint of its heading, as the CLI's
 labels do. Under the green Agents heading, the dark green labels mixed with the
@@ -817,17 +811,10 @@ status green of the Ready badges and the health dots. The cards had too much
 color. The CLI keeps its tints.
 
 The dark blue of the logo, `#2300fd`, has a contrast of 2.3:1 on the page. That
-is too low for text. Thus a heading uses `#6b5cff`, the `LogoBlueText` of the
-CLI, and the dark blue is only a shape: the heading bar and the background
-network.
+is too low for text. Thus blue text and a focus ring use `#6b5cff`, the
+`LogoBlueText` of the CLI (`accent-light`), and the dark blue is only a border.
 
-**The background network is part of the design.** `network-map-background.tsx`
-draws it in the dark blue. A flood that moves through it sparkles white. Do not
-remove it to make a page quieter. osapi-io/osapi#1031 removed it, and
-osapi-io/osapi#1052 put it back. A card and a table are opaque, so the network
-shows only between them, and no dot moves behind text. When the browser asks for
-reduced motion (`prefers-reduced-motion`), the network draws one time and does
-not move.
+The page background is one plain color, with no image behind the cards.
 
 The loading spinner takes one heading color, which `spinner-color.ts` selects
 one time for each page load.
@@ -1072,9 +1059,9 @@ the count of its hosts that have no error. The tabs:
   or ends with one, shows the hostname through `Host`.
 - Raw.
 
-The page decides from the data, not from `mode`. It shows the Hosts tab when
-`hosts` has an item, which occurs only in mode `each`. Thus the page compares no
-string with `each`, and `mode` stays a string in the spec.
+The page shows the Hosts tab, and the count of the hosts with no error, only in
+mode `each`. `mode` is a string in the spec, so the page compares it with
+`"each"` (`ui/src/pages/reconciler.tsx`, `runsOn` in `lib/reconciler.ts`).
 
 The outcome is a status word, with the color that `useStatus` gives it.
 `StatusTones` in `internal/cli/theme.go` gives `done` the ok tone, and `ended`
