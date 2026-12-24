@@ -51,15 +51,15 @@ bump.
 
 ## Order
 
-A merge moves the default branch. Then each other pull request is behind it.
-Thus:
+Branch protection has `strict: false`. Thus a pull request that is behind the
+default branch merges when its own checks passed. Only a pull request that
+shares a file with a merged one waits for a rebase.
 
 1. **Human PRs that are already green.** They have the work. Bumps are noise
    around them.
-2. **Rebase the bumps** onto the new default branch.
-3. **Merge the bumps that come back green.**
-
-The other order rebases everything two times.
+2. **Merge the bumps that share no file** with a merged pull request.
+3. **Rebase the others**, one at a time, and merge each one that comes back
+   green.
 
 ## Merge
 
