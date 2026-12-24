@@ -416,7 +416,13 @@ Branch protection on `main` requires the checks of each pull request. The
 merges, run it. `gh reposync --check` shows a difference.
 
 GitHub requires only the checks that the list names. With no list, it requires
-nothing, and `strict: true` alone blocks no merge.
+nothing.
+
+`required_status_checks.strict` is `false`. A pull request merges when its own
+checks passed, also when `main` moved after they ran. Thus a merge does not wait
+for a rebase and a second run of CI. CI on `main` finds a break that two pull
+requests make together. A pull request that conflicts with one that merged still
+needs a rebase.
 
 A required check must report on each pull request:
 
