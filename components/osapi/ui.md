@@ -927,19 +927,12 @@ attention, with the color of the worst. Then come three sections:
   `one expired`.
 
 - **Needs attention** has the `attention` lines of `GET /api/health/status`, the
-  worst first
-  ([Observability](observability.md#a-sub-component-has-an-address-and-a-url)).
-  A line is about one of these:
-
-  - a check of the controller that is not ok
-  - a component that is not Ready or has a condition
-  - a part of a component that is not ok
-  - a certificate that expires in 30 days or less
-
-  The page prints the `text` and the `tone` of each line, and builds no line
-  itself. A line opens the page of its thing by its `kind`. The page is the
-  controller, NATS, an agent or a certificate. The check `reconcilers` opens
-  `/reconcilers`.
+  worst first.
+  [Observability](observability.md#a-sub-component-has-an-address-and-a-url)
+  tells which things get a line. The page prints the `text` and the `tone` of
+  each line, and builds no line itself. A line opens the page of its thing by
+  its `kind`. The page is the controller, NATS, an agent or a certificate. The
+  check `reconcilers` opens `/reconcilers`.
 
 The original cards come after these sections: the controller card, the NATS
 card, and a card for each agent. **Show details** adds Storage and the full
