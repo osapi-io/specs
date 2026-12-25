@@ -40,9 +40,9 @@ osapi-controller  GET /api/...                        otelecho, the root
 │           ├─ kv.get, kv.put                         the job, the status, the answer
 │           ├─ behavior.<name>.<method>               a behavior only
 │           ├─ exec <program>                         each command
-│           ├─ privileged call | step                 each request to the broker
-│           │  └─ privileged serve                    from the times of the broker
-│           │     └─ privileged unit                  the transient unit
+│           ├─ privileged.call | privileged.step      each request to the broker
+│           │  └─ privileged.serve                    from the times of the broker
+│           │     └─ privileged.unit                  the transient unit
 │           └─ file.write                             each file that changes
 ├─ job.collect                                        the wait for the answers
 │  └─ kv.watch                                        nats-client
@@ -64,6 +64,13 @@ polls of the dashboard and of the probes. Thus the trace flows through the
 system that the CLI already talks to. The machine of the CLI needs no access to
 the tracing backend, which a company network often does not allow.
 
+The request span names the caller. `Authenticate` in
+`internal/controller/api/middleware.go` sets `enduser.id`, the subject of the
+token, and `osapi.auth.roles`, its roles, after the token validates. The routes
+and `/mcp` both authenticate through it, so the two paths cannot differ. The
+span never has the token, and a request that fails to authenticate has neither
+attribute.
+
 A CLI with a tracing exporter opens a span for the command, and the trace starts
 there. A CLI without an exporter sends no trace context. If it sent the context
 of a span that it never exports, each trace would show a parent that never
@@ -81,9 +88,11 @@ are under the publish.
 Two spans follow the handler. `response.encode` is the encode of the answer as
 JSON, from the moment the handler has its answer to the status line.
 `response.write` is the write of the body, from the status line to the last
-write, with `http.response.body.size`. For a broadcast to many hosts, the encode
-can be a large part of the request. In the lab, the encode took 37ms of 75ms for
-a 148 KB package list.
+write, with `http.response.body.size`. `response.encode` has
+`osapi.response.items`, the length of a list, of the `items` or the `results` of
+an answer, or 1 for one object, and `http.response.header.content-type`. For a
+broadcast to many hosts, the encode can be a large part of the request. In the
+lab, the encode took 37ms of 75ms for a 148 KB package list.
 
 The write waits on the network, so it is a separate span. The first version had
 one span to the last write, and a slow moment of the network showed as 4.7s of
@@ -113,17 +122,19 @@ with the name and the process of the loop
 ([The audit and the spans of the loops](reconcilers.md#the-audit-and-the-spans-of-the-loops)).
 A request that sends no job has one of these spans instead of `job.publish`:
 
-| Span                                                                | From                            | DETAIL                    |
-| ------------------------------------------------------------------- | ------------------------------- | ------------------------- |
-| `job.list`                                                          | the job client                  | the count, `2 jobs`       |
-| `job.get`, `job.retry`, `job.delete`                                | the job client                  | the job ID                |
-| `job.summary`                                                       | the job client                  |                           |
-| `agent.list`, `agent.get`, `agent.timeline`                         | the job client                  | the count, or the agent   |
-| `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete` | `internal/controller/admission` | the count, or the machine |
-| `audit.list`, `audit.get`, `audit.scan`                             | `internal/audit`                | the count, or the entry   |
-| `event.list`                                                        | the `event` endpoint group      | the count, `events=12`    |
-| `reconciler.results`                                                | `internal/reconciler`           | the count                 |
-| `traces.read`                                                       | `internal/telemetry/traces`     | the trace ID              |
+| Span                                                                                | From                            | DETAIL                     |
+| ----------------------------------------------------------------------------------- | ------------------------------- | -------------------------- |
+| `job.list`                                                                          | the job client                  | the count, `jobs=2`        |
+| `job.get`, `job.retry`, `job.delete`                                                | the job client                  | the job ID                 |
+| `job.summary`                                                                       | the job client                  |                            |
+| `agent.list`, `agent.get`, `agent.timeline`                                         | the job client                  | the count, or the agent    |
+| `loop.list`, `component.list`                                                       | the job client                  | the count, `loops=4`       |
+| `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete`                 | `internal/controller/admission` | the count, or the machine  |
+| `audit.list`, `audit.get`, `audit.scan`                                             | `internal/audit`                | the count, or the entry    |
+| `event.list`                                                                        | the `event` endpoint group      | the count, `events=12`     |
+| `reconciler.list`                                                                   | `internal/reconciler`           | the count, `reconcilers=3` |
+| `reconciler.get`, `.results`, `.timeline`, `component.timeline`, `agent.config.get` | the reconciler, the job client  |                            |
+| `traces.read`                                                                       | `internal/telemetry/traces`     | the trace ID               |
 
 Without them, `trace get` showed `GET /api/job` with only the two response
 spans, because it leaves out the NATS calls. The trace did not tell what the
@@ -132,6 +143,17 @@ to Jaeger, which no other span showed. An operation of one call, such as a file
 `info`, has no span of its own: the span of its NATS call is enough. An
 `agent.get` for a hostname, not a machine ID, has an `agent.list` under it,
 because it scans the registry.
+
+A span that reads one agent names its host. `agent.timeline`, `agent.config.get`
+and each admission span that reads or changes a record have
+`osapi.agent.hostname` beside the machine ID. The admission spans take the
+hostname from the record that they read. Thus a trace of `GET /api/agent` says
+which host each read was for. A `GET /api/audit` that reads the whole log puts
+its filters on the span of the request, above the `audit.scan`. It reads the
+whole log for a filter, and for a token with a target scope. The attributes are
+`osapi.audit.writes`, `osapi.audit.user`, `osapi.audit.operation`,
+`osapi.audit.status` and `osapi.audit.target`. A request with no filter reads
+one page, and sets none.
 
 The controller takes DETAIL from two tables, `opCounts` and `opDetail` in
 `internal/controller/endpoints/telemetry/tree.go`. `trace get` and the Traces
@@ -274,6 +296,16 @@ it. STATUS is the job status on a `job.process`, `changed` or `unchanged` on a
 behavior write, and `ok` or `error` on the other spans. DETAIL is the error of a
 failed span, or what the span acted on: the inputs that a behavior records, a
 file or a subject.
+
+On a span with `http.response.status_code`, the request span, STATUS comes from
+the code. A code of 500 or more is `error`. A code of 400 to 499 is the code and
+its words, such as `404 not found`. A lower code gives `ok`, or `error` when the
+span has an error status. The request span of a 404 has no error status, because
+only the span under it failed. Thus the root of a refused request showed `ok`.
+The controller builds the tree, so the CLI, the UI and the SDK show the same
+status. `StatusTones` in `internal/cli/theme.go` makes each 4xx code a warning.
+The catalog serves the tones to the UI, so the CLI and the UI color the code the
+same.
 
 The NATS calls are the bookkeeping of the job queue. They are most of the spans:
 34 of the 42 of a package list on three hosts. The CLI leaves them out by
@@ -471,9 +503,12 @@ tile shows `5/6` for a fleet with one host down, where `ready/total` showed
 `5/5`. `osapi client health status` prints the three counts. A token with a
 target scope gets no `agents` count, and thus no `admitted`
 ([Permissions](permissions.md#a-tokens-target-scope)). The health status keeps
-its metrics in a cache for 15 seconds, `metricsCacheTTL`. Thus a request adds
-the span `admission.list` only when the cache is stale. It adds no audit entry,
-because the audit middleware does not record `/api/health`.
+its metrics in a cache for 15 seconds, `metricsCacheTTL`, and the
+`health-metrics` loop refreshes it. Thus the span `admission.list` is in the
+trace of a run of that loop. A request that finds a stale cache reads again with
+no trace and no audit entry, because the controller does not trace or record
+`/api/health`. A list that fails fails the stats of the agents, as a failed read
+of the registry does.
 
 The agent takes jobs only when it is `Ready`, with one set of consumers.
 `startConsumers` at startup starts them only in `Ready`, because the loops start
@@ -526,6 +561,56 @@ row. An `http` or `https` URL is a link in the logo's cyan that opens in a new
 tab, as the [UI colors](ui.md) say. A URL with a different scheme, such as
 `tls://`, is text, because a browser cannot open it. The text has the same cyan,
 so each URL of a card has one color.
+
+## The timeline of a controller and of NATS
+
+An agent has a timeline of its events. Each controller and each NATS server has
+one too, and it is the history of the live status that `health status` shows.
+The process writes the events of its own process to the state bucket, which has
+no expiry, under `component.<type>.<host>.<event>.<unix nanoseconds>`. The
+heartbeat of the process writes them, with `Heartbeat.Event`, each in a root
+span `component.event` with `osapi.component.type` and `osapi.component.event`.
+A write that fails is logged, and the process runs on.
+
+| Event            | When                                         | Message                                             |
+| ---------------- | -------------------------------------------- | --------------------------------------------------- |
+| `started`        | the first registration that NATS takes       | `Started version <version>`                         |
+| `stopped`        | the process stops                            | `Stopped`                                           |
+| `health_changed` | a sub-component has a new status             | the name, the old and the new status, and the error |
+| `lease_taken`    | a controller takes the lease of a reconciler | the reconciler                                      |
+| `lease_lost`     | a controller loses that lease                | the reconciler                                      |
+| `cert_rotated`   | the NATS server serves its next certificate  | the fingerprints of the two certificates            |
+
+The controller and NATS read their config when they start. Thus a new config is
+a `stopped` and a `started`. The timeline of the Cluster reconciler has each
+apply of a config to a host
+([A reconcile of a host](reconcilers.md#a-reconcile-of-a-host)). NATS may write
+in the state bucket only its offer of the next certificate and its own events,
+`component.nats.>`.
+
+`GET /api/health/timeline` and `osapi client health timeline list` read the
+events, newest first. The method has the permission `health:read`. It is a
+[cursor list](api.md#a-list-is-items-and-total_items),
+`.Pages("after", "next")`. `next` is the time of the last event of the page, in
+unix nanoseconds. A page does not end between two events with the same time. The
+inputs are in the query:
+
+| Input       | Validator                               | Default    |
+| ----------- | --------------------------------------- | ---------- |
+| `component` | `omitempty,enum`, `types.ComponentType` | each type  |
+| `host`      | `omitempty,min=1,max=255`               | each host  |
+| `limit`     | `omitempty,min=1,max=500`               | 100        |
+| `after`     | `omitempty,max=19`, digits              | the newest |
+
+Each item has `time`, `component`, `host`, `event` and `message`. The events of
+an agent are in its own timeline, so `component=agent` gives none. A token with
+a target scope gets only the events of its hosts. The command ends in a verb, as
+`agent facts list` does, so `TestCommandShape` accepts it.
+
+The read has no trace and no audit entry, because `/api/health` has neither, so
+`component.timeline` opens no span for it. The job client starts that span when
+a trace calls it. No event has a secret: a message has a version, a name, a
+status and a fingerprint.
 
 ## Behaviors measure their own work
 

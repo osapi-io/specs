@@ -1285,6 +1285,8 @@ then the agent continues ([AGENTS.md](../../AGENTS.md#use-the-lab)):
 - Crypto counts the processes in FIPS mode, and its chips select them.
 - Tab moves to a row, Enter opens it, and Esc closes a modal.
 - The computed text sizes of each page are on the scale, and none is below 12px.
+  The Behaviors pages and the shared components that
+  [the type scale](#the-type-scale) names are the exceptions.
 
 The pages add no change of state of their own. Each action goes through its
 route, which writes its audit entry and its spans

@@ -20,16 +20,20 @@ that changes state, and each of these records already has that writer.
 | `reconciler` | the results of the reconcilers, in `reconcile`            | a key whose last outcome is `error` or `ended`      | the host that ran it      |
 | `system`     | the audit log                                             | an entry that no request made                       | none                      |
 
-The `agent` events are the timeline that the page of an agent shows. The agent
-writes most of them: `started`, `stopped`, `cordoned`, `config_applied`, a
-condition, and a change of its address, its OS or its labels. The controller
+The `agent` events are the timeline that the page of an agent shows, and that
+`osapi client agent get` prints. The agent writes most of them: `started`,
+`stopped`, `cordoned`, `config_applied`, `condition_started` and
+`condition_cleared`. It also writes a change of its address, its OS or its
+labels: `address_changed`, `os_changed` and `labels_changed`. The controller
 writes `hostname_changed`, `enrollment_requested`, `admitted`, `rejected`,
 `revoked`, `deleted` and `refused`.
 
-A drain is two events. The controller writes `drain` with the message
-`Drain initiated via API` when the request comes. The agent writes `drain` with
-`Drain initiated` when it stops taking jobs. An undrain is two events too:
-`Undrain initiated via API` and `Resumed accepting jobs`.
+A drain is three events. The controller writes `drain` with the message
+`drain requested` when the request comes. The agent writes `drain` with
+`Drain initiated` when it stops taking jobs, and `cordoned` with
+`All jobs completed` when the last job ends. An undrain is two events: the
+controller writes `undrain` with `undrain requested`, and the agent writes
+`undrain` with `Resumed accepting jobs`.
 
 The `system` events are the
 [changes with no request](audit.md#changes-with-no-request), the entries with an
@@ -38,6 +42,37 @@ and a new signature of the NATS credentials. A join with a join token and a
 delete of a machine that stopped reporting are `system` events too. A delete of
 a machine is in two records, so it is two events: `deleted` of the agent, and
 `agent.delete` of the system.
+
+### Who made an agent event
+
+Each `agent` event has an `actor`, its `kind` and its `name`, and its message
+says only what happened, such as `admitted` or `rejected: unknown host`. The
+code that writes the event sets the actor. `internal/job` declares the kinds one
+time. `audit.Actor` uses the same words for the same actors. Thus the timeline
+and the audit log give one kind to one actor
+([Changes with no request](audit.md#changes-with-no-request)).
+
+| Kind         | Name                                                          |
+| ------------ | ------------------------------------------------------------- |
+| `user`       | the subject of the token of the API request                   |
+| `join-token` | the ID of the join token, not its secret                      |
+| `system`     | what acted: `auto_admit`, `delete_after` or `controller`      |
+| `reconciler` | the principal of the reconciler, such as `reconciler:cluster` |
+| `agent`      | the machine ID of the agent that reported the change          |
+
+A person makes `admitted`, `rejected`, `revoked`, `deleted`, `drain` and
+`undrain`, and a rename of a host through osapi. A join token makes `admitted`
+for a join, and `auto_admit` makes it for an automatic admission. `delete_after`
+or a reconciler makes `deleted`. The controller makes `refused`. The agent makes
+its own events, `enrollment_requested`, and `hostname_changed` when it reports a
+new hostname.
+
+`osapi client agent get` prints the actor in the column `BY`, and
+`GET /api/agent/{hostname}` has it as `actor` on each item of `timeline`. The
+event list has no actor: its `message` is the message of the event. The page of
+an agent in the UI shows `by <name>` after the message. A join token reads
+`by join token <id>`, and an event of kind `agent` shows nobody, because the
+page is the page of that agent.
 
 ## An event
 
@@ -82,16 +117,17 @@ it.
 
 | Input   | Validator                                     | Default          |
 | ------- | --------------------------------------------- | ---------------- |
-| `kind`  | `omitempty,oneof=agent job reconciler system` | each kind        |
+| `kind`  | `omitempty,enum`, of `types.EventKind`        | each kind        |
 | `host`  | `omitempty,min=1,max=255`                     | each host        |
 | `limit` | `omitempty,min=1,max=500`                     | 100              |
 | `after` | `omitempty,max=20`, with `pattern:"^[0-9]*$"` | the newest event |
 
-Each input is in the query. Each validator is a standard tag, so the input needs
-no new rule. `host` has the rule of the hostname filters of `agent` and `pki`,
-and `after` has the cursor rule of `audit export`. The validator refuses a bad
-value with 400 and `invalid_request`, with the error on its field. A host that
-no agent has is not an error, because the list tells the past.
+Each input is in the query. `kind` is a `types.EventKind`, and `enum` is the
+rule of a type that has a list of values, so the input needs no new rule. `host`
+has the rule of the hostname filters of `agent` and `pki`, and `after` has the
+cursor rule of `audit export`. The validator refuses a bad value with 400 and
+`invalid_request`, with the error on its field. A host that no agent has is not
+an error, because the list tells the past.
 
 It is a [cursor list](api.md#a-list-is-items-and-total_items),
 `.Pages("after", "next")`: `items`, newest first, and `next`. `next` is the time
@@ -137,13 +173,15 @@ A request with no `kind` reads the four records:
   the value of a key only when the key can be on the page. A host filter reads
   values, newest first, until the page is full, because a key has the machine ID
   and not the hostname.
-- `job`: the `failed` and `partial_failure` jobs, newest first, as
-  `job list --status` reads them, until a job is older than the page.
+- `job`: each `failed` and `partial_failure` job, as `job list --status` reads
+  them, `client.MaxPageSize` jobs at a time. The jobs come in the order that
+  they were made, not of their last change. Thus the read cannot stop at a job
+  that is older than the page. It sorts them by `updated_at`.
 - `reconciler`: the results of each reconciler, through `Manager.Results`, which
   reads each result of the `reconcile` bucket.
-- `system`: `Scan` of the audit log, newest first, until it has one entry more
-  than the page. An entry with an actor has no subject of its own. Thus the scan
-  can read the whole log, as a filter of the audit list does
+- `system`: `Scan` of the audit log, newest first, until the page is full. An
+  entry with an actor has no subject of its own. Thus the scan can read the
+  whole log, as a filter of the audit list does
   ([Filters read the whole log](audit.md#filters-read-the-whole-log)).
 
 A read that fails fails the request, with its error. A list without one of its
@@ -178,13 +216,13 @@ attributes `osapi.event.kind` and `osapi.event.count`. `opCounts` gets the row
 ([Observability](observability.md#the-span-tree-of-a-request)).
 
 No entry, span or event has a secret. The message of a `job` event has the type
-of the operation, not its data. A `system` entry has no key or credential, and
-`audittest.Leaks` checks it.
+of the operation, not its data. A `system` entry has no key or credential
+([Changes with no request](audit.md#changes-with-no-request)).
 
 ### Tests
 
 - The definition has a `Fails` case for each rule of the input. A kind that is
-  not in the list, a limit of 0 or 501, and a host of 256 characters fail. An
+  not in the list, a limit of -1 or 501, and a host of 256 characters fail. An
   `after` that is not a number, or that has 21 digits, fails too. The endpoint
   DSL runs each case.
 - The tests of the handler use the mocks of the four reads. They check the order
@@ -196,8 +234,7 @@ of the operation, not its data. A `system` entry has no key or credential, and
 - `internal/apicontract` records the route.
 - `TestRefusals` of the integration suite sends `kind=pod`, and the lab shows
   the field error in the CLI.
-- In the lab, a drain of a host is an `agent` event in the CLI and on the Events
-  page.
+- In the lab, a drain of a host is an `agent` event in the CLI.
 
 ## What a user learns
 
@@ -213,4 +250,9 @@ skills fails on a command group or a service that no skill names
 - A push of events. The CLI reads the list when it runs.
 - A store of events. When a record must keep its events longer, its own TTL or
   retention changes.
+- The timeline of a controller or of a NATS server. It is not one of the four
+  records
+  ([The timeline of a controller and of NATS](observability.md#the-timeline-of-a-controller-and-of-nats)).
+- The timeline of the results of one reconciler
+  ([The timeline of a reconciler](reconcilers.md#the-timeline-of-a-reconciler)).
 - The timeline of one job: `osapi client job get` and the page of the job.

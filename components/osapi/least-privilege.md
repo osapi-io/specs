@@ -228,7 +228,7 @@ journalctl SYSLOG_IDENTIFIER=osapi-privileged OSAPI_TRACE_ID=<trace-id>
 ### The spans of the broker
 
 The client of the broker in the agent opens a span for each request:
-`privileged ping`, `privileged call` or `privileged step`. The span has the
+`privileged.ping`, `privileged.call` or `privileged.step`. The span has the
 requester, the owner, the step or the index of the call, the program and the
 exit code. It has no argument and no input. The client sends the context of the
 span to the broker as `traceparent`.
@@ -239,11 +239,11 @@ gives its times in the response instead. `received` is when it read the request.
 name. After the response, the client makes two spans from these times.
 `respspan` does the same for the controller ([Observability](observability.md)):
 
-- `privileged serve`, a child of the client span, from `received` to the
+- `privileged.serve`, a child of the client span, from `received` to the
   response. It has the unit and the peer user ID.
-- `privileged unit`, a child of `privileged serve`, from `run_start` to
+- `privileged.unit`, a child of `privileged.serve`, from `run_start` to
   `run_end`. It has the unit. A request that the broker refused has no unit and
-  no `privileged unit` span.
+  no `privileged.unit` span.
 
 The agent and the broker run on the same host, so the times of the two use the
 same clock.
