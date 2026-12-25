@@ -97,6 +97,35 @@ orchestrator imports the SDK of osapi directly. Thus `internal` there controls
 visibility, but it does not make the engine independent. The engine declares no
 interface that can isolate it.
 
+### The command line of gohai and osapi
+
+gohai and osapi have one author, and a person or an agent that knows one binary
+knows the other. Thus the two binaries keep these rules. osapi has the rules of
+the command line and of disclosure, and gohai has the rules of an extension.
+Each binary keeps its own color palette.
+
+| Subject        | The rule                                                                                                                                                                                                                                                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Words          | A noun, then a verb: `extension list`, `dsl behavior get`. The verbs are `list`, `get`, `spec get`, `validate` and `create`, and `generate` where a binary generates code.                                                                                                                                                                   |
+| A name         | A flag, `--name`, not a position. `create --name` writes a skeleton.                                                                                                                                                                                                                                                                         |
+| JSON           | A persistent `-j, --json` on the root. A mounted command reads it, and does not declare its own.                                                                                                                                                                                                                                             |
+| A list         | `{"items": [...]}`. A `get` is one object. A `spec get` is `{"kinds": [...]}`.                                                                                                                                                                                                                                                               |
+| A validation   | `{"<count>", "valid", "problems", "fixes"}`. A problem is `{<subject>, rule, message, fix}`.                                                                                                                                                                                                                                                 |
+| Errors         | Exit 0, 1, or 2 for a usage error. With `--json`, stderr has `{"error", "reason"}`. `help --json` gives this contract and each flag.                                                                                                                                                                                                         |
+| Required flags | `MarkFlagRequired`, so a missing flag is a usage error.                                                                                                                                                                                                                                                                                      |
+| Repeated flags | A string slice: `--tool claude,codex` and two `--tool` flags are the same.                                                                                                                                                                                                                                                                   |
+| Paths          | `-o, --output` is a file that the command writes, `--dir` a directory that it writes, `--path` a repository that exists, and `--file` a file that it reads.                                                                                                                                                                                  |
+| Version        | `version` prints a table, and `--json` the snake_case keys `version`, `commit`, `tree_state`, `build_date` and `extensions`. Each extension that the binary has is a row and an item of `extensions`, with the shape of an item of `extension list`: its name, kind, module and module version. `extension spec get` describes those fields. |
+| Help           | Short, then Long. Examples are in the `Example` field. A command that writes files prints a `Next` section.                                                                                                                                                                                                                                  |
+| Rules          | Each group declares its rules once. `spec get`, `validate` and the help read them. Each spec ends with a section of what is not built, which tells an agent to stop and tell the person.                                                                                                                                                     |
+| Docs           | The spec pages and the command pages are generated from the binary, and a check fails when they are stale. A how-to page links them, and does not copy them.                                                                                                                                                                                 |
+| Extensions     | `<vendor>.<name>`, `Register` in `init`, and a duplicate name stops the process. `extension list\|get\|spec get\|validate\|create`, `extension generate` in osapi, and `xbuild --with`. A test kit has `Check(t, …)` and `Problems(…)`.                                                                                                      |
+| Skills         | `skill list\|get\|install --check`. One managed section in `AGENTS.md`, and `@AGENTS.md` in `CLAUDE.md`. An installable `write-an-extension` skill. A skill reads the binary, and a test fails when no skill names a command group.                                                                                                          |
+
+The two binaries do not agree with these rules yet.
+[Where gohai and osapi differ](components/osapi/extensions.md#where-gohai-and-osapi-differ)
+lists the differences, and the order of the work.
+
 ### The build
 
 Each repository gets `osapi-justfiles` through a justfile recipe, at the commit

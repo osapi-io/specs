@@ -874,4 +874,4 @@ tells how a VM joins.
 - The controller makes its own secrets at its first start (after #1308).
 - How the join string gets to a host: a value in an image, cloud-init, DNS SRV
   discovery, or an install over SSH.
-- Signed extension binaries (#1064).
+- A binary with extensions ([Extensions](extensions.md)).
