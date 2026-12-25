@@ -30,7 +30,7 @@ and imports nothing from osapi-mcp.
 
 One more connection exists, and no `go.mod` records it. The build of osapi-mcp
 gets the `go`, `just` and `md` modules from
-[osapi-justfiles](../osapi-justfiles/README.md) with `curl`.
+[osapi-justfiles](../osapi-justfiles/README.md) with a shallow `git clone`.
 
 ## Read about it
 

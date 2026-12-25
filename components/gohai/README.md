@@ -19,8 +19,8 @@ move is now. For the family of a host, osapi imports gohai, and its other reads
 follow.
 
 One more connection exists, and no `go.mod` records it. The build of gohai gets
-the `go`, `just` and `md` modules from `osapi-justfiles` with `curl`. Thus a
-change there gets to the next CI run of gohai.
+the `go`, `just` and `md` modules from `osapi-justfiles` with a shallow
+`git clone`. Thus a change there gets to the next CI run of gohai.
 
 ## Read about it
 

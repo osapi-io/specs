@@ -36,8 +36,8 @@ which the proxy ignores. Thus both served pseudo-versions, but looked released.
 An empty proxy list on a repository that has tags means the tags are not valid
 Go versions. Go requires three parts: `v1.0` is not a version, `v1.0.0` is.
 
-Not each repository gets a tag. Consumers get osapi-justfiles with `curl` from
-`refs/heads/main`, and specs is documentation. Neither has release tooling, and
+Not each repository gets a tag. Consumers clone `main` of osapi-justfiles, and
+specs is documentation. Neither has release tooling, and
 neither must get a tag.
 
 ## 2. Pick the number
