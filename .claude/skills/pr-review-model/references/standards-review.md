@@ -43,7 +43,7 @@ the same sections as `templates/CONTRIBUTING.md`.
 | A function with parameters has a multi-line signature. | Code standards, Function signatures |
 | Imports are in three groups. Check with a bash script, because zsh does not split a list of files. | Code standards, Go patterns |
 | Each exported identifier has a doc comment. | Code style, Documentation |
-| No code that keeps backward compatibility. | specs AGENTS.md, Make a change |
+| No code that keeps backward compatibility, while the initial version is built. | specs AGENTS.md, Make a change |
 | No em dash, and no "MUST", in a page or a comment. | specs CONSTITUTION.md, The documents |
 | The title is 50 characters or fewer, and the body wraps at 72. | Commit messages (specs: Branches and commits) |
 | A component change has its specs pull request, linked with `Specs:`. | specs AGENTS.md, Open a pull request |
