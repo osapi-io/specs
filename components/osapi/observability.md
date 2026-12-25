@@ -60,9 +60,10 @@ line, after the job ID. A command with no summary line, such as `agent list` or
 under its error, where a person looks next. Before osapi-io/osapi#1033 only the
 summary line printed it, so those commands and each failure had none. The
 `/api/health` routes have no trace, because the controller does not trace the
-polls of the dashboard and of the probes. Thus the trace flows through the
-system that the CLI already talks to. The machine of the CLI needs no access to
-the tracing backend, which a company network often does not allow.
+polls of the dashboard and of the probes. `GET /api/health/timeline` has one,
+because a person asks for it. Thus the trace flows through the system that the
+CLI already talks to. The machine of the CLI needs no access to the tracing
+backend, which a company network often does not allow.
 
 The request span names the caller. `Authenticate` in
 `internal/controller/api/middleware.go` sets `enduser.id`, the subject of the
@@ -122,19 +123,19 @@ with the name and the process of the loop
 ([The audit and the spans of the loops](reconcilers.md#the-audit-and-the-spans-of-the-loops)).
 A request that sends no job has one of these spans instead of `job.publish`:
 
-| Span                                                                                | From                            | DETAIL                     |
-| ----------------------------------------------------------------------------------- | ------------------------------- | -------------------------- |
-| `job.list`                                                                          | the job client                  | the count, `jobs=2`        |
-| `job.get`, `job.retry`, `job.delete`                                                | the job client                  | the job ID                 |
-| `job.summary`                                                                       | the job client                  |                            |
-| `agent.list`, `agent.get`, `agent.timeline`                                         | the job client                  | the count, or the agent    |
-| `loop.list`, `component.list`                                                       | the job client                  | the count, `loops=4`       |
-| `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete`                 | `internal/controller/admission` | the count, or the machine  |
-| `audit.list`, `audit.get`, `audit.scan`                                             | `internal/audit`                | the count, or the entry    |
-| `event.list`                                                                        | the `event` endpoint group      | the count, `events=12`     |
-| `reconciler.list`                                                                   | `internal/reconciler`           | the count, `reconcilers=3` |
-| `reconciler.get`, `.results`, `.timeline`, `component.timeline`, `agent.config.get` | the reconciler, the job client  |                            |
-| `traces.read`                                                                       | `internal/telemetry/traces`     | the trace ID               |
+| Span                                                                    | From                            | DETAIL                                    |
+| ----------------------------------------------------------------------- | ------------------------------- | ----------------------------------------- |
+| `job.list`                                                              | the job client                  | the count, `jobs=2`                       |
+| `job.get`, `job.retry`, `job.delete`                                    | the job client                  | the job ID                                |
+| `job.summary`                                                           | the job client                  |                                           |
+| `agent.list`, `agent.get`, `agent.timeline`                             | the job client                  | the count, or the agent                   |
+| `loop.list`, `component.list`                                           | the job client                  | the count, `loops=4`                      |
+| `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete`     | `internal/controller/admission` | the count, or the machine                 |
+| `audit.get`, `audit.scan`                                               | `internal/audit`                | the count, or the entry                   |
+| `timeline.list`                                                         | the `timeline` endpoint group   | the count, `events=12`                    |
+| `reconciler.list`, `reconciler.results`                                 | `internal/reconciler`           | the count, `reconcilers=3` or `results=4` |
+| `reconciler.get`, `.timeline`, `component.timeline`, `agent.config.get` | the reconciler, the job client  |                                           |
+| `traces.read`                                                           | `internal/telemetry/traces`     | the trace ID                              |
 
 Without them, `trace get` showed `GET /api/job` with only the two response
 spans, because it leaves out the NATS calls. The trace did not tell what the
@@ -148,12 +149,10 @@ A span that reads one agent names its host. `agent.timeline`, `agent.config.get`
 and each admission span that reads or changes a record have
 `osapi.agent.hostname` beside the machine ID. The admission spans take the
 hostname from the record that they read. Thus a trace of `GET /api/agent` says
-which host each read was for. A `GET /api/audit` that reads the whole log puts
-its filters on the span of the request, above the `audit.scan`. It reads the
-whole log for a filter, and for a token with a target scope. The attributes are
-`osapi.audit.writes`, `osapi.audit.user`, `osapi.audit.operation`,
-`osapi.audit.status` and `osapi.audit.target`. A request with no filter reads
-one page, and sets none.
+which host each read was for. A `GET /api/audit` reads the whole log to count
+the entries, so it puts its filters on the span of the request, above the
+`audit.scan`. The attributes are `osapi.audit.writes`, `osapi.audit.user`,
+`osapi.audit.operation`, `osapi.audit.status` and `osapi.audit.target`.
 
 The controller takes DETAIL from two tables, `opCounts` and `opDetail` in
 `internal/controller/endpoints/telemetry/tree.go`. `trace get` and the Traces
@@ -249,6 +248,8 @@ These choices are deliberate:
 
 - **The health endpoints and the files of the UI have no spans.** A probe and
   the UI call them each few seconds. Their traces hide the traces of the jobs.
+  `GET /api/health/timeline` is the exception
+  ([The timeline of a controller and of NATS](#the-timeline-of-a-controller-and-of-nats)).
 
 Two tests hold the tree at the one place where it crosses a process: the headers
 of the NATS message. The test in `internal/job/client` checks that:
@@ -380,6 +381,22 @@ The controller also checks its connection to NATS and to KV for each answer.
 These are in `checks`, each with its name, its status and, when it failed, its
 error. The check `reconcilers` is there too
 ([The health of the loops](reconcilers.md#the-health-of-the-loops)).
+
+The answer also has `attention`: each thing that needs a person, the worst
+first. Each of these has a line with its `tone`, `kind`, `hostname`, `name` and
+`text`:
+
+- a check that is not `ok`
+- a component that is not `Ready` or has a condition
+- a sub-component that is not `ok`
+
+A token with a target scope gets the lines of its hosts only. Each component of
+the registry answers `health`, the worst tone of its status, its conditions and
+its sub-components. It answers `parts` too, the count of its sub-components that
+are `ok`, such as `2/3`. The tones are `ok`, `warn` and `err`, as `cli.ToneOf`
+gives them. `osapi client health status` prints the lines and the counts of the
+agents. The dashboard builds its Needs attention list in the browser
+([The dashboard](ui.md#the-dashboard)).
 
 Each sub-component can have two endpoints:
 
@@ -607,10 +624,12 @@ an agent are in its own timeline, so `component=agent` gives none. A token with
 a target scope gets only the events of its hosts. The command ends in a verb, as
 `agent facts list` does, so `TestCommandShape` accepts it.
 
-The read has no trace and no audit entry, because `/api/health` has neither, so
-`component.timeline` opens no span for it. The job client starts that span when
-a trace calls it. No event has a secret: a message has a version, a name, a
-status and a fingerprint.
+The read has a trace and no audit entry. The audit middleware skips
+`/api/health`. The `untraced` rule of the API skips `/api/health` too, but it
+lets `GET /api/health/timeline` through, because a person asks for it. The
+request has a span, and `component.timeline` and its KV reads are under it. The
+liveness probe, the readiness probe and the status poll stay untraced. No event
+has a secret: a message has a version, a name, a status and a fingerprint.
 
 ## Behaviors measure their own work
 

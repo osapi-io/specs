@@ -40,6 +40,23 @@ the method made on each host. The API also answers `chain`, the same steps on
 one line for each host, which `osapi client audit get` prints. The store does
 not keep `chain`. The endpoint makes it from `steps` with `client.FormatSteps`.
 
+The API answers three more fields that the store does not keep. `what` is what
+the entry did, in plain words. `Entry.Words` makes it from the method and the
+path of a request, such as `Paused reconciler cluster` for
+`POST /api/reconciler/cluster/pause`. For a change with no request, it uses the
+`action`, such as `Made a certificate` for `cert.create`. A verb names the
+change only at the end of the path of a `POST`. Thus a file with the name
+`pause` is not a pause.
+
+`hostname` is the hostname of the machine that the entry names by its machine
+ID: the `user` of an agent, else the `target`. The controller reads the names
+from the admission records and from the registry. The name that an agent reports
+wins. The field is absent when osapi does not know the machine.
+
+`actor` of a request is `user`, and its `user` is the subject of its token. The
+store keeps no actor for a request, so the read answers it.
+`osapi client audit list` prints the words and the actor.
+
 ## Changes with no request
 
 A change of state that no request makes has an entry too. Its `actor` is the
@@ -60,7 +77,7 @@ connection.
 
 `system`, `agent`, `join-token` and `reconciler` are also the kinds of the actor
 of an event in the timeline of an agent. `internal/job` declares them one time
-([Who made an agent event](events.md#who-made-an-agent-event)).
+([Who made an event](timeline.md#who-made-an-event)).
 
 No entry has a key or a credential, and a test checks it. `audittest.Leaks`
 finds each piece of 16 characters of each line of a key in an entry or in a
@@ -247,17 +264,17 @@ about the deployed file.
 
 ## Where entries go
 
-`Store` is an interface with four methods: `Write`, `Get`, `List` with a limit
-and an offset, and `Scan`. `Scan` gives each entry below a stream sequence to a
-function, newest first, until the function returns false. A sequence of 0 starts
-at the newest entry. It reads the log one page at a time, so a read of the whole
-log holds one page in memory (osapi#1795). The implementation is `StreamStore`.
-It uses a **NATS JetStream stream**, not a KV bucket. An audit trail is a
-sequence that only grows at the end, and a stream has that shape.
+`Store` is an interface with three methods: `Write`, `Get` and `Scan`. `Scan`
+gives each entry below a stream sequence to a function, newest first, until the
+function returns false. A sequence of 0 starts at the newest entry. It reads the
+log one page at a time, so a read of the whole log holds one page in memory
+(osapi#1795). The implementation is `StreamStore`. It uses a **NATS JetStream
+stream**, not a KV bucket. An audit trail is a sequence that only grows at the
+end, and a stream has that shape.
 
 A read from the store has a five-second fetch timeout.
 
-## Filters read the whole log
+## The list reads the whole log
 
 `GET /api/audit` and `osapi client audit list` take five filters:
 
@@ -269,23 +286,36 @@ A read from the store has a five-second fetch timeout.
 
 The `target` filter gives the timeline of one thing. The entries of a
 certificate have its name in `target`, not in the path, so `operation` does not
-find them.
+find them. The page of a certificate in the UI reads the list with `target`
+([The timeline](ui.md#the-timeline)).
 
 An entry is listed when it matches each filter that is set. The stream pages by
-sequence, so it cannot skip the entries that do not match. Thus a request with a
-filter reads the whole log with `Scan`.
+sequence, so it cannot skip the entries that do not match, and it cannot count
+them. Thus each request reads the whole log with `Scan`, with a filter or with
+none. It counts each entry that matches, and keeps only the entries of its page.
+A token with a target scope is the same as a filter. The request counts and
+pages only the entries of requests to a target in its scope.
+[Permissions](permissions.md#a-tokens-target-scope) has the rule.
 
 The span of the request has the five filters as attributes, above the
 `audit.scan` that reads the log
 ([Observability](observability.md#the-span-tree-of-a-request)).
 
-The endpoint counts each entry that matches, and keeps only the entries of its
-page. `total_items` is then the count of the entries that match. A request with
-no filter reads only its page with `List`. A token with a target scope is the
-same as a filter: the request reads the whole log and pages the entries in the
-scope. [Permissions](permissions.md#a-tokens-target-scope) has the rule.
+The answer has the counts of the entries that match:
 
-The cost of a filter grows with the size of the log, which the retention of the
+| Field           | Counts                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `total_items`   | the entries that match each filter                                                                                             |
+| `writes`        | the requests that change something, each method but GET, that match each filter but `writes`                                   |
+| `reads`         | the GET requests that match each filter but `writes`                                                                           |
+| `result_counts` | the entries that match each filter, by result: `ok`, `refused` for 401 and 403, `rejected` for another 4xx, `failed` for a 5xx |
+
+`result_counts` always has the four keys, and its sum is `total_items`. `writes`
+and `reads` leave out the `writes` filter, so a caller that lists only the
+writes gets both numbers. With `writes` set, `total_items` and `result_counts`
+have no read. `osapi client audit list` prints the three counts under the table.
+
+The cost of the list grows with the size of the log, which the retention of the
 stream limits. An index by subject, such as one subject for each method, would
 let JetStream filter with no full read. Nothing needs it yet.
 

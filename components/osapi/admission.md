@@ -58,6 +58,12 @@ CLI pages are generated from it.
 | `POST /api/admission/{machine_id}/revoke` | `osapi client admission revoke` | `admission:write` |
 | `DELETE /api/admission/{machine_id}`      | `osapi client admission delete` | `admission:write` |
 
+`GET /api/admission` answers `total_items`, `state_counts` and `items`.
+`state_counts` is the count of the records in each state, of all states: the
+`state` filter does not change it. `osapi client admission list` prints the
+counts. The UI counts the pending records in the browser, and does not read
+`state_counts`.
+
 The three decisions and the delete answer 204. A machine ID with no record, or
 with no record in the state that the decision needs, answers 404. The controller
 always runs admission, and does not start when the enrollment bucket does not
@@ -222,11 +228,14 @@ the others.
 ## The UI
 
 The Admission page, at `/admission`, lists the records in one table, in the
-order of the states above. A chip for each state has its count. A row has the
-status, the hostname, the age of the last report and the start of the
-fingerprint. The list has no action. `/admission?status=pending` shows only the
-pending records. The Pending admission count of the dashboard opens it. The
-count on the Admission link of the side bar opens `/admission`.
+order of the states above. A chip for each state has its count. The count of
+Admitted comes from `GET /api/health/status`, as on the dashboard
+([The health status](observability.md#a-sub-component-has-an-address-and-a-url)
+has the count). A row has the status, the hostname, the age of the last report
+and the start of the fingerprint. The list has no action.
+`/admission?status=pending` shows only the pending records. The Pending
+admission count of the dashboard opens it. The count on the Admission link of
+the side bar opens `/admission`.
 
 A row opens `/admission/<machine ID>`, the page of the machine. Its Overview has
 the card of the record: the hostname, the fingerprint, the public encryption

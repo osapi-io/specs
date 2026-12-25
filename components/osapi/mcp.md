@@ -256,12 +256,13 @@ osapi-controller  POST /mcp                        otelecho, the root
       └─ response.write
 ```
 
-`untraced` traces the paths under `/api/` and `/mcp`. The span of a call has the
-name of the MCP method and of the tool, with the attributes of the OpenTelemetry
-conventions for MCP. A read of a resource has the span `resources/read` with
-`mcp.resource.uri`. The API request has the context of the call, so its span is
-a child of the span of the call. Thus one trace shows the call, the job and each
-host ([Observability](observability.md#the-span-tree-of-a-request)).
+`untraced` traces the paths under `/api/` and `/mcp`. It skips `/api/health`,
+but not `/api/health/timeline`. The span of a call has the name of the MCP
+method and of the tool, with the attributes of the OpenTelemetry conventions for
+MCP. A read of a resource has the span `resources/read` with `mcp.resource.uri`.
+The API request has the context of the call, so its span is a child of the span
+of the call. Thus one trace shows the call, the job and each host
+([Observability](observability.md#the-span-tree-of-a-request)).
 
 No argument is an attribute of a span. A test makes a call with a secret
 reference, reads the attributes of its spans, and fails on the value of an

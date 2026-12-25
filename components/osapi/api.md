@@ -139,15 +139,27 @@ not fail.
 
 A list of the controller answers with its things in `items`, and their count in
 `total_items`. The agents, the pending agents, the audit log, the fact keys, the
-files, the stale deployments and the jobs all use this shape.
+files, the stale deployments and the jobs all use this shape. The dead letters
+use it too. `total_items` counts the items that match each filter, not only the
+page.
+
+A list that a person filters by one word also answers the count of each word.
+The CLI and the UI show the same counts:
+
+| List                  | Counts                                                        |
+| --------------------- | ------------------------------------------------------------- |
+| jobs                  | `status_counts` ([Job system](job-system.md#the-job-list))    |
+| the audit log         | `writes`, `reads` and `result_counts` ([Audit](audit.md))     |
+| the admission records | `state_counts` ([Admission](admission.md#the-api))            |
+| the reconcilers       | `status_counts` ([Reconcilers](reconcilers.md#the-framework)) |
 
 A list that pages by a cursor answers with `items` and `next`, and has no
 `total_items`. A total reads the whole list, and the cursor is there so that a
 request does not read it all. The request takes `after` and `limit`. `next` is
 the `after` of the page that follows, and it is empty on the last page. The
 export of the audit log, `GET /api/audit/export`, is this list
-([audit](audit.md#an-export-reads-one-page)). So are the event list
-([events](events.md#the-api)), the timeline of a reconciler
+([audit](audit.md#an-export-reads-one-page)). So are the timeline
+([timeline](timeline.md#the-api)), the timeline of a reconciler
 ([reconcilers](reconcilers.md#the-timeline-of-a-reconciler)) and the timeline of
 the controllers and the NATS servers
 ([observability](observability.md#the-timeline-of-a-controller-and-of-nats)). On

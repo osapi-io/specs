@@ -41,15 +41,62 @@ start, and sends it in each heartbeat. The report has:
 - each TLS listener of the process: its lowest TLS version, its suites and its
   groups;
 - each use of crypto, such as the seal or the API tokens, with `approved` and
-  `only_mode`;
+  `only_mode`, the `standard` that its algorithm meets, and its `verdict`;
 - the gaps: each reason that the process is not in FIPS 140-3 mode with only
   approved algorithms.
+
+The `standard` of an approved algorithm names the standards of its parts. An
+example is `FIPS 186-5, FIPS 204` for the signatures of Ed25519 and ML-DSA-65.
+Other examples are `FIPS 198-1, FIPS 180-4` for the API tokens, and
+`FIPS 197, SP 800-38D` for AES-256-GCM. The suite names the standards of its
+signing parts, its seal and its NATS key, so a new suite names its own. A
+certificate that [`pki` approves](#where-the-facts-come-from) meets FIPS 186-5.
+The `verdict` puts `approved` and `only_mode` in words:
+
+| Verdict                                          | `approved` | `only_mode` |
+| ------------------------------------------------ | ---------- | ----------- |
+| `approved in FIPS mode`                          | true       | true        |
+| `approved in FIPS mode but refused in only mode` | true       | false       |
+| `not approved in FIPS mode`                      | false      | any         |
+
+A verdict says that FIPS 140-3 approves the algorithm when the process runs in
+FIPS 140-3 mode. It does not say that osapi or its host is certified or
+validated. A page, a table or a message says "approved algorithms in FIPS mode",
+and never "certified" or "validated". The toolchain lists whether the Go
+Cryptographic Module is certified or in process ([The suite](#the-suite)).
+
+A process in mode `off` has one gap that names the reason. When `GODEBUG` has
+`fips140=off`, the gap says that the setting of the process turns the mode off,
+and that a person removes it. Else the gap says that the build does not start in
+the mode. Then the build does not have the `GOFIPS140` of `.mise.toml`. A person
+builds it with that value, or sets `GODEBUG=fips140=on`. The build of osapi
+starts in the mode, so a process is out of it for one of these two reasons. The
+report of the health status, the report of the agents and the reasons of the TLS
+sections carry this text. Thus the CLI and the UI show one reason.
 
 The fleet view shows the report. `osapi client health status` has a FIPS column
 for each component. `osapi client agent get` has the report of the agent. The
 dashboard and the agent card in the UI show a FIPS line, with each gap in its
 tooltip. `osapi pki list` and `osapi pki key list` say whether FIPS 140-3
-approves the algorithm of each key.
+approves the algorithm of each key. The sample of `osapi pki list` in the docs
+says `yes` for each key, and a test holds it.
+
+Each agent of `agent list` and `agent get`, and each component of
+`health status`, answers two fields: `fips_mode`, `off`, `on` or `only`, and
+`fips_approved`. `fips_approved` is true when the mode is `on` or `only`, and
+each TLS listener and each algorithm is approved
+(`cryptoreport.Report.Approved`). A process that reports no crypto has neither
+field. `agent get` prints both, and the CLI prints the verdict of a use in place
+of `approved` and `only_mode`. The UI does not read these fields. It derives the
+mode, its tone and the verdict of a use in the browser ([Crypto](ui.md#crypto)).
+
+`osapi client pki tls` has one section for each process: the controller, the
+NATS server and each agent. A section has `expiry` and `days_left` for the
+certificate that expires first. `days_left` is -1 when that certificate expired.
+Each certificate of `pki cert list` and `pki cert get` has `expiry`: `ok`,
+`soon` at 30 days or less, `expired`, or `unknown`. The Certificates page and
+the TLS section of the UI derive both in the browser. They use a different
+limit, and they do not read the fields.
 
 ## Where the facts come from
 
