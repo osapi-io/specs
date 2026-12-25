@@ -202,10 +202,9 @@ without a signal.
 that a job to the target reaches, by `job.Recipients`. A label such as
 `group:web` takes the agents with `group=web.dev` too. A drained or a cordoned
 agent is in the list, because its consumers stay and it gets the job after its
-undrain. A pending agent is not. The Plans page works out the hosts of a target
-in the browser (`targetHosts` in `ui/src/lib/plan.ts`), with an exact match of
-the label. Thus it misses `group=web.dev` for `group:web`, and the list of the
-API does not.
+undrain. A pending agent is not. The Plans page asks this list for the hosts of
+each target of its steps, except `_any`, and matches no label itself
+([Plans](ui.md#plans)). Thus it finds `group=web.dev` for `group:web`.
 
 ## Delivery is at-least-once, and the agent owes idempotency
 

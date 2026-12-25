@@ -184,9 +184,8 @@ runs in the controller.
   `each agent: web-01, web-02, web-03 and 2 more`. It is `each agent: none yet`
   before a host reports the reconciler.
 
-  The CLI prints these fields. The UI derives the status and its own words for
-  where the reconciler runs in the browser
-  ([The Reconcilers page](ui.md#the-reconcilers-page)).
+  The CLI prints these fields. The UI prints them too, and the chips of its list
+  count `status_counts` ([The Reconcilers page](ui.md#the-reconcilers-page)).
 
   A result in `reconciler get` and in the timeline of a reconciler has
   `key_name`. It is the key with the hostname in place of the machine ID at its

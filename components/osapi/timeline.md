@@ -4,9 +4,10 @@ The timeline tells what happened on the fleet, or to one thing. It has the
 joins, the admission decisions, the drains and the changes of a condition. It
 also has the failed jobs and the reconcile errors. It has the rotations of a
 certificate or a key, and the requests of people that changed a thing.
-`GET /api/timeline` and `osapi client timeline list` answer it. The UI does not
-read the timeline: the Timeline tab of each page reads the record of its thing
-and the audit log ([The timeline](ui.md#the-timeline)).
+`GET /api/timeline` and `osapi client timeline list` answer it. The UI reads it
+in the Timeline tab of an agent, a machine, a job, a reconciler, a certificate
+and a key of a vault. The Changes list of the controller and of NATS reads it
+too ([The timeline](ui.md#the-timeline)).
 
 The timeline has no store of its own. At each request, the controller reads it
 from four records that osapi already keeps, and merges them, newest first. A new
@@ -80,30 +81,40 @@ kinds name it as follows:
 | `reconciler` | `reconciler`, with the principal of the reconciler                                                                                 |
 | `audit`      | `user`, with the subject of the token, for a request; the actor and the user of the entry for a change with no request             |
 
-The page of an agent in the UI shows `by <name>` after the message. A join token
-reads `by join token <id>`, and an event of kind `agent` shows nobody, because
-the page is the page of that agent.
+The Timeline tab in the UI shows `by <kind> <name>` after the message, as the
+`BY` column prints it. A join token reads `by join-token t1`, and a person reads
+`by user ops@example.com`. It names who made an event one time. The Timeline of
+an agent card shows it too.
 
 ## The timeline of one thing
 
 The controller merges the events of a thing with each change of it in the audit
-log, also a request of a person. The merge is one list with one cursor. Five
+log, also a request of a person. The merge is one list with one cursor. Seven
 filters make the list the timeline of one thing:
 
-| Filter        | The thing          | Its events                   | Each change of it in the audit log                                                         |
-| ------------- | ------------------ | ---------------------------- | ------------------------------------------------------------------------------------------ |
-| `agent`       | a hostname         | the events of its agent      | each write on `/api/agent/<hostname>` and on `/api/agent/config/<hostname>`                |
-| `machine`     | a machine ID       | the events of its agent      | each entry whose target is the machine ID, and each write on `/api/admission/<machine ID>` |
-| `job`         | a job ID           | each status event of the job | the request that made it, by its `job_id`, and each write on `/api/job/<id>`               |
-| `reconciler`  | a reconciler name  | each result of its timeline  | each write on `/api/reconciler/<name>`, and each change by `reconciler:<name>`             |
-| `certificate` | a certificate name | none                         | each entry whose target is the name; for `nats`, also each request to `/api/pki/nats`      |
+| Filter        | The thing                            | Its events                   | Each change of it in the audit log                                                                                                                   |
+| ------------- | ------------------------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent`       | a hostname                           | the events of its agent      | each write on `/api/agent/<hostname>` and on `/api/agent/config/<hostname>`                                                                          |
+| `machine`     | a machine ID                         | the events of its agent      | each entry whose target is the machine ID, and each write on `/api/admission/<machine ID>`                                                           |
+| `job`         | a job ID                             | each status event of the job | the request that made it, by its `job_id`, and each write on `/api/job/<id>`                                                                         |
+| `reconciler`  | a reconciler name                    | each result of its timeline  | each write on `/api/reconciler/<name>`, and each change by `reconciler:<name>`                                                                       |
+| `certificate` | a certificate name                   | none                         | each entry whose target is the name; for `nats`, also each request to `/api/pki/nats`                                                                |
+| `component`   | `controller` or `nats`               | none                         | each request to `/api/pki/key` for the controller or `/api/pki/nats` for NATS, and each `cert.` or `key.` action on one of its keys and certificates |
+| `secret`      | a key of a vault, as `<vault>/<key>` | none                         | each write on `/api/secret/<vault>/<key>`, and the `POST /api/secret/<vault>` whose request names the key                                            |
+
+The name of a key or a certificate of a process starts with the name of the
+process, such as `controller-metrics`. Two names are different: the controller
+has `api`, and NATS has `jetstream`. A key of a vault has its name in the
+request that makes it, not in the path. Thus `secret` reads `request_summary` of
+each `POST` to the vault.
 
 Each filter that is set narrows the list. A record is read only when it has
 events of each filter that is set. Thus `job` reads the job store and the audit
-log, and not the timelines of the agents. A change is a write: a `GET` is not in
-the list. An entry of a request has the words of the request. Its reason is the
-result of the audit list: `ok`, `refused` for 401 and 403, `rejected` for
-another 4xx, or `failed` for a 5xx.
+log, and not the timelines of the agents. `component` and `secret` read only the
+audit log. A change is a write: a `GET` is not in the list. An entry of a
+request has the words of the request. Its reason is the result of the audit
+list: `ok`, `refused` for 401 and 403, `rejected` for another 4xx, or `failed`
+for a 5xx.
 
 A job that the store dropped after its TTL has no status event, and its audit
 entries stay in its timeline. A token that does not see the target of the job
@@ -142,27 +153,43 @@ One page of `GET /api/timeline?kind=agent&host=web-01&limit=1`:
 `actor` has the label `By`. `object` names the thing of the event, and the table
 leaves it out.
 
+`host` is a hostname. The target of a job can be a machine ID. The key of a
+result of a reconciler can end with one, such as `agents.<machine ID>`. The
+controller reads the hostnames from the admission records and the registry, as
+the audit, job and reconciler groups do. Thus the `host` of an event is the
+hostname of a machine ID that osapi knows. The key in the message of a result
+has the hostname in place of the machine ID at its end, as `key_name` has it. A
+machine ID that osapi does not know stays as it is. `--host` takes a hostname or
+a machine ID. The target scope of a token checks the host as the record has it.
+
+An event of a reconciler whose key ends with a machine ID that osapi knows also
+has `agent`, the hostname of that machine. The UI links the event to the page of
+that agent. The table of the CLI leaves `agent` out, because the message has the
+hostname.
+
 ## The API
 
 The `timeline` endpoint group, in `internal/controller/endpoints/timeline`, has
 one method. The CLI command, the spec, the SDK service and the CLI page come
 from it.
 
-| Route               | CLI                          | Operation     | Permission   |
-| ------------------- | ---------------------------- | ------------- | ------------ |
-| `GET /api/timeline` | `osapi client timeline list` | `GetTimeline` | `agent:read` |
+| Route               | CLI                          | Operation     | Permission      |
+| ------------------- | ---------------------------- | ------------- | --------------- |
+| `GET /api/timeline` | `osapi client timeline list` | `GetTimeline` | `timeline:read` |
 
-| Input         | Validator                                     | Default          |
-| ------------- | --------------------------------------------- | ---------------- |
-| `kind`        | `omitempty,enum`, of `types.EventKind`        | each kind        |
-| `host`        | `omitempty,min=1,max=255`                     | each host        |
-| `agent`       | `omitempty,min=1,max=255`                     | no thing         |
-| `machine`     | `omitempty,min=1,max=64`                      | no thing         |
-| `job`         | `omitempty,uuid`                              | no thing         |
-| `reconciler`  | `omitempty,min=1,max=64`                      | no thing         |
-| `certificate` | `omitempty,min=1,max=255`                     | no thing         |
-| `limit`       | `omitempty,min=1,max=500`                     | 100              |
-| `after`       | `omitempty,max=20`, with `pattern:"^[0-9]*$"` | the newest event |
+| Input         | Validator                                              | Default          |
+| ------------- | ------------------------------------------------------ | ---------------- |
+| `kind`        | `omitempty,enum`, of `types.EventKind`                 | each kind        |
+| `host`        | `omitempty,min=1,max=255`                              | each host        |
+| `agent`       | `omitempty,min=1,max=255`                              | no thing         |
+| `machine`     | `omitempty,min=1,max=64`                               | no thing         |
+| `job`         | `omitempty,uuid`                                       | no thing         |
+| `reconciler`  | `omitempty,min=1,max=64`                               | no thing         |
+| `certificate` | `omitempty,min=1,max=255`                              | no thing         |
+| `component`   | `omitempty,enum`, of `types.ComponentType`             | no thing         |
+| `secret`      | `omitempty,max=193`, with `pattern:"^([^/]+/[^/]+)?$"` | no thing         |
+| `limit`       | `omitempty,min=1,max=500`                              | 100              |
+| `after`       | `omitempty,max=20`, with `pattern:"^[0-9]*$"`          | the newest event |
 
 Each input is in the query. `kind` is a `types.EventKind`, and `enum` is the
 rule of a type that has a list of values, so the input needs no new rule. `host`
@@ -183,25 +210,28 @@ The command reads each page until `next` is empty, as
 `--json`, each page is one JSON document. Thus
 `osapi client timeline list --kind agent --host web-01 --json` prints each event
 of `web-01` that the records keep, in documents of 100 events. `--limit` sets
-the size of a page. `--agent`, `--machine`, `--job`, `--reconciler` and
-`--certificate` set the filters of one thing. Each page reads the records again
-from the newest entry, and skips the entries newer than `after`.
+the size of a page. `--agent`, `--machine`, `--job`, `--reconciler`,
+`--certificate`, `--component` and `--secret` set the filters of one thing. Each
+page reads the records again from the newest entry, and skips the entries newer
+than `after`.
 
 ### Each kind needs the permission of its record
 
-The method has `.Permission(types.PermAgentRead)`, so the `agent` events need
-the permission of the agents. Each other kind needs the read permission of its
-record: `job:read`, `reconciler:read` and `audit:read`. The timeline leaves out
-a kind that the token cannot read. A request with `kind` of such a kind gets
-403, `forbidden`, and the error names the permission. Thus the timeline shows
-only what the token can read on another page, and osapi gets no new permission.
+The list needs `timeline:read`, the read permission of its group, and each kind
+needs the read permission of its record: `agent:read`, `job:read`,
+`reconciler:read` and `audit:read`. The timeline leaves out a kind that the
+token cannot read. A request with `kind` of such a kind gets 403, `forbidden`,
+and the error names the permission. Thus the timeline shows only what the token
+can read on another page. The list once needed `agent:read` and no
+`timeline:read`. Thus a role without it, such as `auditor`, could not read the
+timeline of a job, which needs only `job:read` and `audit:read`.
 
 | Role                             | Sees                         |
 | -------------------------------- | ---------------------------- |
 | `admin`                          | each kind                    |
 | `operator`, `automation`, `read` | `agent`, `job`, `reconciler` |
 | `observer`                       | `agent`                      |
-| `auditor`                        | no timeline: no `agent:read` |
+| `auditor`                        | `job`, `audit`               |
 
 A token with a target scope sees an event only when `authtoken.Sees` accepts its
 host ([Permissions](permissions.md#a-tokens-target-scope)). An `audit` event has
@@ -273,8 +303,10 @@ of the operation, not its data. An `audit` entry has no key or credential
 - The definition has a `Fails` case for each rule of the input. A kind that is
   not in the list fails. A limit of -1 or 501 fails. A host of 256 characters
   fails. An agent of 256 characters, a machine of 65, a reconciler of 65 and a
-  certificate of 256 fail. A job that is not a UUID fails. An `after` that is
-  not a number, or that has 21 digits, fails. The endpoint DSL runs each case.
+  certificate of 256 fail. A job that is not a UUID fails. A component that is
+  not a type of component fails. A secret with no key, or of more than 193
+  characters, fails. An `after` that is not a number, or that has 21 digits,
+  fails. The endpoint DSL runs each case.
 
 ## What a user learns
 
@@ -290,9 +322,11 @@ test of the skills fails on a command group or a service that no skill names
 - A push of events. The CLI reads the timeline when it runs.
 - A store of events. When a record must keep its events longer, its own TTL or
   retention changes.
-- The timeline of a controller or of a NATS server. It is not one of the four
-  records
+- The events that a controller or a NATS server writes. They are not one of the
+  four records
   ([The timeline of a controller and of NATS](observability.md#the-timeline-of-a-controller-and-of-nats)).
+  `component` gives only the changes of its keys and certificates in the audit
+  log.
 - The route of the results of one reconciler,
   `GET /api/reconciler/{name}/timeline`, which the filter `reconciler` reads
   ([The timeline of a reconciler](reconcilers.md#the-timeline-of-a-reconciler)).

@@ -61,8 +61,9 @@ CLI pages are generated from it.
 `GET /api/admission` answers `total_items`, `state_counts` and `items`.
 `state_counts` is the count of the records in each state, of all states: the
 `state` filter does not change it. `osapi client admission list` prints the
-counts. The UI counts the pending records in the browser, and does not read
-`state_counts`.
+counts. The chips of the Admission page in the UI show `state_counts` too. The
+Pending admission count of the dashboard and of the side bar is its `pending`
+([The dashboard](ui.md#the-dashboard)).
 
 The three decisions and the delete answer 204. A machine ID with no record, or
 with no record in the state that the decision needs, answers 404. The controller
