@@ -225,8 +225,8 @@ The Admission page, at `/admission`, lists the records in one table, in the
 order of the states above. A chip for each state has its count. A row has the
 status, the hostname, the age of the last report and the start of the
 fingerprint. The list has no action. `/admission?status=pending` shows only the
-pending records. The Pending admission count of the dashboard and the count on
-the Admission link of the side bar open it.
+pending records. The Pending admission count of the dashboard opens it. The
+count on the Admission link of the side bar opens `/admission`.
 
 A row opens `/admission/<machine ID>`, the page of the machine. Its Overview has
 the card of the record: the hostname, the fingerprint, the public encryption
