@@ -278,7 +278,7 @@ A read from the store has a five-second fetch timeout.
 
 `GET /api/audit` and `osapi client audit list` take five filters:
 
-- `writes` (each method but GET)
+- `writes` (each request but a GET, and each change with no request)
 - `user`
 - `operation` (text of the operation ID or of the path, in any case)
 - `status`
@@ -306,7 +306,7 @@ The answer has the counts of the entries that match:
 | Field           | Counts                                                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `total_items`   | the entries that match each filter                                                                                             |
-| `writes`        | the requests that change something, each method but GET, that match each filter but `writes`                                   |
+| `writes`        | the entries that change something, each request but a GET and each change with no request, that match each filter but `writes` |
 | `reads`         | the GET requests that match each filter but `writes`                                                                           |
 | `result_counts` | the entries that match each filter, by result: `ok`, `refused` for 401 and 403, `rejected` for another 4xx, `failed` for a 5xx |
 

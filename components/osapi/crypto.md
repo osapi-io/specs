@@ -94,9 +94,10 @@ mode, its tone and the verdict of a use in the browser ([Crypto](ui.md#crypto)).
 NATS server and each agent. A section has `expiry` and `days_left` for the
 certificate that expires first. `days_left` is -1 when that certificate expired.
 Each certificate of `pki cert list` and `pki cert get` has `expiry`: `ok`,
-`soon` at 30 days or less, `expired`, or `unknown`. The Certificates page and
-the TLS section of the UI derive both in the browser. They use a different
-limit, and they do not read the fields.
+`soon` at 30 days or less, `expired`, or `unknown`. The TLS section of the UI
+and the dashboard read `expiry` and `days_left`. The Certificates page does not
+read the fields. It derives the status in the browser, with a limit of less than
+30 days.
 
 ## Where the facts come from
 
