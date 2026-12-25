@@ -457,9 +457,10 @@ directory. The controller keeps its own public key as `controller.pub` in its
 directory. Thus one directory for the two does not make the agent read the key
 of the controller as its own enrollment.
 
-`GET /agent` reports `key_stored` and `verified` for each agent. An agent that
-has no stored key enrolls again after an upgrade. An agent with the keys of an
-older release needs a new admission
+`GET /agent` reports `key_stored` and `verified` for each agent. An agent with
+no `enrolled-controller.pub` is not enrolled. At its start it joins with its
+join string, or it waits in `Pending` for an admission over NATS. An agent with
+the keys of an older release needs a new admission
 ([An agent that was admitted with an older key](#an-agent-that-was-admitted-with-an-older-key)).
 
 ## What this is not
