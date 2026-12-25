@@ -53,9 +53,8 @@ The agent saves the controller's key as `enrolled-controller.pub`, not
 `controller.pub`, which is the name of the controller's own key pair. The two
 share one directory when an operator sets one directory for both. Before
 osapi-io/osapi#1398 an agent on the controller's host read the controller's own
-file, thought that it was enrolled, and never asked, so no job ran. An agent
-admitted before then still reads its `controller.pub`, but only when no
-`controller.key` is beside it.
+file, thought that it was enrolled, and never asked, so no job ran. The agent
+reads only `enrolled-controller.pub`.
 
 ## A rename through osapi
 
@@ -81,28 +80,32 @@ follows a rename that osapi did not do, such as `hostnamectl` on the host
 
 Each agent has two keys in `agent.pki.key_dir`:
 
-| File         | Key        | Use                                      |
-| ------------ | ---------- | ---------------------------------------- |
-| `agent.key`  | Ed25519    | signs job responses and registrations    |
-| `agent.pub`  | Ed25519    | the public half of the signing key       |
-| `agent.ekey` | P-256 ECDH | opens a value that the controller sealed |
+| File         | Key                   | Use                                      |
+| ------------ | --------------------- | ---------------------------------------- |
+| `agent.skey` | Ed25519 and ML-DSA-65 | signs job responses and registrations    |
+| `agent.pub`  | Ed25519 and ML-DSA-65 | the public half of the signing key       |
+| `agent.kkey` | MLKEM768-P256         | opens a value that the controller sealed |
+| `agent.epub` | MLKEM768-P256         | the public half of the encryption key    |
 
 One key does not do both jobs. The signing key signs, and the encryption key
-opens. `agent.ekey` is a PKCS #8 PEM private key, which contains its public key.
-Thus it is one file, and there is no half pair. P-256 ECDH is a FIPS 140-3
-approved algorithm, from `crypto/ecdh` (osapi-io/osapi#1382).
+opens. Each key starts with the ID of its suite.
+[Post-quantum keys](crypto.md#post-quantum-keys) has the algorithms, the content
+of each file and the sizes. The agent writes `agent.epub` from `agent.kkey` at
+each start.
 
 The agent makes the encryption key when it loads the signing key. It makes the
-key only when `agent.ekey` does not exist. A file that it cannot read, or a file
-that is not a P-256 key, stops the agent with an error. The same happens for the
-signing key. When it makes the key, it removes `agent.xkey`, the X25519 key of
-an older agent.
+key only when `agent.kkey` does not exist. A file that it cannot read stops the
+agent with an error. A file that is not a key of a suite in the suite table
+([The suite](crypto.md#the-suite)) also stops it. The same happens for the
+signing key. When it makes the key, it removes `agent.ekey` and `agent.xkey`,
+the encryption keys of an older agent.
 
 The enrollment request and the join request send the two public keys. The text
-form of the encryption key is base64url, with no padding, of the 65 bytes of the
-uncompressed P-256 point (`pki.EncryptionKeyEncoding`). The fingerprint covers
-the two keys. It is the SHA-256 hash of the 32 bytes of the Ed25519 public key,
-then the 65 bytes of the P-256 point. It has the form `SHA256:<hex>`.
+form of the encryption key is base64url, with no padding, of the suite ID and
+the MLKEM768-P256 public key (`pki.EncryptionKeyEncoding`). The fingerprint
+covers the two keys (`pki.FingerprintOfKeys`). It is the SHA-256 hash of the
+public signing key, then the public encryption key, each with its suite ID. It
+has the form `SHA256:<hex>`.
 
 The controller calculates it from the two keys in the request. Thus the operator
 who admits the fingerprint admits the two keys. The admitted record in the
@@ -112,29 +115,29 @@ registration show the same fingerprint.
 The agent takes an enrollment response only while it is pending. A response to
 an agent that is admitted, cordoned or draining does not change its controller
 key or its state. The agent also ignores a response whose controller key is not
-an Ed25519 public key of 32 bytes. It waits for a response with a key it can
-use.
+a public signing key of a suite in the suite table (`pki.CheckPublicKey`). It
+waits for a response with a key it can use.
 
-The controller does not keep an enrollment request that has no encryption key,
-or one that is not a P-256 public key. It writes a warning to its log. It
-refuses a join request of this type with `admission.ErrJoinEncryptionKey`, a
-400, before the join token loses a use.
+The controller does not keep an enrollment request without a valid encryption
+key: a public encryption key of a suite in the suite table. It writes a warning
+to its log. It refuses a join request of this type with
+`admission.ErrJoinEncryptionKey`, a 400, before the join token loses a use.
 
-The controller has no encryption key. Its fingerprint is the hash of its Ed25519
-public key only.
+The controller has no encryption key. Its fingerprint is the SHA-256 hash of its
+public signing key only, with its suite ID (`pki.FingerprintOf`).
 
 The job client seals the job key of each job with secrets to this key, and the
 agent opens it
 ([Job system](job-system.md#a-secret-in-the-definition-is-sealed)).
 
-### An agent that was admitted with an X25519 key
+### An agent that was admitted with an older key
 
-osapi has no compatibility for an agent that was admitted with the X25519 key of
-the agents before osapi-io/osapi#1382. When the new agent starts, it makes
-`agent.ekey`, removes `agent.xkey`, and its fingerprint changes. Its signing key
-does not change. Thus it keeps its work, but its admitted record has the X25519
-key. The controller cannot seal to that key, and a job with a secret for the
-agent fails at the controller with `seal the job key`. Admit it again:
+osapi has no compatibility for an agent that an older release admitted, with
+`agent.key` and `agent.ekey` or `agent.xkey`. When the upgraded agent starts, it
+makes `agent.skey` and `agent.kkey`, and removes the old files. Its two keys and
+its fingerprint change. Its `enrolled-controller.pub` has the old key of the
+controller. The agent cannot parse that file. Thus it stops with the error
+`failed to parse controller public key`. Admit it again:
 
 1. On the host, delete `enrolled-controller.pub` in `agent.pki.key_dir`, and
    restart the agent. The agent sends a new enrollment request with the two
@@ -326,8 +329,8 @@ with the old key do not verify.
 `osapi pki key rotate --name agent` runs on the agent's host. It replaces the
 agent's two keys with no new admission:
 
-1. It makes the new keys beside the old keys, as `agent.next.key`,
-   `agent.next.pub` and `agent.next.ekey`.
+1. It makes the new keys beside the old keys, as `agent.next.skey`,
+   `agent.next.pub`, `agent.next.kkey` and `agent.next.epub`.
 2. It sends a rotation request to the controller over NATS, on `join.rotate`, as
    the agent connects. The request has the machine ID, the new public keys and
    the time. The old signing key signs it, and the new signing key signs it too,
@@ -364,7 +367,7 @@ admission of the agents. The state bucket holds a record of the rotation at
 seconds:
 
 1. `osapi client pki key rotate`, or `osapi pki key rotate --name controller` on
-   the controller's host, makes the next key as `controller.next.key` and
+   the controller's host, makes the next key as `controller.next.skey` and
    `controller.next.pub`. It writes a record with the current key and the next
    key, which the current key signs.
 
@@ -449,13 +452,15 @@ The default key directories differ: `/var/lib/osapi/controller/pki` for the
 controller and `/var/lib/osapi/agent/pki` for the agent. The agent runs as
 `osapi` and writes its key there at run time
 ([A user for each component](least-privilege.md#a-user-for-each-component)). The
-agent keeps the public key of the controller as `controller.pub` in its
-directory. The controller keeps its own key with the same name in its directory.
-With one directory, an agent on the controller host read the key of the
-controller as its own enrollment, and never asked to join.
+agent keeps the public key of the controller as `enrolled-controller.pub` in its
+directory. The controller keeps its own public key as `controller.pub` in its
+directory. Thus one directory for the two does not make the agent read the key
+of the controller as its own enrollment.
 
-`GET /agent` reports `key_stored` and `verified` for each agent. An upgrade of
-an agent that has no stored key, or no P-256 key, makes it enroll again.
+`GET /agent` reports `key_stored` and `verified` for each agent. An agent that
+has no stored key enrolls again after an upgrade. An agent with the keys of an
+older release needs a new admission
+([An agent that was admitted with an older key](#an-agent-that-was-admitted-with-an-older-key)).
 
 ## What this is not
 

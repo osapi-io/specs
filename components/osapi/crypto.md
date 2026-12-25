@@ -281,7 +281,7 @@ osapi keeps no compatibility. One release changes each key:
    key file, and the cluster needs a new install
    ([NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts)).
 3. Admit each machine again, as in
-   [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-x25519-key).
+   [Agent identity](agent-identity.md#an-agent-that-was-admitted-with-an-older-key).
    On each host, delete `enrolled-controller.pub` and restart the agent. The
    agent then sends an enrollment request with its new keys. Admit the new
    fingerprint. The agent gets the hybrid key of the controller with its
