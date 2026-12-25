@@ -448,6 +448,50 @@ On 10 Dec 2026, `main` of each repository required no check. `repos.json` had
 auto-merge, osapi-io/osapi#2163 merged 12 seconds after its last push, before
 its checks ran (retr0h/gh-reposync#6, osapi-io/nats-client#286).
 
+### A Dependabot update merges by itself after its cooldown
+
+Dependabot opens a pull request for a release only when the release is old
+enough. The `cooldown` of each entry in `.github/dependabot.yml` sets the age:
+`default-days: 7` on each entry, and `semver-major-days: 14` on the ecosystems
+that use semver (`gomod`, `bun`, `npm`, `uv`, `swift`). A hijacked release is
+usually found and removed in that time.
+
+`.github/workflows/dependabot-auto-merge.yml` then turns on auto-merge for a
+minor or a patch update. GitHub merges the pull request with a squash when the
+checks that `repos.json` requires pass. The workflow trusts only Dependabot:
+
+- The pull request and the push that starts the run are both by
+  `dependabot[bot]`. A push by somebody else turns auto-merge off, because the
+  commit is then not the one that Dependabot made.
+- `dependabot/fetch-metadata` gives the update type. A group gets the highest
+  type in the group. A major update turns auto-merge off. This also applies when
+  a later push by Dependabot changes the update to a major one.
+
+The `restrictions` of branch protection in `repos.json` let only the owner push
+to `main`, and GitHub merges as the account that turned auto-merge on. Thus the
+workflow turns it on with `AUTOMERGE_TOKEN`, a token of the owner that is a
+Dependabot secret of the organization. Only a run that Dependabot starts can
+read a Dependabot secret.
+
+A major update, and a pull request with a commit from somebody other than
+Dependabot, wait for a person. The
+[org-status](.claude/skills/org-status/README.md) merge queue vets each of them,
+then merges it.
+
+A security update does not wait for the cooldown, and a minor or a patch
+security update merges by itself on the day that it opens. The advisory that
+GitHub reviewed names the fixed version, and a fix that waits a week leaves the
+vulnerability in place for that week.
+
+A repository runs the workflow only when its `repos.json` names required checks.
+With no required check, auto-merge merges immediately, as the section above
+shows. A bump that conflicts with a merged one waits, and Dependabot rebases it.
+
+On 24 Dec 2026, 21 Dependabot pull requests of osapi-io were open. The
+org-status merge queue asked Dependabot to rebase or recreate 12 of them, one
+after the other, and each one then ran CI again. The owner then decided to trust
+the updates of Dependabot, and no other author.
+
 ### A Go package is one thing
 
 These rules apply to each Go repository:

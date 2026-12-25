@@ -151,13 +151,12 @@ done
 
 Each line of output is a finding. Each line is an entry that proposes a release
 on the day that it ships, before people can find and remove a hijacked release.
-The convention is `default-days: 7` on each entry, and `semver-major-days: 14`
-on the ecosystems that use semver (`gomod`, `bun`, `npm`, `uv`, `swift`).
+The cooldown that each entry needs is in
+[CONSTITUTION.md](../../../../CONSTITUTION.md#a-dependabot-update-merges-by-itself-after-its-cooldown).
 
 Never put the `semver-*` keys on `github-actions` or `docker`. Dependabot then
 refuses the full file and runs no updates. The only sign is a failed
-`.github/dependabot.yml` check on the commit that changed it. Security updates
-ignore the cooldown. Thus it never makes a fix for an alert later.
+`.github/dependabot.yml` check on the commit that changed it.
 
 After you edit `dependabot.yml`, confirm that Dependabot accepted it:
 
