@@ -140,10 +140,11 @@ runs in the controller.
   manager has its own span under the span of the request: `reconciler.list`,
   `reconciler.get`, `reconciler.timeline`, `reconciler.pause` and
   `reconciler.run`. `reconciler.list` has `osapi.reconciler.count`, and the
-  others have `osapi.reconciler.name`. `pause` adds `osapi.reconciler.paused`,
-  and `run` adds `osapi.reconciler.key`. A resume is a `reconciler.pause` span
-  with `osapi.reconciler.paused` false. Each span ends with the error of its
-  method.
+  others have `osapi.reconciler.name`. The manager has `reconciler.results` too,
+  which has `osapi.reconciler.results`, the count of the results that it
+  returns. `pause` adds `osapi.reconciler.paused`, and `run` adds
+  `osapi.reconciler.key`. A resume is a `reconciler.pause` span with
+  `osapi.reconciler.paused` false. Each span ends with the error of its method.
 
 - **Status.** After each reconcile, the framework writes the result of the key:
   the time, done or the error, and the count of retries. The result also has the
@@ -167,6 +168,31 @@ runs in the controller.
   A reconciler has an error while the last outcome of one of its keys is `error`
   or `ended`. The last error is that of the first such key, by name, so a key
   that is done does not hide it. A pending fix is a `requeue` and not an error.
+
+  The status of each reconciler, in `reconciler list` and `reconciler get`, has
+  two more fields. `status` is `paused` when a person paused the reconciler,
+  else `error` when its last error is set, else `healthy`
+  (`types.ReconcilerState` of the SDK). `runs_on` says where the reconciler
+  runs, in words. `reconciler list` also answers `status_counts`, the count of
+  the reconcilers of each status.
+
+  A reconciler in mode `leader` runs in the controller that holds its lease.
+  `runs_on` is then `the controller that holds the lease: controller-01`. It
+  ends with `none` when no controller holds the lease. A reconciler in mode
+  `each` runs in each controller, each agent or each NATS server. `runs_on` then
+  names the first three hosts and counts the others, such as
+  `each agent: web-01, web-02, web-03 and 2 more`. It is `each agent: none yet`
+  before a host reports the reconciler.
+
+  The CLI prints these fields. The UI derives the status and its own words for
+  where the reconciler runs in the browser
+  ([The Reconcilers page](ui.md#the-reconcilers-page)).
+
+  A result in `reconciler get` and in the timeline of a reconciler has
+  `key_name`. It is the key with the hostname in place of the machine ID at its
+  end, such as `agents.web-01`. The field is absent when the end of the key is
+  not a machine ID that osapi knows. The controller reads the names from the
+  admission records and from the registry. The name that an agent reports wins.
 
 - **Status in mode `each`.** Each controller writes its own status and results,
   under its host: `status.<name>.<host>` and `result.<name>.<host>.<key>`. Each

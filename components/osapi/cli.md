@@ -539,9 +539,10 @@ These rules have no options:
   such as `HighLoad, DiskPressure`.
 - The heading is the name of the group in sentence case, plural for a list.
 - In a table cell, an object leaves out its `table:"-"` fields. The `operation`
-  of a job is its type.
-- A list's fields other than its items and its count print after the table, such
-  as the count of each status of `job list`.
+  of a job is its `words`, such as `sysctl · update`.
+- A list's fields other than its items and its count print after the table.
+  Examples are the count of each status of `job list`, and the writes, the reads
+  and the count of each result of `audit list`.
 - A field of `any`, or of a map of `any`, prints as a section of its keys, each
   with its value. A value with more in it is a count, and `--json` has all of
   it. The `result` of a job prints so.
@@ -581,6 +582,14 @@ from its data changes its data. `token roles list` was a matrix of each
 permission against each role. It is now a table of the roles, and
 `controller role get` shows what one role grants. `audit export` wrote a file.
 It now prints the entries, and `--json > audit.json` keeps them.
+
+**The CLI and the UI show the same data.** A value that a person reads comes
+from the API. Examples are a word, a count, a merge of records and a verdict.
+The CLI prints it, and the UI shows it. Neither makes it again. A field that the
+UI shows has no `table:"-"` tag when its cell can hold it. `agent get` prints
+the missing programs and the facts, and the table of `job deadletter list`
+prints the operation of each dead letter. Where the UI still derives a value in
+the browser, the page of its subject says so, and the API has the value already.
 
 The DSL had a renderer, `command.Render(...).Because("...")`, for a shape that
 no output type gave. Each response that needed one changed instead, the last

@@ -134,7 +134,20 @@ A host that the controller stopped waiting for has no final status. Thus a job
 with a `timeout` row shows `2/3`. The CLI prints the two counts as the columns
 `DONE` and `EXPECTED`. The job client counts them when it builds an item, from
 the definition and the events that it reads already. Thus the list reads nothing
-more.
+more. The Jobs page and the page of a job show them as one count, Done, such as
+`2/3` ([The Jobs page](ui.md#the-jobs-page)). The API leaves out a count of 0,
+so the UI reads a missing count as 0.
+
+The target of a job is a name that the caller gave, and it can be a machine ID.
+`target_host` is then the hostname of the machine, when osapi knows it. The
+controller reads the names from the admission records and from the registry.
+[The audit entry](audit.md#what-an-entry-holds) has the same rule for
+`hostname`.
+
+The `operation` of a job has `words` next to its `type`. The words are the type
+without `behavior.`, with a middle dot between the parts. An example is
+`sysctl · update` for `behavior.sysctl.update`. `job list` prints the words, and
+the Jobs page shows the same text.
 
 `writes=true` (`--writes`) lists only the jobs that change a host, the jobs on
 the modify queue. `queueOf` finds the queue from the stored subject, as a retry
@@ -149,7 +162,8 @@ audit entry is the entry of each `GET`, with no summary.
 
 A client that polls the pending changes of each host sends a broadcast job for
 each read. Thus such reads fill the list, and `writes=true` leaves them out. The
-Jobs page of the UI does not send `writes` yet.
+Writes tab of the Jobs page sends `writes=true`, so the reads of the pending
+changes do not fill it ([The Jobs page](ui.md#the-jobs-page)).
 
 The tests of the job client check the two counts. The cases are a host that
 answered, a host that timed out, a label target, and a broadcast with no
@@ -183,6 +197,15 @@ A target resolves in four ways.
 `job.ExpectedAgentHostnames` decides which agents must answer a broadcast. Thus
 a broadcast can report a host that did not answer. It does not return fewer rows
 without a signal.
+
+`GET /api/agent?target=` and `osapi client agent list --target` list the agents
+that a job to the target reaches, by `job.Recipients`. A label such as
+`group:web` takes the agents with `group=web.dev` too. A drained or a cordoned
+agent is in the list, because its consumers stay and it gets the job after its
+undrain. A pending agent is not. The Plans page works out the hosts of a target
+in the browser (`targetHosts` in `ui/src/lib/plan.ts`), with an exact match of
+the label. Thus it misses `group=web.dev` for `group:web`, and the list of the
+API does not.
 
 ## Delivery is at-least-once, and the agent owes idempotency
 
@@ -248,6 +271,29 @@ it, such as the ten minutes of a command. At 15 minutes the agent records the
 job as failed, stops the keepalive, and takes the next job. A behavior that does
 not obey its context, such as a read of a mount that hangs, keeps running in the
 background. The agent logs it (osapi-io/osapi#1790).
+
+### A job that used up its deliveries is a dead letter
+
+A job that the bus delivered `MaxDeliver` times with no acknowledgement is a
+dead letter. JetStream writes an advisory for it to the dead letter stream,
+`<stream>-DLQ`. `GET /api/job/deadletter` and `osapi client job deadletter list`
+list the dead letters, newest first. The permission is `job:read`. The input is
+`limit`, 1 to 100 and 20 by default, and `offset`, as the job list has them. The
+answer has `total_items`, the count of the dead letters that the list can
+return, and `items`. Each item has the operation of its job, its target,
+`target_host` and its error. The CLI prints the operation too.
+
+The job client reads the stream from its last message back. It skips the newest
+`offset` dead letters without reading their jobs. An advisory that does not
+unmarshal, and a sequence that the stream does not have any more, are not in the
+offset. A token with a target scope sees only the dead letters of the jobs whose
+target is in its scope. The controller reads them all from the newest, and the
+scope filter takes its page. Thus the total and the pages of such a token count
+only its own dead letters.
+
+`GET /api/job/{id}` answers `dead_letter: true` when a dead letter carries the
+job. `job retry` runs such a job again. The stream has no key by job, so the
+read reads each dead letter. A completed job has no dead letter, and reads none.
 
 ### An idle consumer goes away
 
