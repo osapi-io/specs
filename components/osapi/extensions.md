@@ -351,7 +351,7 @@ gohai releases that change first, before the guide exists.
 2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, the
    policy of their reads, and `osapi xbuild` with the UI asset
    (osapi-io/osapi#1930).
-3. The public packages, with the test kit names.
+3. The public packages, with the test kit names (osapi-io/osapi#1319).
 4. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
 5. The generic UI page of an endpoint group, and the fields of a fact
@@ -376,8 +376,9 @@ differences from the rules. gohai changes:
 - `version` prints only JSON, with camelCase keys and no extensions.
 - `extension init <vendor>.<name>` takes a position. Its pages are written by
   hand, and no test fails when a skill names no command group.
-- No spec ends with a section of what is not built. A group command has no Long
-  help, and `validate` puts its examples in its Long help.
+- No spec ends with a section of what is not built. The root, the two `spec`
+  groups, `version`, and each `list` and `spec get` have no Long help. `collect`
+  and `validate` put their examples in their Long help.
 
 osapi changes:
 
