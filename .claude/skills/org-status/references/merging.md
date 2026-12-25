@@ -66,8 +66,10 @@ shares a lockfile or module file with a merged one waits for a rebase.
 
 A pull request from an agent merges only when it has `standards-reviewed` and
 `code-reviewed`, and each check is green
-([pr-review-model](../../pr-review-model/SKILL.md)). The owner handles the
-Dependabot pull requests.
+([pr-review-model](../../pr-review-model/SKILL.md)). A minor or a patch update
+that only Dependabot pushed merges by itself
+([CONSTITUTION.md](../../../../CONSTITUTION.md#a-dependabot-update-merges-by-itself-after-its-cooldown)).
+The owner handles the other Dependabot pull requests.
 
 Merge with a squash through REST, then delete the branch:
 
