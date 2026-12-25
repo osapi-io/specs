@@ -86,18 +86,31 @@ Each agent of `agent list` and `agent get`, and each component of
 `fips_approved`. `fips_approved` is true when the mode is `on` or `only`, and
 each TLS listener and each algorithm is approved
 (`cryptoreport.Report.Approved`). A process that reports no crypto has neither
-field. Each section of `pki tls` has both too. `agent get` prints both, and the
-CLI prints the verdict of a use in place of `approved` and `only_mode`. The UI
-reads the mode and `fips_approved`, and shows the verdict and the standard of a
-use that the API gives ([Crypto](ui.md#crypto)).
+field. Each section of `pki tls` has both too. `fips` of the health status
+counts the processes whose `fips_approved` is true
+([Observability](observability.md#a-sub-component-has-an-address-and-a-url)).
+`agent get` prints both, and the CLI prints the verdict of a use in place of
+`approved` and `only_mode`. `StatusTones` has each verdict, whole, with its
+tone. Thus the CLI and the UI show a verdict in the same color. The UI reads the
+mode and `fips_approved`, and shows the verdict and the standard of a use that
+the API gives ([Crypto](ui.md#crypto)).
 
 `osapi client pki tls` has one section for each process: the controller, the
 NATS server and each agent. A section has `expiry` and `days_left` for the
 certificate that expires first. `days_left` is -1 when that certificate expired.
 Each certificate of `pki cert list` and `pki cert get` has `expiry`: `ok`,
-`soon` at 30 days or less, `expired`, or `unknown`. The TLS section of the UI
-reads `expiry`. The dashboard, the Certificates page and the page of a
-certificate read `expiry` and `days_left` ([Certificates](ui.md#certificates)).
+`soon` at 30 days or less, `expired`, or `unknown`.
+
+`pki cert list` gives the certificates in order, the first to expire first. A
+certificate that osapi could not read has no `days_left`, and is last. The list
+also answers `expiry_counts`, the count of each expiry, and `soonest`, the
+certificate that osapi read that expires first. With `hostname`, the counts and
+`soonest` are of that host. The CLI prints each.
+
+The TLS line of the UI reads `expiry` and `days_left` of a section. The
+Certificates page shows the list in its order, with the chips of
+`expiry_counts`. The dashboard and the page of an agent show `soonest`
+([Certificates](ui.md#certificates)).
 
 ## Where the facts come from
 

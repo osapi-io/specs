@@ -395,9 +395,21 @@ A token with a target scope gets the lines of its hosts only. Each component of
 the registry answers `health`, the worst tone of its status, its conditions and
 its sub-components. It answers `parts` too, the count of its sub-components that
 are `ok`, such as `2/3`. The tones are `ok`, `warn` and `err`, as `cli.ToneOf`
-gives them. `osapi client health status` prints the lines and the counts of the
-agents. The dashboard shows the lines as its Needs attention list, and the color
-of each Health row comes from them ([The dashboard](ui.md#the-dashboard)).
+gives them.
+
+Three more parts of the answer have a `tone`:
+
+| Field          | Has                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agents`       | `tone`: the worst tone of a line of an agent, else `warn` when fewer agents are `Ready` than admitted, else `ok`                                                          |
+| `fips`         | `approved` counts the processes whose `fips_approved` is true, and `total` the processes that report a mode. `tone` is `warn` when `approved` is below `total`, else `ok` |
+| `certificates` | `tone`, for a token with `pki:read`: `err` when a certificate expires in 30 days or less or expired, `warn` when the list cannot be read, else `ok`                       |
+
+`fips` leaves out a host that asks to join, and is absent when no process
+reports a mode. `osapi client health status` prints the lines, the counts of the
+agents and these tones. The dashboard shows the lines as its Needs attention
+list. Its Agents, Certificates and FIPS rows take these tones
+([The dashboard](ui.md#the-dashboard)).
 
 Each sub-component can have two endpoints:
 

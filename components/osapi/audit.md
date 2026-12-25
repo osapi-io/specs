@@ -40,7 +40,7 @@ the method made on each host. The API also answers `chain`, the same steps on
 one line for each host, which `osapi client audit get` prints. The store does
 not keep `chain`. The endpoint makes it from `steps` with `client.FormatSteps`.
 
-The API answers three more fields that the store does not keep. `what` is what
+The API answers four more fields that the store does not keep. `what` is what
 the entry did, in plain words. `Entry.Words` makes it from the method and the
 path of a request, such as `Paused reconciler cluster` for
 `POST /api/reconciler/cluster/pause`. For a change with no request, it uses the
@@ -55,7 +55,13 @@ wins. The field is absent when osapi does not know the machine.
 
 `actor` of a request is `user`, and its `user` is the subject of its token. The
 store keeps no actor for a request, so the read answers it.
-`osapi client audit list` prints the words and the actor.
+
+`result` is the result of the request in one word, from `response_code`. It is
+`ok`, `refused` for 401 and 403, `rejected` for another 4xx, or `failed` for a
+5xx. `Entry.Result` gives it, and `result_counts` of the list counts the same
+words ([The list reads the whole log](#the-list-reads-the-whole-log)).
+`audit list`, `audit export` and `audit get` answer it.
+`osapi client audit list` prints the words, the actor and the result.
 
 ## Changes with no request
 

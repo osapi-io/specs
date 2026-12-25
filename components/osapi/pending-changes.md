@@ -396,6 +396,14 @@ The data comes from the snapshot on the host, not from the controller. The API,
 the SDK and the dashboard give the same data. A confirmed or a rolled-back
 change leaves the list. Its job keeps the final result.
 
+The agent counts its pending changes in each heartbeat, as `pending list` reads
+them. `agent list` and `agent get` answer the count as `pending_changes`, and
+the CLI prints it in the column `PENDING`. An agent that cannot read its changes
+sends no count, not 0, and the CLI prints `unknown`. Thus the count of each host
+needs no job to each agent. The UI shows the count as a badge, and reads the
+list of a host only when a person opens the badge
+([Agents](ui.md#agents-and-the-page-of-an-agent)).
+
 ## Timing
 
 The rescue delay is 90 s by default. `agent.pending.rescue_after` changes it for
