@@ -262,8 +262,8 @@ Four checks change for a custom build:
   `osapi version`. Without this, it reports `devel`, which is no release.
 - A build from a directory has no release version. Its build info gives `v0.0.0`
   and a `Replace` for the osapi module, so it reports `devel`. When the binary
-  that runs `apply` has no release version, `apply` refuses a platform of the
-  hosts with no path.
+  that runs `apply` has no release version, `apply` refuses each other platform
+  of the hosts with no path.
 - The rule `install_object` refuses an object whose main package is not osapi
   ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)). It also
   accepts the main package `osapi.invalid/xbuild`, when the build info has the
@@ -348,8 +348,9 @@ gohai releases that change first, before the guide exists.
    [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi),
    in gohai (osapi-io/gohai#874) and in osapi (osapi-io/osapi#2342).
    [Where gohai and osapi differ](#where-gohai-and-osapi-differ) lists the work.
-2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, and
-   `osapi xbuild` with the UI asset (osapi-io/osapi#1930).
+2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, the
+   policy of their reads, and `osapi xbuild` with the UI asset
+   (osapi-io/osapi#1930).
 3. The public packages, with the test kit names.
 4. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
@@ -370,10 +371,13 @@ differences from the rules. gohai changes:
   the same work.
 - Each error exits 1, with no JSON error and no `help --json`. A required flag
   is checked by hand.
-- `--with`, `--tool` and `--schema` take one value for each flag.
+- `--with`, `--tool`, `--schema` and `--extension-schemas` take one value for
+  each flag.
 - `version` prints only JSON, with camelCase keys and no extensions.
 - `extension init <vendor>.<name>` takes a position. Its pages are written by
   hand, and no test fails when a skill names no command group.
+- No spec ends with a section of what is not built. A group command has no Long
+  help, and `validate` puts its examples in its Long help.
 
 osapi changes:
 
@@ -385,6 +389,9 @@ osapi changes:
   start.
 - `--out` and `--root` name directories.
 - `version` names no extension.
+- Only the specs of the behavior DSL and the endpoint DSL end with a section of
+  what is not built. The specs of commands, reconcilers, chains and the SDK do
+  not.
 
 ## Not decided
 
