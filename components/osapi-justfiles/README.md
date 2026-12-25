@@ -53,31 +53,38 @@ a component.
 fetch:
     #!/usr/bin/env bash
     set -euo pipefail
-    sha=$(git ls-remote https://github.com/osapi-io/osapi-justfiles refs/heads/main | cut -f1)
-    base="https://raw.githubusercontent.com/osapi-io/osapi-justfiles/$sha"
+    src=$(mktemp -d)
+    trap 'rm -rf "$src"' EXIT
+    for try in 1 2 3; do
+        git clone -q --depth 1 https://github.com/osapi-io/osapi-justfiles "$src" && break
+        [ "$try" = 3 ] && exit 1
+        sleep 10
+    done
+    sha=$(git -C "$src" rev-parse HEAD)
     mkdir -p .just/remote
     for module in go md just; do
-        curl -sSfL --retry 3 --retry-all-errors "$base/$module/$module.just" -o ".just/remote/$module.just"
+        cp "$src/$module/$module.just" .just/remote/
     done
     echo "$sha" > .just/remote/VERSION
     echo "osapi-justfiles $sha"
 ```
 
-`fetch` asks `git ls-remote` for the commit that `main` is at, and gets each
-module at that commit. It does not get `refs/heads/main` from
-`raw.githubusercontent.com`. That URL is cached for five minutes, so a run just
-after a merge got the old module, and nothing said so. On 19 November 2026 that
-failed a plan job in gohai, and ran gohai's unit shards with no coverage check.
-`git ls-remote` asks the server and has no cache, and the URL of a commit never
-changes. The fix is
-[osapi-justfiles#108](https://github.com/osapi-io/osapi-justfiles/issues/108).
+`fetch` clones `main` of osapi-justfiles from `github.com`, one commit deep, and
+copies each module that the consumer uses. It writes the commit to
+`.just/remote/VERSION`, so a build records what it used. It does not get the
+modules from `raw.githubusercontent.com`, for two reasons:
 
-`--retry 3 --retry-all-errors` gets a module again after each error. This
-includes a connection that the server resets, which `--retry` alone does not
-retry. Without it, one error failed the whole job. On 24 December 2026,
-`raw.githubusercontent.com` answered 503 to the `just fetch` of
-osapi-io/osapi-orchestrator#226. A real 404 then fails after approximately seven
-seconds.
+- That host caches the URL of a branch for five minutes. Thus a run just after a
+  merge got the old module, and nothing said so. On 19 November 2026 that failed
+  a plan job in gohai, and ran gohai's unit shards with no coverage check
+  ([osapi-justfiles#108](https://github.com/osapi-io/osapi-justfiles/issues/108)).
+- That host answered 503 for more than a minute on 25 December 2026. One minute
+  of `curl` retries did not get the modules:
+  https://github.com/osapi-io/osapi-mcp/actions/runs/51823401913. In the same
+  runs, `git ls-remote` to `github.com` operated correctly.
+
+A clone has no cache. `fetch` tries the clone three times, ten seconds apart,
+and then fails.
 
 ```
 import? '.just/remote/go.just'
