@@ -146,9 +146,16 @@ A list that pages by a cursor answers with `items` and `next`, and has no
 request does not read it all. The request takes `after` and `limit`. `next` is
 the `after` of the page that follows, and it is empty on the last page. The
 export of the audit log, `GET /api/audit/export`, is this list
-([audit](audit.md#an-export-reads-one-page)). The `.Pages("after", "next")`
-option of the endpoint DSL makes a method a cursor list, and `TestConventions`
-accepts `next` in place of `total_items` (osapi-io/osapi#1861).
+([audit](audit.md#an-export-reads-one-page)). So are the event list
+([events](events.md#the-api)), the timeline of a reconciler
+([reconcilers](reconcilers.md#the-timeline-of-a-reconciler)) and the timeline of
+the controllers and the NATS servers
+([observability](observability.md#the-timeline-of-a-controller-and-of-nats)). On
+these three, `next` is the time of the last item of the page, in unix
+nanoseconds. A page does not end between two items with the same time. The
+`.Pages("after", "next")` option of the endpoint DSL makes a method a cursor
+list, and `TestConventions` accepts `next` in place of `total_items`
+(osapi-io/osapi#1861).
 
 A node operation answers `results`, which is not a list of things. It is the
 answer of each host. Each host cuts the answer of a `list` to its `limit`, and

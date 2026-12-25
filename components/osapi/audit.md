@@ -58,6 +58,10 @@ user of the operating system that ran the command. Under `sudo`,
 command that `osapi cluster apply` runs over SSH names the user of the SSH
 connection.
 
+`system`, `agent`, `join-token` and `reconciler` are also the kinds of the actor
+of an event in the timeline of an agent. `internal/job` declares them one time
+([Who made an agent event](events.md#who-made-an-agent-event)).
+
 No entry has a key or a credential, and a test checks it. `audittest.Leaks`
 finds each piece of 16 characters of each line of a key in an entry or in a
 span.
@@ -270,6 +274,10 @@ find them.
 An entry is listed when it matches each filter that is set. The stream pages by
 sequence, so it cannot skip the entries that do not match. Thus a request with a
 filter reads the whole log with `Scan`.
+
+The span of the request has the five filters as attributes, above the
+`audit.scan` that reads the log
+([Observability](observability.md#the-span-tree-of-a-request)).
 
 The endpoint counts each entry that matches, and keeps only the entries of its
 page. `total_items` is then the count of the entries that match. A request with

@@ -454,8 +454,8 @@ reports it as the job's `rolled_back`.
 | ---------------------------------- | -------------------------------------------------- |
 | a method of netconfig              | `behavior.netconfig.<method>`                      |
 | `nmcli` as the agent               | `exec nmcli`                                       |
-| `load`, `up`                       | `privileged call`, with `privileged unit` under it |
-| the write, the read, the destroy   | `privileged step`                                  |
+| `load`, `up`                       | `privileged.call`, with `privileged.unit` under it |
+| the write, the read, the destroy   | `privileged.step`                                  |
 | the write of a keyfile             | `file.write`, with no content                      |
 | `CheckpointCreate` in the rescue   | `pending.checkpoint_create`                        |
 | `CheckpointRollback` in the rescue | `pending.checkpoint_rollback`                      |

@@ -158,9 +158,11 @@ osapi
     admission   list | get | admit | reject | revoke | delete
     agent       list | get | drain | undrain | facts list
     audit       list | get | export
+    event       list
     file        list | get | upload | update | delete | stale list
-    health      liveness | ready | status [--component]
+    health      liveness | ready | status [--component] | timeline list
     job         list | get | retry | delete
+    reconciler  list | get | pause | resume | run | timeline list
     secret      list | get | update | delete | reveal | vault list
     telemetry   trace get
     node        <behavior> …   (each behavior by its name; help grouped by area)

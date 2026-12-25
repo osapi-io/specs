@@ -128,13 +128,19 @@ runs in the controller.
   change.
 
 - **The span.** Each reconcile is a root span, `reconciler.reconcile`, with the
-  attributes `osapi.reconciler.name` and `osapi.reconciler.key`. A watch, a
-  timer or a resync starts a reconcile, not a request, so no span is its parent.
-  The span ends with the error of the reconcile. The spans of its reads, its
-  writes and its jobs are its children. Each control method of the manager has
-  its own span under the span of the request: `reconciler.list`,
-  `reconciler.get`, `reconciler.pause` and `reconciler.run`. The last three have
-  the attribute `osapi.reconciler.name`. `pause` adds `osapi.reconciler.paused`,
+  attributes `osapi.reconciler.name`, `osapi.reconciler.process` and
+  `osapi.reconciler.key`. A watch, a timer or a resync starts a reconcile, not a
+  request, so no span is its parent. The span ends with the error of the
+  reconcile. It also tells what the run did. `osapi.reconciler.outcome` is
+  `done`, `requeue`, `error` or `ended`. `osapi.reconciler.revision` is the
+  revision of the desired state that the handler read, and
+  `osapi.reconciler.retries` is the count of retries. A run that the lease or a
+  stop cut short has no outcome, because it writes no result. The spans of its
+  reads, its writes and its jobs are its children. Each control method of the
+  manager has its own span under the span of the request: `reconciler.list`,
+  `reconciler.get`, `reconciler.timeline`, `reconciler.pause` and
+  `reconciler.run`. `reconciler.list` has `osapi.reconciler.count`, and the
+  others have `osapi.reconciler.name`. `pause` adds `osapi.reconciler.paused`,
   and `run` adds `osapi.reconciler.key`. A resume is a `reconciler.pause` span
   with `osapi.reconciler.paused` false. Each span ends with the error of its
   method.
@@ -175,10 +181,10 @@ runs in the controller.
   commands use the times of the server, so they do not compare the clocks of two
   hosts.
 
-- **The bucket.** The leases and the status go in a new bucket, `reconcile`,
-  that only the controller role can write. They do not go in the state bucket,
-  because each agent can write that bucket. An agent that can write a lease can
-  stop each reconciler.
+- **The bucket.** The leases, the status, the results and the timeline go in a
+  new bucket, `reconcile`, that only the controller role can write. They do not
+  go in the state bucket, because each agent can write that bucket. An agent
+  that can write a lease can stop each reconciler.
 
 - **Stop.** A process that stops calls `Manager.Stop`, which waits up to 5
   seconds for the reconciles that run
@@ -186,6 +192,51 @@ runs in the controller.
 
 The reconcilers talk only through NATS and the buckets. Thus they can move to an
 `osapi operator` process later, with no change to a reconciler.
+
+### The timeline of a reconciler
+
+The result of a key replaces the last one, so a page of a reconciler could not
+show when a key started to fail. Thus each reconciler of the controller also
+keeps its last 200 results, of each key, in the `reconcile` bucket.
+
+The timeline is a ring of slots. The key is `timeline.<name>.<slot>`, with a
+slot of three digits, `000` to `199`. In mode `each` the key has the host before
+the slot, so each controller keeps its own 200. The runner writes each result in
+the next slot, over the oldest result when the ring is full. Thus the timeline
+does not grow, and a write over a slot leaves no delete marker. A key that no
+bucket can hold has no result, so it has no slot. A write that fails is logged,
+and the reconcile goes on.
+
+A new holder of the lease reads the slots when it starts, and writes after the
+newest stored result. It does not write over a recent result. A read that fails
+starts at the first slot. A loop of an agent or of NATS keeps no timeline in the
+bucket. Its timeline is its last result on each host that reports it.
+
+`GET /api/reconciler/{name}/timeline` and
+`osapi client reconciler timeline list --name <name>` read it, newest first. The
+method has the permission of the group, `reconciler:read`. It is a
+[cursor list](api.md#a-list-is-items-and-total_items),
+`.Pages("after", "next")`. `next` is the time of the last result of the page, in
+unix nanoseconds. A page does not end between two results with the same time.
+The inputs are in the query:
+
+| Input     | Validator                                   | Default      |
+| --------- | ------------------------------------------- | ------------ |
+| `key`     | `omitempty,max=1024`                        | each key     |
+| `outcome` | `omitempty,enum`, `types.ReconcilerOutcome` | each outcome |
+| `limit`   | `omitempty,min=1,max=500`                   | 100          |
+| `after`   | `omitempty,max=19`, digits only             | the newest   |
+
+Each item is the result of one reconcile, as `reconciler get` shows it. It has
+the key, the host, the outcome, the note, the revision, the error, the retries
+and the time. A name that no reconciler has is a 404. The command ends in a
+verb, as `agent facts list` does, so `TestCommandShape` accepts it.
+
+The request is a `GET`, so its audit entry is the entry of each read. The read
+starts a `reconciler.timeline` span under the span of the request. The timeline
+adds no write that a person makes. The pause, the resume and the run of a person
+stay in the audit log
+([The audit and the spans of the loops](#the-audit-and-the-spans-of-the-loops)).
 
 ## The reconciler DSL
 

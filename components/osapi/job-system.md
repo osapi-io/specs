@@ -119,7 +119,8 @@ decides whether to remove the bucket or to write the results to it.
 ## The job list
 
 `GET /api/job` and `osapi client job list` list the jobs, newest first, with
-`total_items` and `status_counts`. Each item has two counts of hosts:
+`total_items` and `status_counts`. Each item has two counts of hosts, and the
+answer of `GET /api/job/{id}` has them too:
 
 | Field            | Is                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------- |
@@ -146,9 +147,9 @@ value that is not `true` or `false` with 400 and `invalid_request`. The
 `job.list` span has the attribute `job.writes`. The request is a read, so its
 audit entry is the entry of each `GET`, with no summary.
 
-The dashboard of the UI reads the pending changes of each host each 5 seconds,
-and each read is a broadcast job. Thus the reads of the UI fill the list, and
-the Jobs page sends `writes=true` first.
+A client that polls the pending changes of each host sends a broadcast job for
+each read. Thus such reads fill the list, and `writes=true` leaves them out. The
+Jobs page of the UI does not send `writes` yet.
 
 The tests of the job client check the two counts. The cases are a host that
 answered, a host that timed out, a label target, and a broadcast with no
