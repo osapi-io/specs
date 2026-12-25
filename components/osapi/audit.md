@@ -286,8 +286,9 @@ A read from the store has a five-second fetch timeout.
 
 The `target` filter gives the timeline of one thing. The entries of a
 certificate have its name in `target`, not in the path, so `operation` does not
-find them. The page of a certificate in the UI reads the list with `target`
-([The timeline](ui.md#the-timeline)).
+find them. The timeline of a certificate uses it
+([The timeline of one thing](timeline.md#the-timeline-of-one-thing)), and the
+page of a certificate shows that timeline ([Certificates](ui.md#certificates)).
 
 An entry is listed when it matches each filter that is set. The stream pages by
 sequence, so it cannot skip the entries that do not match, and it cannot count

@@ -396,8 +396,8 @@ the registry answers `health`, the worst tone of its status, its conditions and
 its sub-components. It answers `parts` too, the count of its sub-components that
 are `ok`, such as `2/3`. The tones are `ok`, `warn` and `err`, as `cli.ToneOf`
 gives them. `osapi client health status` prints the lines and the counts of the
-agents. The dashboard builds its Needs attention list in the browser
-([The dashboard](ui.md#the-dashboard)).
+agents. The dashboard shows the lines as its Needs attention list, and the color
+of each Health row comes from them ([The dashboard](ui.md#the-dashboard)).
 
 Each sub-component can have two endpoints:
 

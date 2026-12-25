@@ -112,14 +112,14 @@ osapi has one built-in role for each kind of person or program that uses it
 permissions that osapi knows. No list of roles is written by hand, except the
 two short lists of `auditor` and `observer`.
 
-| Role         | Who                                  | Gets                                                                  |
-| ------------ | ------------------------------------ | --------------------------------------------------------------------- |
-| `admin`      | the owner of the fleet               | each permission                                                       |
-| `operator`   | the person on call                   | each `read` and each `execute` permission that is not admin only      |
-| `automation` | CI, or a workflow that changes hosts | each `read`, `write` and `use` permission that is not admin only      |
-| `auditor`    | a person who audits                  | `audit:read`, `trace:read`, `job:read`, `health:read`, `catalog:read` |
-| `read`       | a person who looks                   | each `read` permission that is not admin only                         |
-| `observer`   | a dashboard or a monitor             | `health:read`, `status:read`, `agent:read`, `catalog:read`            |
+| Role         | Who                                  | Gets                                                                                   |
+| ------------ | ------------------------------------ | -------------------------------------------------------------------------------------- |
+| `admin`      | the owner of the fleet               | each permission                                                                        |
+| `operator`   | the person on call                   | each `read` and each `execute` permission that is not admin only                       |
+| `automation` | CI, or a workflow that changes hosts | each `read`, `write` and `use` permission that is not admin only                       |
+| `auditor`    | a person who audits                  | `audit:read`, `trace:read`, `job:read`, `health:read`, `catalog:read`, `timeline:read` |
+| `read`       | a person who looks                   | each `read` permission that is not admin only                                          |
+| `observer`   | a dashboard or a monitor             | `health:read`, `status:read`, `agent:read`, `catalog:read`, `timeline:read`            |
 
 The verbs separate the two kinds of change. `write` changes what a host is
 configured to be: a file, a package, a sysctl value. `execute` makes something
@@ -205,6 +205,14 @@ dashboard gets `observer`, which reads no log, file or command output.
 
 `trace:read` is in `operator`, `automation`, `auditor` and `read`. A trace shows
 the hosts, operations and errors of a request, the same as the job.
+
+`timeline:read` lists the
+[timeline](timeline.md#each-kind-needs-the-permission-of-its-record). It is the
+default permission of the GET of the `timeline` group. Thus the rule gives it to
+`operator`, `automation` and `read`. The lists of `auditor` and `observer` name
+it. It shows no event by itself. Each kind of event needs the read permission of
+its record too. Before it, the list needed `agent:read`, and a role without it,
+such as `auditor`, could not read the timeline of a job.
 
 `secret:read` and `secret:write` follow the rule of their verbs. `secret:read`
 gives the names and the metadata of the secrets, and no value, so `operator` and

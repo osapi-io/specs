@@ -86,18 +86,18 @@ Each agent of `agent list` and `agent get`, and each component of
 `fips_approved`. `fips_approved` is true when the mode is `on` or `only`, and
 each TLS listener and each algorithm is approved
 (`cryptoreport.Report.Approved`). A process that reports no crypto has neither
-field. `agent get` prints both, and the CLI prints the verdict of a use in place
-of `approved` and `only_mode`. The UI does not read these fields. It derives the
-mode, its tone and the verdict of a use in the browser ([Crypto](ui.md#crypto)).
+field. Each section of `pki tls` has both too. `agent get` prints both, and the
+CLI prints the verdict of a use in place of `approved` and `only_mode`. The UI
+reads the mode and `fips_approved`, and shows the verdict and the standard of a
+use that the API gives ([Crypto](ui.md#crypto)).
 
 `osapi client pki tls` has one section for each process: the controller, the
 NATS server and each agent. A section has `expiry` and `days_left` for the
 certificate that expires first. `days_left` is -1 when that certificate expired.
 Each certificate of `pki cert list` and `pki cert get` has `expiry`: `ok`,
 `soon` at 30 days or less, `expired`, or `unknown`. The TLS section of the UI
-and the dashboard read `expiry` and `days_left`. The Certificates page does not
-read the fields. It derives the status in the browser, with a limit of less than
-30 days.
+reads `expiry`. The dashboard, the Certificates page and the page of a
+certificate read `expiry` and `days_left` ([Certificates](ui.md#certificates)).
 
 ## Where the facts come from
 

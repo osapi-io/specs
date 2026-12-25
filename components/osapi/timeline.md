@@ -4,9 +4,9 @@ The timeline tells what happened on the fleet, or to one thing. It has the
 joins, the admission decisions, the drains and the changes of a condition. It
 also has the failed jobs and the reconcile errors. It has the rotations of a
 certificate or a key, and the requests of people that changed a thing.
-`GET /api/timeline` and `osapi client timeline list` answer it. The UI does not
-read the timeline: the Timeline tab of each page reads the record of its thing
-and the audit log ([The timeline](ui.md#the-timeline)).
+`GET /api/timeline` and `osapi client timeline list` answer it. The Timeline tab
+of the page of an agent, a machine, a job, a reconciler and a certificate in the
+UI reads it ([The timeline](ui.md#the-timeline)).
 
 The timeline has no store of its own. At each request, the controller reads it
 from four records that osapi already keeps, and merges them, newest first. A new
@@ -80,9 +80,11 @@ kinds name it as follows:
 | `reconciler` | `reconciler`, with the principal of the reconciler                                                                                 |
 | `audit`      | `user`, with the subject of the token, for a request; the actor and the user of the entry for a change with no request             |
 
-The page of an agent in the UI shows `by <name>` after the message. A join token
-reads `by join token <id>`, and an event of kind `agent` shows nobody, because
-the page is the page of that agent.
+The Timeline tab in the UI shows `by <kind> <name>` after the message, as the
+`BY` column prints it. A join token reads `by join-token t1`, and a person reads
+`by user ops@example.com`. It names who made an event one time. The Timeline of
+an agent card shows nobody for an event of kind `agent`, because the card is the
+card of that agent.
 
 ## The timeline of one thing
 
@@ -142,15 +144,24 @@ One page of `GET /api/timeline?kind=agent&host=web-01&limit=1`:
 `actor` has the label `By`. `object` names the thing of the event, and the table
 leaves it out.
 
+`host` is a hostname. The target of a job can be a machine ID. The key of a
+result of a reconciler can end with one, such as `agents.<machine ID>`. The
+controller reads the hostnames from the admission records and the registry, as
+the audit, job and reconciler groups do. Thus the `host` of an event is the
+hostname of a machine ID that osapi knows. The key in the message of a result
+has the hostname in place of the machine ID at its end, as `key_name` has it. A
+machine ID that osapi does not know stays as it is. `--host` takes a hostname or
+a machine ID. The target scope of a token checks the host as the record has it.
+
 ## The API
 
 The `timeline` endpoint group, in `internal/controller/endpoints/timeline`, has
 one method. The CLI command, the spec, the SDK service and the CLI page come
 from it.
 
-| Route               | CLI                          | Operation     | Permission   |
-| ------------------- | ---------------------------- | ------------- | ------------ |
-| `GET /api/timeline` | `osapi client timeline list` | `GetTimeline` | `agent:read` |
+| Route               | CLI                          | Operation     | Permission      |
+| ------------------- | ---------------------------- | ------------- | --------------- |
+| `GET /api/timeline` | `osapi client timeline list` | `GetTimeline` | `timeline:read` |
 
 | Input         | Validator                                     | Default          |
 | ------------- | --------------------------------------------- | ---------------- |
@@ -189,19 +200,21 @@ from the newest entry, and skips the entries newer than `after`.
 
 ### Each kind needs the permission of its record
 
-The method has `.Permission(types.PermAgentRead)`, so the `agent` events need
-the permission of the agents. Each other kind needs the read permission of its
-record: `job:read`, `reconciler:read` and `audit:read`. The timeline leaves out
-a kind that the token cannot read. A request with `kind` of such a kind gets
-403, `forbidden`, and the error names the permission. Thus the timeline shows
-only what the token can read on another page, and osapi gets no new permission.
+The list needs `timeline:read`, the read permission of its group, and each kind
+needs the read permission of its record: `agent:read`, `job:read`,
+`reconciler:read` and `audit:read`. The timeline leaves out a kind that the
+token cannot read. A request with `kind` of such a kind gets 403, `forbidden`,
+and the error names the permission. Thus the timeline shows only what the token
+can read on another page. The list once needed `agent:read` and no
+`timeline:read`. Thus a role without it, such as `auditor`, could not read the
+timeline of a job, which needs only `job:read` and `audit:read`.
 
 | Role                             | Sees                         |
 | -------------------------------- | ---------------------------- |
 | `admin`                          | each kind                    |
 | `operator`, `automation`, `read` | `agent`, `job`, `reconciler` |
 | `observer`                       | `agent`                      |
-| `auditor`                        | no timeline: no `agent:read` |
+| `auditor`                        | `job`, `audit`               |
 
 A token with a target scope sees an event only when `authtoken.Sees` accepts its
 host ([Permissions](permissions.md#a-tokens-target-scope)). An `audit` event has

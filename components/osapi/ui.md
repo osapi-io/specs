@@ -67,7 +67,7 @@ The shared components that each page uses for the same thing:
 | a table                    | `components/ui/data-table.tsx`: CLI headers, and "None." if empty    |
 | tabs                       | `components/ui/tabs.tsx`: a bar under the active tab, and a count    |
 | a chip                     | `components/ui/chip.tsx`                                             |
-| a host                     | `Host` in `components/domain/host.tsx`, with `useHostnames`          |
+| a host                     | `Host` in `components/domain/host.tsx`, with the hostname of the API |
 | the JSON of a resource     | `components/ui/raw-view.tsx`, read only, with copy                   |
 | a question before a change | `components/ui/confirm-modal.tsx`                                    |
 | an icon-only button        | `IconButton`, with its `label`                                       |
@@ -139,20 +139,33 @@ sets this header on each answer. The CLI reads it for its trace line
 
 **The Audit page shows the changes first.** The list hides the reads at first.
 The UI's own polling reads fill the log, and an operator looks for a change. The
-chip With reads adds them. The filters are the user, text of the operation or
-the path, and the status, and the controller applies them to the whole log.
+chip With reads adds them. The two chips count from one call. The answer has
+`writes` and `reads`, and neither count has the `writes` filter. Thus Changes
+shows `writes` and With reads shows `writes` plus `reads`, also when the other
+list is open. The filters are the user, text of the operation or the path, and
+the status, and the controller applies them to the whole log.
 
 The page is a [ListPage](#listpage-and-detailpage). A row has the status of the
-result, the operation in plain words, who made it, the time and the links of the
-entry. Who made it is the user, with the `actor` of the entry as a badge. The
+result, what the entry did, who made it, the time and the links of the entry.
+What it did is `what`, the words that `osapi client audit list` prints. The path
+of the request is after it in gray, or the target of a change that no request
+made. Who made it is the user, with the `actor` of the entry as a badge. The
 actor is `user` for a request through the API. For a change that no request
 made, it is the actor of that change, such as `system` or `agent`
-([Changes with no request](audit.md#changes-with-no-request)). The operation
-shows the path when the entry has no operation ID. The API answers the words of
-the entry as `what`, and the page makes its own words. A row opens
-`/audit/<id>`, the page of the entry, and each event of a
-[timeline](#the-timeline) that comes from the audit log links to it. The page
-reads the entry one time, because an entry does not change. It has these parts:
+([Changes with no request](audit.md#changes-with-no-request)). An agent is a
+`Host` with the `hostname` of the entry. The links of a row are the job, the
+trace and the agent of the `hostname`, when the entry has them.
+
+The status word of a row is the one word that the page makes. `auditResult` in
+`ui/src/lib/audit.ts` reads `response_code`: `ok`, `refused` for 401 and 403,
+`rejected` for another 4xx, or `failed` for a 5xx. The entry has no field for
+it. The API gives the same words as `result_counts` of the list, which the page
+does not read.
+
+A row opens `/audit/<id>`, the page of the entry, with `what` as its title. Each
+event of a [timeline](#the-timeline) that comes from the audit log links to it.
+The page reads the entry one time, because an entry does not change. It has
+these parts:
 
 - the user
 - the roles
@@ -479,10 +492,15 @@ Above the steps, a preflight shows what the plan needs:
 - each permission of its steps, and whether the role of the viewer has it. The
   controller makes the same check on each call.
 
-- each host of a target where a method does not run. The preflight reads the
-  platform of a host from `os_info.family` of the agent list. The agent reports
-  there the family that it picks providers by, from gohai's `family.Detect`
-  (osapi#1224).
+- each host of a target where a method does not run. The page asks the agent
+  list for the hosts of each target of its steps, `GET /api/agent?target=`
+  (`useTargetAgents`, each 30 seconds). The controller answers with the rule of
+  the job routing, so `group:web` takes a host with `group=web.dev` too
+  ([Routing and targeting](job-system.md#routing-and-targeting)). The page
+  matches no label itself. A step on `_any` is not asked for. The controller
+  picks one host, so no host is sure to skip. The preflight reads the platform
+  of a host from `os_info.family` of the answer. The agent reports there the
+  family that it picks providers by, from gohai's `family.Detect` (osapi#1224).
 
   The catalog gives each method `runs_on`. It lists the host platforms that the
   method runs on, from `Behavior.RunsOnHost`, the rule that the agent itself
@@ -661,7 +679,8 @@ reject, a revoke, a drain, a pause and a run. The modal names the resource and
 tells what the change does. A Resume and an Undrain do not ask, because each
 undoes the change before it. An Admit does not ask, because its fingerprint
 field is its check. A delete, a reject and a revoke have the red button and a
-trash icon. The other actions have the primary button.
+trash icon. The other actions have the primary button. The Drain button of an
+agent card is the exception. It acts at once, and the page of the agent asks.
 
 The CLI does not ask. A person types a command for one resource, but a click can
 hit the wrong row. Before, the Admission page asked with a second click, the
@@ -685,13 +704,19 @@ osapi process on the host, with its version, its state and a drain. `Machine ID`
 is the name of a field.
 
 `Host` shows a machine ID as the hostname of its host, with the machine ID in
-its tooltip and a copy button. The API names the host next to a machine ID in
-the audit log, the jobs, the dead letters and the results of the reconcilers.
-The fields are `hostname`, `target_host` and `key_name`. The pages do not read
-them. `useHostnames` makes the map from the agents (`GET /api/agent`) and the
-admission records (`GET /api/admission`), each under `canCall`. It reads the two
-lists one time for each page, and again each minute. A machine ID that the map
-does not have shows as the ID. The lists and the pages of a thing use it.
+its tooltip and a copy button. The API names the host next to a machine ID. Thus
+the UI keeps no map of the hostnames and reads no list to make one:
+
+- `hostname` of an audit entry
+- `target_host` of a job and of a dead letter
+- `key_name` of a result of a reconciler, in the Keys tab
+
+`Host` takes the hostname as `name`. A value that has no hostname, such as
+`_all` or a machine ID that osapi does not know, shows as it is. An event of the
+[timeline](#the-timeline) has the hostname in its `host`. The key of a result of
+a reconciler has it too. The API puts it in place of the machine ID. The command
+palette reads the agent list for its hosts each minute, and only while it is
+open.
 
 ### A filter is in the URL
 
@@ -839,8 +864,11 @@ does. It gives the `Badge` variant. `statusDot()` and `statusText()` give the
 `HealthDot` and `Text` colors of the same word. `useStatus()` gives the three
 with the tones of the catalog, and each badge, dot and status text uses it. A
 page does not map a status to a color of its own. A word that the CLI does not
-color, such as `processing`, is gray. Thus `skipped`, `submitted`, `draining`
-and a condition are amber on each page and in the terminal.
+color, such as `processing` or `requeue`, is gray. Thus `skipped`, `submitted`,
+`draining` and a condition are amber on each page and in the terminal. Two words
+of the expiry of a certificate are the exception. `StatusTones` does not have
+`soon` and `expired`, so `StatusBadge` colors them itself, amber and red
+(`uiTones` in `components/ui/status-badge.tsx`).
 
 A count has a tone too. `CountTones` in the same file gives the tone of a count
 above zero by what it counts:
@@ -872,18 +900,39 @@ attention, with the color of the worst. Then come three sections:
   jobs and Dead letters. Each count is a tile that opens its list, such as
   `/admission?status=pending` or `/jobs?status=failed`. A count shows only to a
   role that can open its page. The section shows only when a count is above 0.
+
 - **Health** has one thin row for each part of the system: the controller, NATS,
   the agents, the reconcilers, the certificates and FIPS. Each row has a dot,
-  the name, the host and its values, such as `6/6 Ready`. A row that is not
-  healthy is first. Each row opens its page: the page of the process, `/agents`,
-  `/reconcilers`, `/certificates` or `/crypto`. A process that is not in FIPS
-  mode makes the FIPS row amber, because it needs a look, not a fix.
-- **Needs attention** has one line for each problem, the worst first. A problem
-  is a reconciler with an error or a pause, or a part of the controller or of
-  NATS that is not healthy. It is also a certificate that expired or expires in
-  30 days or less, or an agent that is not ready or has a condition. Each line
-  opens the page of its thing. The dashboard builds the list in the browser. The
-  API answers `attention` too, with the same lines.
+  the name, the host and its values, such as `6/6 Ready`. The Controller and
+  NATS rows have the `parts` of the component, such as `2/3 parts`, then its
+  age, its version and its FIPS mode. A row that is not healthy is first. Each
+  row opens its page: the page of the process, `/agents`, `/reconcilers`,
+  `/certificates` or `/crypto`.
+
+  The color of a row is the tone of the worst line of Needs attention for its
+  things. The NATS row takes the `health` of its entry in the registry. The page
+  makes two tones itself. The Agents row is amber when its ready count is below
+  its admitted count. A process that is not in FIPS mode makes the FIPS row
+  amber, because it needs a look, not a fix. The FIPS row counts the processes
+  whose `fips_mode` is not `off`, such as `5/6 processes in FIPS mode`. The
+  Crypto page counts the processes whose `fips_approved` is true. The
+  Certificates row says when the first certificate of the list expires, from its
+  `days_left`, or `one expired`.
+
+- **Needs attention** has the `attention` lines of `GET /api/health/status`, the
+  worst first
+  ([Observability](observability.md#a-sub-component-has-an-address-and-a-url)).
+  A line is about one of these:
+
+  - a check of the controller that is not ok
+  - a component that is not Ready or has a condition
+  - a part of a component that is not ok
+  - a certificate that expires in 30 days or less
+
+  The page prints the `text` and the `tone` of each line, and builds no line
+  itself. A line opens the page of its thing by its `kind`. The page is the
+  controller, NATS, an agent or a certificate. The check `reconcilers` opens
+  `/reconcilers`.
 
 The original cards come after these sections: the controller card, the NATS
 card, and a card for each agent. **Show details** adds Storage and the full
@@ -907,13 +956,18 @@ seconds ([The health of the loops](reconcilers.md#the-health-of-the-loops)).
 When the check is not `ok`, the row has its status and its text. An error is
 red. A pause is amber, because `StatusTones` gives `paused` the warn tone. The
 name is a link to [the Reconcilers page](#the-reconcilers-page) under
-`canCall("GetReconcilers")`. For a role that lists the reconcilers, Needs
-attention names each reconciler, so the row is not a line of its own there.
+`canCall("GetReconcilers")`. Needs attention has the line of this check, from
+the API, with the counts and the names of the reconcilers.
 `pages/dashboard.test.tsx` reads the sections, the rows and their links.
 
 A component shows its version only when the version is not the version of the
 controller, and then in amber. A mismatch is the case that a person looks for.
-An age is `up 2m`, not `2m`, so that the number has a meaning.
+
+A process has an age, and a system has an uptime. The dashboard says `age 2m`
+for a process. The controller has it from `uptime` of the health status, and the
+other processes from `age` of their registry entry. `Uptime` is the uptime of
+the system of an agent, in
+[the page of an agent](#agents-and-the-page-of-an-agent).
 
 ## Agents and the page of an agent
 
@@ -935,22 +989,43 @@ the version of the controller, in amber. The metrics row always has two columns,
 the age and the load. A value that the agent does not report is `-`. Thus the
 cards align when a host, such as Fedora, does not report the load.
 
-The age is `up` and the time from `started_at`, as `FormatAge` of the CLI prints
-it. The uptime of the system is in the tooltip. The memory line is
+The age is `age` and the time since `started_at`, as `FormatAge` of the CLI
+prints it. The uptime of the system is in the tooltip. A process has an age, and
+a system has an uptime. The memory line is
 `7.7 GB total, 3.4 GB used, 4.3 GB free`, as `osapi client agent get` prints it.
 
-A card or a row opens `/agents/<hostname>`, the page of the agent, a
-[DetailPage](#listpage-and-detailpage). The card has no button and no
-disclosure. The page reads `GET /api/agent/{hostname}`
-(`osapi client agent get`) each 10 seconds, under `canCall("GetAgentDetails")`.
-Its tabs:
+A card has an Identity disclosure, with the machine ID and the fingerprint. A
+card of an agent that is not pending has a Timeline disclosure. It reads
+`timeline` of `GET /api/agent/{hostname}` when a person opens it. The browser
+makes this timeline in `components/domain/agent-timeline.tsx`. It sorts the
+events and names them. It folds a `stopped` and the `started` that follows it
+within a minute into `restarted`. The Timeline tab of the page of the agent
+reads [the timeline of the API](#the-timeline). A card also has Drain or Undrain
+for a role that can call it, and the button does not ask first.
 
-| Tab        | Shows                                                                            |
-| ---------- | -------------------------------------------------------------------------------- |
-| Overview   | the fields of `agent get`, in its order, with the machine ID and the fingerprint |
-| Timeline   | the [timeline](#the-timeline) of the agent, and the actions of people            |
-| Conditions | a table of the conditions: the type, the reason, and the last change as an age   |
-| Raw        | the JSON of the answer                                                           |
+A host with changes that wait for the confirm of the controller has a `pending`
+badge on its card and on its row ([Pending changes](pending-changes.md)). The
+agent list has no count of them. Thus the page reads
+`GET /api/node/_all/pending` each 5 seconds (`usePending`), and the badge counts
+down to the first rescue.
+
+A card or a row opens `/agents/<hostname>`, the page of the agent, a
+[DetailPage](#listpage-and-detailpage). The page reads
+`GET /api/agent/{hostname}` (`osapi client agent get`) each 10 seconds, under
+`canCall("GetAgentDetails")`. Its tabs:
+
+| Tab        | Shows                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| Overview   | the fields of `agent get`, in its order, then the TLS listeners, the network and the facts |
+| Timeline   | the [timeline](#the-timeline) of the agent, and the actions of people                      |
+| Conditions | a table of the conditions: the type, the reason, and the last change as an age             |
+| Raw        | the JSON of the answer                                                                     |
+
+The Overview has the fields that only the CLI showed before. They are the OS
+family, the time that the agent was last seen, the controller key, the next
+controller key, and the next NATS certificate. Under the fields, TLS listeners
+has the `crypto.listeners` of the agent. The page says `Age`, from `started_at`,
+and `Uptime`, the uptime of the system that the agent reports.
 
 The header of the page has Drain or Undrain, under `canCall("DrainAgent")` and
 `canCall("UndrainAgent")`. Drain asks first
@@ -974,67 +1049,83 @@ sends `writes=true`, as `osapi client job list --writes` does. Thus the reads of
 the pending changes of each host do not fill it
 ([The job list](job-system.md#the-job-list)). The Jobs and the Writes tab show
 the count of the list that is open. The Dead letters tab always shows its count,
-`total_items` of the dead letter list. The dead letters page with `?offset=`, as
-the jobs do.
+`total_items` of the dead letter list. The dead letters tab pages with
+`?offset=`, as the jobs do. Its count is the total of the API, not the count of
+one page.
 
 Under the title, a chip for each status has its count from `status_counts`, in
-plain words: `not found`, `partial failure`. A click on a chip sets `?status=`,
+plain words: `Not found`, `Partial failure`. A click on a chip sets `?status=`,
 and All shows each job. The counts are of all the jobs, whatever the filter. The
 columns are the status, the operation, the target, Done, the time when it was
-created, and the start of the job ID. The operation is in plain words, such as
-`sysctl · create`, with its name in the tooltip. Done is `hosts_done` of
-`hosts_expected`, such as `2/3`. The API leaves out a count of 0, so the page
-shows a missing count as 0. A dead letter has the columns operation, target,
-deliveries, error and time.
+created, and the start of the job ID. The operation is `words` of the operation
+in the API, such as `sysctl · create`, with its `type` in the tooltip. The
+target is a `Host` with `target_host`. Done is `hosts_done` of `hosts_expected`,
+such as `2/3`. The API leaves out a count of 0, so the page shows a missing
+count as 0. A dead letter has the columns operation, target, deliveries, error
+and time. Its operation and its target are the words and the `target_host` of
+the API too.
 
 A row opens `/jobs/<id>`, the page of the job. Overview is the job as
 `osapi client job get` prints it, with the target, Done and each host that
 answered. The page has no count of the agent states of its own: Done is the
-count of the API. Timeline has the events of the job, and its retries and
-deletes by people. Raw is last. The header has Retry, for a job that failed or a
-dead letter, and Delete, for a job that failed. Each asks first, and shows only
-to a role that can call it. The page finds out that a job is a dead letter from
-the newest 100 dead letters, which it reads in the browser. The API answers
-`dead_letter` on `GET /api/job/{id}` for any age, and the page does not read it.
-The result of a step on the Plans page links to the page of its job.
+count of the API. Timeline has the events of the job, the request that made it,
+and its retries and deletes by people ([The timeline](#the-timeline)). Raw is
+last. The header has Retry, for a job that failed or a dead letter, and Delete,
+for a job that failed. Each asks first, and shows only to a role that can call
+it. `GET /api/job/{id}` answers `dead_letter`, so the page shows Retry for a
+dead letter of any age, and reads no dead letter list for it. The result of a
+step on the Plans page links to the page of its job.
 
 ## The timeline
 
 The page of a thing has a Timeline tab: what happened to that thing, newest
 first. One word, timeline, names it on each page, and one entry of it is an
 event. `Timeline` in `components/domain/timeline.tsx` shows it, and
-`lib/timeline.ts` makes each `TimelineItem`. An event has the time in a column
-of its own, what happened, and who or what did it. It also has the result as a
-status word, the related thing with a link to its page, a note and the error.
-Details shows the fields of its record. Problems only shows the events with an
-error, or with a result in the red tone.
+`lib/timeline.ts` makes each `TimelineItem` from an event of the API. An event
+has the time in a column of its own, what happened, and who or what did it. It
+also has the result as a status word, the related thing with a link to its page,
+a note and the error. Details shows the fields of its record. Problems only
+shows the events with an error, or with a result in the red tone.
 
-The UI merges two sources in the browser:
+The tab of an agent, a machine, a job, a reconciler and a certificate reads
+[the timeline of the API](timeline.md) and merges nothing. `useTimeline` in
+`hooks/use-timeline.ts` reads `GET /api/timeline` with the filter of the thing,
+each 10 seconds, under `canCall("GetTimeline")`. The controller merges the
+events of the records of the thing with each change of it in the audit log. The
+tab shows them in the order of the API. It reads the first page, 100 events. A
+role without `timeline:read` gets no event.
 
-- The record of the thing, such as the `timeline` of an agent or of a job, or
-  the result of each key of a reconciler.
-- The audit log. `useAuditTimeline` reads the newest 20 writes whose path or
-  operation has a text of the thing, such as `reconciler/cluster/`, under
-  `canCall("GetAuditLogs")`. A role without it gets no event from the audit log.
-  An event from the audit log links to `/audit/<id>`. The entries of a
-  certificate have its name in `target`, not in the path. Thus the page of a
-  certificate sends the name as the `target` filter of `GET /api/audit`. The API
-  filters before it pages, so the 20 entries are each of that certificate, and
-  the page has no filter of its own. The rotations of the NATS certificate that
-  people ask are a read of `pki/nats`.
+| Page          | Filter of the API      | Its events                                                                   |
+| ------------- | ---------------------- | ---------------------------------------------------------------------------- |
+| an agent      | `agent=<hostname>`     | its events, and the actions of people                                        |
+| a machine     | `machine=<machine ID>` | the admission events of its agent, and each admit, reject, revoke and delete |
+| a job         | `job=<id>`             | its status events, the request that made it, its retries and deletes         |
+| a reconciler  | `reconciler=<name>`    | each result of each key, and each pause, resume and run                      |
+| a certificate | `certificate=<name>`   | its changes, and for `nats` the rotations that people ask                    |
 
-| Page          | The record of the thing               | From the audit log                                       |
-| ------------- | ------------------------------------- | -------------------------------------------------------- |
-| an agent      | `timeline` of `GET /api/agent/{name}` | the actions of people                                    |
-| a job         | `timeline` of the job                 | its retries and deletes                                  |
-| a reconciler  | the last reconcile of each key        | each pause, resume and run                               |
-| a machine     | the admission events of its agent     | each admit, reject, revoke and delete                    |
-| a certificate | none                                  | its changes, and the rotations that people asked         |
-| a key         | none                                  | its writes and deletes                                   |
-| a process     | none                                  | the certificates and the keys that osapi made or rotated |
+An event shows the fields that the API gives:
 
-The UI does not read [the timeline of the API](timeline.md). The API merges the
-same records on the server, for the CLI.
+- What happened is the `message`. A message that is empty, or only its `reason`
+  such as `admitted`, shows as the reason in words, with no badge that says it
+  again.
+- Who made it is the `actor`: its kind, then its name, such as
+  `by join-token t1`. This is the By column of `osapi client timeline list`. An
+  event names who made it one time.
+- The `reason` is the status word, a badge in the tone that `useStatus` gives
+  it. The reason of an audit event is the result of the request: `ok`,
+  `refused`, `rejected` or `failed`.
+- The `host` is `on web-01`. The API gives the hostname and not the machine ID.
+- An event of the audit log links to `/audit/<id>`.
+
+Two kinds of page read other lists:
+
+- The page of a key reads the audit log. `useAuditTimeline` reads the newest 20
+  writes whose path has `secret/<vault>/<key>`, under `canCall("GetAuditLogs")`.
+  The audit log filters by path, so the write that makes a key,
+  `POST /api/secret/<vault>`, is not an event of it. A key whose name starts
+  with this name adds its events.
+- The page of a process has two lists: the events that the process wrote, and
+  its changes ([The controller and NATS pages](#the-controller-and-nats-pages)).
 
 ## The Reconcilers page
 
@@ -1052,24 +1143,23 @@ UI.
 The look of this page is the standard for each list and each page of a thing
 ([ListPage and DetailPage](#listpage-and-detailpage)). The chips are healthy,
 paused and error, each with its count. A reconciler is `paused` when a person
-paused it, `error` when it has a `last_error`, and `healthy` else. The API
-answers the same word as `status`, and the counts as `status_counts`
-([The framework](reconcilers.md#the-framework)). The page derives both in the
-browser, from `paused` and `last_error`. The rows are in groups by process, so
-the process is the heading of each group, with its count, and not a column:
+paused it, `error` when it has a `last_error`, and `healthy` else. The page
+prints the `status` of the API, and the chips count `status_counts`
+([The framework](reconcilers.md#the-framework)). The dashboard and the side bar
+count `status_counts` too. The rows are in groups by process, so the process is
+the heading of each group, with its count, and not a column:
 
-| Column    | Value                                                            |
-| --------- | ---------------------------------------------------------------- |
-| Status    | `healthy`, `paused` or `error`, with the last error as a tooltip |
-| Name      | `name`, such as `hostname`, then `kind`, such as `AgentHostname` |
-| Runs on   | `each <process>` in mode `each`, else `leader: <host>`           |
-| Ready     | `ready` of `keys`, such as `6/6`                                 |
-| Last sync | the age of `last_run`, such as `30s ago`, or `never`             |
+| Column    | Value                                                                      |
+| --------- | -------------------------------------------------------------------------- |
+| Status    | `status`: `healthy`, `paused` or `error`, with the last error as a tooltip |
+| Name      | `name`, such as `hostname`, then `kind`, such as `AgentHostname`           |
+| Runs on   | `runs_on`, the words of the API, such as `each agent: web-01`              |
+| Ready     | `ready` of `keys`, such as `6/6`                                           |
+| Last sync | the age of `last_run`, such as `30s ago`, or `never`                       |
 
 `none` and `never` are the `none` tags of the API type. The CLI prints them for
 an empty value. The API leaves out a `ready` of 0, so the page shows a missing
-value as 0. The page derives Runs on in the browser, and does not read the
-`runs_on` words of the API.
+value as 0. The page of a reconciler prints `status` and `runs_on` too.
 
 A row opens `/reconcilers/<name>`, the page of the reconciler. The page reads
 `GET /api/reconciler/{name}` under `canCall("GetReconciler")`, each 10 seconds.
@@ -1079,8 +1169,9 @@ its ready keys of its keys, such as `Ready 6/6`, its queue, its last sync and
 its errors. In mode `each`, it also has the count of its hosts that have no
 error. The tabs:
 
-- Timeline: the [timeline](#the-timeline) of the last reconcile of each key, and
-  each pause, resume and run of a person.
+- Timeline: the [timeline](#the-timeline) of the reconciler, from
+  `GET /api/timeline?reconciler=<name>`. It has each result of each key, not
+  only the last, and each pause, resume and run of a person.
 - Hosts, only in mode `each`: a table with one row for each controller, agent or
   NATS server. The columns are Host, Queue, Ready, Last run and Last error.
 - Keys: a table with one row for each key, as `osapi client reconciler get`
@@ -1093,21 +1184,22 @@ error. The tabs:
   (`table:"sections"`). A table is shorter on a page, and a person can compare
   the keys. An empty list shows `No key was reconciled yet.`, the `empty` tag of
   the API. A key that is gone has no row, because its result ends with it
-  ([The framework](reconcilers.md#the-framework)). A key that is a machine ID,
-  or ends with one, shows the hostname through `Host`.
+  ([The framework](reconcilers.md#the-framework)). The Key is a `Host` with
+  `key_name` of the result: the key with the hostname in place of the machine ID
+  at its end.
 - Raw.
 
 The page shows the Hosts tab, and the count of the hosts with no error, only in
 mode `each`. `mode` is a string in the spec, so the page compares it with
-`"each"` (`ui/src/pages/reconciler.tsx`, `runsOn` in `lib/reconciler.ts`).
+`"each"` (`ui/src/pages/reconciler.tsx`).
 
 The outcome is a status word, with the color that `useStatus` gives it.
 `StatusTones` in `internal/cli/theme.go` gives `done` the ok tone, and `ended`
 and `error` the err tone. An `ended` key does not run again until its desired
 state changes, so a person must act on it. An `error` key runs again after a
-backoff. On the timeline, `requeue` is the badge `Requeued` in amber, the tone
-of `pending`, because the key runs again soon (`lib/reconciler.ts`). The
-`Outcome` field of `KeyResult` has the tag `render:"status"`, so
+backoff. On the timeline, the reason of a result is its outcome, as a badge in
+the same color. `StatusTones` has no tone for `requeue`, so that badge is gray.
+The `Outcome` field of `KeyResult` has the tag `render:"status"`, so
 `osapi client reconciler get` prints the outcome in the same color. Only the
 reconcile outcomes use the words `done` and `ended`, so no other status changes
 color. The catalog serves `StatusTones` as `status_tones`, so `useStatus` gives
@@ -1186,8 +1278,7 @@ the docs, `docs/docs/sidebar/architecture/ui.md`, has a
 ### Files and tests
 
 - `ui/src/pages/reconcilers.tsx`: the list, in groups by process.
-- `ui/src/lib/reconciler.ts`: the status of a reconciler, where it runs, and a
-  result as an event of the timeline.
+- `ui/src/lib/reconciler.ts`: the name of a process in words, `processLabel`.
 - `ui/src/pages/reconciler.tsx`: the page of one reconciler, its poll and its
   actions.
 - `ui/src/components/domain/reconciler-detail.tsx`: the hosts and the results of
@@ -1205,27 +1296,115 @@ page, its actions, its roles, and the audit entries and the spans of its calls.
 
 `/crypto` tells whether each process of osapi uses approved algorithms in FIPS
 140-3 mode, and why not. It is a [ListPage](#listpage-and-detailpage) on
-`GET /api/health/status`, under `canCall("GetHealthStatus")`. Each entry of the
-registry that has a crypto report is a row. The line under the title counts the
-processes in FIPS 140-3 mode and names the Go Cryptographic Module. It gives the
-version of a frozen module, or says that the module is the one of the toolchain.
+`GET /api/pki/tls`, the sections that `osapi client pki tls list` prints, under
+`canCall("ListPKITLS")`. The Crypto link of the side bar and the FIPS row of the
+dashboard need the same operation. Thus a role without `pki:read` has no link to
+a page that it cannot read. Each section is one process, with `fips_mode` and
+`fips_approved` as the health status and the agent list have them
+([Crypto](crypto.md)). A component that reports no crypto has neither, and no
+row. The line under the title counts the processes whose `fips_approved` is
+true, such as `5 of 6 processes use approved algorithms in FIPS mode`. It also
+names the Go Cryptographic Module. It gives the version of a frozen module, or
+says that the module is the one of the toolchain.
 
-- The chips are In FIPS mode and Not in FIPS mode, each with its count.
+- The chips are In FIPS mode and Not in FIPS mode, each with its count. The page
+  counts them from `fips_mode`: `on` and `only` are in the mode, and `off` is
+  not.
 - The rows are in groups by kind: the controller, NATS, then the agents, as the
   Reconcilers page has them by process. In a group, a process that is not in
   FIPS mode is first.
-- The status of a row is `FIPS <mode>`: amber when the mode is `off`, else
-  green. The columns are Host, Module, Go, and Why not in FIPS mode, the gaps of
-  the report. A row of an agent opens the page of the agent.
-- Uses, after the table, has each use of crypto: what it protects, the
-  algorithm, where it runs, and its status. A use is `Approved`,
-  `Not in only mode`, or `Not approved`, with the reason as a tooltip.
+- The status of a row is `FIPS <fips_mode>`: green when `fips_approved`, else
+  amber. The columns are Host, Module, Go, and Why not in FIPS mode, the
+  `reasons` of the section. A row of an agent opens the page of the agent.
+- Uses, after the table, has one row for each name, algorithm, standard and
+  verdict that the API gives for a use of crypto. A row has what it protects,
+  the algorithm, the standard that it meets, and where it runs. Its status is
+  the `verdict`, with the `reason` as a tooltip. The `verdict` is
+  `approved in FIPS mode`, `approved in FIPS mode but refused in only mode`, or
+  `not approved in FIPS mode`. The page picks the color from `approved` and
+  `only_mode` of the use. Red is not approved, amber is refused in only mode,
+  and green is the rest. The page also puts the same use of each process in one
+  row. Where names the controller and NATS, and counts the agents.
 - Show details opens one card with four parts. They tell what FIPS 140-3 means
   here, what makes osapi compliant, how NATS protects the data, and the
   post-quantum crypto of today and next. [Crypto](crypto.md) is the source of
-  the four parts.
+  the four parts, and the page has a copy of their text.
 
-The FIPS row of Health on the dashboard opens this page.
+The FIPS badge of an agent and the FIPS line of a card show the mode from
+`fips_mode` and `fips`. Their color comes from `fips_approved`. The badge is
+green when it is true, else gray. The line is gray when it is true, else amber.
+The tooltip has each gap of the `crypto` report. The FIPS row of Health on the
+dashboard opens this page.
+
+## Certificates
+
+`/certificates` lists each certificate of the fleet, the first to expire first,
+from `GET /api/pki/cert` under `canCall("ListPKICerts")`, in a
+[ListPage](#listpage-and-detailpage). The status of a row is the `expiry` of the
+API: `ok`, `soon` at 30 days or less, `expired`, or `unknown`. The chips are
+those words, each with its count. The list answer has no counts, so the page
+counts them and sorts the rows by `days_left`. Expires is `days_left` in words,
+such as `in 89 days`, with the time in the tooltip.
+
+A row opens `/certificates/<host>/<name>`. The page reads one certificate with
+`GET /api/pki/cert/<name>?hostname=<host>`, as `osapi client pki cert get` does,
+and not the list. The status of the page is its `expiry`. Overview has the
+fields of the answer. Timeline is [the timeline](#the-timeline) of the
+certificate, `GET /api/timeline?certificate=<name>`: its changes in the audit
+log, and for `nats` the rotations that people ask (`POST /api/pki/nats`). An
+agent host keeps no audit log, so the certificate of an agent has no event.
+
+The TLS line of a card shows the `cert` part of `summary` of the TLS section,
+such as `cert 62d`. The page of a process shows it too. The page cuts the text
+of the API there. The section has `expiry` and `days_left`, and its color is the
+color of `expiry`. The page of an agent has a Certificate row. It shows the
+certificate of its host that expires first, from the list. The Certificates row
+of the dashboard shows the first of the fleet. The page finds each of the two
+with `days_left`.
+
+## The controller and NATS pages
+
+`/controller/<host>` and `/nats/<host>` show one process, from its entry of the
+registry in `GET /api/health/status`, under `canCall("GetHealthStatus")`. The
+Health rows and the cards of the dashboard open them. The header has the host,
+the status, the age of the process, and the version, short, with the full
+version in the tooltip.
+
+- Overview has the card of the dashboard in full. It has the status and the
+  conditions, the age, the version, FIPS, CPU and memory. It also has the NATS
+  line, the TLS summary, and each component with its dot, address, URL and
+  error. It also has the rotation, as `osapi client pki key get` and
+  `osapi client pki nats get` print it. The controller reads `GET /api/pki/key`,
+  and NATS reads `GET /api/pki/nats`, each under its own `canCall`. The rotation
+  has the current and the next fingerprint, and the time of the request, of the
+  start and of the switch. It has a refusal, when there is one. A table lists
+  each agent that the switch waits for, and whether it has the next one.
+- Timeline has two lists, as the CLI has two commands. Events reads
+  `GET /api/health/timeline` for the component and its host, as
+  `osapi client health timeline list` prints it. It has the starts and stops of
+  the process, the changes of its health, its leases and the rotations of its
+  certificates. It shows under `canCall("GetHealthTimeline")`. Changes is the
+  audit log, under `canCall("GetAuditLogs")`: the certificates and the keys that
+  osapi made or rotated, and the rotations that people asked. The controller
+  reads `/api/pki/key`, `cert.` and `key.rotate`, and NATS reads `/api/pki/nats`
+  and `cert.`. `useAuditTimeline` reads the newest 20 writes of each. It keeps
+  each request of a user and each change of osapi whose `target` is of the
+  process. It sorts them, so the browser merges this list. The tab shows when
+  the role can read one of the two.
+- Raw has the entry of the registry.
+
+## The Traces page
+
+`/traces` finds a trace by its ID, because the API has no list of traces.
+`/traces/<id>` shows the span tree of a request, from
+`GET /api/telemetry/trace/{id}` under `canCall("GetTrace")`
+([Reading a trace through the controller](observability.md#reading-a-trace-through-the-controller)).
+The page prints what the API gives and makes no value of its own. The trace has
+`started`, `duration`, `services` and `failed_spans`. Each span has its
+`status`, such as `404 not found`, and its `duration`. The bar of a span has the
+color of its status, as `useStatus` gives it, so a 4xx code is amber. The API
+gives no status for the whole trace, so the page has none. The page only lays
+out the bar of each span against the whole trace.
 
 ## Coverage says nothing about it
 
@@ -1289,7 +1468,7 @@ These rules of [the design system](#the-design-system) have a test in
 | `components/ui/health-dot.test.tsx`   | the dot has no text for a screen reader                                          |
 | `components/ui/error-banner.test.tsx` | Retry does not call its handler                                                  |
 | `components/ui/raw-view.test.tsx`     | the text is not the JSON of the value, or copy does not copy it                  |
-| `components/domain/host.test.tsx`     | a known machine ID does not show its hostname, or its tooltip has no ID          |
+| `components/domain/host.test.tsx`     | a machine ID with a hostname does not show it, or its tooltip has no ID          |
 | `sdk/fetch.test.ts`                   | a 401 with a token does not sign out with the reason, or a 403 signs out         |
 | `pages/dashboard.test.tsx`            | a tile is not a link to its page, or an error hides the tiles                    |
 
@@ -1311,9 +1490,19 @@ then the agent continues ([AGENTS.md](../../AGENTS.md#use-the-lab)):
 - A token that expires sends the page to sign-in with the reason.
 - The page of an agent shows its tabs. A drain asks, and an undrain does not.
 - The Jobs page has the status chips and All. A row opens the page of its job,
-  with its Timeline and Raw.
+  with its Timeline and Raw. The Dead letters tab pages, and the page of an old
+  dead letter has Retry.
+- The Audit page shows a count on Changes and on With reads, with either list
+  open.
 - The drain of a host is an event on the Timeline of its agent. Problems only
-  and Details operate.
+  and Details operate, and the event names who made it one time.
+- The Timeline tab of a machine, a job, a reconciler and a certificate has
+  events. An event of the audit log links to its entry. The Timeline tab of the
+  controller and of NATS has Events and Changes.
+- The Plans page flags a host of a label with the rule of the controller, such
+  as `group:web` for a host with `group=web.dev`.
+- The Traces page shows the status of a request that answered 404 as amber, and
+  no status of its own for the trace.
 - The Reconcilers page shows the groups. A row opens its page. A pause and a run
   ask, and a resume does not.
 - On the page of a machine, a revoke and a delete ask.
@@ -1343,8 +1532,8 @@ is in the pages of its commands.
 
 [Behaviors](behaviors.md#generated-and-committed) tells what the client comes
 *from*, and the checks that hold the full specification to the server.
-[The timeline](timeline.md) is the list of the CLI and the API. The UI does not
-read it ([The timeline](#the-timeline)).
+[The timeline](timeline.md) is the list of the CLI and the API. Each Timeline
+tab of the UI reads it ([The timeline](#the-timeline)).
 
 ______________________________________________________________________
 
