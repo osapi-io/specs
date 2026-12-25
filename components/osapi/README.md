@@ -126,8 +126,11 @@ This page has no copy of them, and no feature is open for them.
 **The orchestrator pins a tag of osapi.** A rename here passes, and breaks the
 orchestrator at the next pin update.
 
-**The `osapi-justfiles` fetch has no pin.** Nothing records which version of a
-shared recipe a build used.
+**The `osapi-justfiles` fetch has no pin.** Each `just fetch` gets the latest
+commit of `main`, and writes it to `.just/remote/VERSION`. Thus a build records
+the version that it used, but you cannot select a version.
+[Known limitations](../osapi-justfiles/README.md#known-limitations) of
+osapi-justfiles has the details.
 
 ## Not covered here
 
