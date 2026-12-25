@@ -1,11 +1,11 @@
 # Pending changes and the rescue path
 
 A change that can cut a host off from osapi does not become managed at once. It
-is pending. A sysctl write with `allow_disruptive` is the one exception
-([A network parameter of the kernel](#a-network-parameter-of-the-kernel)). The
-host keeps a copy of what the change replaces. A systemd unit puts that copy
-back if the controller does not confirm the change in time. netplan is the first
-behavior that uses this. A firewall or a NATS credential change can use it too.
+is pending. The host keeps a copy of what the change replaces. A systemd unit
+puts that copy back if the controller does not confirm the change in time. A
+change of the network config uses this, and so does a sysctl write of a network
+key ([A network parameter of the kernel](#a-network-parameter-of-the-kernel)). A
+firewall or a NATS credential change can use it too.
 
 ## Why a change can be pending
 
@@ -89,15 +89,33 @@ The snapshot is in `/var/lib/osapi/agent/pending/<job>/`:
   final result, and removes the directory.
 
 The snapshot has no old content, because the agent writes it. Root keeps the old
-content. When the rescue unit starts, before it tells systemd that it is ready,
-it copies each `/etc/netplan/osapi-*.yaml` file to
-`/var/lib/osapi/privileged/rescue/<job>/before`. Root owns that directory with
-mode 0700.
+content. When the rescue unit starts, root copies each file of osapi in the
+config directory of the behavior to
+`/var/lib/osapi/privileged/rescue/<job>/before`. It does this before it tells
+systemd that it is ready. Root owns that directory with mode 0700. The rescue
+accepts only the files that the behavior declares:
 
-The rescue puts each file back from that copy, with mode 0600, or removes a file
-that the copy does not have. It accepts only the names that match
-`osapi-*.yaml`, the files that the `netconfig` behavior declares. It refuses a
-link and a file that is not a regular file.
+| Behavior                    | Config directory                         | Files                  |
+| --------------------------- | ---------------------------------------- | ---------------------- |
+| netconfig on netplan        | `/etc/netplan`                           | `osapi-*.yaml`         |
+| netconfig on NetworkManager | `/etc/NetworkManager/system-connections` | `osapi-*.nmconnection` |
+| sysctl                      | `/etc/sysctl.d`                          | `osapi-*.conf`         |
+
+The rescue puts each file back from that copy, or removes a file that the copy
+does not have. It refuses a link and a file that is not a regular file. A file
+of netconfig gets mode 0600, because it can hold a secret. A conf file of sysctl
+gets at most mode 0644, because the agent reads it.
+
+A conf file that the rescue removes does not change the kernel. Thus, for
+sysctl, root also reads the value that the kernel has of each key of the change
+from `/proc/sys`. It keeps the value in the same copy, as `<file>.value`. Root
+reads the value itself, so the rescue does not trust a value of the agent. After
+the rescue puts the files back, it sets each key to that value with
+`sysctl -e -w <key>=<value>`. It takes the key only from the name of a file that
+it accepts, such as `osapi-net.ipv6.conf.all.forwarding.conf`, and only a key
+that matches `rescue.SysctlKey`. The sysctl behavior validates each key with the
+same pattern. A key that the kernel did not give keeps no value, and gets only
+its file back.
 
 The directory of a job has four names, and the name shows the stage. `<job>` is
 a pending change. `<job>.confirm` is a confirm that is not finished.
@@ -191,12 +209,12 @@ each one is rolled back.
 
 ## A path that has a pending change
 
-While a job's change is pending on a path, the `netconfig` behavior does not
-change the path for another job. The same change again, with the same content or
-the same removal, follows the first change: nothing runs and no record changes.
-The job writes the status `pending` with `changed: false` and the rescue time of
-the first job. The `followers` directory of the snapshot of the first job has
-the job ID of the repeat, with its result.
+While a job's change is pending on a path, the `netconfig` and `sysctl`
+behaviors do not change the path for another job. The same change again, with
+the same content or the same removal, follows the first change: nothing runs and
+no record changes. The job writes the status `pending` with `changed: false` and
+the rescue time of the first job. The `followers` directory of the snapshot of
+the first job has the job ID of the repeat, with its result.
 
 When the controller confirms the first change, the agent writes the final result
 of the repeat as `completed` with `changed: false`. When the rescue rolls the
@@ -210,10 +228,15 @@ result never replaces a final one.
 If the first change ended and was reported before the repeat was recorded, the
 repeat fails and the caller sends it again. A different change fails with the
 path, the job that holds it and the time of its rescue, and writes nothing. The
-caller sends it again after the confirm or the rescue. Without this rule, the
-snapshot of the second change would hold the file that the first one wrote. Then
-the rescue of the second would put that file back after the rescue of the first
-removed it.
+caller sends it again after the confirm or the rescue. A `delete` of sysctl is a
+different change. Without this rule, the snapshot of the second change would
+hold the file that the first one wrote. Then the rescue of the second would put
+that file back after the rescue of the first removed it.
+
+Each of the two behaviors holds one lock from the check of the path to the end
+of its write or its delete. Jobs run at the same time. Without the lock, two of
+them could each find no pending change and each make one pending on the same
+file.
 
 ## The rescue unit and its broker calls
 
@@ -232,9 +255,14 @@ the root broker runs them:
 - `systemctl start osapi-netplan-check@<job>.service`, named `check`
 
 dns, route and interface name the three calls with `UsesCalls`, so the broker
-runs them for each of the three. The agent stores the behavior that made the
-change with it. A confirm is a job of the agent, not a method of a behavior. It
-names that behavior to the broker when it stops the unit.
+runs them for each of the three. The sysctl behavior declares `rescue-start` and
+`rescue-stop` itself, with the same shape, `rescue.UnitArg`. The broker runs a
+call only for a behavior that grants it. Thus the agent sends each call as a
+call of the behavior that made the change. That is `netconfig` for a change of
+the network config, and `sysctl` for a change of a kernel parameter. The agent
+stores that behavior with the change. A confirm is a job of the agent, not a
+method of a behavior. It names that behavior to the broker when it stops the
+unit.
 
 The shape of `<job>` is the lowercase UUID of the job. It is made of bracket
 classes with fixed lengths: 8, 4, 4, 4 and 12 characters of `[0-9a-f]`. A
@@ -249,10 +277,11 @@ option and each literal changed. Each probe must be refused.
 The template has `Restart=on-failure`, so a rescue that ends with an error runs
 again, and the run finds the job and finishes it. A rescue is a series of steps
 that each run again without harm. The rescue renames `<job>` to `<job>.rescue`,
-copies the tried config, puts each file back, runs `netplan apply --state`, and
-writes its outcome. `osapi agent rescue --wait`, `--all` and the boot unit find
-a `<job>.rescue` directory and go on from the last step that finished. Thus a
-kill at any step ends with the same result.
+copies the tried config and puts each file back. Then it runs
+`netplan apply --state` or sets each key of sysctl back, and writes its outcome.
+`osapi agent rescue --wait`, `--all` and the boot unit find a `<job>.rescue`
+directory and go on from the last step that finished. Thus a kill at any step
+ends with the same result.
 
 A pending change in `<job>.confirm` or `<job>.rescue` is held: another change of
 its path is refused, and the same change follows it. The unit is `Type=notify`
@@ -269,7 +298,7 @@ when the path is clean:
 
 - it has no `..`
 - it is directly in the config directory of the behavior (`/etc/netplan` for
-  netplan)
+  netplan, `/etc/sysctl.d` for sysctl)
 - it is a regular file or absent
 
 It does not follow a link. It looks at the config directory, at the path and at
@@ -290,11 +319,11 @@ agent as its owner.
 
 It opens the last component with `O_NONBLOCK`, so a FIFO that the agent plants
 does not make root wait for a writer. It checks with `Fstat` on the open file
-that it is a regular file of at most 1 MiB, and clamps the mode to 0600. It
-writes into `/etc/netplan` through a temporary file that it makes in the same
-directory, and renames the file over the target. The copy of the tried config
-also skips each entry that is not a regular file. A test plants a link at each
-of these paths.
+that it is a regular file of at most 1 MiB. It clamps the mode to 0600, or to
+0644 for sysctl. It writes into the config directory through a temporary file
+that it makes in the same directory, and renames the file over the target. The
+copy of the tried config also skips each entry that is not a regular file. A
+test plants a link at each of these paths.
 
 The check of a new config runs as root, too, because an agent that is not root
 cannot read all of `/etc/netplan`. Such an agent also cannot make a directory
@@ -324,12 +353,13 @@ those arguments.
 The agent never asks for a unit with a command of its own. Only the broker
 starts one, with the program and the properties of the declaration. The
 hardening page of osapi and `osapi dsl behavior privileges get --name netplan`
-print the three calls. A confirm stops a unit that still waits. A rescue that
-runs from the unit does not stop it, because the unit is the process that runs
-the rescue. An abort, which the agent does when the apply fails, writes the file
-`abort` in the snapshot. The unit sees it and rolls back at once, and the agent
-waits for the result of that rollback. A host that has no template fails a
-netplan change at the start of the unit, before the change.
+print the three calls. `--name sysctl` prints the two calls of sysctl. A confirm
+stops a unit that still waits. A rescue that runs from the unit does not stop
+it, because the unit is the process that runs the rescue. An abort, which the
+agent does when the apply fails, writes the file `abort` in the snapshot. The
+unit sees it and rolls back at once, and the agent waits for the result of that
+rollback. A host that has no template fails a pending change at the start of the
+unit, before the change.
 
 ## Audit and spans
 
@@ -350,7 +380,9 @@ where the controller keeps a log. The `pending-confirm` reconciler of the leader
 sends the confirm and records the rollback that the agent reports. Its spans
 `pending.send_confirm` and `pending.audit_rollback` are children of
 `reconciler.reconcile`. A span carries the attribute `osapi.job.id`, and never a
-secret.
+secret. `pending.begin` also has `osapi.pending.behavior`, the behavior that
+made the change, such as `netconfig` or `sysctl`, and `osapi.pending.rescue_at`.
+`pending.rescue` has `osapi.pending.reason`.
 
 The agent writes the marker `pending.<job>.<host>` in the jobs bucket after each
 `pending` result, also when it writes the result again after NATS comes back. A
@@ -390,7 +422,9 @@ of the other hosts toward their rescue. A rollback with no marker gets no entry.
 hosts. For each change it gives the job, the behavior, the summary, the time of
 the rescue and the time that is left.
 `osapi client node pending get --job <job>` also gives what the rescue will do:
-each file it puts back and the command it runs.
+each file it puts back and the command it runs. For a change of sysctl, the last
+steps set each key back, in the order of the files. An example is
+`run sysctl -e -w net.ipv6.conf.all.forwarding=<value before the change>`.
 
 The data comes from the snapshot on the host, not from the controller. The API,
 the SDK and the dashboard give the same data. A confirmed or a rolled-back
@@ -408,9 +442,9 @@ list of a host only when a person opens the badge
 
 The rescue delay is 90 s by default. `agent.pending.rescue_after` changes it for
 an agent. `--rescue-after` on an interface, route or DNS write changes it for
-one change. The value is from 15 s to 10 min. Less than 15 s leaves the
-controller no time to confirm. More than 10 min outlives the 15 minutes of a
-job.
+one change. A sysctl write has no such flag, and uses the delay of the agent.
+The value is from 15 s to 10 min. Less than 15 s leaves the controller no time
+to confirm. More than 10 min outlives the 15 minutes of a job.
 
 The controller confirms within a few seconds of the `pending` result, so 90 s
 leaves room for a slow reconnect. A lab test showed the route and NATS back
@@ -427,16 +461,15 @@ the state `pending` for the file, not `drifted`.
 A sysctl write of a key under `net.` can also cut a host off from osapi. For
 example, `net.ipv6.conf.all.forwarding = 1` makes the kernel ignore router
 advertisements. Then the IPv6 default route that the host learned from them
-expires. sysctl does not make such a write pending.
+expires. Thus a `create` or an `update` of such a key is a pending change, as a
+netplan write is. No flag makes it a normal write, as no flag skips the confirm
+of a netplan write. `rescue_after` only moves the time of the rescue.
 
-`create` and `update` set a key that can cut the host off only when the request
-has `allow_disruptive`, which is `--allow-disruptive` in the CLI. An admin can
-set each key through osapi, as with other tools of configuration management. The
-flag shows that the admin knows the risk. The table gives the keys under
-`net.ipv4.conf.<interface>.` and `net.ipv6.conf.<interface>.`. The interface can
-also be `all` or `default`. `net.ipv4.ip_default_ttl` is the one key outside
-those paths. It sets the hop limit of IPv4 packets, as `hop_limit` does for
-IPv6. A value of `1` stops each packet at the first router.
+The table gives the keys under `net.ipv4.conf.<interface>.` and
+`net.ipv6.conf.<interface>.`. The interface can also be `all` or `default`.
+`net.ipv4.ip_default_ttl` is the one key outside those paths. It sets the hop
+limit of IPv4 packets, as `hop_limit` does for IPv6. A value of `1` stops each
+packet at the first router.
 
 | The key changes                | Keys                                                                              |
 | ------------------------------ | --------------------------------------------------------------------------------- |
@@ -445,63 +478,59 @@ IPv6. A value of `1` stops each packet at the first router.
 | the hop limit of its packets   | `hop_limit`                                                                       |
 | how other hosts reach it       | `rp_filter`, each `arp_*` key                                                     |
 
-`create` and `update` allow each other key under `net.` with no flag, such as
-the tuning keys under `net.core.` and `net.ipv4.tcp_`. A tuning key changes no
-address and no route of the host. The rule `sysctl_network` on the `key` field
-makes the check. It lets a key of the table through when the request has
-`allow_disruptive`. Without the flag, the API refuses the request with a 400 and
-queues no job. The message of the rule tells the user why, and what to do:
+Each other key under `net.` is a normal write, such as the tuning keys under
+`net.core.` and `net.ipv4.tcp_`. A tuning key changes no address and no route of
+the host. `net.ipv4.ip_forward` is a normal write too, because a host of
+containers sets it. A write of a key of the table is also a normal write when
+its conf file and the kernel already have the value. Such a write changes
+nothing. The list `network` in `internal/behaviors/sysctl/behavior.go` of osapi
+is the list of record. The explanation of `create` names the same keys, so the
+docs page of sysctl has the list.
 
-```text
-is a network parameter that can cut the host off from osapi: set allow_disruptive (--allow-disruptive) to write it
-```
+A pending write of sysctl has the steps of a netplan write, with no check unit:
 
-The list `network` in `internal/behaviors/sysctl/behavior.go` of osapi is the
-list of record. The docs page of sysctl names the same keys, and shows the
-refusal and the flag. A refused write changes nothing. Its request has an audit
-entry with the code 400 and no job, and the span of the request is its only
-span. A reboot has nothing to undo. A write with the flag has its job and its
-spans, as each write has. The `request_summary` of its audit entry has
-`allow_disruptive: true`. Thus the audit log shows who set a key that can cut
-the host off.
+1. The agent takes the lock of sysctl. When a change of another job holds the
+   conf file, the write follows that change or fails
+   ([A path that has a pending change](#a-path-that-has-a-pending-change)).
+2. It writes the snapshot with the conf file, and starts `osapi-rescue@<job>`.
+   Before the unit is ready, root copies the conf files of osapi in
+   `/etc/sysctl.d`. Root also keeps the value that the kernel has of the key
+   ([The snapshot](#the-snapshot)).
+3. It writes the conf file through `managedfile`. Then it sets the key with the
+   `apply` step of sysctl, `sysctl -e -w <key>=<value>`.
+4. The job writes the result `pending`, with the time of the rescue. The
+   controller confirms the change, the record of the file becomes managed, and
+   the final result is `ok`.
+5. With no confirm before the rescue time, the rescue puts the conf file back,
+   or removes a new one. Then it sets the key to the value that root kept. When
+   the agent reaches the controller again, the job fails with `rolled_back`.
+   Nothing sets the value again.
 
-`delete` needs no flag for such a key. It sets no new value: its `apply` step
-puts back the value that the host had before osapi set the key. The privileged
-steps do not make the check, because it keeps osapi in contact with the host and
-does not limit root.
+When the write of the file or the `apply` step fails, the agent aborts the
+change. The rescue rolls it back at once, and the error of the job says that the
+change was rolled back.
 
-The rescue path does not fit sysctl. It puts the files back and loads them
-again. But a removal of the conf file of a new key does not set the value of the
-kernel back ([sysctl](built-in-behaviors.md#sysctl)). A pending write needs a
-rescue step that sets the value of the `# Before:` line. It also needs the hold
-of a pending path and the rescue calls, which netconfig has and sysctl does not.
-An automatic undo of such a write, as netplan has, is a later step, after the
-scope freeze.
+sysctl has no command that loads a tree of files, as `netplan apply --state`
+does. Thus the rescue puts the conf file back and sets the key itself. A removal
+of the conf file of a new key alone does not set the value of the kernel back
+([sysctl](built-in-behaviors.md#sysctl)).
 
-Until then, osapi does not put the old value back when the host stops answering.
-To set such a key with a timed undo, use root and a different way into the host,
-such as a console. Keep the old value, and start a timer that puts it back:
+`delete` is not pending. It sets no new value. Its `apply` step puts back the
+value that the host had before osapi set the key. The agent decides that a write
+is pending, and the privileged steps do not check the key. The pending path
+keeps osapi in contact with the host, and does not limit root.
 
-```sh
-key=net.ipv6.conf.all.forwarding
-old=$(sysctl -n "$key")
-systemd-run --on-active=5m --unit=undo-sysctl sysctl -w "$key=$old"
-sysctl -w "$key=1"
-```
-
-When osapi still reaches the host, stop the timer. Then keep the value in a file
-of your own. osapi reads the key and does not manage it. Until the file exists,
-a reboot also puts the old value back.
-
-```sh
-systemctl stop undo-sysctl.timer
-echo "$key = 1" > /etc/sysctl.d/90-local.conf
-```
+A pending write has the audit entry of its request, as each write of sysctl has.
+Its spans are those of each write, `behavior.sysctl.<method>` and its children,
+with `exec systemctl` for the start of the unit. The store adds `pending.begin`,
+with `osapi.pending.behavior` set to `sysctl`, and `pending.rescue` when the
+rescue runs. The confirm, the rollback and `osapi agent rescue` have the entries
+and the spans of [Audit and spans](#audit-and-spans).
 
 ## What this page does not cover
 
-- A behavior other than netplan. Each one that uses the rescue path declares
-  what it snapshots and the command that applies the restored state.
+- A behavior other than netconfig and sysctl. Each one that uses the rescue path
+  declares what it snapshots and the command that applies the restored state.
   [The network config of a host](network-config.md) has the design of the rescue
   with NetworkManager.
 - The other declared calls of an agent that is not root.

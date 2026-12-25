@@ -1393,6 +1393,14 @@ empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
 `ConfigurationDirectory=osapi` and `UMask=0077`. `initsys.ControllerSandbox`
 takes no directory of NATS.
 
+`osapi cluster apply` can add the drop-in `osapi-cluster.conf` to the unit of
+NATS and of the controller. The drop-in has a `LoadCredential=` line for each
+certificate and key of `tls` in the cluster file. At the start of the unit,
+systemd gives the copies in `/run/credentials/<unit>/` to the user of the unit
+only. Thus a file on the host that only root can read works. The user of the
+unit gets no access to the file itself
+([The certificates of the API and NATS](reconcilers.md#the-certificates-of-the-api-and-nats)).
+
 The controller unit has no `StateDirectory=`. At each start, systemd gives a
 state directory its `StateDirectoryMode=`. The owner or the group of the
 directory can be different from the user or the group of the unit. Then systemd

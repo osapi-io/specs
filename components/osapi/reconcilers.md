@@ -532,6 +532,15 @@ A reconcile of a key does these steps:
    host where `install` is not enabled, such as after a person disabled it,
    refuses the job. Its result has the refusal.
 
+An update that restarts the agent of the host has `osapi-agent` in `restarted`
+of its result. The agent restarts some seconds after the answer of its job, and
+until then the registry has the old process, `Ready`. Thus the reconcile then
+reads the agent in the registry each second, up to one minute. It stops when the
+start time of the agent is not the one from before the update. Only then is the
+host done, so a person who waits for the reconciler gets the `Ready` of the new
+process. A new process that does not come in a minute is an error of the key:
+`the agent did not start again in 1m0s`.
+
 Each reconcile runs `install update`. The input has the binary also when the
 agent reports the version of the spec. A job of an earlier spec can still run on
 the host, and put its binary there. The behavior compares the host with the
@@ -733,17 +742,21 @@ The command runs on the computer of a person, in this order:
    string goes on the standard input of the session. It never goes in a file, an
    argument or a log.
 
-   Each install of steps 4 and 5 gets the `labels` of its host as `--labels`,
-   and its `privileged` behaviors as `--privileged`. This includes the install
-   on the host of the controller. Each install also gets the `tracing` of the
-   file: `otlp_endpoint` as `--tracing`, and the `tls` settings as
-   `--tracing-tls`, `--tracing-server-name` and `--tracing-ca-file`. Thus NATS,
-   the controller and each agent send their traces to that endpoint.
+   Each install of steps 4 and 5 gets the `labels` of its host as `--labels`. A
+   host with `privileged` behaviors gets `--privileged` with `install` first,
+   then those behaviors, as the enabled list of the spec has them. Thus a second
+   run gives the same list. This includes the install on the host of the
+   controller. Each install also gets the `tracing` of the file: `otlp_endpoint`
+   as `--tracing`, and the `tls` settings as `--tracing-tls`,
+   `--tracing-server-name` and `--tracing-ca-file`. Thus NATS, the controller
+   and each agent send their traces to that endpoint. With `tls` in the file,
+   the install of NATS and of the controller also gets `--tls-credentials`
+   ([The certificates of the API and NATS](#the-certificates-of-the-api-and-nats)).
+   Each install runs with `--json`, and `apply` reads `changed` from its result.
 
 6. On each host with an agent, it enables `install` with
-   `sudo osapi agent privileged enable --name install`. Each run does this,
-   because an install with `--privileged` replaces the enabled list. Then it
-   reads the machine ID of the agent with
+   `sudo osapi agent privileged enable --name install`. Each run does this. Then
+   it reads the machine ID of the agent with
    `sudo osapi pki key get --name agent --json`, which gives `machine_id`. The
    agent makes its key at its first start, so the command asks again until the
    wait ends.
@@ -759,11 +772,17 @@ The command runs on the computer of a person, in this order:
    SDK ([The route](#the-route)). First it reads the revision with
    `GET /api/cluster`. The revision is 0 when there is no spec. A 409 reads the
    revision again, and writes one more time. The read and the write wait for the
-   controller, as the uploads do.
+   controller, as the uploads do. When the spec of the controller is the spec of
+   the file, `apply` writes nothing, and the output has the revision of the
+   controller. A new revision of the same spec would make the reconciler run
+   each host again. The comparison reads each spec as the Cluster spec reads it.
+   Thus a field that is empty, or that the spec does not have, is not a
+   difference.
 
 9. It writes [the config of the CLI](#the-config-of-the-cli). Then it
-   [waits for the hosts](#the-wait-for-the-hosts), and prints the URL, the admin
-   token, the revision of the spec and the path of that config.
+   [waits for the hosts](#the-wait-for-the-hosts), and with `--wait` also for
+   their agents. It prints the URL, the admin token, the revision of the spec
+   and the path of that config.
 
 The spec has the URL, the version of this binary as it reports it, and the
 binary of each platform. Each host has its address, its machine ID, its roles,
@@ -810,22 +829,46 @@ the build of this run when the host has a different build. Then it runs
 `osapi install --agent`, with the labels of the file. With two hosts, NATS and
 the controller get
 [the installs of the first run](#nats-and-the-controller-on-two-hosts). The
-install restarts each component whose binary changed. It sets the labels and the
-tracing in the config file of the agent
+install restarts each component whose binary or config changed. It sets the
+labels and the tracing in the config file of the agent
 ([A second run](install.md#a-second-run)). The command reads the config of the
 agent over SSH. An admission record has the hostname of an agent, not the
-address of the file, so the controller cannot tell it. The second run writes the
-spec again, and the reconciler upgrades and fixes each host through its agent. A
-run also writes the labels in the config that the controller signs
+address of the file, so the controller cannot tell it. The second run writes a
+spec that differs, and the reconciler upgrades and fixes each host through its
+agent. A run also writes the labels in the config that the controller signs
 ([The labels in the signed config](#the-labels-in-the-signed-config)). On a new
 build, NATS signs its permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
+The output gives the state of each host, the same in the CLI and in `--json`:
+
+| State       | The host                                                                      |
+| ----------- | ----------------------------------------------------------------------------- |
+| `installed` | had no config of an agent, and the run installed osapi                        |
+| `updated`   | had the config of an agent, and the run changed something on it               |
+| `unchanged` | had the build, the configs, the units, the drop-ins and the labels of the run |
+| `leaving`   | has `remove: true`                                                            |
+
+A host is `updated` when one of these is true:
+
+- The run copied its binary.
+- The run changed a drop-in, or started a unit again
+  ([The certificates of the API and NATS](#the-certificates-of-the-api-and-nats)).
+- Its install reports `changed`.
+- The run wrote its labels in the signed config.
+- It is the host of NATS on two hosts, and the install of NATS changed it.
+
+Thus a second run of the same file and build gives `unchanged` for each host,
+and writes no new revision of the spec.
+
 `osapi cluster reset --file <file>` runs `sudo -n osapi uninstall --purge` over
 SSH on each host. It does the agents first, then the controller, and NATS last.
 It needs no controller. It skips a host with no osapi, and prints whether it
-removed or skipped each host. `reset` has no default file, because it purges
-each host of the file.
+removed or skipped each host. After the purge it removes the drop-ins that
+`apply` wrote
+([The certificates of the API and NATS](#the-certificates-of-the-api-and-nats)).
+The install did not write them, so its purge keeps them. `reset` has no default
+file, because it purges each host of the file.
 
 The flag is `--file`, because `-f` is `--osapi-file` of the root. `cluster` is a
 root word of `command.RootGroups`, and `apply` and `reset` are in
@@ -855,10 +898,12 @@ a child span `cluster.ssh`, with `osapi.host`, `osapi.command` and
 the join string or the admin token is an attribute. The write of the labels is a
 span `cluster.agent.labels` for each host, with `osapi.host`, `osapi.agent` and
 `osapi.changed`. The SDK carries the trace. The write of the spec is the child
-span `cluster.spec.write`, with `osapi.cluster.revision`. The HTTP request of
-the SDK is its child. The routes of the object store and of the Cluster spec
-write an audit entry for each write. The write of the config of the CLI is the
-child span `cluster.client.write`, with the path of the file in `osapi.path`.
+span `cluster.spec.write`, with `osapi.cluster.revision`. When the spec of the
+controller is the same, it has `osapi.changed` false, and no request writes the
+spec. The HTTP request of the SDK is its child. The routes of the object store
+and of the Cluster spec write an audit entry for each write. The write of the
+config of the CLI is the child span `cluster.client.write`, with the path of the
+file in `osapi.path`.
 
 #### The wait for the hosts
 
@@ -887,6 +932,26 @@ The span is `cluster.wait`, with `osapi.cluster.revision` and
 `osapi.cluster.late`, the count of late hosts. Each read has the audit entry of
 its request. The doc of `apply` and the `osapi-operations` skill tell what to do
 for a late host.
+
+With `--wait`, `apply` then waits for the agents. It reads the hosts of the spec
+one time. Then it reads the list of the agents each 2 seconds, as
+`osapi client agent list` does. It stops when the agent of each host that stays
+is `Ready`. It finds each agent by its machine ID. A host that the reconciler is
+done with has the new process of its agent
+([A reconcile of a host](#a-reconcile-of-a-host)). Thus the `Ready` of the old
+process does not end the wait. A read that fails does not end the wait.
+
+After `--wait-timeout`, 5m by default, `apply` ends with exit code 1, and prints
+its output. Each late host has the reason in `error`:
+
+```text
+its agent is Cordoned, not Ready
+the list of the agents has no agent with its machine ID
+```
+
+When no read gave the list, the reason has the error of the read. The span is
+`cluster.wait.ready`, with `osapi.timeout` and `osapi.cluster.late`. Each read
+has the audit entry of its request.
 
 #### The hosts that leave
 
@@ -1132,32 +1197,113 @@ the file also has `tracing`, so each value has one source.
 
 The install of `apply` does not set the keys of `config`. A component gets them
 at the first reconcile of its host. The install keeps a config of NATS or of the
-controller that is there, and adds no key to it
-([A second run](install.md#a-second-run)). Thus a key that NATS or the
-controller needs at its first start goes in `/etc/osapi/nats.yaml` or
-`/etc/osapi/controller.yaml` before the first `apply`. That file also has each
-key that the install writes. The key goes in `config` too, because the
+controller that is there. It adds no key to it, other than the TLS keys of
+`--tls-credentials` ([A second run](install.md#a-second-run)). Thus a key that
+NATS or the controller needs at its first start goes in `/etc/osapi/nats.yaml`
+or `/etc/osapi/controller.yaml` before the first `apply`. That file also has
+each key that the install writes. The key goes in `config` too, because the
 reconciler writes the config from the spec.
 
-A certificate of the operator for NATS goes only in the files of the hosts.
 `config` refuses each key of `nats.server.tls`, because the controller and the
 agents trust the certificate that NATS had when they joined. A reconcile keeps
-the keys of the file. Before the first `apply`:
-
-- `/etc/osapi/nats.yaml` has `nats.server.tls.cert_file` and
-  `nats.server.tls.key_file`. The user `osapi-nats` can read the key.
-- `/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
-  certificate names. The certificate also names the host that the agents dial,
-  which is the host of `url` in the cluster file. With the two roles on two
-  hosts, the agents dial the address of the host with `nats`. For a CA that the
-  system does not trust, this file has `controller.nats.tls.ca_file` too.
-  `config` refuses these keys, and the reconciler keeps those of the host.
+the keys of the file. A certificate of the operator goes in `tls` of the cluster
+file
+([The certificates of the API and NATS](#the-certificates-of-the-api-and-nats)).
+Without `tls`, the keys go in the files of the hosts before the first `apply`.
+`/etc/osapi/nats.yaml` has `nats.server.tls.cert_file` and
+`nats.server.tls.key_file`, with a key that the user `osapi-nats` can read.
+`/etc/osapi/controller.yaml` has `controller.nats.urls`, with a host that the
+certificate names.
 
 A new host has no config of the agent before the first `apply`. `apply` gives no
 join token to a host that has `/etc/osapi/osapi.yaml`. The install refuses a
 config of the agent with no join string and no NATS settings of its own
 ([A second run](install.md#a-second-run)). Thus an agent gets its keys of
 `config` only at the first reconcile.
+
+#### The certificates of the API and NATS
+
+`tls` of the cluster file names the certificate and the key that the API and
+NATS serve, in place of a self-signed certificate. The files are on the host of
+each server: `api` on the host with `controller`, and `nats` on the host with
+`nats`.
+
+```yaml
+tls:
+  api: { cert_file: /etc/ssl/osapi/api.crt, key_file: /etc/ssl/osapi/api.key }
+  nats: { cert_file: /etc/ssl/osapi/nats.crt, key_file: /etc/ssl/osapi/nats.key }
+```
+
+A server has the two files or neither. Each is an absolute path of at most 4096
+characters. The path goes in a line of a systemd unit, so it has no line break,
+no space and no `%`. `tls.api` needs an `https` URL, because an `http` URL turns
+the TLS of the API off. When the file has `tls.api`, `config` cannot have a key
+of `controller.api.tls`, so each value has one source. `apply` checks these
+rules before it connects to a host.
+
+Before the install, `apply` writes a drop-in of the unit of each server:
+
+```ini
+# /etc/systemd/system/osapi-controller.service.d/osapi-cluster.conf
+# Written by osapi cluster apply: the TLS files of the cluster file.
+[Service]
+LoadCredential=api.crt:/etc/ssl/osapi/api.crt
+LoadCredential=api.key:/etc/ssl/osapi/api.key
+```
+
+The drop-in of NATS is in `osapi-nats.service.d`, and loads `nats.crt` and
+`nats.key`. The drop-in of the controller also loads those of NATS when NATS is
+on its host. At the start of a unit, systemd copies each file to
+`/run/credentials/<unit>/`, and only the user of the unit can read the copy.
+Thus a key that only root can read works, and `osapi-nats` and
+`osapi-controller` need no access to the files on the host. `apply` writes a
+drop-in only when its content differs, and then runs `systemctl daemon-reload`.
+
+The install gets `--tls-credentials` with the servers, such as `api,nats`. It
+sets the TLS keys of each config to the copies, also in a config that the host
+has. A config that has each value stays byte for byte. With NATS on the host of
+the controller, the config of the controller is:
+
+```yaml
+controller:
+  api:
+    tls:
+      cert_file: /run/credentials/osapi-controller.service/api.crt
+      key_file: /run/credentials/osapi-controller.service/api.key
+  nats:
+    urls: [tls://ops.example.com:4222]
+nats:
+  server:
+    tls:
+      cert_file: /run/credentials/osapi-controller.service/nats.crt
+      key_file: /run/credentials/osapi-controller.service/nats.key
+```
+
+The controller reads the keys of NATS to know which certificate NATS serves. It
+connects to NATS at the host of `url`, because the certificate names that host,
+and not `localhost`. The config of NATS has the same two keys, with the copies
+of `osapi-nats.service`. Each key is in the first config, before NATS starts.
+Thus no join pins a self-signed certificate.
+
+The spec gets the keys of the API in the `config` of the controller, because the
+reconciler writes that config from the spec. The keys of NATS stay in the files
+of the hosts, because `config` refuses them. The certificate of NATS also names
+the host that the agents dial, which is the host of `url`. With the two roles on
+two hosts, the agents dial the address of the host with `nats`. For a CA that
+the system does not trust, `/etc/osapi/controller.yaml` has
+`controller.nats.tls.ca_file` before the first `apply`. `config` refuses that
+key, and the reconciler keeps the key of the host.
+
+A unit that runs starts again when a file of `tls` differs from the copy that
+the unit loaded. `apply` compares each file with its copy in
+`/run/credentials/<unit>/`, and runs `systemctl try-restart` on the unit after
+the install. Thus the next run serves a renewed certificate. It also starts the
+unit again after an earlier run that wrote the drop-in and stopped before the
+restart. `osapi cluster reset` removes the two drop-ins, and the directory of
+each when it is empty.
+
+The write of a drop-in and each restart are commands over SSH, each a span
+`cluster.ssh`. As with each SSH step of `apply`, they have no audit entry.
 
 #### What a user learns without the source
 
@@ -1169,8 +1315,10 @@ key of the cluster file, and `osapi config list` has
 apart. The reference gives their `--json` use and links their docs pages. It
 also shows a file with two hosts. It says that each host must reach port 4222 of
 NATS, and that the two roles do not move. It says to use a DNS name for the host
-with `nats` when the address of that host can change. The test of
-osapi-io/osapi#1473 fails a command group that no skill names.
+with `nats` when the address of that host can change. It tells `tls` of the
+file, the states `updated` and `unchanged` of a host, and `--wait` with its
+`--json` use. The test of osapi-io/osapi#1473 fails a command group that no
+skill names.
 
 ## Which loops move
 

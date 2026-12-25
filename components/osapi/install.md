@@ -94,6 +94,19 @@ the two, for
 `--privileged` names the behaviors of the enabled list, and `--labels` gives the
 labels of the host.
 
+`--tls-credentials` names the servers, `api` and `nats`, whose certificate and
+key the unit of each component loads with `LoadCredential=`. A drop-in that the
+host has loads them as `<server>.crt` and `<server>.key`. The install sets the
+TLS keys of the configs of NATS and the controller to the copies in
+`/run/credentials/<unit>/`. These replace a self-signed certificate. With `nats`
+on the host of the controller, the controller connects to NATS at the host of
+`--url`, which the certificate names. The install refuses a server other than
+`api` and `nats`. `osapi cluster apply` writes the drop-ins and gives the flag
+([The certificates of the API and NATS](reconcilers.md#the-certificates-of-the-api-and-nats)).
+
+`--json` prints the result of the install, with `changed`. `osapi cluster apply`
+reads it to tell whether the install changed a host.
+
 `osapi uninstall` calls the `delete` method of the behavior for each component,
 the agent first. A unit that the host does not have is not an error. It stops
 each unit and removes it, and removes the range of ping. With `--purge` it also
@@ -147,15 +160,19 @@ them, so the next run still sees a new binary and restarts each component.
 
 The install writes the content of the config file of a component only when the
 file is not there. After that, the content is the admin's, and a second run does
-not replace an edit, with two exceptions:
+not replace an edit, with three exceptions:
 
 - In a config of the agent that the host has, the install sets `agent.labels`
   and `telemetry.tracing` from the input. It removes a key when the input has
   none. Each other key stays, and a config whose labels agree stays byte for
   byte. Thus `osapi cluster apply` gives a host with an agent the labels and the
-  tracing of the cluster file. The config of NATS and of the controller stay as
-  they are. `osapi agent privileged enable` and `disable` also run the install,
-  only for the units. That run keeps the config of the agent as it is.
+  tracing of the cluster file. `osapi agent privileged enable` and `disable`
+  also run the install, only for the units. That run keeps the config of the
+  agent as it is.
+- In a config of NATS or of the controller that the host has, the install sets
+  only the TLS keys of `--tls-credentials`. With NATS on the host of the
+  controller, it also sets `controller.nats.urls`. A config that has each value
+  stays byte for byte.
 - `install update` with `managed`, which the Cluster reconciler sends, writes
   the config of each component from the spec again
   ([The config from the cluster](configuration.md#the-config-from-the-cluster),

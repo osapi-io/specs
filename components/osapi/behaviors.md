@@ -1621,9 +1621,10 @@ metadata of a file that osapi stopped managing, and `managedfile get` gives its
 `object_sha256`. Thus the file comes back with the record that it had, and
 `file stale list` does not change.
 
-netplan does not make a change managed at once. A write is a pending change,
-with a snapshot and a rescue timer on the host, and the controller confirms it.
-A change that cuts the agent off from NATS is rolled back by the rescue, and its
+netplan does not make a change managed at once, and sysctl does not for a
+network key that can cut the host off. Such a write is a pending change, with a
+snapshot and a rescue timer on the host, and the controller confirms it. A
+change that cuts the agent off from NATS is rolled back by the rescue, and its
 job fails.
 
 [Pending changes](pending-changes.md) has the steps. `netplan try` reverts the
