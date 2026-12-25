@@ -126,12 +126,16 @@ def published(eco, name, version):
         v = version if version.startswith("v") else "v" + version
         d = http_json(f"https://proxy.golang.org/{go_escape(name)}/@v/{v}.info")
         return d and d.get("Time")
+    if eco == "PyPI":
+        d = http_json(f"https://pypi.org/pypi/{urllib.parse.quote(name)}/{urllib.parse.quote(version)}/json")
+        times = [u["upload_time_iso_8601"] for u in (d or {}).get("urls", [])]
+        return min(times) if times else None
     d = http_json("https://registry.npmjs.org/" + urllib.parse.quote(name, safe="@"))
     return d and d.get("time", {}).get(version)
 
 
 def first_published(eco, name):
-    system = {"Go": "go", "npm": "npm"}[eco]
+    system = {"Go": "go", "npm": "npm", "PyPI": "pypi"}[eco]
     d = http_json(f"https://api.deps.dev/v3/systems/{system}/packages/" + urllib.parse.quote(name, safe=""))
     times = [v["publishedAt"] for v in (d or {}).get("versions", []) if v.get("publishedAt")]
     return min(times) if times else None
@@ -159,6 +163,7 @@ ALLOWED = {
     "bun": re.compile(r"(^|/)(package\.json|bun\.lock)$"),
     "npm_and_yarn": re.compile(r"(^|/)(package\.json|package-lock\.json)$"),
     "docker": re.compile(r"(^|/)Dockerfile[^/]*$"),
+    "uv": re.compile(r"(^|/)(pyproject\.toml|uv\.lock)$"),
 }
 RISKY = [
     (re.compile(r"^\.github/(workflows|actions)/"), "runs in CI with the repository's token"),

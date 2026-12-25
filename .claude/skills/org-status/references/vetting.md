@@ -78,6 +78,7 @@ gh pr view "$n" --repo "$repo" --json files -q '.files[].path'
 | `dependabot/go_modules/...` | `go.mod` and `go.sum`, at the root or under `examples/` |
 | `dependabot/github_actions/...` | `.github/workflows/*.yml`, `uses:` lines only |
 | `dependabot/bun/...`, `dependabot/npm_and_yarn/...` | `package.json` and its lockfile, in the directory the entry names |
+| `dependabot/uv/...` | `pyproject.toml` and `uv.lock`, in the directory the entry names |
 
 **STOP** for any other path on a Dependabot branch. For a workflow bump, read
 the
@@ -168,6 +169,12 @@ comm -13 <("$s/deps.sh" . "$base" | awk '$1=="npm"{print $2}' | sort -u) \
 Fetching a ref runs nothing, so this is safe before a verdict. Check each new
 name the way step 4 checks a module, with deps.dev's npm endpoint
 (`/v3/systems/npm/packages/<name>`).
+
+### PyPI
+
+A pull request that touches `uv.lock` gets the same questions as npm.
+`deps.sh` prints its packages as `PyPI`, so use `$1=="PyPI"` in the snippet,
+and deps.dev's `/v3/systems/pypi/packages/<name>`.
 
 ## Step 5: the release itself
 

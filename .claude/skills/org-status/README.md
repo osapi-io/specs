@@ -97,7 +97,7 @@ cause before you queue anything.
 | [references/quality.md](references/quality.md) | Default-branch checks, Go version drift, named workflows, release state |
 | [references/vetting.md](references/vetting.md) | Supply-chain checks on a pull request: impersonation, stray files, typosquats, release age, known-malicious versions |
 | [references/audit.md](references/audit.md) | Signs of compromise across the org, and the defences that should be in place |
-| [scripts/deps.sh](scripts/deps.sh) | Every locked dependency of a repository, from `go.sum`, `bun.lock` and `package-lock.json` |
+| [scripts/deps.sh](scripts/deps.sh) | Every locked dependency of a repository, from `go.sum`, `bun.lock`, `package-lock.json` and `uv.lock` |
 | [scripts/osv-malicious.sh](scripts/osv-malicious.sh) | Asks OSV about a dependency list and flags malicious or hijacked versions |
 | [scripts/resembles.py](scripts/resembles.py) | Flags module paths that resemble one already depended on |
 | [references/merging.md](references/merging.md) | Merge order, Dependabot rebases, waiting on checks, why a rebase cannot fix a red bump |
