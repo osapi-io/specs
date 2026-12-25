@@ -57,7 +57,7 @@ fetch:
     base="https://raw.githubusercontent.com/osapi-io/osapi-justfiles/$sha"
     mkdir -p .just/remote
     for module in go md just; do
-        curl -sSfL "$base/$module/$module.just" -o ".just/remote/$module.just"
+        curl -sSfL --retry 3 --retry-all-errors "$base/$module/$module.just" -o ".just/remote/$module.just"
     done
     echo "$sha" > .just/remote/VERSION
     echo "osapi-justfiles $sha"
@@ -71,6 +71,13 @@ failed a plan job in gohai, and ran gohai's unit shards with no coverage check.
 `git ls-remote` asks the server and has no cache, and the URL of a commit never
 changes. The fix is
 [osapi-justfiles#108](https://github.com/osapi-io/osapi-justfiles/issues/108).
+
+`--retry 3 --retry-all-errors` gets a module again after each error. This
+includes a connection that the server resets, which `--retry` alone does not
+retry. Without it, one error failed the whole job. On 24 December 2026,
+`raw.githubusercontent.com` answered 503 to the `just fetch` of
+osapi-io/osapi-orchestrator#226. A real 404 then fails after approximately seven
+seconds.
 
 ```
 import? '.just/remote/go.just'
