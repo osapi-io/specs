@@ -1244,7 +1244,8 @@ use a typed string for it (osapi-io/osapi#1234).
 
 ## The checks of the design system
 
-Each rule of [the design system](#the-design-system) has a test in `bun test`:
+These rules of [the design system](#the-design-system) have a test in
+`bun test`:
 
 | Test                                  | Fails when                                                                       |
 | ------------------------------------- | -------------------------------------------------------------------------------- |
