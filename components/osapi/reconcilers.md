@@ -1253,16 +1253,15 @@ LoadCredential=api.key:/etc/ssl/osapi/api.key
 
 The drop-in of NATS is in `osapi-nats.service.d`, and loads `nats.crt` and
 `nats.key`. The drop-in of the controller also loads those of NATS when NATS is
-on its host. At the start of a unit, systemd copies each file to
-`/run/credentials/<unit>/`, and only the user of the unit can read the copy.
-Thus a key that only root can read works, and `osapi-nats` and
-`osapi-controller` need no access to the files on the host. `apply` writes a
-drop-in only when its content differs, and then runs `systemctl daemon-reload`.
+on its host. For each unit, systemd gives the user of the unit a copy of each
+file in `/run/credentials/<unit>/`
+([The order of the install](least-privilege.md#the-order-of-the-install)).
+`apply` writes a drop-in only when its content differs, and then runs
+`systemctl daemon-reload`.
 
-The install gets `--tls-credentials` with the servers, such as `api,nats`. It
-sets the TLS keys of each config to the copies, also in a config that the host
-has. A config that has each value stays byte for byte. With NATS on the host of
-the controller, the config of the controller is:
+`apply` gives the install `--tls-credentials` with the servers, such as
+`api,nats` ([The chain](install.md#the-chain)). With NATS on the host of the
+controller, the config of the controller is:
 
 ```yaml
 controller:
@@ -1279,11 +1278,10 @@ nats:
       key_file: /run/credentials/osapi-controller.service/nats.key
 ```
 
-The controller reads the keys of NATS to know which certificate NATS serves. It
-connects to NATS at the host of `url`, because the certificate names that host,
-and not `localhost`. The config of NATS has the same two keys, with the copies
-of `osapi-nats.service`. Each key is in the first config, before NATS starts.
-Thus no join pins a self-signed certificate.
+The controller reads the keys of NATS to know which certificate NATS serves. The
+config of NATS has the same two keys, with the copies of `osapi-nats.service`.
+Each key is in the first config, before NATS starts. Thus no join pins a
+self-signed certificate.
 
 The spec gets the keys of the API in the `config` of the controller, because the
 reconciler writes that config from the spec. The keys of NATS stay in the files

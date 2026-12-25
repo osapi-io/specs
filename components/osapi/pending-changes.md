@@ -522,10 +522,11 @@ keeps osapi in contact with the host, and does not limit root.
 
 A pending write has the audit entry of its request, as each write of sysctl has.
 Its spans are those of each write, `behavior.sysctl.<method>` and its children,
-with `exec systemctl` for the start of the unit. The store adds `pending.begin`,
-with `osapi.pending.behavior` set to `sysctl`, and `pending.rescue` when the
-rescue runs. The confirm, the rollback and `osapi agent rescue` have the entries
-and the spans of [Audit and spans](#audit-and-spans).
+with `privileged.call`, whose `process.executable.name` is `systemctl`, for the
+start of the unit. The store adds `pending.begin`, with `osapi.pending.behavior`
+set to `sysctl`, and `pending.rescue` when the rescue runs. The confirm, the
+rollback and `osapi agent rescue` have the entries and the spans of
+[Audit and spans](#audit-and-spans).
 
 ## What this page does not cover
 
