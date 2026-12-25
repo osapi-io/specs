@@ -112,38 +112,35 @@ the value to its handler. It queues nothing, so it seals nothing.
 
 ## How a value gets to the agent
 
-Built in osapi-io/osapi#1247.
+Built in osapi-io/osapi#1247 and osapi-io/osapi#2171.
 [Job system](job-system.md#a-secret-in-the-definition-is-sealed) has the job
 key, the seal to each agent, and the open in the dispatch. The data has a sealed
 value as the string `sealed:<base64>`, not as an object, so a `secret.Value`
-field reads it with no new code. The operation has `sealed_from`, the public key
-of a new P-256 key for the job, because the controller has no encryption key of
-its own.
+field reads it with no new code.
 
-Not built (osapi-io/osapi#2171): the job client seals the job key to each agent
-with HPKE (`crypto/hpke`): the KEM MLKEM768-P256, HKDF-SHA256 and the
-export-only AEAD. `hpke.NewSender` gets the info `osapi-seal-v2`.
-`Sender.Export` gets the job ID as its exporter context, and gives 32 bytes. The
-agent does the same with `hpke.NewRecipient` and `Recipient.Export`. AES-256-GCM
-with a random nonce encrypts the job key with the 32 bytes, as the seal does
-now. This works in only mode with each module. The HPKE AEAD selects its own GCM
-nonce, which only mode with the module v1.0.0 refuses. The values stay under the
-job key. The KEM uses P-256, not X25519, because FIPS 140-3 approves P-256.
+The job client seals the job key to each agent with HPKE (`crypto/hpke`): the
+KEM MLKEM768-P256, HKDF-SHA256 and the export-only AEAD. `hpke.NewSender` gets
+the info `osapi-seal-v2`. `Sender.Export` gets the job ID as its exporter
+context, and gives 32 bytes. The agent does the same with `hpke.NewRecipient`
+and `Recipient.Export`. AES-256-GCM with a random nonce encrypts the job key
+with the 32 bytes. This works in only mode with each module. The HPKE AEAD
+selects its own GCM nonce, which only mode with the module v1.0.0 refuses. The
+values stay under the job key. The KEM uses P-256, not X25519, because FIPS
+140-3 approves P-256.
 
 The job client seals to each agent in the suite of the public key of that agent
 ([The suite](crypto.md#the-suite)). Each sealed key starts with the suite ID,
-then its own encapsulation, in place of `sealed_from`. Thus a sealed key for one
-agent is 1,214 bytes, not 60. A sealed value is `sealed:`, then base64url of the
-suite ID, the nonce and the ciphertext. A reader refuses an ID that it does not
-know, with an error that names the ID. `seal.One` also seals the NATS password
-of a join to the agent (`internal/controller/admission/join_nats.go`). Thus
-`JoinNATS` loses `password_from`, as the operation loses `sealed_from`.
+then its own encapsulation. Thus a sealed key for one agent is 1,214 bytes. A
+sealed value is `sealed:`, then base64url of the suite ID, the nonce and the
+ciphertext. A reader refuses an ID that it does not know, with an error that
+names the ID. `seal.One` also seals the NATS password of a join to the agent
+(`internal/controller/admission/join_nats.go`).
 
 A sealed key is base64url in `sealed_keys`, and the envelope encodes the payload
-as base64 again. Thus a job with a secret for more than about 450 agents (6,600
-now) is larger than the 1 MiB maximum payload of NATS. The job client refuses it
-before it publishes, with an error that gives the number of agents. The seal
-writes no audit entry, and runs in the `job.publish` span, as now.
+as base64 again. Thus a job with a secret for more than about 450 agents is
+larger than the 1 MiB maximum payload of NATS. The job client refuses it before
+it publishes, with an error that gives the number of agents. The seal writes no
+audit entry, and runs in the `job.publish` span.
 
 ## Secrets in a chain
 
@@ -165,7 +162,7 @@ Not built:
 
 The agent knows nothing about vaults or references. It knows three things:
 
-- **Its P-256 key.** Built.
+- **Its encryption key.** Built.
   [Agent identity](agent-identity.md#the-encryption-key) has it. A rotation of
   the agent's key seals nothing again, because the controller seals at dispatch,
   not at storage.
@@ -305,8 +302,9 @@ Each part is an issue in osapi, in this order:
 06. Built: `secret://` references in the config, resolved at startup and by the
     commands that read them
     ([Configuration](configuration.md#a-secret-can-be-a-reference-to-a-vault)).
-07. The agent's encryption key at enrollment, P-256 since osapi-io/osapi#1382.
-    Built: [Agent identity](agent-identity.md#the-encryption-key).
+07. Built: the agent's encryption key at enrollment, MLKEM768-P256 since
+    osapi-io/osapi#2171
+    ([Agent identity](agent-identity.md#the-encryption-key)).
 08. Built: sealed values in the job, opened by the dispatch of the agent, with
     the docker `env` fields as the first users.
 09. Built: the reference picker of the UI, and the rule in the skill
@@ -316,7 +314,7 @@ Each part is an issue in osapi, in this order:
 11. The vault types of extensions, after osapi #1064.
 12. Built: the default vault `default`, whose key the controller makes at its
     first start ([Vaults](vaults.md#the-config)), osapi-io/osapi#1308.
-13. The seal with HPKE and MLKEM768-P256, and the hybrid signatures:
+13. Built: the seal with HPKE and MLKEM768-P256, and the hybrid signatures,
     osapi-io/osapi#2171 ([Post-quantum keys](crypto.md#post-quantum-keys)).
 14. In FIPS 140-3 only mode, a validator refuses the JetStream key:
     osapi-io/osapi#1549.

@@ -1202,7 +1202,7 @@ read the public files and not the private ones:
 | `/var/lib/osapi`                            | `root:root`         | 0755 | the parent of `StateDirectory=`: the agent cannot rename what is in it    |
 | `/var/lib/osapi/agent`                      | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
 | `/var/lib/osapi/agent/pki`                  | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
-| `agent.key`, `agent.ekey`                   | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
+| `agent.skey`, `agent.kkey`                  | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
 | `agent.pub`, `agent.epub`, each certificate | `osapi:osapi-admin` | 0640 | public files: the admin reads them through `osapi-admin`                  |
 
 The install makes `/var/lib/osapi/agent/pki` with mode 2750 and the group
@@ -1232,11 +1232,10 @@ Thus the admin sees that the private key is there (osapi#1986).
 The fingerprint of the agent covers its signing key and the public part of its
 encryption key, as its admission does. The agent writes `agent.epub`, the public
 part alone, with mode 0640, at each start. The command reads the public parts
-from `agent.pub` and `agent.epub`, not from `agent.ekey`, which holds the
-private key too (`internal/cli/commands/pkikey/methods.go`, `readEKey`). The
-admin then sees the same fingerprint as the admission, without the private
-files. When `agent.epub` is not there, the row says that the agent writes it at
-its start.
+from `agent.pub` and `agent.epub`, not from `agent.kkey`, the private key
+(`internal/cli/commands/pkikey/methods.go`, `readEKey`). The admin then sees the
+same fingerprint as the admission, without the private files. When `agent.epub`
+is not there, the row says that the agent writes it at its start.
 
 The default key directory of the agent is `/var/lib/osapi/agent/pki`, as
 [Agent identity](agent-identity.md) says. The agent only reads `/etc/osapi`.
