@@ -95,16 +95,18 @@ config directory of the behavior to
 systemd that it is ready. Root owns that directory with mode 0700. The rescue
 accepts only the files that the behavior declares:
 
-| Behavior                    | Config directory                         | Files                  |
-| --------------------------- | ---------------------------------------- | ---------------------- |
-| netconfig on netplan        | `/etc/netplan`                           | `osapi-*.yaml`         |
-| netconfig on NetworkManager | `/etc/NetworkManager/system-connections` | `osapi-*.nmconnection` |
-| sysctl                      | `/etc/sysctl.d`                          | `osapi-*.conf`         |
+| Behavior                    | Config directory                                   | Files                  |
+| --------------------------- | -------------------------------------------------- | ---------------------- |
+| netconfig on netplan        | `/etc/netplan`                                     | `osapi-*.yaml`         |
+| netconfig on NetworkManager | `/etc/NetworkManager/system-connections`           | `osapi-*.nmconnection` |
+| sysctl                      | `behaviors.sysctl.dir`, `/etc/sysctl.d` by default | `osapi-*.conf`         |
 
 The rescue puts each file back from that copy, or removes a file that the copy
-does not have. It refuses a link and a file that is not a regular file. A file
-of netconfig gets mode 0600, because it can hold a secret. A conf file of sysctl
-gets at most mode 0644, because the agent reads it.
+does not have. `osapi agent rescue` reads `behaviors.sysctl.dir` from the config
+of the agent, the directory that the write used. It refuses a link and a file
+that is not a regular file. A file of netconfig gets mode 0600, because it can
+hold a secret. A conf file of sysctl gets at most mode 0644, because the agent
+reads it.
 
 A conf file that the rescue removes does not change the kernel. Thus, for
 sysctl, root also reads the value that the kernel has of each key of the change
@@ -298,7 +300,7 @@ when the path is clean:
 
 - it has no `..`
 - it is directly in the config directory of the behavior (`/etc/netplan` for
-  netplan, `/etc/sysctl.d` for sysctl)
+  netplan, `behaviors.sysctl.dir` for sysctl)
 - it is a regular file or absent
 
 It does not follow a link. It looks at the config directory, at the path and at
@@ -494,8 +496,8 @@ A pending write of sysctl has the steps of a netplan write, with no check unit:
    ([A path that has a pending change](#a-path-that-has-a-pending-change)).
 2. It writes the snapshot with the conf file, and starts `osapi-rescue@<job>`.
    Before the unit is ready, root copies the conf files of osapi in
-   `/etc/sysctl.d`. Root also keeps the value that the kernel has of the key
-   ([The snapshot](#the-snapshot)).
+   `behaviors.sysctl.dir`. Root also keeps the value that the kernel has of the
+   key ([The snapshot](#the-snapshot)).
 3. It writes the conf file through `managedfile`. Then it sets the key with the
    `apply` step of sysctl, `sysctl -e -w <key>=<value>`.
 4. The job writes the result `pending`, with the time of the rescue. The
