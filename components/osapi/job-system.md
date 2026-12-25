@@ -72,15 +72,15 @@ data before it stores the definition (`request` in `internal/job/client`,
    does not open. The data has each value as the string `sealed:<base64>`, in
    the field of the value. Thus the data has the same shape, and `secret.Value`
    reads it as a string.
-2. It makes a new P-256 key for the job. It seals the job key to the P-256 key
-   of each agent that the target can reach. The key-encryption key is
-   HKDF-SHA256 of the ECDH secret, and AES-256-GCM encrypts the job key with it.
+2. It seals the job key to the public key of each agent that the target can
+   reach. The seal is HPKE in the suite of that key
+   ([How a value gets to the agent](secrets.md#how-a-value-gets-to-the-agent)).
    `job.Recipients` gives the agents: each agent that takes jobs for `_all`,
    `_any` or a label, and the agent of one host. The admission store gives the
-   P-256 key of each agent. An agent with no key gets no sealed key.
-3. The operation has `sealed_keys`, a map from machine ID to the sealed job key,
-   and `sealed_from`, the public P-256 key that sealed them. The signed envelope
-   covers them, so an agent knows that the controller sealed the job.
+   public key of each agent. An agent with no key gets no sealed key.
+3. The operation has `sealed_keys`, a map from machine ID to the sealed job key.
+   The signed envelope covers it, so an agent knows that the controller sealed
+   the job.
 
 The job key is the only part that has one copy for each agent. Thus a large
 value goes in the job one time, also to `_all`. JetStream, the job KV and the

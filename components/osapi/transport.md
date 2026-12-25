@@ -655,10 +655,10 @@ docs gives the rotation.
 ## Nothing on the bus is trusted because it arrived
 
 A job and a response both go as a `SignedEnvelope`, in `internal/job/types.go`.
-The envelope has an Ed25519 signature over the payload. An agent verifies it
-before it acts. The controller verifies it before it records the result.
-osapi-io/osapi#2171 adds an ML-DSA-65 signature, and the ID of the suite in
-front of the two. A verifier needs both ([The suite](crypto.md#the-suite)).
+The envelope has a signature over the payload: the ID of the suite, then an
+Ed25519 signature and an ML-DSA-65 signature. A verifier needs both
+([The suite](crypto.md#the-suite)). An agent verifies the envelope before it
+acts. The controller verifies it before it records the result.
 
 Publish access to NATS puts a message on a subject. It does not make the message
 run. Thus [agent identity](agent-identity.md) can say that only enrollment

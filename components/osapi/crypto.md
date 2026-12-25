@@ -173,9 +173,9 @@ One table selects each algorithm: the suites in `internal/pki/suite.go`. A row
 of the table is a suite. It has a one-byte ID, a name, and the algorithm of each
 key:
 
-| ID  | Name     | Signs                 | Seals                                | Certificate | NATS key |
-| --- | -------- | --------------------- | ------------------------------------ | ----------- | -------- |
-| 1   | `hybrid` | Ed25519 and ML-DSA-65 | HPKE MLKEM768-P256, then AES-256-GCM | ECDSA P-256 | Ed25519  |
+| ID  | Name     | Signs                 | Seals                                | NATS key |
+| --- | -------- | --------------------- | ------------------------------------ | -------- |
+| 1   | `hybrid` | Ed25519 and ML-DSA-65 | HPKE MLKEM768-P256, then AES-256-GCM | Ed25519  |
 
 The setting `crypto.suite` names the suite of each key that a process makes: at
 its first start, and at each rotation. Its default is `hybrid`. A validator
@@ -189,12 +189,13 @@ seals takes its algorithms from the table:
   in `Follower.Take`. It refuses a key with an unknown suite ID, or with the
   wrong size for its suite (`ErrKey`).
 
-The columns Certificate and NATS key name an algorithm only for the report.
-`internal/config/selfsigned.go` makes an ECDSA P-256 key. The nkeys of
+The column NATS key names an algorithm only for the report. The nkeys of
 `internal/natsauth` and `internal/natsjwt` are Ed25519
 ([What stays classic](#what-stays-classic)). `internal/cryptoreport/uses.go`
-reads the name of each algorithm from the table. Thus the report and the code
-that signs or seals cannot disagree.
+reads the names of the seal and of the NATS key from the table. Thus the report
+and the code that seals cannot disagree. A certificate is not in the table.
+`internal/config/selfsigned.go` makes an ECDSA P-256 key, and the report reads
+the algorithms of each certificate that osapi serves.
 
 Each public key, signature, sealed key and sealed value of osapi starts with the
 ID of its suite. A reader reads the ID first, and uses the algorithms of its
