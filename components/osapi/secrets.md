@@ -137,10 +137,10 @@ names the ID. `seal.One` also seals the NATS password of a join to the agent
 (`internal/controller/admission/join_nats.go`).
 
 A sealed key is base64url in `sealed_keys`, and the envelope encodes the payload
-as base64 again. Thus a job with a secret for more than about 450 agents (6,600
-now) is larger than the 1 MiB maximum payload of NATS. The job client refuses it
-before it publishes, with an error that gives the number of agents. The seal
-writes no audit entry, and runs in the `job.publish` span, as now.
+as base64 again. Thus a job with a secret for more than about 450 agents is
+larger than the 1 MiB maximum payload of NATS. The job client refuses it before
+it publishes, with an error that gives the number of agents. The seal writes no
+audit entry, and runs in the `job.publish` span.
 
 ## Secrets in a chain
 
@@ -162,7 +162,7 @@ Not built:
 
 The agent knows nothing about vaults or references. It knows three things:
 
-- **Its P-256 key.** Built.
+- **Its encryption key.** Built.
   [Agent identity](agent-identity.md#the-encryption-key) has it. A rotation of
   the agent's key seals nothing again, because the controller seals at dispatch,
   not at storage.
@@ -302,8 +302,9 @@ Each part is an issue in osapi, in this order:
 06. Built: `secret://` references in the config, resolved at startup and by the
     commands that read them
     ([Configuration](configuration.md#a-secret-can-be-a-reference-to-a-vault)).
-07. The agent's encryption key at enrollment, P-256 since osapi-io/osapi#1382.
-    Built: [Agent identity](agent-identity.md#the-encryption-key).
+07. Built: the agent's encryption key at enrollment, MLKEM768-P256 since
+    osapi-io/osapi#2171
+    ([Agent identity](agent-identity.md#the-encryption-key)).
 08. Built: sealed values in the job, opened by the dispatch of the agent, with
     the docker `env` fields as the first users.
 09. Built: the reference picker of the UI, and the rule in the skill

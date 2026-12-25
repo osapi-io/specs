@@ -192,10 +192,10 @@ seals takes its algorithms from the table:
 The column NATS key names an algorithm only for the report. The nkeys of
 `internal/natsauth` and `internal/natsjwt` are Ed25519
 ([What stays classic](#what-stays-classic)). `internal/cryptoreport/uses.go`
-reads the names of the seal and of the NATS key from the table. Thus the report
-and the code that seals cannot disagree. A certificate is not in the table.
-`internal/config/selfsigned.go` makes an ECDSA P-256 key, and the report reads
-the algorithms of each certificate that osapi serves.
+reads the names of the signature, the seal and the NATS key from the table. Thus
+the report and the code that signs or seals cannot disagree. A certificate is
+not in the table. `internal/config/selfsigned.go` makes an ECDSA P-256 key, and
+the report reads the algorithms of each certificate that osapi serves.
 
 Each public key, signature, sealed key and sealed value of osapi starts with the
 ID of its suite. A reader reads the ID first, and uses the algorithms of its
@@ -319,7 +319,7 @@ Thus the change needs no new format, no empty queue and no new admission:
 | Change                                             | Row                                   | Rotation                                                                  |
 | -------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------- |
 | Pure ML-KEM or pure ML-DSA                         | `hpke.MLKEM768()`, or ML-DSA-65 alone | `osapi pki key rotate --name agent` on each host, and `--name controller` |
-| ML-DSA certificates, when `crypto/x509` makes them | an ML-DSA-65 certificate key          | `osapi pki cert rotate --name api` and `--name nats`                      |
+| ML-DSA certificates, when `crypto/x509` makes them | none: `internal/config/selfsigned.go` | `osapi pki cert rotate --name api` and `--name nats`                      |
 | Post-quantum nkeys, when NATS has them             | the new nkey                          | `osapi nats auth operator update`                                         |
 
 The operator update keeps each nkey of the suite, as it does now. It makes a new
