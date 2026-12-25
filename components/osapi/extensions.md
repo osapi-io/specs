@@ -1,12 +1,43 @@
 # Extensions
 
+This page is a design. osapi-io/osapi#1064 tracks it. When a part is built, its
+text moves to the page of its subject, and this page loses it.
+
 An extension is Go code from outside osapi that a custom osapi binary compiles
-in. The first kind is a [gohai extension](../gohai/README.md#extensions), a
-collector whose fact the agent keeps next to its built-in facts. Go cannot load
-code into a binary that runs. Thus the owner decided on 20 December 2026 that
-osapi compiles extensions in, as `gohai xbuild` and `xcaddy` do. The extensions
-of behaviors and endpoints (osapi-io/osapi#1064) will use the same
-`osapi xbuild` later, and this page does not design them.
+in. It is one part with its own name. The part is a behavior, an endpoint group
+or a [gohai extension](../gohai/README.md#extensions). A gohai extension is a
+collector whose fact the agent keeps next to its built-in facts. One gohai
+extension is one collector in the same way. A module can hold more than one
+extension. Each part has what a built-in part has. That is a route, a command, a
+permission, an API spec, a page in the docs and an SDK method. It is also audit
+entries, spans, and a place in the UI.
+
+A team that wants its behavior in osapi itself sends a pull request. The
+behavior is then a built-in. An extension is for a behavior that stays with the
+team.
+
+Go cannot load code into a binary that runs. Go's `plugin` package needs the
+same toolchain and dependency versions as the host binary. Thus osapi compiles
+extensions in, as `gohai xbuild` and `xcaddy` do. The owner decided this on 11
+and 20 December 2026. Go modules are the registry, and `go.sum` and the checksum
+database are the trust.
+
+## How gohai does it
+
+osapi does the same things as gohai, in the same way:
+
+- An extension is a plain Go module. It calls `collector.New[T]` and
+  `gohai.Register` in `init`. Its name is `<vendor>.<name>`, with one dot. A
+  built-in name has no dot, so the two cannot clash.
+- `gohai xbuild --with <module>` writes a `main` package that imports each
+  extension, and builds it.
+- `gohai extension list|get|spec get|validate --json` reads the extensions that
+  the binary has. A skill reads them there, not from the source.
+- An extension module pins gohai with a `tool` directive, and runs
+  `go tool gohai`. Its CI runs `go tool gohai skill install --check`.
+
+[The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
+has the rules that the two binaries keep.
 
 ## osapi xbuild
 
@@ -16,20 +47,20 @@ GOOS=linux GOARCH=arm64 osapi xbuild --with github.com/acme/gohai-raid=../gohai-
   -o ./dist/osapi-linux-arm64
 ```
 
-`--with` has the forms of `gohai xbuild`: `<package>` and `<package>@<version>`
-from the module proxy, or `<package>=<dir>` from a directory that is not
-published. For a private module, set `GOPRIVATE`, such as
-`GOPRIVATE=github.com/acme/*`. The go command then gets the module from git,
-with the credentials of git, and not through the proxy or the checksum database.
+`--with` takes an osapi extension and a gohai extension in the same way. It has
+the forms of `gohai xbuild`: `<package>` and `<package>@<version>` from the
+module proxy, or `<package>=<dir>` from a directory that is not published. For a
+private module, set `GOPRIVATE`, such as `GOPRIVATE=github.com/acme/*`. The go
+command then gets the module from git, with the credentials of git, and not
+through the proxy or the checksum database.
 
 xbuild writes a `main.go` that runs the `main` of osapi, and an `extensions.go`
-that blank-imports each package, whose `init` calls `gohai.Register`. It writes
-a `go.mod` for the module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and
+that blank-imports each package, whose `init` registers its part. It writes a
+`go.mod` for the module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and
 `go build` with the `go` command on `PATH`. The runner that osapi gives the
-builder sets `CGO_ENABLED=0`, as for a release, because the builder of gohai
-sets no environment. `GOOS`, `GOARCH` and `GOFIPS140` of the environment select
-the platform and the FIPS build. The output is one binary on this computer.
-`--dir` keeps the source of a build that failed.
+builder sets the flags of a release: `CGO_ENABLED=0`, `GOFIPS140` and the
+version. `GOOS` and `GOARCH` of the environment select the platform. `--dir`
+keeps the source of a build that failed.
 
 The binary builds from the version of the osapi that runs xbuild. Its gohai is
 the newest that osapi or an extension requires. The command refuses with no
@@ -37,22 +68,119 @@ the newest that osapi or an extension requires. The command refuses with no
 osapi, whose version `go get` cannot fetch, and says to give
 `--with github.com/osapi-io/osapi=<dir>` for a checkout.
 
+xbuild runs the generators of osapi on each osapi extension into a copy, and
+refuses an extension whose committed generated files are different. The author
+runs the generators in the extension module
+([What an author writes](#what-an-author-writes)).
+
 The module of osapi does not have the build of the UI, because `ui/dist/` is not
-in git. Thus the controller of a build from the proxy shows the page that says
-that it has no UI. For the host of the controller, run `just react-build` in a
-checkout, and give it as `--with github.com/osapi-io/osapi=<dir>`. The command
-prints the path, the SHA-256, each `--with`, and whether the binary has the UI.
-`--json` prints the same as an object.
+in git. Thus each release of osapi publishes the built UI as an asset, in its
+checksum file. Then xbuild downloads the asset of its own version, checks it
+against that file, and embeds it. The command prints the path, the SHA-256, each
+`--with`, and whether the binary has the UI. `--json` prints the same as an
+object.
 
 ### The builder is gohai's
 
 The builder is the public package `pkg/gohai/xbuild` of gohai. Its options
 include the module of the program and its `main.go`. osapi uses it from a
-release of gohai. The author of an extension tests it with `gohai xbuild`, then
-gives the same `--with` to `osapi xbuild`. One builder gives the two commands
-the same forms, the same refusals and the same rule for a `replace`. A copy in
-osapi would become different. The cost is a public package of gohai that builds
-binaries and reads no fact.
+release of gohai. The author of a gohai extension tests it with `gohai xbuild`,
+then gives the same `--with` to `osapi xbuild`. One builder gives the two
+commands the same forms, the same refusals and the same rule for a `replace`. A
+copy in osapi would become different. The cost is a public package of gohai that
+builds binaries and reads no fact.
+
+## The public packages
+
+Go refuses an import of `internal/` from a different module. An osapi extension
+imports the DSL, and its generated code imports what the generated code of a
+built-in imports. Thus each of these packages moves from `internal/` to `pkg/`,
+whole, with no wrapper (osapi-io/osapi#1319):
+
+- the behavior DSL, the chain DSL and the endpoint DSL
+- the host API of a provider, and the test kits with the fake host
+- the packages that generated code imports: the dispatch, the route server, the
+  command and reference packages of the CLI, and the job types
+- areas, the validation rules, patterns, `secret.Value` and the vault interface
+- the rescue, the privileged calls, `atomicfile` and `initsys`
+- the settings, the DSL and guide registries, and the permission declarations
+- the built-in behaviors, so that an extension behavior can require one, such as
+  `managedfile`, with the typed `Requires` and `Call` of a built-in chain
+
+A package that no extension and no generated code imports stays in `internal/`.
+The packages keep their names, as the package rules of the
+[constitution](../../CONSTITUTION.md#a-go-package-is-one-thing) say.
+
+The public packages are not stable until the initial version of osapi is
+complete. Each release of osapi can break an extension until then. After that,
+the extension packages are the first part that the rule of backward
+compatibility covers. The owner decided this on 25 December 2026.
+
+## What an author writes
+
+- A name `<vendor>.<name>`, as gohai does. Each name that a name makes keeps the
+  vendor: the route, the command, the permission, the area and the Go names.
+- A behavior or an endpoint group, with the same DSL as a built-in. A behavior
+  can be a chain of built-in behaviors. `Register` runs in `init`. Two
+  registrations of one name stop the process at its start, with an error that
+  names the two packages. A built-in has the same check.
+- The privileges of each method, as a built-in declares them. A missing
+  declaration fails validation.
+- The tests, with the test kit: `Check(t, …)` fails the test with each problem,
+  and `Problems(…)` returns them. The built-in test kit gets the same names.
+
+The extension module runs the generators of osapi with
+`go tool osapi extension generate`, and commits what they write. Its CI fails
+when the generated files are stale, as the CI of osapi does for a built-in. Thus
+the author runs the generated tests before a build.
+
+## The commands
+
+`osapi extension` has the verbs of `gohai extension`. Each command takes
+`--json`.
+
+| Command                                                                              | Does                                                                                              |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
+| `osapi extension list`                                                               | Each extension that the binary has: the osapi parts and the gohai collectors, each with its kind  |
+| `osapi extension get --name <name>`                                                  | One extension: its kind, its module and version, its privileges                                   |
+| `osapi extension spec get`                                                           | The rules of an extension, from one declaration                                                   |
+| `osapi extension validate`                                                           | Checks each extension in the binary against those rules                                           |
+| `osapi extension generate`                                                           | Runs the generators of osapi in the extension module                                              |
+| `osapi xbuild --with <module>`                                                       | Builds an osapi binary with each module                                                           |
+
+`osapi agent extension` mounts the commands of gohai from
+`cmd.NewExtensionCommand`, as `osapi agent collector` does: `list`, `get`,
+`spec get`, `validate` and `create`. They show and check the gohai extensions of
+the binary that runs them, and read the persistent `--json` of osapi.
+
+`osapi version` names each extension, its kind, its module and its version, in
+the table and in `extensions` of `--json`, as `gohai version` does.
+
+## What a part gets
+
+| Part                             | How                                                                                                                                                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Route, command, permission, area | The generated code of the extension, registered in `init`                                                                                                                                                                    |
+| API spec                         | The controller joins the fragment of each registered group at its start, so the served spec has the extension                                                                                                                |
+| Docs                             | `osapi extension get` and `spec get`, and the generated pages of the module                                                                                                                                                  |
+| SDK                              | A typed client in the extension module, generated on the transport of `pkg/sdk/client`                                                                                                                                       |
+| UI                               | The catalog describes each behavior, endpoint group and collector. The UI shows a behavior as it shows a built-in, an endpoint group on one generic page from its spec, and the fact of a collector on the page of the agent |
+| Audit and spans                  | From the DSL, as for a built-in                                                                                                                                                                                              |
+| SELinux and AppArmor policy      | `osapi install` makes the policy from each behavior and collector in the binary, so an extension needs nothing more                                                                                                          |
+
+## What an endpoint group uses
+
+A built-in endpoint group gets its dependencies from the controller. An
+extension group runs with the credentials of the controller. Thus it gets a
+fixed public set, through public interfaces, and nothing more:
+
+- the job client
+- a KV bucket of its own
+- the audit writer
+- tracing
+
+An extension group gets no connection to NATS and no access to the PKI.
 
 ## The fact in the agent
 
@@ -88,25 +216,23 @@ its start with that error. The agent runs gohai as the user `osapi`
 
 ## What each client shows
 
-The fact is plain JSON under its name. osapi does not know its type, so no
-client has a typed screen for it. The text of the CLI and the UI do not show it.
-These clients show it as JSON:
+The fact is JSON under its name. The catalog gives the fields of each gohai
+extension, from its fact type, as `gohai extension get` does. The clients show
+it in these places:
 
 | Client    | What it shows                                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------------------------- |
 | API       | `facts` of `GET /api/agent/{hostname}`, an object with each name                                                    |
 | SDK       | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.     |
 | CLI       | `facts` in `osapi client agent get --json`                                                                          |
+| UI        | The page of the agent, with the fields that the catalog gives                                                       |
 | Reference | `@fact.custom.acme.raid` gives the fact as compact JSON. A template reads `index .Facts.facts "acme.raid" "disks"`. |
-
-`osapi agent extension` mounts the commands of gohai from
-`cmd.NewExtensionCommand`, as `osapi agent collector` does: `list`, `get`,
-`spec get`, `validate` and `init`. They show and check the extensions of the
-binary that runs them.
 
 ## Put the build on the hosts
 
-`binaries` of the cluster file names the build for each platform of the hosts:
+Each host of a fleet runs the same extended binary. `osapi xbuild` builds the
+binary for each platform of the fleet. `binaries` of the cluster file names the
+build for each platform of the hosts:
 
 ```yaml
 binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-linux-arm64 }
@@ -114,42 +240,48 @@ binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-lin
 
 [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) copies the path of
 each platform to its hosts, also for the platform of this computer. It uploads
-the binary for the upgrades of the reconciler. For a platform with no path,
-`apply` uses the binary that runs it on the platform of this computer. On each
-other platform, it uses the release of its version, which has no extension.
-`apply` checks no attestation of a path, and only the release workflow signs a
-binary
+the binary for the upgrades of the reconciler. When the binary that runs `apply`
+has extensions, `apply` refuses a platform of the hosts with no path, and does
+not download a release. Its error names `binaries`. `apply` checks no
+attestation of a path, and only the release workflow signs a binary
 ([The check of osapi cluster apply](install.md#the-check-of-osapi-cluster-apply)).
 Thus the row of a custom build says `not a verified release`.
 
-Three checks change for a custom build:
+Four checks change for a custom build:
 
 - It reports the version of the osapi module in its build info, as
-  `gohai xbuild` finds its own gohai version. Without this, it reports `devel`,
-  which is no release.
+  `gohai xbuild` finds its own gohai version. It also reports the extensions of
+  `osapi version`. Without this, it reports `devel`, which is no release.
 - A build from a directory has no release version. Its build info gives `v0.0.0`
   and a `Replace` for the osapi module, so it reports `devel`. When the binary
   that runs `apply` has no release version, `apply` refuses a platform of the
-  hosts with no path. Its error names `binaries`.
+  hosts with no path.
 - The rule `install_object` refuses an object whose main package is not osapi
   ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)). It also
   accepts the main package `osapi.invalid/xbuild`, when the build info has the
   module `github.com/osapi-io/osapi`.
+- Each agent reports its extensions in its heartbeat. The controller sends a job
+  of an extension only to an agent that has it. For a target with no such agent,
+  it refuses the job with an error that names the extension.
 
 ## The trust
 
-The code of an extension runs in the agent process, as the user `osapi`. It has
-the NATS credentials and the capabilities of the agent, so it can read and send
-what the agent can. The root broker does not run it. The trust is that of each
-Go dependency. The person who builds the binary selects it, and `go.sum` and the
-checksum database find a changed public module. For a module of `GOPRIVATE`, the
-trust is in the git server.
+The code of an extension runs in the process that has it, as the user of that
+process. A behavior or a gohai extension runs in the agent, as the user `osapi`.
+It has the NATS credentials and the capabilities of the agent, so it can read
+and send what the agent can. The root broker runs only the privileged calls that
+the behavior declares. An endpoint group runs in the controller, with the set of
+[What an endpoint group uses](#what-an-endpoint-group-uses). The trust is that
+of each Go dependency. The person who builds the binary selects it, and `go.sum`
+and the checksum database find a changed public module. For a module of
+`GOPRIVATE`, the trust is in the git server.
 
 xbuild does not check the rules of gohai, such as a read only through `src`. The
 test of the extension checks them with `extensiontest.Check`, and
-`osapi agent extension validate` checks them in the build. A fact goes to the
-facts bucket, the API and the UI with no redaction. Thus an extension must not
-put a secret in its fact.
+`osapi agent extension validate` checks them in the build.
+`osapi extension validate` checks the rules of the osapi parts. A fact goes to
+the facts bucket, the API and the UI with no redaction. Thus an extension must
+not put a secret in its fact.
 
 ## Audit and spans
 
@@ -158,14 +290,21 @@ entry. It makes a span `xbuild.build` with each `--with`. A child span
 `xbuild.go` has each run of the go command, with its subcommand. osapi gives the
 builder a runner that makes them.
 
-The fact of an extension is part of each run of `agent-facts`: its span
-`reconciler.reconcile`, and the `kv.put` of the facts. A failed extension, or a
-fact over 64 KiB, is an event on that span, with its name and its error. The
-agent writes no audit entry, because an agent host keeps no audit log. The copy
-and the upload of the build have the entries and the spans of
-`osapi cluster apply`.
+A behavior or an endpoint group of an extension writes the audit entries and
+makes the spans of its DSL, as a built-in does. The fact of an extension is part
+of each run of `agent-facts`: its span `reconciler.reconcile`, and the `kv.put`
+of the facts. A failed extension, or a fact over 64 KiB, is an event on that
+span, with its name and its error. The agent writes no audit entry, because an
+agent host keeps no audit log. The copy and the upload of the build have the
+entries and the spans of `osapi cluster apply`.
 
 ## What a user learns without the source
+
+osapi installs a `write-an-extension` skill, as gohai does, with the same
+outline. The `osapi` skill names `osapi extension list --json`,
+`osapi agent extension list --json` and `osapi xbuild`. A skill never names a
+file of osapi. The tests that fail when no skill names a command group cover
+`osapi extension` too.
 
 The guide `operate/add-a-gohai-extension.md` of the docs site is "Add a gohai
 extension to osapi". It tells only the osapi part: `osapi xbuild`,
@@ -176,7 +315,7 @@ gohai `docs/extensions.md`, and does not repeat what they teach:
 - [the page](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md),
   which writes and tests an extension
 - [Start an extension](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#start-an-extension),
-  for `gohai extension init`
+  for `gohai extension create`
 - [Build a gohai binary with it](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#build-a-gohai-binary-with-it),
   for `gohai xbuild`
 
@@ -188,3 +327,31 @@ gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short
 link to the guide. The `pkg/gohai/xbuild` change does not change it, because
 gohai releases that change first, before the guide exists.
+
+## Later parts
+
+- A vault type from an extension (osapi-io/osapi#1250).
+- `osapi dsl behavior verify` for an extension behavior (osapi-io/osapi#2253 has
+  it for the built-ins).
+
+## The order of the build
+
+1. The rules of
+   [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi),
+   in gohai and in osapi.
+2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, and
+   `osapi xbuild` with the UI asset (osapi-io/osapi#1930).
+3. The public packages, with the test kit names.
+4. `osapi extension`, the behaviors and endpoint groups of an extension, and the
+   checks of a fleet.
+5. The generic UI page of an endpoint group, and the fields of a fact.
+6. The `write-an-extension` skill and the tests of the skills.
+
+## Not decided
+
+- How the dot of `<vendor>.<name>` maps in a route, a permission and a Go name.
+  The builder selects one map for all of them.
+- Whether an extension behavior is on the API by default, or only when the
+  config turns it on.
+- One meaning of the word `Privileged`: gohai uses it for a read that needs
+  root, and osapi for a step that runs as root.

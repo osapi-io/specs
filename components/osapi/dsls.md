@@ -169,6 +169,5 @@ jennifer panics on a named type. Thus a generator writes `jen.Lit(string(v))`.
 - Records at run time. The examples record each call of a behavior with
   `behavior.Record`. A real job that records its calls is planned in
   osapi-io/osapi#1076.
-- Extensions. A DSL that extensions use must let a definition register without a
-  recompile. Its registry must not depend on code that osapi generates.
-  osapi-io/osapi#1064 has the design questions.
+- Extensions: a module outside osapi that `osapi xbuild` builds in
+  ([Extensions](extensions.md)).
