@@ -279,9 +279,9 @@ dead letter. JetStream writes an advisory for it to the dead letter stream,
 `<stream>-DLQ`. `GET /api/job/deadletter` and `osapi client job deadletter list`
 list the dead letters, newest first. The permission is `job:read`. The input is
 `limit`, 1 to 100 and 20 by default, and `offset`, as the job list has them. The
-answer has `total_items`, the count of all the dead letters, and `items`. Each
-item has the operation of its job, its target, `target_host` and its error. The
-CLI prints the operation too.
+answer has `total_items`, the count of the dead letters that the list can
+return, and `items`. Each item has the operation of its job, its target,
+`target_host` and its error. The CLI prints the operation too.
 
 The job client reads the stream from its last message back. It skips the newest
 `offset` dead letters without reading their jobs. An advisory that does not

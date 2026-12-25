@@ -101,8 +101,9 @@ filters make the list the timeline of one thing:
 Each filter that is set narrows the list. A record is read only when it has
 events of each filter that is set. Thus `job` reads the job store and the audit
 log, and not the timelines of the agents. A change is a write: a `GET` is not in
-the list. An entry of a request has the words of the request, and its reason is
-`done`, `refused` or `failed`.
+the list. An entry of a request has the words of the request. Its reason is the
+result of the audit list: `ok`, `refused` for 401 and 403, `rejected` for
+another 4xx, or `failed` for a 5xx.
 
 A job that the store dropped after its TTL has no status event, and its audit
 entries stay in its timeline. A token that does not see the target of the job
@@ -129,12 +130,12 @@ One page of `GET /api/timeline?kind=agent&host=web-01&limit=1`:
 }
 ```
 
-| Field     | `agent`               | `job`                                                           | `reconciler`           | `audit`                                                                                                     |
-| --------- | --------------------- | --------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `time`    | the time of the event | `updated_at` of the job, or the time of its event               | the time of the result | the time of the entry                                                                                       |
-| `reason`  | the event             | the status                                                      | the outcome            | the action of a change with no request; for a request `done`, `refused` for 400 to 499, `failed` for 500 up |
-| `message` | the message           | the operation and the error, or the message of its status event | the key and the error  | the words of the entry; for a change with no request, then its target                                       |
-| `object`  | the machine ID        | the job ID                                                      | the reconciler         | the ID of the entry                                                                                         |
+| Field     | `agent`               | `job`                                                           | `reconciler`           | `audit`                                                                                                                               |
+| --------- | --------------------- | --------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `time`    | the time of the event | `updated_at` of the job, or the time of its event               | the time of the result | the time of the entry                                                                                                                 |
+| `reason`  | the event             | the status                                                      | the outcome            | the action of a change with no request; for a request `ok`, `refused` for 401 and 403, `rejected` for another 4xx, `failed` for a 5xx |
+| `message` | the message           | the operation and the error, or the message of its status event | the key and the error  | the words of the entry; for a change with no request, then its target                                                                 |
+| `object`  | the machine ID        | the job ID                                                      | the reconciler         | the ID of the entry                                                                                                                   |
 
 `time` has `render:"age"`, so the CLI prints the column `AGE`. `reason` has
 `render:"status"`, so `failed`, `error` and `ended` are red in the terminal.

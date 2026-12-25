@@ -883,8 +883,7 @@ attention, with the color of the worst. Then come three sections:
   NATS that is not healthy. It is also a certificate that expires in less than
   30 days, or an agent that is not ready or has a condition. Each line opens the
   page of its thing. The dashboard builds the list in the browser. The API
-  answers `attention` too, with the lines of the checks, the components and
-  their sub-components. It has no line for a certificate that expires soon.
+  answers `attention` too, with the same lines.
 
 The original cards come after these sections: the controller card, the NATS
 card, and a card for each agent. **Show details** adds Storage and the full

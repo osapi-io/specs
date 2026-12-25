@@ -389,6 +389,7 @@ first. Each of these has a line with its `tone`, `kind`, `hostname`, `name` and
 - a check that is not `ok`
 - a component that is not `Ready` or has a condition
 - a sub-component that is not `ok`
+- a certificate that expires in 30 days or less, or that expired
 
 A token with a target scope gets the lines of its hosts only. Each component of
 the registry answers `health`, the worst tone of its status, its conditions and
