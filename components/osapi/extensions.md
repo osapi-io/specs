@@ -76,9 +76,12 @@ runs the generators in the extension module
 The module of osapi does not have the build of the UI, because `ui/dist/` is not
 in git. Thus each release of osapi publishes the built UI as an asset, in its
 checksum file. Then xbuild downloads the asset of its own version, checks it
-against that file, and embeds it. The command prints the path, the SHA-256, each
-`--with`, and whether the binary has the UI. `--json` prints the same as an
-object.
+against that file, and embeds it. A build from a checkout,
+`--with github.com/osapi-io/osapi=<dir>`, has no asset. It embeds the `ui/dist`
+of the checkout: run `just react-build` there first. With no `ui/dist`, the
+binary has no UI, and the command says so. The command prints the path, the
+SHA-256, each `--with`, and whether the binary has the UI. `--json` prints the
+same as an object.
 
 ### The builder is gohai's
 
@@ -136,8 +139,11 @@ the author runs the generated tests before a build.
 
 ## The commands
 
-`osapi extension` has the verbs of `gohai extension`. Each command takes
-`--json`.
+`osapi extension` has the verbs of the
+[command line](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi), as
+`gohai extension` has them after step 1 of
+[The order of the build](#the-order-of-the-build). `generate` is only in osapi,
+because a gohai extension generates nothing. Each command takes `--json`.
 
 | Command                                                                              | Does                                                                                              |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
@@ -155,7 +161,8 @@ the author runs the generated tests before a build.
 the binary that runs them, and read the persistent `--json` of osapi.
 
 `osapi version` names each extension, its kind, its module and its version, in
-the table and in `extensions` of `--json`, as `gohai version` does.
+the table and in `extensions` of `--json`. `gohai version` does the same after
+step 1.
 
 ## What a part gets
 
@@ -167,7 +174,7 @@ the table and in `extensions` of `--json`, as `gohai version` does.
 | SDK                              | A typed client in the extension module, generated on the transport of `pkg/sdk/client`                                                                                                                                       |
 | UI                               | The catalog describes each behavior, endpoint group and collector. The UI shows a behavior as it shows a built-in, an endpoint group on one generic page from its spec, and the fact of a collector on the page of the agent |
 | Audit and spans                  | From the DSL, as for a built-in                                                                                                                                                                                              |
-| SELinux and AppArmor policy      | `osapi install` makes the policy from each behavior and collector in the binary, so an extension needs nothing more                                                                                                          |
+| SELinux and AppArmor policy      | `osapi install` makes the policy from each behavior and each collector in the binary. Its list of collectors takes the gohai extensions too: today it has only the built-ins of gohai                                        |
 
 ## What an endpoint group uses
 
@@ -240,9 +247,10 @@ binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-lin
 
 [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) copies the path of
 each platform to its hosts, also for the platform of this computer. It uploads
-the binary for the upgrades of the reconciler. When the binary that runs `apply`
-has extensions, `apply` refuses a platform of the hosts with no path, and does
-not download a release. Its error names `binaries`. `apply` checks no
+the binary for the upgrades of the reconciler. For a platform with no path,
+`apply` uses the binary that runs it on the platform of this computer. When that
+binary has extensions, `apply` refuses each other platform with no path, and
+does not download a release. Its error names `binaries`. `apply` checks no
 attestation of a path, and only the release workflow signs a binary
 ([The check of osapi cluster apply](install.md#the-check-of-osapi-cluster-apply)).
 Thus the row of a custom build says `not a verified release`.
@@ -338,14 +346,45 @@ gohai releases that change first, before the guide exists.
 
 1. The rules of
    [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi),
-   in gohai and in osapi.
+   in gohai (osapi-io/gohai#874) and in osapi (osapi-io/osapi#2342).
+   [Where gohai and osapi differ](#where-gohai-and-osapi-differ) lists the work.
 2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, and
    `osapi xbuild` with the UI asset (osapi-io/osapi#1930).
 3. The public packages, with the test kit names.
 4. `osapi extension`, the behaviors and endpoint groups of an extension, and the
-   checks of a fleet.
-5. The generic UI page of an endpoint group, and the fields of a fact.
-6. The `write-an-extension` skill and the tests of the skills.
+   checks of a fleet (osapi-io/osapi#2343).
+5. The generic UI page of an endpoint group, and the fields of a fact
+   (osapi-io/osapi#2344).
+6. The `write-an-extension` skill and the tests of the skills
+   (osapi-io/osapi#2345).
+
+## Where gohai and osapi differ
+
+A read-only audit of gohai at 2edef5fb and osapi at dfe38f29a0 found these
+differences from the rules. gohai changes:
+
+- Each command has its own `--json`. Thus in `osapi agent collector`, `-j` fails
+  and an error is not JSON.
+- A list is a bare array, `spec get` an array of sections, and `validate` an
+  array of problems. The reader of the list of collectors in osapi changes in
+  the same work.
+- Each error exits 1, with no JSON error and no `help --json`. A required flag
+  is checked by hand.
+- `--with`, `--tool` and `--schema` take one value for each flag.
+- `version` prints only JSON, with camelCase keys and no extensions.
+- `extension init <vendor>.<name>` takes a position. Its pages are written by
+  hand, and no test fails when a skill names no command group.
+
+osapi changes:
+
+- `skill install` has no `--check`. It writes its section in `CLAUDE.md` for
+  claude and in `AGENTS.md` for codex, and `AGENTS.md` has no Skills table.
+- The test kit has `Run(t, …)` to fail a test and `Check(…)` to return the
+  problems, the opposite of gohai.
+- A second registration of a name replaces the first, with no error at the
+  start.
+- `--out` and `--root` name directories.
+- `version` names no extension.
 
 ## Not decided
 
