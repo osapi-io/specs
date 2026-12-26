@@ -20,9 +20,10 @@ package that reads them. The osapi CONTRIBUTING states this rule for each
 embedded file. The source of the skill is in the repository next to the code
 that it describes. Thus a release ships exactly the skill that matches it.
 
-There are two skills, because different requests start them. `osapi` changes
-hosts through osapi. `osapi-operations` runs osapi itself. A request to start
-the controller must not load the sysctl guide, and the opposite is also true.
+There are three skills, because different requests start them. `osapi` changes
+hosts through osapi. `osapi-operations` runs osapi itself. `osapi-sdk` writes a
+Go program that uses osapi. A request to start the controller must not load the
+sysctl guide, and the opposite is also true.
 
 ```
 internal/skills/resources/skills/osapi/
@@ -30,6 +31,7 @@ internal/skills/resources/skills/osapi/
   references/behaviors.md   reading behavior get --json and building a request
   references/targets.md     --target: a host, _any, _all, a label
   references/errors.md      the error codes and what to do about each
+  references/pages.md       the docs page of each command that the skill names
 
 internal/skills/resources/skills/osapi-operations/
   SKILL.md                  rules and a routing table
@@ -37,6 +39,11 @@ internal/skills/resources/skills/osapi-operations/
   references/config.md      config list, get and validate; precedence; required keys
   references/tokens.md      generating and checking tokens; unauthorized versus forbidden
   references/health.md      health, agent list, a missing host, a stuck job
+  references/pages.md       the docs page of each command that the skill names
+
+internal/skills/resources/skills/osapi-sdk/
+  SKILL.md                  the SDK catalog, a client, a call and a job
+  references/pages.md       the docs page of each command that the skill names
 ```
 
 `SKILL.md` starts with YAML frontmatter, `name` and `description`. The tool uses

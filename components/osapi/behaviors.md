@@ -85,9 +85,9 @@ nothing states them again.
 The package registers itself when it is imported. `internal/behaviors/all`
 imports each behavior. To add one, add a directory and a line in `all.go`. A
 second behavior with a name that is registered stops the start of osapi, with an
-error that names the two packages. An endpoint group, a reconciler and a command
-group have the same check. An extension can take a name of a different module,
-and the error tells which two.
+error that names the two packages. An endpoint group, a reconciler, a command
+group and a vault type have the same check. An extension can take a name of a
+different module, and the error tells which two.
 
 The directory of each behavior has the same files:
 

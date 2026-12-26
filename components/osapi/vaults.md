@@ -61,6 +61,9 @@ var Type = vault.Register(vault.Define(
 ))
 ```
 
+A second type with a name that is registered stops the start, with an error that
+names the two packages, as a second behavior does.
+
 `vault.Define` is generic over the config struct. Thus a constructor gets its
 config as a typed value, not as a map. `Type.Decode` decodes the `config` block
 of a vault into the struct. A key that the struct does not have is an error that
