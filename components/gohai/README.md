@@ -446,8 +446,8 @@ codes. A group refuses a word that it does not know.
 `/cpu/cores`. The fact of an extension fails with a `validate.ExtensionError`,
 which has the name of the extension. Thus the CLI does not parse a message.
 
-`extension create` and `xbuild` write files, and print a `Next` section with the
-commands to run next. `--json` has them as `next`.
+`extension create`, `xbuild` and `skill install` write files, and print a `Next`
+section with the steps to run next. `--json` has them as `next`.
 
 `gohai version` prints a table. With `--json`, it prints the keys of
 `osapi version` and `extensions`. An item of `extensions` is an item of
@@ -457,8 +457,11 @@ build information. A module of a directory has the version `(devel)`.
 
 `cmd/docgen` writes a page for each command and each spec under
 `docs/reference/`, from the binary. `just docs-gen-check` fails when a page is
-stale. `TestSkillsTeachEachGroup` fails when no skill names a command group, and
-`TestSkillsPointAtNoSource` fails when a skill names a file of the repository.
+stale. Each skill links the page of each command that it names, with a URL of
+GitHub. `TestSkillsTeachEachGroup` fails when no skill names a command group.
+`TestSkillsLinkTheirCommands` fails when a skill does not link the page of a
+command that it names. `TestSkillsPointAtNoSource` fails when a skill names a
+file of the repository.
 
 ## Output
 
