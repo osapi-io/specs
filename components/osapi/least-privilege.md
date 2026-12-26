@@ -698,7 +698,7 @@ each behavior that an enabled behavior uses:
 ```json
 {
   "items": [
-    { "name": "files", "enabled": false, "granted": true },
+    { "name": "managedfile", "enabled": false, "granted": true },
     { "name": "sysctl", "enabled": true, "granted": true }
   ]
 }
