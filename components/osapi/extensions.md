@@ -345,7 +345,7 @@ gohai releases that change first, before the guide exists.
 1. gohai v1.29.0 in osapi: the first gohai release after osapi-io/gohai#875.
    With it, the facts of gohai extensions in the agent, the policy of their
    reads, and `osapi xbuild` with the UI asset (osapi-io/osapi#1930). It also
-   removes the last item of
+   removes the first item of
    [Where gohai and osapi differ](#where-gohai-and-osapi-differ).
 2. The public packages, with the test kit (osapi-io/osapi#1319).
 3. `osapi extension`, the behaviors and endpoint groups of an extension, and the
@@ -357,18 +357,26 @@ gohai releases that change first, before the guide exists.
 
 ## Where gohai and osapi differ
 
-gohai and osapi keep the rules of
+gohai keeps the rules of
 [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
-(osapi-io/gohai#874, osapi-io/osapi#2342). osapi has these differences:
+(osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with these
+differences:
 
-- `osapi agent collector` does not take the `-j` of osapi, because osapi has
-  gohai v1.27.0. Its `list --json` prints a bare array. osapi gets the `-j` and
-  `{"items": [...]}` when it takes gohai v1.29.0. It then reads the new shape of
-  `gohai collector list --json` (osapi-io/osapi#1930).
-- Two lists do not have the shape `{"items": [...]}`.
+- `osapi agent collector` has the command line of gohai v1.27.0 until osapi
+  takes gohai v1.29.0 (osapi-io/osapi#1930). It does not take the `-j` of osapi.
+  `list --json`, `spec get --json` and `validate --json` print a bare array. The
+  last section of its spec is `extension`, not `not-yet`. `get` with no `--name`
+  exits 1 and prints text, not a usage error.
+- Some lists do not have the shape `{"items": [...]}` (osapi-io/osapi#2348).
   `osapi controller role list --json` prints `{"roles": [...]}`, and
   `osapi agent privileged list --json` prints
-  `{"enabled": [...], "granted": [...]}` (osapi-io/osapi#2348).
+  `{"enabled": [...], "granted": [...]}`. The 17 `osapi client node … list`
+  commands, such as `client node package list`, print the answer of a job:
+  `{"job_id": ..., "results": [...]}`.
+- The rows Extensions and Skills come with the order of the build. The `xbuild`
+  command comes with osapi-io/osapi#1930, the `extension` group with
+  osapi-io/osapi#2343, and the `write-an-extension` skill with
+  osapi-io/osapi#2345.
 
 ## Not decided
 

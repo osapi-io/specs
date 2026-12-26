@@ -122,11 +122,9 @@ Each binary keeps its own color palette.
 | Extensions     | `<vendor>.<name>`, `Register` in `init`, and a duplicate name stops the process. `extension list\|get\|spec get\|validate\|create`, `extension generate` in osapi, and `xbuild --with`. A test kit has `Check(t, …)` and `Problems(…)`.                                                                                                      |
 | Skills         | `skill list\|get\|install --check`. One managed section in `AGENTS.md`, and `@AGENTS.md` in `CLAUDE.md`. An installable `write-an-extension` skill. A skill reads the binary, and a test fails when no skill names a command group.                                                                                                          |
 
-gohai keeps these rules. osapi keeps them, except for the JSON of three
-commands: `agent collector list`, `controller role list` and
-`agent privileged list`.
+gohai keeps these rules. osapi keeps them, except for the differences that
 [Where gohai and osapi differ](components/osapi/extensions.md#where-gohai-and-osapi-differ)
-lists each difference, and the change that removes it.
+lists, each with the work that removes it.
 
 ### The build
 
