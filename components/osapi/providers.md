@@ -235,6 +235,10 @@ collector, so a typo does not pass in silence. It also refuses to start when
 `gohai.New` refuses a registered extension, such as two with one name. An
 extension with the name of a built-in fact key stops the start too.
 
+The `osapi-operations` skill names `osapi agent extension` with its `--json`
+use. The guide `operate/add-a-gohai-extension.md` of the docs site tells how to
+add a gohai extension to osapi, and the skill links it.
+
 ### The keys of the facts
 
 An input refers to a fact as `@fact.<key>`. The keys are the built-in keys of

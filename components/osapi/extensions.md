@@ -262,9 +262,7 @@ build have the entries and the spans of `osapi cluster apply`.
 
 ## What a user learns without the source
 
-The `osapi-operations` skill names `osapi agent extension` with its `--json`
-use, and links the guide `operate/add-a-gohai-extension.md`. These parts are not
-built:
+These parts are not built:
 
 - osapi installs a `write-an-extension` skill, as gohai does, with the same
   outline (osapi-io/osapi#2345).
