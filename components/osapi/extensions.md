@@ -216,9 +216,13 @@ difference:
 
 ## Not decided
 
-- How the dot of `<vendor>.<name>` maps in a route, a permission, a settings key
-  and the KV bucket of a group (osapi-io/osapi#2343). A Go name drops the dot
+- How the dot of `<vendor>.<name>` maps in these names (osapi-io/osapi#2343). A
+  Go name and a job operation have their map
   ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
+  - the route and the permission
+  - the settings key and its environment variable
+  - the plan run name and the step link of the UI
+  - the KV bucket of a group
 - Whether an extension behavior is on the API by default, or only when the
   config turns it on.
 - One meaning of the word `Privileged`: gohai uses it for a read that needs

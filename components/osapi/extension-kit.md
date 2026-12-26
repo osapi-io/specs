@@ -56,8 +56,8 @@ osapi sdk get --name behavior --json
 
 The area of a behavior or of a group is `types.Area`, a closed set of
 `pkg/sdk/types`. An extension selects one of the areas of osapi, and
-`osapi sdk get --name Area` lists them. `internal/area` keeps the labels and the
-order, and its `Name` is an alias of `types.Area`.
+`osapi sdk get --name Area` lists them. `internal/area` keeps only the label and
+the order of each area.
 
 ## The Host of a provider
 
@@ -113,20 +113,17 @@ binary does not link the code of the tests.
 
 An extension names its part `<vendor>.<name>`, with one dot. A built-in name has
 no dot, so the two cannot clash. The name rule of `osapi dsl behavior validate`
-takes one dot between two words of lowercase letters and digits.
+takes one dot between two words of lowercase letters and digits. The test over
+each registered built-in in `internal/behaviors/all` fails on a dot.
 
 A Go name has no dot. `TypeName` and the variables of the CLI drop it and title
 each word: `acme.hello` is `AcmeHello`, and its command `get` is
 `acmeHelloGetCmd`. A job operation is the name of the behavior, a dot and the
-method. The agent cuts it at the last dot, because a method name has no dot.
-`behavior.SplitOperation` is the inverse of `Operation`.
+method. The agent and `osapi client job retry` cut it at the last dot, because a
+method name has no dot. `behavior.SplitOperation` is the inverse of `Operation`.
 
-The map of the dot in these names is not decided (osapi-io/osapi#2343):
-
-- the route and the permission
-- the settings key and its environment variable
-- the plan run name and the step link of the UI
-- the KV bucket of a group
+How the dot maps in the route, the permission and the other names that a name
+makes is not decided ([Not decided](extensions.md#not-decided)).
 
 ## The catalog
 
@@ -164,6 +161,11 @@ osapi generates for a built-in finds its definition by its name:
 
 The agent gives a reconciler of the kit its step through the internal
 definition, which it finds by the name of the reconciler.
+
+A name that nothing registered is a mistake in the build, not a panic.
+`dispatch.Run` answers an internal error. `server.Serve` and the `AddCommands`
+of the CLI report it to wiring, which stops the start of the controller or of
+the CLI.
 
 ## Audit and spans
 
