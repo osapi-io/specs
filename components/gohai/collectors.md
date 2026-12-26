@@ -288,20 +288,13 @@ only the modes of the files keep a private key closed to the agent. An example
 of a behavior in osapi does not give a `~/` file on its fake host, and the
 allowlist of commands takes only `Commands`.
 
-A test fails a read that the list does not name. Of the 65 collector packages,
-47 have host fixtures from real hosts, `testdata/<host>/fs` and
-`testdata/<host>/exec`. This command counts them:
-
-```sh
-cd ~/git/osapi-io/gohai
-git ls-files 'pkg/gohai/collectors/*/testdata/*/fs/*' \
-  'pkg/gohai/collectors/*/testdata/*/exec/*' | cut -d/ -f4 | sort -u | wc -l
-```
-
-The test runs each collector on each of its fixtures through `internal/readlog`.
-A source reads the fixture and logs each read. The test compares the log with
-the list of the family of the fixture. The message names the collector, the
-fixture and the read, and the fix: add the read to `ContentReads`.
+A test fails a read that the list does not name. The test runs each collector on
+each of its host fixtures
+([The fixtures of a collector](#the-fixtures-of-a-collector)) through
+`internal/readlog`. A source reads the fixture and logs each read. The test
+compares the log with the list of the family of the fixture. The message names
+the collector, the fixture and the read, and the fix: add the read to
+`ContentReads`.
 
 A read is in the list by these rules:
 
@@ -526,6 +519,81 @@ Go convention for initialisms is different. The `cpu_id` of OCSF becomes
 `CPUID`, not `CpuId`, and the JSON tag still obeys the rule above. A name
 without a schema-mapping claim is invented. The citations for each field in
 `schemas/field-mapping.md` make that visible.
+
+## The fixtures of a collector
+
+A fixture is a copy of the source of a collector, in the `testdata/` directory
+of the collector. A fixture that a person writes can have the same error as the
+parser, because the two come from the same idea of the output. Thus a fixture
+comes from a real host when the lab has one.
+
+`scripts/fixtures/sources.txt` names the sources of each collector.
+`just fixtures-capture <host>` reads them from a host of the lab, and writes
+them to `testdata/<distro>-<version>/fs` and `exec`. The capture replaces each
+private value with a placeholder, and writes nothing when one is left. The VMs
+give Linux. The Mac hub of the lab, `lab-hub`, gives macOS. Of the 65 collector
+packages, 52 have host fixtures. This command counts them:
+
+```sh
+cd ~/git/osapi-io/gohai
+git ls-files 'pkg/gohai/collectors/*/testdata/*/fs/*' \
+  'pkg/gohai/collectors/*/testdata/*/exec/*' | cut -d/ -f4 | sort -u | wc -l
+```
+
+The lab has no cloud, no hypervisor and no ZFS. For such a collector, the
+fixture is in `testdata/documented/`. It has each key that the documentation of
+the provider or of the tool lists for the response, with example values. The
+test names the page. Such a fixture finds a key that the collector reads with a
+different name than the documentation. It cannot find a key that the
+documentation does not list.
+
+### The keys of the source (`unmapped_public_test.go`)
+
+A collector with a fixture of its whole response also has
+`unmapped_public_test.go`. The test runs the collector on the fixture, and
+compares the keys of the source with the JSON keys of the fact.
+`pkg/gohai/internal/unmapped` gives the keys. A key of an object joins its
+parent with `.`, and an item of an array adds `[]`. The test decides each key of
+the source:
+
+- `mapped` names the key of the fact that maps it.
+- `dropped` gives the reason that the fact does not keep it. A reason is a
+  secret, not a fact of the host, or the same value as a different key. A key
+  that must become a fact has `to map in phase 2: <field>`.
+
+```go
+dropped = map[string]string{
+	"SPPowerDataType[].AC Power.Wake On LAN": energySetting,
+	"SPStorageDataType[].physical_drive.protocol": "to map in phase 2: storage[].protocol",
+}
+```
+
+`unmapped.Problems` names each of these problems, and the test fails on one:
+
+- a key of the source that no list decides
+- a decision for a key that the source does not have
+- a mapped key that the fact does not have
+
+Thus a new key of a source fails the test, and the fact drops a key only by a
+decision that the test shows. The output of a tool such as `lsscsi` has no keys,
+so the test names the fields of a line.
+
+**Build now** (osapi-io/gohai#882). The keys that a test marks
+`to map in phase 2` become fields of their facts. This command lists them:
+
+```sh
+cd ~/git/osapi-io/gohai
+git grep -h 'to map in phase 2' -- 'pkg/gohai/collectors/*/unmapped_public_test.go'
+```
+
+`go-test-name-check` wants a production file with the name of each test file. No
+production file has this subject. Thus `go_test_name_skip` in the justfile names
+each `unmapped_public_test.go`. This command counts them:
+
+```sh
+cd ~/git/osapi-io/gohai
+git ls-files 'pkg/gohai/collectors/*/unmapped_public_test.go' | wc -l
+```
 
 ## What Ohai is for, and what it is not
 
