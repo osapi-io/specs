@@ -308,9 +308,7 @@ differences:
 - Some lists do not have the shape `{"items": [...]}` (osapi-io/osapi#2348).
   `osapi controller role list --json` prints `{"roles": [...]}`, and
   `osapi agent privileged list --json` prints
-  `{"enabled": [...], "granted": [...]}`. The 17 `osapi client node … list`
-  commands, such as `client node package list`, print the answer of a job:
-  `{"job_id": ..., "results": [...]}`.
+  `{"enabled": [...], "granted": [...]}`.
 - The rows Extensions and Skills come with the order of the build. The `xbuild`
   command comes with osapi-io/osapi#1930, the `extension` group with
   osapi-io/osapi#2343, and the `write-an-extension` skill with
