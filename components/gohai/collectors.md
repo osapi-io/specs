@@ -168,8 +168,10 @@ SDK. The commands have the shape of the DSL commands of osapi:
 
 osapi mounts the same command as `osapi agent collector`, through
 `cmd.NewCollectorCommand(path)` (gohai v1.13.0). `path` is the command path that
-the examples and the hints name. Thus the two binaries print the same collectors
-from the same code. A change to the output goes in gohai first.
+the examples and the hints name. The command reads the persistent `--json` of
+the root that mounts it, and `list --json` prints `{"items": [...]}`. Thus the
+two binaries print the same collectors from the same code. A change to the
+output goes in gohai first.
 
 The constructor is `<package>.NewWith(src)` for each collector. The fields come
 from the field of `gohai.Facts` whose JSON name is the name of the collector.
