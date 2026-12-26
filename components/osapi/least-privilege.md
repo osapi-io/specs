@@ -600,9 +600,10 @@ keys of each user. SELinux gets `search` on the types of homes in a table. It
 also gets the read of the type of the first directory: `ssh_home_t` for `.ssh`
 and `config_home_t` for `.config`. On fedora-1 of the lab,
 `matchpathcon /srv /home/u/.config` gives these types, and opensuse-1 has the
-same. `ssh_home_t` covers the private keys in `~/.ssh`. Thus a read of
-`~/.config/acme` lets the domain read each file of each `~/.config`, and only
-the modes of those files keep them closed.
+same. Such a type covers each file of that directory of each user. Thus
+`ssh_home_t` covers the private keys in `~/.ssh`, and a read of `~/.config/acme`
+gives each file of each `~/.config`. Only the modes of those files keep them
+closed.
 
 A program gets its type from `programLabels`, or `bin_t` when it has no entry.
 The enforcing runs of `just int` in the lab check the `bin_t` of each built-in
