@@ -263,7 +263,7 @@ of each field. It reads the type of the fact that `gohai.Extensions` gives, as
 
 A key gives the value with its Go type. `facts.Typed` reads the field of a
 built-in key from `types.Facts`: an `int` for `cpu.count`, and a list of
-`facts.NetworkInterface` for `interfaces`. It decodes the fact of an extension
+`types.NetworkInterface` for `interfaces`. It decodes the fact of an extension
 from `facts` into the type of the fact, as `From` of the extension does. `.Fact`
 of a template gives this value. Thus `eq (.Fact "cpu.count") 4` is true, and
 `{{ range .Fact "interfaces" }}{{ .Name }}{{ end }}` reads each interface.
