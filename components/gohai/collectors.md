@@ -183,6 +183,16 @@ empty host of debian, rhel and darwin, through `internal/readlog`. This package
 logs each file that the collector opens or looks at and each command that it
 runs. Thus the list agrees with the code, and it cannot be stale.
 
+Each field that the list gives has a doc, from the `doc` tag of the field, as a
+field of an extension has. `gohai collector validate` refuses a field with no
+doc. Thus osapi reads the description of each fact key from gohai, for a
+built-in as for an extension. The table of fields of each page under
+`docs/collectors` of gohai is not written by hand either. `just docs-generate`
+writes it from the tags, between two markers, and `just docs-gen-check` fails
+when it is stale. The fields inside a field, such as the fields of each process,
+have a table of their own, which is written by hand. A doc is plain text: a
+struct tag cannot hold a backtick, and the table holds no Markdown in a doc.
+
 The empty host is the limit. A collector reads under these paths when they have
 content, such as each device under `/sys/class/net`. The list does not show
 those reads. A cloud collector also runs, with an `HTTP` that does not connect,
