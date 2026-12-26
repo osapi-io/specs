@@ -551,23 +551,31 @@ The platform, not the schema, reads these tags:
 
 - `template:"vars"` marks a string input as a Go template. Its `.Vars` are in
   the input field `vars`, a `map[string]string`, which the CLI takes as
-  `--vars key=value`. A template reads `.Facts`, `.Fact "<key>"`, `.Vars` and
-  `.Hostname`, the fields and the method of `behavior.TemplateData`, and the
-  provider renders it with `behavior.Render`. `.Fact` reads a fact with the key
-  of its `@fact.` reference, a built-in key or a key of a gohai extension. It
-  resolves the key as a reference does
+  `--vars key=value`. A template reads `.Fact "<key>"`, `.Vars` and `.Hostname`,
+  and the provider renders it with `behavior.Render`. `.Fact` reads a fact with
+  the key of its `@fact.` reference. The value has the Go type of the key
   ([The keys of the facts](providers.md#the-keys-of-the-facts)). Thus one fact
-  has one form. `.Facts` has each fact by its JSON name, for the facts that have
-  no key, such as `cpu_count` and `interfaces`.
+  has one form. The provider gives the typed facts to `Render` in
+  `behavior.TemplateData`, but the template reads only these three names. Thus a
+  template in an object also cannot read the facts as a whole.
 
   Before osapi queues a job, `server.Valid` parses each template. It refuses a
   template that reads a different field, or a var that the request does not
-  give. It also refuses a `.Fact` key that is not a fact key of the binary. Thus
-  an error in a template is a 400, not a failure on each host. The values of the
-  facts are known only on each host, so the API does not check them.
-  `behavior spec get` lists the JSON names of `job.FactsRegistration` for
-  `.Facts`. It also lists the keys of `.Fact`: the built-in keys, then the keys
-  of the extensions with their types.
+  give. It also refuses a `.Fact` key that is not a fact key of the binary. It
+  refuses a field that the type of the key does not have, such as `.Nmae` in a
+  `range` over `.Fact "interfaces"`. Thus an error in a template is a 400, not a
+  failure on each host. The values of the facts are known only on each host, so
+  the API does not check them. `behavior spec get` lists each key of `.Fact`
+  with its type, its description and its fields: the built-in keys, then the
+  keys of the extensions.
+
+  When the input has `content_type`, the rule checks the field only when it is
+  `template`. Thus the `content` of `node file update` carries the rule, and raw
+  content with braces passes. The `file` of `file upload` and `file update`,
+  which write the object store, carries the rule with no vars. It checks a
+  template when osapi stores it, but not its vars, because a deploy gives them
+  later. Thus a deploy of an object, as `node file update` with `object_name`
+  and `schedule` do, checks its vars only on the host.
 
   The `template` rule of `validate` checks the types. The generated API tests of
   each such method send a template with a missing var and expect a 400. File
