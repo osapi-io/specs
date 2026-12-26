@@ -35,28 +35,27 @@ filesystem with `/System/Library/CoreServices/SystemVersion.plist` and no
 `FS`, a zero `Family` is `family.Detect()` of the host. `gohai.New` finds the
 family one time and gives it to each collector.
 
-Each collector has `NewWith(src)`. `NewWith` selects the variant from the family
-of `src`. `Wire` in `pkg/gohai/internal/wire` gives the variant the `FS`,
-`Exec`, `Now`, `Resolver`, `HTTP` and `Family` of `src`. `Wire` does not set a
-variant field with one of those names and a different type. `CheckSources` finds
-that field, and the registry refuses the collector, so `gohai.New` returns an
-error. The contract of these fields is internal to gohai. An extension gets its
-sources as an argument of its function. Without this check, the collector reads
-the real host under a fake host, and nothing tells the caller. A test in
-`pkg/gohai` checks that each field of each built-in collector that has a source
-type gets the source that the caller gave. `New()` is
-`NewWith(source.Sources{})`, the real host. `gohai.New(gohai.WithSources(src))`
-gives the same sources to each collector.
+Each collector has `Key.NewWith(src)`, from the `collector.New` of its package.
+The collect function of the collector gets `src`, as the function of an
+extension does. It selects the variant from the family of `src`. `Wire` in
+`pkg/gohai/internal/wire` gives the variant the `FS`, `Exec`, `Now`, `Resolver`,
+`HTTP` and `Family` of `src`. A variant field with one of those names and a
+different type gets its zero value. The contract of these fields is internal to
+gohai. A test in `pkg/gohai` runs each built-in collector, and examines each
+variant that `Wire` gets. Each field of a source type is exported, and has the
+source that the caller gave. Without this check, a collector can read the real
+host under a fake host, and nothing tells the caller. A zero field of `src` is
+the real host, so `Key.NewWith(source.Sources{})` reads the real host.
+`gohai.New(gohai.WithSources(src))` gives the same sources to each collector.
 
-`New` and `NewWith` return `collector.Collector`, not a type of the package, as
+`Key.NewWith` returns `collector.Collector`, not a type of the package, as
 `sha256.New` returns `hash.Hash`. The variant is unexported, and the family of
-`src` selects it when the collector is made. A concrete type for each package
-would only forward the methods of the variant. A read that the collector does
+`src` selects it each time the collector runs. A read that the collector does
 not give is a function of the package that takes the sources. An example is
 `process.Read(ctx, src, pid)`, which reads one process.
 
-A variant always has each source, because `NewWith` sets a zero source to the
-one of the real host. Thus a variant does not check a source for nil.
+A variant always has each source, because `Key.NewWith` sets a zero source to
+the one of the real host. Thus a variant does not check a source for nil.
 
 Each cloud collector except linode reads the metadata service of its provider,
 such as `http://169.254.169.254`, through the `HTTP` of `src`. A fake host gives
@@ -173,8 +172,9 @@ the root that mounts it, and `list --json` prints `{"items": [...]}`. Thus the
 two binaries print the same collectors from the same code. A change to the
 output goes in gohai first.
 
-The constructor is `<package>.NewWith(src)` for each collector. The fields come
-from the field of `gohai.Facts` whose JSON name is the name of the collector.
+The constructor is `<package>.Key.NewWith(src)` for each collector. The fields
+come from the field of `gohai.Facts` whose JSON name is the name of the
+collector.
 
 The reads are not written by hand. `catalog.Specs()` runs each collector on an
 empty host of debian, rhel and darwin, through `internal/readlog`. This package
@@ -185,11 +185,11 @@ The empty host is the limit. A collector reads under these paths when they have
 content, such as each device under `/sys/class/net`. The list does not show
 those reads. A cloud collector also runs, with an `HTTP` that does not connect,
 and `readlog` does not log HTTP. Thus the list has its reads of the host, and
-its `network` entry names the metadata service. The `HTTP` field of the type of
-a built-in gives that entry. Each extension has one type and the same sources,
-and a run on an empty host does not send a request that only content starts.
-Thus the `network` entry of an extension is what its option
-`collector.Network(what)` says, such as
+its `network` entry names the metadata service. Each collector that
+`collector.New` made has one type and the same sources. A run on an empty host
+does not send a request that only content starts. Thus the `network` entry is
+what the option `collector.Network(what)` says. For ec2 it is
+`"the metadata service of ec2, over HTTP"`. For an extension, it can be
 `"the API of the RAID controller, over HTTPS"`.
 
 ### The reads of a host with content
@@ -211,13 +211,13 @@ osapi does not keep its own copy of a read of gohai. Thus the list of gohai
 names these reads.
 
 A collector that reads more on a host with content declares the reads of each
-platform with an optional method of `pkg/gohai/collector`. The method is
-optional, because the fixture test below finds each collector that needs it.
-`cpu`, `dns` and `ssh` are examples. This command lists each one:
+platform with the option `collector.ContentReads` of its `collector.New`. The
+option is optional, because the fixture test below finds each collector that
+needs it. `cpu`, `dns` and `ssh` are examples. This command lists each one:
 
 ```sh
 cd ~/git/osapi-io/gohai
-git grep -l ') ContentReads(' HEAD -- pkg/gohai/collectors | cut -d/ -f4 | sort -u
+git grep -l 'collector.ContentReads(' HEAD -- pkg/gohai/collectors | cut -d/ -f4 | sort -u
 ```
 
 ```go
@@ -229,23 +229,23 @@ type Reads struct {
 }
 
 // ContentReader is a collector that reads more on a host with content
-// than on the empty host.
+// than on the empty host. Each collector that New made is one.
 type ContentReader interface {
 	ContentReads(platform string) Reads
 }
 ```
 
 ```go
-// ContentReads are what the Linux variant of cpu reads on a host with
-// CPUs, past /proc/cpuinfo. The macOS variant gives its sysctl keys and
-// ioreg.
-func (l *linux) ContentReads(
-	string,
+// contentReads are the reads of the variant for platform on a host with
+// content, past what it reads on the empty host.
+func contentReads(
+	platform string,
 ) collector.Reads {
-	return collector.Reads{
-		Files:    []string{"/proc/stat", "/sys/devices/system/cpu"},
-		Commands: []string{"lscpu"},
+	if platform == family.Darwin {
+		return darwinContentReads()
 	}
+
+	return linuxContentReads()
 }
 ```
 
@@ -372,11 +372,11 @@ only root can read. It also says what a run that is not root gives: the facts
 that it lacks, and its status. The status is `ok` when the collector leaves
 those fields empty, or `partial`, `failed` or `absent`.
 
-A collector returns `collector.NeedsPrivilege(needs, without, status)` or
-`collector.NoPrivilege()` from `Privilege()`. An extension gives
-`collector.Privileged(...)` or `collector.Unprivileged()`. `gohai collector get`
-and `gohai extension get` print it. osapi runs its agent as a user that is not
-root ([Least privilege](../osapi/least-privilege.md)). It reads this to tell an
+Each collector gives `collector.Privileged(needs, without, status)` or
+`collector.Unprivileged()` to its `collector.New`, a built-in as an extension
+does. `gohai collector get` and `gohai extension get` print it. osapi runs its
+agent as a user that is not root
+([Least privilege](../osapi/least-privilege.md)). It reads this to tell an
 operator which facts that agent cannot have, and does not guess.
 
 `validate` checks four rules:
@@ -469,18 +469,18 @@ The shape that follows:
 
 ```
 pkg/gohai/collectors/<name>/
-  <name>.go                 Info, New(), NewWith(src)
+  <name>.go                 Info, Key = collector.New(...), collect
   linux.go / darwin.go      per-OS structs, with FS, Exec and Now fields
   debian.go / rhel.go       only where a distro diverges
   <name>_public_test.go     one table-driven TestCollect keyed by variant
 ```
 
 Each collector has one `TestCollect`. It uses a table with a variant column. A
-row builds the collector with `NewWith`, with the family of its OS and a fake
-for each source, as a caller does. A test does not reach a variant through an
-alias. There is not one test file for each platform. That makes the file count
-larger by the number of platforms, and tests the dispatch one time in each file,
-not one time in total.
+row builds the collector with `Key.NewWith`, with the family of its OS and a
+fake for each source, as a caller does. A test does not reach a variant through
+an alias. There is not one test file for each platform. That makes the file
+count larger by the number of platforms, and tests the dispatch one time in each
+file, not one time in total.
 
 ## What a field is called
 
