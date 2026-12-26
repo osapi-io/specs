@@ -401,10 +401,10 @@ draft until then. v0.3.0 and the releases before it have no attestations.
 The UI is `osapi_<version>_ui.tar.gz`, a `meta` archive of `.goreleaser.yaml`
 with each file of `ui/dist/`. The module of osapi does not have `ui/dist/`,
 because it is not in git. [osapi xbuild](xbuild.md#the-ui) downloads the UI of
-its release and embeds it in a custom build. While the release is a draft, a
-step of the workflow stops a release whose UI has no `ui/dist/index.html`, or is
-not in `checksums.txt`. Releases before the first release of `osapi xbuild` have
-no UI.
+its release and embeds it in a custom build. It verifies `checksums.txt` of the
+release with the check of `apply` first. While the release is a draft, a step of
+the workflow stops a release whose UI has no `ui/dist/index.html`, or is not in
+`checksums.txt`. Releases before the first release of `osapi xbuild` have no UI.
 
 [The check of osapi cluster apply](#the-check-of-osapi-cluster-apply) and
 [the install script](#the-install-script) read that file. The API of GitHub

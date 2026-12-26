@@ -99,24 +99,34 @@ For a release, xbuild:
 1. Runs `go mod download -json` on the osapi module at the version of the build.
    This also resolves a query, such as `--with github.com/osapi-io/osapi`, which
    is the latest release.
-2. Downloads `checksums.txt` and the UI asset of that release. The asset must
-   have the SHA-256 that `checksums.txt` gives for its name. xbuild reads no
-   attestation.
+2. Downloads `checksums.txt` of that release, and verifies its attestation with
+   the check of `osapi cluster apply`
+   ([The check of osapi cluster apply](install.md#the-check-of-osapi-cluster-apply)).
+   The release workflow of osapi must have signed it for the tag of the release.
+   Then it downloads the UI asset, which must have the SHA-256 that
+   `checksums.txt` gives for its name. Thus the JavaScript that the controller
+   serves comes from the release workflow.
 3. Copies the module from the module cache, and writes each file of `ui/dist/`
    of the asset into `ui/dist` of the copy. It refuses an asset with a file
    outside `ui/dist`, or with no `ui/dist/index.html`.
 4. Gives the builder `--with github.com/osapi-io/osapi=<copy>`.
 
+A check that fails, or an attestation that is not there, stops the build, and
+the error says which. `cluster.Verify` is the check of `apply`, which the CLI
+gives to xbuild. It needs GitHub and `tuf-repo-cdn.sigstore.dev`, as `apply`
+does.
+
 A build overlay cannot do this. The go command refuses an overlay of a file
 under `GOMODCACHE`. The copy is in `--dir`, or in a temporary directory that
 xbuild removes after the build.
 
-A build from a checkout, `--with github.com/osapi-io/osapi=<dir>`, has no asset.
-It embeds the `ui/dist` of the checkout: run `just react-build` there first. A
-version that is not a release, such as a branch, also has no asset. A binary
-with no UI shows [a page that says so](ui.md) at each path of the UI. The output
-of xbuild also says so. For a checkout with no `ui/dist`, the first step of
-`Next` builds the UI.
+A build from a checkout, `--with github.com/osapi-io/osapi=<dir>`, has no asset,
+and checks no attestation. It embeds the `ui/dist` of the checkout: run
+`just react-build` there first. A version that is not a release, such as a
+branch, also has no asset. A binary with no UI shows
+[a page that says so](ui.md) at each path of the UI. The output of xbuild also
+says so. For a checkout with no `ui/dist`, the first step of `Next` builds the
+UI.
 
 ## The version of a build
 
@@ -162,6 +172,8 @@ entry. Its definition says so with `NoAudit`. It makes a root span
   `osapi.subcommand`, such as `mod tidy`. The runner of osapi makes it.
 - `xbuild.download` for `checksums.txt` and for the UI asset, with `osapi.url`
   and `osapi.size`.
+- The spans of the check of `apply`: `cluster.download` of `attestations.jsonl`,
+  `cluster.trusted_root` and `cluster.verify`.
 
 A span has no secret. A `--with` is a package, a version or a path.
 
