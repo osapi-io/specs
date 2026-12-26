@@ -1671,7 +1671,8 @@ The run has three parts:
    After the example, the run deletes each item and object that the example
    made, also when the example failed or the run was interrupted. A behavior
    with no `delete` gets its item back through `get` and `update`. After an
-   interrupt, the run starts no new read or example.
+   interrupt, the run starts no new read or example. The cleanup of the example
+   ends, and the waits of the reads back and of a pending job stop.
 
 An object and the name of a host get the prefix of the run. The runs of one
 controller share its Object Store. Also, the controller gives no work to a host
@@ -1701,6 +1702,7 @@ problem tells what the evidence points to:
 | `unit-failed`  | A call or a step whose unit failed, such as exit 226 (`NAMESPACE`) | the error of the root step                                                                                                        | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
 | `recorded`     | A denial of the policy of the agent, during the example            | `ausearch -m AVC,USER_AVC` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
 | `failed`       | A failure whose error names no declaration                         | the output of the command, or the read back                                                                                       | none: the message tells what failed                                            |
+| `interrupted`  | An interrupt, such as Ctrl-C or a SIGTERM, stopped the run         | the context of the command                                                                                                        | none: run verify again                                                         |
 
 The SELinux VMs are in the job, not on a self-hosted runner, because the
 repository is public. A self-hosted runner runs the code of a pull request on a
@@ -1734,7 +1736,9 @@ osapi dsl behavior verify --name sysctl --json
 - The command reads the records of the policy on this host as root, with
   `sudo -n` when the user is not root.
 - It exits 0 when the report is valid, and 1 with the report when it has a
-  problem.
+  problem. An interrupted run is not valid, also when each example that ran
+  passed. Its report has the problem `the run was interrupted`, with the rule
+  `interrupted`. Thus it exits 1.
 
 The command has the root span `behavior.verify`, with `osapi.behavior`,
 `osapi.verify.examples` and `osapi.verify.problems`. Each command that it runs
