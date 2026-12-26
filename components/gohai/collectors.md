@@ -340,13 +340,17 @@ did not declare. The `reads` rule of `extensiontest.Problems` and of
 `gohai extension validate` checks the form of each declared read, for each
 platform:
 
-- A file is a clean absolute path below `/`, or a `~/` path. It has no space, no
-  pattern such as `*`, and no placeholder such as `<device>`. The policy of
-  osapi allows the path and each path below it, and does not read it as a
-  pattern.
-- A command starts with its program. The policy of osapi allows the first word
-  of the command, and an empty command has no first word. An argument can be a
-  placeholder.
+- A file is a clean absolute path below `/`, or a `~/` path. It has no space,
+  and none of the characters `"*?[]{}<>^,`. Thus it has no pattern such as `*`
+  and no placeholder such as `<device>`. The policy of osapi allows the path and
+  each path below it, and does not read it as a pattern. The AppArmor profile of
+  osapi cannot have `"`, `^` or `,` in a path, and one such path stops the whole
+  profile.
+- The first word of a command is the name of a program, such as `mdadm`. It has
+  no `/` and none of those characters. The policy of osapi runs a program by its
+  name, from the directories of the programs of the host. Thus `*` would let the
+  agent run each program, and a path or a placeholder matches no program. An
+  argument can be a placeholder, such as `mdadm --detail <device>`.
 - A function that panics is a problem of the rule, and an error of
   `gohai extension get`.
 - A read that the empty host already shows can also be in the list.
