@@ -241,19 +241,30 @@ add a gohai extension to osapi, and the skill links it.
 
 ### The keys of the facts
 
-An input refers to a fact as `@fact.<key>`. The keys are the built-in keys of
-`internal/facts`, such as `interface.primary`, and the keys of each gohai
-extension of the binary. An extension has `<vendor>.<name>` for the whole fact.
-Each field has `<vendor>.<name>.<field>`, with the JSON name of the field, such
-as `acme.raid.disks`. `facts.ExtensionKeys` makes them one time, from the spec
-that `osapi agent extension get` prints, with the Go type of each field.
+An input refers to a fact as `@fact.<key>`, and a template reads it as
+`{{ .Fact "<key>" }}`. Each fact has a key: a built-in key of `internal/facts`,
+or a key of a gohai extension of the binary.
 
-The agent resolves the key of an extension from `facts`. A string resolves to
-its text. Another value resolves to compact JSON, such as `2` or
-`["sda","sdb"]`. A key is known when it is a built-in key or a key of an
-extension. Thus a validator that takes a fact reference refuses each other key
-before the API queues the job. Nothing fills `facts` under other names, so osapi
-has no `custom.` key.
+A built-in key names the hostname of the agent, or a field of
+`job.FactsRegistration` other than `facts`. It is in lowercase words with no
+underscore: a noun, and a qualifier of the noun after a dot. Thus `arch` names
+`architecture`, `interface.primary` names `primary_interface`, and `cpu.count`
+names `cpu_count`. `facts.BuiltInKeys` gives each key with the JSON name of its
+field, its Go type and its description. A test fails when a field of
+`job.FactsRegistration` has no key, so a new fact gets a key in the same change.
+
+An extension has `<vendor>.<name>` for the whole fact. Each field has
+`<vendor>.<name>.<field>`, with the JSON name of the field, such as
+`acme.raid.disks`. `facts.ExtensionKeys` makes them one time, from the spec that
+`osapi agent extension get` prints, with the Go type of each field.
+
+`facts.Resolve` resolves a key for a reference and for `.Fact`. A built-in key
+reads its field from the facts of the agent, and the key of an extension reads
+`facts`. A string resolves to its text. Another value resolves to compact JSON,
+such as `2`, `["sda","sdb"]` or the list of `interfaces`. A key is known when it
+is a built-in key or a key of an extension. Thus a validator that takes a fact
+reference refuses each other key before the API queues the job. Nothing fills
+`facts` under other names, so osapi has no `custom.` key.
 
 | Client   | The fact of an extension                                                                                                     |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------- |

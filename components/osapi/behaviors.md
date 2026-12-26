@@ -551,23 +551,22 @@ The platform, not the schema, reads these tags:
 
 - `template:"vars"` marks a string input as a Go template. Its `.Vars` are in
   the input field `vars`, a `map[string]string`, which the CLI takes as
-  `--vars key=value`. A template reads `.Facts`, `.Fact "<key>"`, `.Vars` and
-  `.Hostname`, the fields and the method of `behavior.TemplateData`, and the
-  provider renders it with `behavior.Render`. `.Fact` reads a fact with the key
-  of its `@fact.` reference, a built-in key or a key of a gohai extension. It
-  resolves the key as a reference does
+  `--vars key=value`. A template reads `.Fact "<key>"`, `.Vars` and `.Hostname`,
+  and the provider renders it with `behavior.Render`. `.Fact` reads a fact with
+  the key of its `@fact.` reference, a built-in key or a key of a gohai
+  extension. It resolves the key as a reference does
   ([The keys of the facts](providers.md#the-keys-of-the-facts)). Thus one fact
-  has one form. `.Facts` has each fact by its JSON name, for the facts that have
-  no key, such as `cpu_count` and `interfaces`.
+  has one form. The provider gives the facts to `Render` in
+  `behavior.TemplateData`, but the template reads only these three names. Thus a
+  template in an object also cannot read a fact by its JSON name.
 
   Before osapi queues a job, `server.Valid` parses each template. It refuses a
   template that reads a different field, or a var that the request does not
   give. It also refuses a `.Fact` key that is not a fact key of the binary. Thus
   an error in a template is a 400, not a failure on each host. The values of the
   facts are known only on each host, so the API does not check them.
-  `behavior spec get` lists the JSON names of `job.FactsRegistration` for
-  `.Facts`. It also lists the keys of `.Fact`: the built-in keys, then the keys
-  of the extensions with their types.
+  `behavior spec get` lists each key of `.Fact` with its type and its
+  description: the built-in keys, then the keys of the extensions.
 
   The `template` rule of `validate` checks the types. The generated API tests of
   each such method send a template with a missing var and expect a 400. File
