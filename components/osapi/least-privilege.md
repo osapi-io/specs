@@ -514,7 +514,7 @@ The AppArmor renderer writes the profile `osapi-agent`, with
 `<abstractions/base>` and a rule for each rule of the model. A path of the
 profile is clean and absolute, or a `~/` path for a read or a watch. It has no
 white space, such as a tab or a newline, and none of the characters
-`"{}[]*?^,!`. A program is a name with no `/`. Each other target stops the
+`"{}[]*?^,!\`. A program is a name with no `/`. Each other target stops the
 renderer, because one bad path stops `apparmor_parser` for the whole profile.
 AppArmor checks the run of a program at the file that a link names. Thus the
 `run` of a program that is a link also gets a rule for that file, from
@@ -600,17 +600,16 @@ keys of each user. SELinux gets `search` on the types of homes in a table. It
 also gets the read of the type of the first directory: `ssh_home_t` for `.ssh`
 and `config_home_t` for `.config`. On fedora-1 of the lab,
 `matchpathcon /srv /home/u/.config` gives these types, and opensuse-1 has the
-same. Such a type is each file of that directory of each user. `ssh_home_t` also
-covers the private keys in `~/.ssh`. A read of `~/.config/acme` lets the domain
-read each file of each `~/.config`. Thus only the modes of those files keep them
-closed.
+same. `ssh_home_t` covers the private keys in `~/.ssh`. Thus a read of
+`~/.config/acme` lets the domain read each file of each `~/.config`, and only
+the modes of those files keep them closed.
 
 A program gets its type from `programLabels`, or `bin_t` when it has no entry.
 The enforcing runs of `just int` in the lab check the `bin_t` of each built-in
-program. Nothing checks the program of a gohai extension. Thus a program that
-only an extension runs needs an entry, `bin_t` too, and the renderer refuses it
-without one. `mdadm` is `mdadm_exec_t` on fedora-1 and opensuse-1. The rule
-`policy` cannot check that an entry is the type that the host gives.
+program. Nothing checks the program of a gohai extension. Thus a program that an
+extension runs needs an entry, `bin_t` too, and the renderer refuses it without
+one. `mdadm` is `mdadm_exec_t` on fedora-1 and opensuse-1. The rule `policy`
+cannot check that an entry is the type that the host gives.
 
 On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
 file that zypper moves from there into `/var/cache/zypp` keeps the type
