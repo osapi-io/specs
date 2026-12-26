@@ -259,12 +259,17 @@ who adds it to the build, and by `go.sum` and the checksum database.
 `collector.New(name, category, collect, opts...)` makes an extension, an
 `*Of[T]`. `collect` is a `func(ctx, src source.Sources, prior) (*T, error)`.
 Thus `T`, the type of the fact, comes from the function. The compiler refuses a
-function that returns another type. The function reads the host only through
-`src`. gohai sets no field of the extension by reflection. `collector.OptIn()`
-and `collector.DependsOn(...)` change its default and its dependencies. The
-option `collector.ContentReads(...)` gives what the extension reads only on a
-host with content. The option `collector.Network(what)` gives what it reads over
-the network. The policy of the osapi agent comes from these reads
+function that returns another type. Each exported field of `T` has a `json` tag
+and a `doc` tag, such as `json:"disks" doc:"The number of disks in the array."`.
+`gohai extension get` reads the fields by reflection in a built binary, and a
+binary has no comments. Thus the doc is a tag and not a comment. A built-in
+field has no `doc` tag: the page of its collector describes it. The function
+reads the host only through `src`. gohai sets no field of the extension by
+reflection. `collector.OptIn()` and `collector.DependsOn(...)` change its
+default and its dependencies. The option `collector.ContentReads(...)` gives
+what the extension reads only on a host with content. The option
+`collector.Network(what)` gives what it reads over the network. The policy of
+the osapi agent comes from these reads
 ([The reads of a host with content](collectors.md#the-reads-of-a-host-with-content)).
 
 The `init` of the package of the extension calls `gohai.Register(ext)`. Then
@@ -323,21 +328,23 @@ Extensions describe themselves as the collectors do, with the four commands of a
 part that describes itself, each with `--json`. A binary that has the extension
 runs them:
 
-| Command                                         | What it does                                                              |
-| ----------------------------------------------- | ------------------------------------------------------------------------- |
-| `gohai extension list`                          | Lists the extensions of the binary: kind, module and module version       |
-| `gohai extension get --name <name>`             | Shows the fact type, the fields, and what it reads on each platform       |
-| `gohai extension spec get`                      | Prints each part of an extension                                          |
-| `gohai extension validate [--schema]`           | Checks each extension and each schema file, prints each fix, and exits 1  |
-| `gohai extension create --name <vendor>.<name>` | Writes a module, and runs `go mod tidy` and `go tool gohai skill install` |
+| Command                                         | What it does                                                                              |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `gohai extension list`                          | Lists the extensions of the binary: kind, module and module version                       |
+| `gohai extension get --name <name>`             | Shows the fact type, each field with its type and doc, and what it reads on each platform |
+| `gohai extension spec get`                      | Prints each part of an extension                                                          |
+| `gohai extension validate [--schema]`           | Checks each extension and each schema file, prints each fix, and exits 1                  |
+| `gohai extension create --name <vendor>.<name>` | Writes a module, and runs `go mod tidy` and `go tool gohai skill install`                 |
 
 The rules of an extension are `extensiontest.Rules`, and
 `extensiontest.Problems` applies them. They are the checks of `gohai.New`, and
-three more. The extension says what it needs privilege for. Each read of
+four more. The extension says what it needs privilege for. Each read of
 `collector.ContentReads` has a form that a policy can allow. The fact is a
 struct that has a JSON Schema. Each exported field, also in an embedded or a
 nested struct, has a json tag that is not `json:"-"`. The reason is that `From`
-gives the fact after a JSON round trip.
+gives the fact after a JSON round trip. Each field that `gohai extension get`
+lists has a `doc` tag that is not empty. A program that lists the fields, such
+as osapi with its fact keys, then has a description of each field from gohai.
 
 Two rules are about the code of the extension, and
 `extensiontest.SourceProblems` checks them. The first rule is that the code has
