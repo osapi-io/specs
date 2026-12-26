@@ -345,6 +345,7 @@ nested struct, has a json tag that is not `json:"-"`. The reason is that `From`
 gives the fact after a JSON round trip. Each field that `gohai extension get`
 lists has a `doc` tag that is not empty. A program that lists the fields, such
 as osapi with its fact keys, then has a description of each field from gohai.
+`gohai collector validate` applies the same rule to each built-in collector.
 
 Two rules are about the code of the extension, and
 `extensiontest.SourceProblems` checks them. The first rule is that the code has
