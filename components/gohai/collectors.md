@@ -340,12 +340,12 @@ did not declare. The `reads` rule of `extensiontest.Problems` and of
 `gohai extension validate` checks the form of each declared read, for each
 platform:
 
-- A file is a clean absolute path below `/`, or a `~/` path. It has no space,
-  and none of the characters `"*?[]{}<>^,`. Thus it has no pattern such as `*`
-  and no placeholder such as `<device>`. The policy of osapi allows the path and
-  each path below it, and does not read it as a pattern. The AppArmor profile of
-  osapi cannot have `"`, `^` or `,` in a path, and one such path stops the whole
-  profile.
+- A file is a clean absolute path below `/`, or a `~/` path. It has no white
+  space, and none of the characters `"*?[]{}<>^,!\`. Thus it has no pattern such
+  as `*` and no placeholder such as `<device>`. The policy of osapi allows the
+  path and each path below it, and does not read it as a pattern. The AppArmor
+  profile of osapi cannot have `"`, `^`, `,`, `!` or `\` in a path, and one such
+  path stops the whole profile.
 - The first word of a command is the name of a program, such as `mdadm`. It has
   no `/` and none of those characters. The policy of osapi runs a program by its
   name, from the directories of the programs of the host. Thus `*` would let the
