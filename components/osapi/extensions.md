@@ -359,12 +359,16 @@ gohai releases that change first, before the guide exists.
 
 gohai and osapi keep the rules of
 [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
-(osapi-io/gohai#874, osapi-io/osapi#2342), with one difference:
+(osapi-io/gohai#874, osapi-io/osapi#2342). osapi has these differences:
 
 - `osapi agent collector` does not take the `-j` of osapi, because osapi has
   gohai v1.27.0. Its `list --json` prints a bare array. osapi gets the `-j` and
   `{"items": [...]}` when it takes gohai v1.29.0. It then reads the new shape of
   `gohai collector list --json` (osapi-io/osapi#1930).
+- Two lists do not have the shape `{"items": [...]}`.
+  `osapi controller role list --json` prints `{"roles": [...]}`, and
+  `osapi agent privileged list --json` prints
+  `{"enabled": [...], "granted": [...]}` (osapi-io/osapi#2348).
 
 ## Not decided
 

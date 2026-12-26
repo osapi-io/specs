@@ -74,10 +74,10 @@ Tests hold each table to the code:
   `Rule` constant. The endpoint DSL and the command DSL also fail on a check
   that no test case triggers.
 - A test of each registry runs validate on each registered definition.
-- `TestSpecsEndWithNotYet`, in `cmd/`, fails a spec of `dslPages`, or the spec
-  of the SDK, whose last section is not `guide.NotYet` with a term.
-  `guide.Spec.Sections` puts that section last, also after a section that a spec
-  appends, such as the types of the SDK.
+- `TestSpecsEndWithNotYet`, in `cmd/`, reads each spec of `dslPages`, the spec
+  of the SDK and the spec of the config. It fails a spec whose last section is
+  not `guide.NotYet` with a term. `guide.Spec.Sections` puts that section last,
+  also after a section that a spec appends, such as the types of the SDK.
 - `cli-docs-gen-check` fails when a DSL page differs from the binary.
 
 ## Typed values

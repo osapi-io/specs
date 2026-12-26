@@ -48,9 +48,10 @@ internal/skills/resources/skills/osapi-sdk/
 
 `SKILL.md` starts with YAML frontmatter, `name` and `description`. The tool uses
 it to decide if it loads the skill. `internal/skills/resources_public_test.go`
-fails a skill without it. `md_extra_excludes` keeps mdformat out of the
-directory. One time, mdformat changed the frontmatter into a heading, and the
-installed skill never loaded. Nothing reported it.
+fails a skill without it. `just md-fmt` formats the directory with the
+`mdformat-frontmatter` plugin, which keeps the frontmatter. One time, mdformat
+without the plugin changed the frontmatter into a heading, and the installed
+skill never loaded. Nothing reported it.
 
 ### The skill that builds a behavior
 
