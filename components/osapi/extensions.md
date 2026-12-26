@@ -141,9 +141,8 @@ the author runs the generated tests before a build.
 
 `osapi extension` has the verbs of the
 [command line](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi), as
-`gohai extension` has them after step 1 of
-[The order of the build](#the-order-of-the-build). `generate` is only in osapi,
-because a gohai extension generates nothing. Each command takes `--json`.
+`gohai extension` has them. `generate` is only in osapi, because a gohai
+extension generates nothing. Each command takes `--json`.
 
 | Command                                                                              | Does                                                                                              |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
@@ -161,8 +160,7 @@ because a gohai extension generates nothing. Each command takes `--json`.
 the binary that runs them, and read the persistent `--json` of osapi.
 
 `osapi version` names each extension, its kind, its module and its version, in
-the table and in `extensions` of `--json`. `gohai version` does the same after
-step 1.
+the table and in `extensions` of `--json`, as `gohai version` does.
 
 ## What a part gets
 
@@ -345,8 +343,8 @@ gohai releases that change first, before the guide exists.
 ## The order of the build
 
 1. The rules of
-   [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi),
-   in gohai (osapi-io/gohai#874) and in osapi (osapi-io/osapi#2342).
+   [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
+   in osapi (osapi-io/osapi#2342). gohai keeps them since osapi-io/gohai#874.
    [Where gohai and osapi differ](#where-gohai-and-osapi-differ) lists the work.
 2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, the
    policy of their reads, and `osapi xbuild` with the UI asset
@@ -362,25 +360,10 @@ gohai releases that change first, before the guide exists.
 ## Where gohai and osapi differ
 
 A read-only audit of gohai at 2edef5fb and osapi at dfe38f29a0 found these
-differences from the rules. gohai changes:
-
-- Each command has its own `--json`. Thus in `osapi agent collector`, `-j` fails
-  and an error is not JSON.
-- A list is a bare array, `spec get` an array of sections, and `validate` an
-  array of problems. The reader of the list of collectors in osapi changes in
-  the same work.
-- Each error exits 1, with no JSON error and no `help --json`. A required flag
-  is checked by hand.
-- `--with`, `--tool`, `--schema` and `--extension-schemas` take one value for
-  each flag.
-- `version` prints only JSON, with camelCase keys and no extensions.
-- `extension init <vendor>.<name>` takes a position. Its pages are written by
-  hand, and no test fails when a skill names no command group.
-- No spec ends with a section of what is not built. The root, the two `spec`
-  groups, `version`, and each `list` and `spec get` have no Long help. `collect`
-  and `validate` put their examples in their Long help.
-
-osapi changes:
+differences from the rules. Since osapi-io/gohai#874, gohai keeps the rules.
+When osapi takes that release, it reads the new shape of
+`gohai collector list --json` (osapi-io/osapi#1930). These are the changes of
+osapi:
 
 - `skill install` has no `--check`. It writes its section in `CLAUDE.md` for
   claude and in `AGENTS.md` for codex, and `AGENTS.md` has no Skills table.

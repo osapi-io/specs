@@ -319,13 +319,13 @@ Extensions describe themselves as the collectors do, with the four commands of a
 part that describes itself, each with `--json`. A binary that has the extension
 runs them:
 
-| Command                                | What it does                                                              |
-| -------------------------------------- | ------------------------------------------------------------------------- |
-| `gohai extension list`                 | Lists the extensions of the binary                                        |
-| `gohai extension get --name <name>`    | Shows the fact type, the fields, and what it reads on each platform       |
-| `gohai extension spec get`             | Prints each part of an extension                                          |
-| `gohai extension validate [--schema]`  | Checks each extension and each schema file, prints each fix, and exits 1  |
-| `gohai extension init <vendor>.<name>` | Writes a module, and runs `go mod tidy` and `go tool gohai skill install` |
+| Command                                         | What it does                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------- |
+| `gohai extension list`                          | Lists the extensions of the binary: kind, module and module version       |
+| `gohai extension get --name <name>`             | Shows the fact type, the fields, and what it reads on each platform       |
+| `gohai extension spec get`                      | Prints each part of an extension                                          |
+| `gohai extension validate [--schema]`           | Checks each extension and each schema file, prints each fix, and exits 1  |
+| `gohai extension create --name <vendor>.<name>` | Writes a module, and runs `go mod tidy` and `go tool gohai skill install` |
 
 The rules of an extension are `extensiontest.Rules`, and
 `extensiontest.Problems` applies them. They are the checks of `gohai.New`, and
@@ -368,11 +368,12 @@ skill sends the agent to the commands, and copies no rule.
 
 ### Start a module
 
-`gohai extension init <vendor>.<name>` writes a module that an agent can work
-on. Then `go test ./...` passes with no change. The `go.mod` of the module has
-gohai as a tool, so `go tool gohai` runs the gohai that the module requires. The
-rules, the skills and `xbuild` then agree with `go.mod`, and no gohai on `PATH`
-is necessary. To upgrade gohai, a person changes its version in `go.mod`.
+`gohai extension create --name <vendor>.<name>` writes a module that an agent
+can work on. Then `go test ./...` passes with no change. The `go.mod` of the
+module has gohai as a tool, so `go tool gohai` runs the gohai that the module
+requires. The rules, the skills and `xbuild` then agree with `go.mod`, and no
+gohai on `PATH` is necessary. To upgrade gohai, a person changes its version in
+`go.mod`.
 
 The files come from `internal/skeleton/template/`. It is a directory of files
 that [gosod](https://github.com/leaanthony/gosod) renders with Go
@@ -383,26 +384,26 @@ not build them.
 
 Each file has one of three owners:
 
-| Owner   | Files                                                                                       | What init does                                               |
+| Owner   | Files                                                                                       | What create does                                             |
 | ------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | author  | `go.mod`, the extension and its test                                                        | Writes them. Refuses, and writes nothing, when one is there. |
 | seeded  | `README.md`, `AGENTS.md`, `.golangci.yml`, `.gitignore`, a CI workflow, a Dependabot config | Writes each one that is not there. Keeps the others.         |
 | managed | The skills, and the gohai sections of `AGENTS.md` and `CLAUDE.md`                           | `go tool gohai skill install` writes them.                   |
 
-Thus init also works in a repository that has its own `README.md` or
-`AGENTS.md`. After it writes the files, init runs `go mod tidy` and
+Thus create also works in a repository that has its own `README.md` or
+`AGENTS.md`. After it writes the files, create runs `go mod tidy` and
 `go tool gohai skill install --tool claude --tool codex` in the module. Thus the
 gohai of `go.mod` writes the managed files. The CI workflow of the module runs
 `go test ./...`, golangci-lint and `go tool gohai skill install --check`.
-`TestInitBuildsAndTests` in gohai runs init with the `go` command. Then it runs
-the commands that a person runs next and each step of the CI workflow, with no
-change to the module.
+`TestCreateBuildsAndTests` in gohai runs create with the `go` command. Then it
+runs the commands that a person runs next and each step of the CI workflow, with
+no change to the module.
 
-init refuses a name whose Go package does not build or cannot be imported. Such
-a name is a keyword, a name that Go declares, `main` and `init`, and a name that
-the code of the template already has. The CI workflow of the template pins its
-actions and golangci-lint. `TestTemplatePinsAgree` wants them to be the pins of
-gohai, and Dependabot bumps the actions of the template with those of gohai.
+create refuses a name whose Go package does not build or cannot be imported.
+Such a name is a keyword, a name that Go declares, `main` and `init`, and a name
+that the code of the template already has. The CI workflow of the template pins
+its actions and golangci-lint. `TestTemplatePinsAgree` wants them to be the pins
+of gohai, and Dependabot bumps the actions of the template with those of gohai.
 
 ### Its schema
 
@@ -412,13 +413,52 @@ checks its fact with `gohai validate`, against the schema of the extension.
 
 A binary that does not have the extension compiled in can check its fact only
 from a schema file. `validate.WriteExtensionSchema` writes the schema of `T` to
-`<vendor>.<name>.schema.json`. `gohai validate --extension-schemas <path>` reads
-those files, from a file or a directory, and you can give the flag more than one
-time. `validate.WithExtensionSchemas` gives `validate.JSON` the same check.
+`<vendor>.<name>.schema.json`. `gohai validate --schema <path>` reads those
+files, from a file or a directory, and you can give the flag more than one time.
+`validate.WithExtensionSchemas` gives `validate.JSON` the same check.
 
 With an extension in the binary, the flag or the option, each extension fact
 must agree with the schema that has its name. An extension fact with no schema
 is an error. Without them, an extension fact passes with each value.
+
+## The command line
+
+The CLI keeps the rules of
+[The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi),
+and osapi is their model. The root has a persistent `-j, --json`.
+`cmd.NewCollectorCommand(path)` and `cmd.NewExtensionCommand(path)` read the
+`json` flag of the root that mounts them, and declare no flag of their own. Thus
+`osapi agent collector` takes the `-j` of osapi. A command that fails exits 1,
+or 2 for an error in how it ran, such as a missing required flag. With `--json`,
+it writes `{"error", "reason"}` to stderr. `gohai help <command> --json` gives
+the flags of a command, and for the root the contract of the errors and the exit
+codes. A group refuses a word that it does not know.
+
+| Verb       | What `--json` prints                                                                |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `list`     | `{"items": [...]}`                                                                  |
+| `spec get` | `{"kinds": [...]}`, each kind with its terms. The last kind is `Not supported yet`. |
+| `validate` | `{"collectors"`, `"extensions"` or `"facts"`, then `"valid", "problems", "fixes"}`  |
+| `create`   | `{"name", "dir", "files", "next"}`                                                  |
+
+`gohai validate --json` checks a document of facts. The subject of a problem is
+`fact`, the JSON pointer of the value that breaks the schema, such as
+`/cpu/cores`. The fact of an extension fails with a `validate.ExtensionError`,
+which has the name of the extension. Thus the CLI does not parse a message.
+
+`extension create` and `xbuild` write files, and print a `Next` section with the
+commands to run next. `--json` has them as `next`.
+
+`gohai version` prints a table. With `--json`, it prints the keys of
+`osapi version` and `extensions`. An item of `extensions` is an item of
+`gohai extension list`. It has the name, the kind `collector`, the module of the
+package of the extension, and the version of that module. They come from the
+build information. A module of a directory has the version `(devel)`.
+
+`cmd/docgen` writes a page for each command and each spec under
+`docs/reference/`, from the binary. `just docs-gen-check` fails when a page is
+stale. `TestSkillsTeachEachGroup` fails when no skill names a command group, and
+`TestSkillsPointAtNoSource` fails when a skill names a file of the repository.
 
 ## Output
 
@@ -490,8 +530,7 @@ What each collector reads. There are 64, and the catalog lists what each
 returns. [Its own document](collectors.md) has the rule that all 64 obey. This
 page does not describe the 64 instances.
 
-The CLI flags, other than the `--collector.<name>` form that the catalog
-describes.
+Each flag of the CLI. `docs/reference/` in gohai has a page for each command.
 
 The OCSF field mapping in `schemas/field-mapping.md`.
 
