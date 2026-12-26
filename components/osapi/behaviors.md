@@ -699,13 +699,15 @@ The test helper of each runtime is next to the runtime that it drives:
 or group with the name `all`, which is the registration index in
 `internal/behaviors/all`.
 
-Nothing outside osapi imports a behavior. The SDK connects to the HTTP API, and
-the spec describes all that a client needs. Thus `pkg/` has only the SDK, and
-imports nothing from `internal/`. `just go-pkg-check`, which `just test` runs,
-fails if it does. An earlier version kept behaviors in `pkg/behavior`, because
-the generic call of the SDK took the definition of a behavior. That call is now
-a plain `Client.Request` to an API path. The CLI runtime knows behaviors, and
-makes the path.
+A program that calls osapi imports no behavior. The client of the SDK connects
+to the HTTP API, and the spec describes all that a client needs. Thus the client
+and the types import nothing from `internal/`. `just go-pkg-check`, which
+`just test` runs, fails if they do. The extension kit of the SDK forwards to
+`internal/behavior`. A behavior on the kit is written as the behavior of an
+extension is ([The extension kit](extension-kit.md)). An earlier version kept
+behaviors in `pkg/behavior`, because the generic call of the SDK took the
+definition of a behavior. That call is now a plain `Client.Request` to an API
+path. The CLI runtime knows behaviors, and makes the path.
 
 Inside, the same conventions apply:
 

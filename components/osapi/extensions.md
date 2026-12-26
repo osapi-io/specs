@@ -46,42 +46,39 @@ runs the generators in the extension module
 
 ## The public packages
 
-Go refuses an import of `internal/` from a different module. An osapi extension
-imports the DSL, and its generated code imports what the generated code of a
-built-in imports. Thus each of these packages moves from `internal/` to `pkg/`,
-whole, with no wrapper (osapi-io/osapi#1319):
+The owner decided on 26 December 2026 that an extension imports only `pkg/sdk`,
+and that the internal packages of osapi stay internal. The parts of an extension
+and the built-in parts are written on [the extension kit](extension-kit.md),
+`pkg/sdk/extension`, in the same way. These parts of osapi-io/osapi#1319 are not
+built:
 
-- the behavior DSL, the chain DSL and the endpoint DSL
-- the host API of a provider, and the test kits with the fake host
-- the packages that generated code imports: the dispatch, the route server, the
-  command and reference packages of the CLI, and the job types
-- areas, the validation rules, patterns, `secret.Value` and the vault interface
-- the rescue, the privileged calls, `atomicfile` and `initsys`
-- the settings, the DSL and guide registries, and the permission declarations
-- the built-in behaviors, so that an extension behavior can require one, such as
-  `managedfile`, with the typed `Requires` and `Call` of a built-in chain
-
-A package that no extension and no generated code imports stays in `internal/`.
-The packages keep their names, as the package rules of the
-[constitution](../../CONSTITUTION.md#a-go-package-is-one-thing) say.
-
-The public packages are not stable until the initial version of osapi is
-complete. Each release of osapi can break an extension until then. After that,
-the extension packages are the first part that the rule of backward
-compatibility covers. The owner decided this on 25 December 2026.
+- The layer of the generated code: a package under `pkg/sdk/extension` for
+  generated code only, as protobuf has `protoimpl`. It has the forwarders to the
+  dispatch, the route server and the CLI that the generated code of an extension
+  calls. It has no promise of compatibility, because an extension generates its
+  code again with the osapi that it pins.
+- `osapi extension generate`. The generators see only the parts that their own
+  program links. Thus the command builds a generator program that links the
+  extension, with the builder of xbuild, and runs it.
+- The move of each other built-in onto the kit
+  ([The move of the built-ins](extension-kit.md#the-move-of-the-built-ins)).
+  With it come the typed `Requires` and `Call` of a built-in, such as
+  `managedfile`, that an extension behavior requires through the kit.
 
 ## What an author writes
 
-- A name `<vendor>.<name>`, as gohai does. Each name that a name makes keeps the
-  vendor: the route, the command, the permission, the area and the Go names.
-- A behavior or an endpoint group, with the same DSL as a built-in. A behavior
-  can be a chain of built-in behaviors. `Register` runs in `init`. Two
-  registrations of one name stop the process at its start, with an error that
-  names the two packages. A built-in has the same check.
+- A name `<vendor>.<name>`, as gohai does
+  ([A name with a dot](extension-kit.md#a-name-with-a-dot)). Each name that a
+  name makes keeps the vendor: the route, the command, the permission and the Go
+  names. The area is one of the areas of osapi.
+- A behavior, an endpoint group or a reconciler, on the kit, as a built-in is
+  written. A behavior can be a chain of built-in behaviors. `Register` runs in
+  `init`. Two registrations of one name stop the process at its start, with an
+  error that names the two packages.
 - The privileges of each method, as a built-in declares them. A missing
   declaration fails validation.
-- The tests, with the test kit: `Check(t, …)` fails the test with each problem,
-  and `Problems(…)` returns them. The built-in test kit has the same names.
+- The tests, with `extensiontest.Check(t, …)` and `extensiontest.Problems(…)`
+  ([The test kit](extension-kit.md#the-test-kit)).
 
 The extension module runs the generators of osapi with
 `go tool osapi extension generate`, and commits what they write. Its CI fails
@@ -219,8 +216,9 @@ difference:
 
 ## Not decided
 
-- How the dot of `<vendor>.<name>` maps in a route, a permission and a Go name.
-  The builder selects one map for all of them.
+- How the dot of `<vendor>.<name>` maps in a route, a permission, a settings key
+  and the KV bucket of a group (osapi-io/osapi#2343). A Go name drops the dot
+  ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
 - Whether an extension behavior is on the API by default, or only when the
   config turns it on.
 - One meaning of the word `Privileged`: gohai uses it for a read that needs
