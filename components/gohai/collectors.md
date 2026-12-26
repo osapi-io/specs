@@ -485,8 +485,8 @@ first tier that has a name for it.
 | Tier | Authority                                   | Fields | Share |
 | ---: | ------------------------------------------- | -----: | ----: |
 |    1 | OCSF                                        |    108 |   11% |
-|    2 | OpenTelemetry resource semantic conventions |     92 |   10% |
-|    3 | gohai convention                            |    765 |   79% |
+|    2 | OpenTelemetry resource semantic conventions |     92 |    9% |
+|    3 | gohai convention                            |    780 |   80% |
 
 **Four fifths of the fields obey neither standard.** Know this number before you
 read the rules. The third tier is the usual case, and the first two are the
@@ -521,6 +521,26 @@ Go convention for initialisms is different. The `cpu_id` of OCSF becomes
 `CPUID`, not `CpuId`, and the JSON tag still obeys the rule above. A name
 without a schema-mapping claim is invented. The citations for each field in
 `schemas/field-mapping.md` make that visible.
+
+### The type of a field
+
+A field has the type of what its source gives. No field is `any` or
+`map[string]any`, so a consumer reads each value with no type assertion. A set
+of keys that is not closed is a typed map. The parameters of `ethtool -c` change
+with the version of ethtool, so `coalesce_params` is a `map[string]int`. The
+defined tags of OCI are a namespace, then a key, then a string, so
+`defined_tags` is a `map[string]map[string]string`. A source whose fields are
+known is a struct. An example is the `platform_config` of OCI: its fields are
+the union of the platform types of the OCI API. A value with a type that is
+different from the other values of its map gets a field of its own. The
+`Adaptive RX: on  TX: off` line of `ethtool -c` is `adaptive_coalesce`.
+
+This command finds a field of type `map[string]any`, and gives nothing:
+
+```sh
+cd ~/git/osapi-io/gohai
+git grep -nP '^\s+[A-Z]\w*\s+map\[string\]any' -- 'pkg/gohai/collectors/**/*.go' ':!*_test.go'
+```
 
 ## The fixtures of a collector
 
