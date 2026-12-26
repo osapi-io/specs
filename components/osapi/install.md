@@ -313,11 +313,13 @@ object over NATS, because an agent reaches NATS and nothing else
 The SHA-256 alone passes osapi for a different CPU, or a file that is not osapi.
 The services of the host then do not start again. Thus the rule `install_object`
 reads the build info of the object in the controller. Its main package is osapi,
-and its system and its CPU fit each host of the target. It passes over a darwin
-host, which the install skips. The controller keeps the build of each object by
-its digest, because the Cluster reconciler checks each host at each run. The
-step makes the same check on the bytes that it copies, because a job can come
-with no check of the controller.
+and its system and its CPU fit each host of the target. The main package of a
+build of [osapi xbuild](xbuild.md) is `osapi.invalid/xbuild`. The rule accepts
+it when the build info has the module `github.com/osapi-io/osapi`. It passes
+over a darwin host, which the install skips. The controller keeps the build of
+each object by its digest, because the Cluster reconciler checks each host at
+each run. The step makes the same check on the bytes that it copies, because a
+job can come with no check of the controller.
 
 The agent compares the SHA-256 of the binary on its host first, and gets the
 object only when it differs. It
@@ -384,17 +386,25 @@ tool for each of the three commands.
 
 ## The files of a release
 
-A release has the binary of each platform, `checksums.txt`, `install.sh` and
-`attestations.jsonl`. `checksums.txt` finds a damaged download. An attestation
-proves who built a file: it has the SHA-256 of the file, and the workflow, the
-tag and the commit of the build. The release workflow signs it with a
-short-lived certificate of Sigstore that names the workflow, so osapi keeps no
-signing key. The owner decided this on 19 December 2026.
+A release has the binary of each platform, the UI, `checksums.txt`, `install.sh`
+and `attestations.jsonl`. `checksums.txt` finds a damaged download. An
+attestation proves who built a file: it has the SHA-256 of the file, and the
+workflow, the tag and the commit of the build. The release workflow signs it
+with a short-lived certificate of Sigstore that names the workflow, so osapi
+keeps no signing key. The owner decided this on 19 December 2026.
 
 `.github/workflows/release.yml` makes one attestation for all the files that
 `checksums.txt` lists, `install.sh` too, and one for `checksums.txt`. Its last
 steps attach both as `attestations.jsonl`, one on each line. The release is a
 draft until then. v0.3.0 and the releases before it have no attestations.
+
+The UI is `osapi_<version>_ui.tar.gz`, a `meta` archive of `.goreleaser.yaml`
+with each file of `ui/dist/`. The module of osapi does not have `ui/dist/`,
+because it is not in git. [osapi xbuild](xbuild.md#the-ui) downloads the UI of
+its release and embeds it in a custom build. It verifies `checksums.txt` of the
+release with the check of `apply` first. While the release is a draft, a step of
+the workflow stops a release whose UI has no `ui/dist/index.html`, or is not in
+`checksums.txt`. Releases before the first release of `osapi xbuild` have no UI.
 
 [The check of osapi cluster apply](#the-check-of-osapi-cluster-apply) and
 [the install script](#the-install-script) read that file. The API of GitHub
