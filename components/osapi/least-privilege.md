@@ -512,11 +512,12 @@ label stops `go generate`, and `osapi install` refuses it.
 
 The AppArmor renderer writes the profile `osapi-agent`, with
 `<abstractions/base>` and a rule for each rule of the model. A path of the
-profile is clean and absolute, or a `~/` path, with no space and none of the
-characters `"{}[]*?^,`. A program is a name with no `/`. Each other target stops
-the renderer, because one bad path stops `apparmor_parser` for the whole
-profile. AppArmor checks the run of a program at the file that a link names.
-Thus the `run` of a program that is a link also gets a rule for that file, from
+profile is clean and absolute, or a `~/` path for a read or a watch. It has no
+white space, such as a tab or a newline, and none of the characters
+`"{}[]*?^,!`. A program is a name with no `/`. Each other target stops the
+renderer, because one bad path stops `apparmor_parser` for the whole profile.
+AppArmor checks the run of a program at the file that a link names. Thus the
+`run` of a program that is a link also gets a rule for that file, from
 `apparmorLinks`. On Ubuntu 26.04, `uname`, `id` and `df` of `/usr/bin` are links
 to files of uutils or of GNU coreutils.
 
