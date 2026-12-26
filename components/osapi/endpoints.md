@@ -92,7 +92,7 @@ short:
 ```go
 var Group = endpoint.Register(endpoint.Define(
 	"agent", "The agents of the fleet",
-	endpoint.Area(area.Fleet),
+	endpoint.Area(types.AreaFleet),
 	endpoint.Title("Agent Management API"),
 	endpoint.Tag("agent_operations", "Agent",
 		"Operations related to agent discovery and details."),
@@ -120,7 +120,7 @@ var Group = endpoint.Register(endpoint.Define(
   UI's client files get their names from the result. Thus the move does not
   rename them.
 
-- **An area** is a constant of `internal/area`, such as `area.Fleet`.
+- **An area** is a constant of `types.Area`, such as `types.AreaFleet`.
   `endpoint validate` refuses a group with no area, or with an area that is not
   in `area.All`, under the rule `area`. [Areas](#areas) tells what the area
   decides.
@@ -392,8 +392,12 @@ same labels, in the same order. Before osapi-io/osapi#1204, the UI had a list of
 the areas, with their labels and order, in `ui/src/hooks/use-stack.ts`. An
 endpoint group had no area. Thus the SDK pages were one list.
 
-`internal/area` is the one source. It has a constant for each area, and
-`area.All` gives the label of each area in its order:
+The areas are in two places, and each place has one part. `types.Area` in
+`pkg/sdk/types` has a constant for each area, such as `types.AreaFleet`. A
+behavior, an endpoint group and an extension name an area with it, and
+`osapi sdk get --name Area` lists them. `area.All` in `internal/area` gives the
+label of each area in its order. A test of `internal/area` fails when the two
+lists are different:
 
 | Area          | Label        | Has                                                                                             |
 | ------------- | ------------ | ----------------------------------------------------------------------------------------------- |

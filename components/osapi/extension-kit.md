@@ -55,9 +55,8 @@ osapi sdk get --name behavior --json
 ```
 
 The area of a behavior or of a group is `types.Area`, a closed set of
-`pkg/sdk/types`. An extension selects one of the areas of osapi, and
-`osapi sdk get --name Area` lists them. `internal/area` keeps only the label and
-the order of each area.
+`pkg/sdk/types`. An extension selects one of the areas of osapi
+([Areas](endpoints.md#areas)).
 
 ## The Host of a provider
 

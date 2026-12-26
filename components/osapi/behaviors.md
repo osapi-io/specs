@@ -115,7 +115,7 @@ the tags for authors. This page records why the design is as it is.
 | `behavior.Node`                               | The work runs on a host, through the job system. It is the only placement                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `behavior.Of(user.Behavior)`                  | Puts the items under an item of another behavior: `/api/node/{hostname}/user/{name}/sshkey`, `osapi client node user sshkey`. Each input has the parent's key, which goes in the path before the method's own. The permissions are the parent's. `behavior validate` refuses a parent with no key, and a parent that is not registered. Its reference page is in the folder of its parent's page, and `behavior.All` puts it after its parent, as the CLI does. Its title names its parent, such as User SSH key |
 | `behavior.Title("Package updates")`           | The title that a person reads: the title of the reference page and the chain page, the name of the API tag, and the label of the category of its blocks in the UI. Without it, the title is the name with a capital letter, such as Sysctl. Use it for an initialism such as DNS, for two words such as Container image, and for a child, such as Package updates                                                                                                                                                |
-| `behavior.Area(area.Hardware)`                | Puts a served behavior in an area, a constant of `internal/area`: its section of the Behaviors page of the UI, the folder of its SDK page and its section of the SDK menu. [Areas](endpoints.md#areas) tells what an area decides. `behavior validate` refuses a behavior with API and no area                                                                                                                                                                                                                   |
+| `behavior.Area(types.AreaHardware)`           | Puts a served behavior in an area, a constant of `types.Area`: its section of the Behaviors page of the UI, the folder of its SDK page and its section of the SDK menu. [Areas](endpoints.md#areas) tells what an area decides. `behavior validate` refuses a behavior with API and no area                                                                                                                                                                                                                      |
 | `behavior.Under(log.Behavior)`                | Puts the behavior under the collection of another behavior, with no key of the parent: `/api/node/{hostname}/log/source`, `osapi client node log source`. The permissions are the parent's. `behavior validate` refuses a parent that is not registered, and a child with the name of an action of the parent, because the two have one route                                                                                                                                                                    |
 | `Read`                                        | `GET`, the `<group>:read` permission, no `changed` in the result                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `Write`                                       | `POST`, or `PUT` for `update` and `DELETE` for `delete`, and the `<group>:write` permission                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -1820,8 +1820,9 @@ family of gohai, add its constant to `KnownPlatforms` first.
 
 The other typed values:
 
-- **An area** is an `area.Name` of `internal/area`, such as `area.Hardware`.
-  `area.All` lists them, and `behavior validate` refuses an area outside it.
+- **An area** is a `types.Area`, such as `types.AreaHardware`
+  ([Areas](endpoints.md#areas)). `behavior validate` refuses an area outside
+  `area.All`.
 - **A content type** is `types.ContentType`: `ContentRaw` or `ContentTemplate`.
   `Stored` in an example, the file behavior, the file provider, the agent and
   the file endpoints use the constants. The value that a header or a form
@@ -1849,4 +1850,4 @@ DSL, the endpoint DSL and the command DSL:
   a new permission after the routes, from the registry that the routes register
   in.
 
-`behavior new` writes `Area(area.Config)`.
+`behavior new` writes `Area(types.AreaConfig)`.
