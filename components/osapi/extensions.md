@@ -16,11 +16,8 @@ A team that wants its behavior in osapi itself sends a pull request. The
 behavior is then a built-in. An extension is for a behavior that stays with the
 team.
 
-Go cannot load code into a binary that runs. Go's `plugin` package needs the
-same toolchain and dependency versions as the host binary. Thus osapi compiles
-extensions in, as `gohai xbuild` and `xcaddy` do. The owner decided this on 11
-and 20 December 2026. Go modules are the registry, and `go.sum` and the checksum
-database are the trust.
+[osapi xbuild](xbuild.md) compiles extensions in, and gives the build to the
+hosts.
 
 ## How gohai does it
 
@@ -39,59 +36,13 @@ osapi does the same things as gohai, in the same way:
 [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
 has the rules that the two binaries keep.
 
-## osapi xbuild
+## The generators in xbuild
 
-```bash
-osapi xbuild --with github.com/acme/gohai-raid@v1.2.0 -o ./osapi
-GOOS=linux GOARCH=arm64 osapi xbuild --with github.com/acme/gohai-raid=../gohai-raid \
-  -o ./dist/osapi-linux-arm64
-```
-
-`--with` takes an osapi extension and a gohai extension in the same way. It has
-the forms of `gohai xbuild`: `<package>` and `<package>@<version>` from the
-module proxy, or `<package>=<dir>` from a directory that is not published. For a
-private module, set `GOPRIVATE`, such as `GOPRIVATE=github.com/acme/*`. The go
-command then gets the module from git, with the credentials of git, and not
-through the proxy or the checksum database.
-
-xbuild writes a `main.go` that runs the `main` of osapi, and an `extensions.go`
-that blank-imports each package, whose `init` registers its part. It writes a
-`go.mod` for the module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and
-`go build` with the `go` command on `PATH`. The runner that osapi gives the
-builder sets the flags of a release: `CGO_ENABLED=0`, `GOFIPS140` and the
-version. `GOOS` and `GOARCH` of the environment select the platform. `--dir`
-keeps the source of a build that failed.
-
-The binary builds from the version of the osapi that runs xbuild. Its gohai is
-the newest that osapi or an extension requires. The command refuses with no
-`--with` and with no `go` command. It also refuses on a development build of
-osapi, whose version `go get` cannot fetch, and says to give
-`--with github.com/osapi-io/osapi=<dir>` for a checkout.
-
-xbuild runs the generators of osapi on each osapi extension into a copy, and
+[osapi xbuild](xbuild.md) builds a binary with gohai extensions. For an osapi
+extension, it also runs the generators of osapi into a copy of the extension. It
 refuses an extension whose committed generated files are different. The author
 runs the generators in the extension module
 ([What an author writes](#what-an-author-writes)).
-
-The module of osapi does not have the build of the UI, because `ui/dist/` is not
-in git. Thus each release of osapi publishes the built UI as an asset, in its
-checksum file. Then xbuild downloads the asset of its own version, checks it
-against that file, and embeds it. A build from a checkout,
-`--with github.com/osapi-io/osapi=<dir>`, has no asset. It embeds the `ui/dist`
-of the checkout: run `just react-build` there first. With no `ui/dist`, the
-binary has no UI, and the command says so. The command prints the path, the
-SHA-256, each `--with`, and whether the binary has the UI. `--json` prints the
-same as an object.
-
-### The builder is gohai's
-
-The builder is the public package `pkg/gohai/xbuild` of gohai. Its options
-include the module of the program and its `main.go`. osapi uses it from a
-release of gohai. The author of a gohai extension tests it with `gohai xbuild`,
-then gives the same `--with` to `osapi xbuild`. One builder gives the two
-commands the same forms, the same refusals and the same rule for a `replace`. A
-copy in osapi would become different. The cost is a public package of gohai that
-builds binaries and reads no fact.
 
 ## The public packages
 
@@ -152,13 +103,12 @@ extension generates nothing. Each command takes `--json`.
 | `osapi extension spec get`                                                           | The rules of an extension, from one declaration                                                   |
 | `osapi extension validate`                                                           | Checks each extension in the binary against those rules                                           |
 | `osapi extension generate`                                                           | Runs the generators of osapi in the extension module                                              |
-| `osapi xbuild --with <module>`                                                       | Builds an osapi binary with each module                                                           |
 
 `osapi agent extension` shows and checks the gohai extensions of the binary
 ([The command line](cli.md)).
 
-`osapi version` names each extension, its kind, its module and its version, in
-the table and in `extensions` of `--json`, as `gohai version` does.
+`osapi version` names each osapi extension, as it names each gohai extension
+([The version of a build](xbuild.md#the-version-of-a-build)).
 
 ## What a part gets
 
@@ -195,40 +145,15 @@ CLI, the references and the templates have the fact
 
 ## Put the build on the hosts
 
-Each host of a fleet runs the same extended binary. `osapi xbuild` builds the
-binary for each platform of the fleet. `binaries` of the cluster file names the
-build for each platform of the hosts:
+[Put the build on the hosts](xbuild.md#put-the-build-on-the-hosts) tells how a
+build of xbuild gets to the hosts. Two checks of a fleet are not built:
 
-```yaml
-binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-linux-arm64 }
-```
-
-[`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) copies the path of
-each platform to its hosts, also for the platform of this computer. It uploads
-the binary for the upgrades of the reconciler. For a platform with no path,
-`apply` uses the binary that runs it on the platform of this computer. When that
-binary has extensions, `apply` refuses each other platform with no path, and
-does not download a release. Its error names `binaries`. `apply` checks no
-attestation of a path, and only the release workflow signs a binary
-([The check of osapi cluster apply](install.md#the-check-of-osapi-cluster-apply)).
-Thus the row of a custom build says `not a verified release`.
-
-Four checks change for a custom build:
-
-- It reports the version of the osapi module in its build info, as
-  `gohai xbuild` finds its own gohai version. It also reports the extensions of
-  `osapi version`. Without this, it reports `devel`, which is no release.
-- A build from a directory has no release version. Its build info gives `v0.0.0`
-  and a `Replace` for the osapi module, so it reports `devel`. When the binary
-  that runs `apply` has no release version, `apply` refuses each other platform
-  of the hosts with no path.
-- The rule `install_object` refuses an object whose main package is not osapi
-  ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)). It also
-  accepts the main package `osapi.invalid/xbuild`, when the build info has the
-  module `github.com/osapi-io/osapi`.
+- A build from a checkout has no release version. When such a binary runs
+  `apply`, `apply` refuses each other platform of the hosts with no path.
 - Each agent reports its extensions in its heartbeat. The controller sends a job
   of an extension only to an agent that has it. For a target with no such agent,
-  it refuses the job with an error that names the extension.
+  it refuses the job with an error that names the extension
+  (osapi-io/osapi#2343).
 
 ## The trust
 
@@ -242,23 +167,14 @@ of each Go dependency. The person who builds the binary selects it, and `go.sum`
 and the checksum database find a changed public module. For a module of
 `GOPRIVATE`, the trust is in the git server.
 
-xbuild does not check the rules of gohai, such as a read only through `src`. The
-test of the extension checks them with `extensiontest.Check`, and
-`osapi agent extension validate` checks them in the build.
 `osapi extension validate` checks the rules of the osapi parts. A fact goes to
 the facts bucket, the API and the UI with no redaction. Thus an extension must
 not put a secret in its fact.
 
 ## Audit and spans
 
-`osapi xbuild` changes no host and no store of osapi, so it writes no audit
-entry. It makes a span `xbuild.build` with each `--with`. A child span
-`xbuild.go` has each run of the go command, with its subcommand. osapi gives the
-builder a runner that makes them.
-
 A behavior or an endpoint group of an extension writes the audit entries and
-makes the spans of its DSL, as a built-in does. The copy and the upload of the
-build have the entries and the spans of `osapi cluster apply`.
+makes the spans of its DSL, as a built-in does.
 
 ## What a user learns without the source
 
@@ -266,12 +182,9 @@ These parts are not built:
 
 - osapi installs a `write-an-extension` skill, as gohai does, with the same
   outline (osapi-io/osapi#2345).
-- The `osapi` skill names `osapi extension list --json` and `osapi xbuild`, and
-  `osapi-operations` names `osapi xbuild` with its `--json` use. A skill never
-  names a file of osapi. The tests that fail when no skill names a command group
-  cover `osapi extension` too.
-- The guide builds osapi in a checkout with a blank import of the extension.
-  `osapi xbuild` replaces that step (osapi-io/osapi#1930).
+- The `osapi` skill names `osapi extension list --json`. A skill never names a
+  file of osapi. The tests that fail when no skill names a command group cover
+  `osapi extension` too.
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short
@@ -286,10 +199,8 @@ gohai releases that change first, before the guide exists.
 
 ## The order of the build
 
-1. `osapi xbuild` with the UI asset (osapi-io/osapi#1930). The policy of the
-   reads that a gohai extension declares for a real host is part of
-   osapi-io/osapi#1930 too. It waits for the first gohai release after
-   osapi-io/gohai#876.
+1. The policy of the reads that a gohai extension declares for a real host
+   (osapi-io/osapi#1930), with the gohai release that has osapi-io/gohai#876.
 2. The public packages, with the test kit (osapi-io/osapi#1319).
 3. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
@@ -305,10 +216,9 @@ gohai keeps the rules of
 (osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with one
 difference:
 
-- The rows Extensions and Skills come with the order of the build. The `xbuild`
-  command comes with osapi-io/osapi#1930, the `extension` group with
-  osapi-io/osapi#2343, and the `write-an-extension` skill with
-  osapi-io/osapi#2345.
+- The rows Extensions and Skills come with the order of the build. The
+  `extension` group comes with osapi-io/osapi#2343, and the `write-an-extension`
+  skill with osapi-io/osapi#2345.
 
 ## Not decided
 

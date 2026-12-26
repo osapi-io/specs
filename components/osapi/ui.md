@@ -10,7 +10,9 @@ them from the same host and port as the REST API.
 new checkout with no build of the UI (osapi-io/osapi#2180). `ui/dist.keep` is
 next to `ui/dist`, not in it, because Vite empties `ui/dist` at each build. A
 binary with no build of the UI answers each path of the UI with 404 and a page.
-The page says that the build has no UI and says to run `just build`.
+The page says that the build has no UI and says to run `just build`. A build of
+[osapi xbuild](xbuild.md#the-ui) gets the UI of its release, or the `ui/dist` of
+a checkout.
 
 ```yaml
 controller:

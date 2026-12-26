@@ -730,7 +730,10 @@ The command runs on the computer of a person, in this order:
    a difference, or when the host has no binary. The platform comes from
    `uname -sm` on each host. A host of a different OS or CPU gets the path of
    `binaries` for its platform, `linux/amd64` or `linux/arm64`. With no path, it
-   gets the binary of the release of this build.
+   gets the binary of the release of this build. A binary with extensions, which
+   [osapi xbuild](xbuild.md) built, has no release. Thus `apply` refuses such a
+   platform, and downloads nothing. The error names the extensions and
+   `binaries`.
 
 4. On the host with `nats` and `controller`, it runs
    `sudo osapi install --url <url>`. For two hosts, it does the steps of

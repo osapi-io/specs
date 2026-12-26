@@ -1,0 +1,187 @@
+# osapi xbuild
+
+`osapi xbuild` builds an osapi binary with extensions compiled in. An extension
+is a Go module whose `init` registers it, such as a
+[gohai extension](../gohai/README.md#extensions). Go cannot load code into a
+binary that runs. Go's `plugin` package needs the same toolchain and dependency
+versions as the host binary. Thus osapi compiles extensions in, as
+`gohai xbuild` and `xcaddy` do. The owner decided this on 11 and 20 December
+2026\. Go modules are the registry, and `go.sum` and the checksum database are
+the trust. [Extensions](extensions.md) has the parts of an extension that are
+not built.
+
+## The command
+
+```bash
+osapi xbuild --with github.com/acme/gohai-raid@v1.2.0 -o ./osapi
+GOOS=linux GOARCH=arm64 osapi xbuild --with github.com/acme/gohai-raid=../gohai-raid \
+  -o ./dist/osapi-linux-arm64 --json
+```
+
+`--with` has the forms of `gohai xbuild`: `<package>` and `<package>@<version>`
+from the module proxy, or `<package>=<dir>` from a directory that is not
+published. The rule `xbuild_with` refuses another form as a usage error. For a
+private module, set `GOPRIVATE`, such as `GOPRIVATE=github.com/acme/*`. The go
+command then gets the module from git, with the credentials of git, and not
+through the proxy or the checksum database.
+
+xbuild writes a `main.go` that runs the `main` of osapi, and an `extensions.go`
+that blank-imports each package, whose `init` registers its part. It writes a
+`go.mod` for the module `osapi.invalid/xbuild`. Then it runs `go mod tidy` and
+`go build` with the `go` command on `PATH`. `GOOS` and `GOARCH` of the
+environment select the platform. `--dir` keeps the source of a build that
+failed. With no `--dir`, the source is in a temporary directory, which xbuild
+removes.
+
+The binary builds from the version of the osapi that runs xbuild. Its gohai is
+the newest that osapi or an extension requires. The command refuses:
+
+- with no `--with`, as a usage error
+- with only `--with github.com/osapi-io/osapi`, because the build has no
+  extension
+- with no `go` command
+- on a development build of osapi, whose version `go get` cannot fetch. The
+  error says to give `--with github.com/osapi-io/osapi=<dir>` for a checkout.
+
+`releaseVersion` in `cmd/version.go` gives the version that xbuild builds from.
+It is the `-X` version of a release, or the version of the main module of a
+binary of `go install`. A pseudo-version of a checkout is not a release.
+
+The output has the path of the binary, its SHA-256, its platform and each
+`--with`. It also tells whether the binary has the UI, where the UI is from, and
+the steps in `Next`. `--json` prints the same object. For a Linux build, a step
+says to put the path in `binaries` of the cluster file.
+
+### The builder is gohai's
+
+The builder is the public package `pkg/gohai/xbuild` of gohai. Its options
+include the module of the program and its `main.go`. osapi uses it from a
+release of gohai. The author of a gohai extension tests it with `gohai xbuild`,
+then gives the same `--with` to `osapi xbuild`. One builder gives the two
+commands the same forms, the same refusals and the same rule for a `replace`. A
+copy in osapi would become different. The cost is a public package of gohai that
+builds binaries and reads no fact.
+
+The builder runs the go command through a runner that osapi gives it. The runner
+of osapi is `xbuildcmd.Run`: the `xbuild.Toolchain` of gohai, with variables of
+the environment added. A command runs with `GOWORK=off` and an empty `GOFLAGS`,
+so that a `go.work` or a `GOFLAGS` of the user does not change the build.
+
+xbuild does not check the rules of gohai, such as a read only through `src`. The
+test of the extension checks them with `extensiontest.Check`, and
+`osapi agent extension validate` checks them in the build.
+
+## The flags of a release
+
+The runner sets the flags that `.goreleaser.yaml` sets for a release:
+
+| Flag                                                 | Value                                                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `CGO_ENABLED`                                        | `0`                                                                                   |
+| `GOFIPS140`                                          | The value of the environment, or else the `GOFIPS140` of the build info of this osapi |
+| `-ldflags`                                           | `-s -w`                                                                               |
+| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with no `v`, as the release sets it          |
+
+A release records `GOFIPS140` in its build info, from the `[env]` of
+`.mise.toml`. Thus a build of xbuild links the Go Cryptographic Module of the
+osapi that runs it, and starts in FIPS 140-3 mode
+([The binary](crypto.md#the-binary)). `just go-fips-build-check` passes on such
+a build.
+
+## The UI
+
+`ui/dist/` is not in git, so the osapi module that `go get` fetches has no UI.
+Thus each release publishes the built UI as `osapi_<version>_ui.tar.gz`, in its
+`checksums.txt` ([The files of a release](install.md#the-files-of-a-release)).
+
+For a release, xbuild:
+
+1. Runs `go mod download -json` on the osapi module at the version of the build.
+   This also resolves a query, such as `--with github.com/osapi-io/osapi`, which
+   is the latest release.
+2. Downloads `checksums.txt` and the UI asset of that release. The asset must
+   have the SHA-256 that `checksums.txt` gives for its name. xbuild reads no
+   attestation.
+3. Copies the module from the module cache, and writes each file of `ui/dist/`
+   of the asset into `ui/dist` of the copy. It refuses an asset with a file
+   outside `ui/dist`, or with no `ui/dist/index.html`.
+4. Gives the builder `--with github.com/osapi-io/osapi=<copy>`.
+
+A build overlay cannot do this. The go command refuses an overlay of a file
+under `GOMODCACHE`. The copy is in `--dir`, or in a temporary directory that
+xbuild removes after the build.
+
+A build from a checkout, `--with github.com/osapi-io/osapi=<dir>`, has no asset.
+It embeds the `ui/dist` of the checkout: run `just react-build` there first. A
+version that is not a release, such as a branch, also has no asset. A binary
+with no UI shows [a page that says so](ui.md) at each path of the UI. The output
+of xbuild also says so. For a checkout with no `ui/dist`, the first step of
+`Next` builds the UI.
+
+## The version of a build
+
+The build info of a build of xbuild names the main package
+`osapi.invalid/xbuild`, and the osapi module as a dependency:
+
+| Built from                      | The osapi module in the build info | `osapi version`                         |
+| ------------------------------- | ---------------------------------- | --------------------------------------- |
+| A release                       | `v0.0.0 => <the copy>`             | The version of `-X`, such as `1.4.0`    |
+| A version that is not a release | Its pseudo-version                 | The pseudo-version, from the build info |
+| A checkout                      | `v0.0.0 => <dir>`                  | `devel`                                 |
+
+`go-version` reads only the version of the main module, which is `(devel)` in
+such a binary. Thus `moduleVersion` in `cmd/version.go` reads the osapi module
+when the main package is not osapi.
+
+`osapi version` lists each extension of the binary, in the table and in
+`extensions` of `--json`, as `gohai version` does. An item has `name`, `kind`,
+`module` and `module_version`, the items of `osapi agent extension list --json`.
+The gohai extensions are the only kind now, `collector`.
+
+## Put the build on the hosts
+
+Each host of a fleet runs the same build. Build one binary for each platform of
+the hosts, and give each path in `binaries` of the cluster file:
+
+```yaml
+binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-linux-arm64 }
+```
+
+[`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) refuses a platform
+with no path when the binary that runs it has extensions. The rule
+`install_object` accepts the binary for an upgrade
+([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+
+## Audit and spans
+
+`osapi xbuild` changes no host and no store of osapi, so it writes no audit
+entry. Its definition says so with `NoAudit`. It makes a root span
+`xbuild.build`, with each `--with` in `osapi.with`. Under it:
+
+- `xbuild.go` for each run of the go command, with its subcommand in
+  `osapi.subcommand`, such as `mod tidy`. The runner of osapi makes it.
+- `xbuild.download` for `checksums.txt` and for the UI asset, with `osapi.url`
+  and `osapi.size`.
+
+A span has no secret. A `--with` is a package, a version or a path.
+
+## What a user learns without the source
+
+- The page of the command is generated from its definition, as for each local
+  command.
+- The `osapi` skill routes a fact that no collector has to `osapi xbuild`.
+  `references/binary.md` of `osapi-operations` has its `--json` use, its output
+  and its page.
+- `TestSkillsTeachEachGroup` fails on a command of the root, such as `xbuild`,
+  that no skill names.
+- The guide `operate/add-a-gohai-extension.md` builds the extension with
+  `osapi xbuild`. `operate/secure/verify-a-release.md` tells what xbuild checks
+  of the UI asset.
+
+## What this page does not cover
+
+- The parts of an extension that are not built: [Extensions](extensions.md).
+  These include the generators of osapi on an osapi extension, and the policy of
+  the reads that a gohai extension declares.
+- The release itself:
+  [The files of a release](install.md#the-files-of-a-release).

@@ -66,17 +66,17 @@ rule:
 
 2. **A command goes where it runs and what it touches:**
 
-   | The command                                                        | Goes under                                                     |
-   | ------------------------------------------------------------------ | -------------------------------------------------------------- |
-   | goes through the API                                               | `client`. No other command uses the API.                       |
-   | runs on this host, on the process or the files of a component      | `controller`, `agent` or `nats`                                |
-   | runs on this host, on a key or a certificate of a component        | `pki`                                                          |
-   | runs on this host, on the config that each component reads         | `config`                                                       |
-   | works on the definitions of osapi, for an author                   | `dsl`                                                          |
-   | works on the skills in the binary                                  | `skill`                                                        |
-   | describes or checks the Go SDK in the binary, for its callers      | `sdk`                                                          |
-   | installs or removes osapi on the hosts of a cluster file, over SSH | `cluster`                                                      |
-   | acts on the whole binary or host                                   | the root. Only `install`, `uninstall` and `version` are there. |
+   | The command                                                        | Goes under                                                               |
+   | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+   | goes through the API                                               | `client`. No other command uses the API.                                 |
+   | runs on this host, on the process or the files of a component      | `controller`, `agent` or `nats`                                          |
+   | runs on this host, on a key or a certificate of a component        | `pki`                                                                    |
+   | runs on this host, on the config that each component reads         | `config`                                                                 |
+   | works on the definitions of osapi, for an author                   | `dsl`                                                                    |
+   | works on the skills in the binary                                  | `skill`                                                                  |
+   | describes or checks the Go SDK in the binary, for its callers      | `sdk`                                                                    |
+   | installs or removes osapi on the hosts of a cluster file, over SSH | `cluster`                                                                |
+   | acts on the whole binary or host                                   | the root. Only `install`, `uninstall`, `version` and `xbuild` are there. |
 
 3. **Under `client`, the words follow the API path.** The group is the endpoint
    group. `client node` has the behaviors, each by its own name, and nested only
@@ -130,6 +130,7 @@ rule:
 | `install`    | Install osapi on this host as services                                         |
 | `uninstall`  | Stop and remove osapi on this host                                             |
 | `version`    | Show the version of this binary                                                |
+| `xbuild`     | Build an osapi binary with extensions compiled in                              |
 | `controller` | Run the controller on this host, and work on its key, its tokens and its roles |
 | `agent`      | Run the agent on this host, and work on its key                                |
 | `nats`       | Run the embedded NATS server on this host, or prepare a NATS server            |
@@ -148,6 +149,7 @@ osapi
   install               each component on this host, as services
   uninstall
   version
+  xbuild                an osapi binary with extensions compiled in
   controller  start | key fingerprint | token generate|validate | role list|get | secret key create|rotate
   agent       start | key fingerprint | collector list|get|spec get|validate
   nats        start | setup | key create
@@ -213,7 +215,8 @@ The rules are in three locations, and each one agrees with this page:
 
   - a group whose first word is not a group of `command.RootGroups`
   - a local group under `client`
-  - a command of the root that is not `install`, `uninstall` or `version`
+  - a command of the root that is not `install`, `uninstall`, `version` or
+    `xbuild`
 
   `osapi dsl command validate` reports it, and `osapi dsl command spec get`
   states the rules under "Root(word) and RootGroups". The `build-a-command` dev
@@ -277,8 +280,11 @@ Do not use synonyms. Use `delete`, never `remove` or `rm`. Use `create`, never
 
 A command directly under `osapi` that acts on the whole binary or host is not a
 resource and a verb. Each command line tool has these, as `kubectl version` is.
-Only `install`, `uninstall` and `version` are such commands. They are the leaves
-of `command.RootGroups` ([where a command goes](#where-a-command-goes)).
+Only `install`, `uninstall`, `version` and `xbuild` are such commands. They are
+the leaves of `command.RootGroups`
+([where a command goes](#where-a-command-goes)). `xbuild` builds a new binary
+from this one ([osapi xbuild](xbuild.md)). The owner decided it with the design
+of extensions.
 
 The verbs cost one natural name. `user ssh-key add` became `create`, which is
 less natural than "add a key". The change was made anyway, because one verb set
