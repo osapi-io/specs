@@ -435,12 +435,11 @@ and osapi is their model. The root has a persistent `-j, --json`.
 `cmd.NewCollectorCommand(path)` and `cmd.NewExtensionCommand(path)` read the
 `json` flag of the root that mounts them, and declare no `json` flag of their
 own. Thus a program that mounts them gives them its own `-j`. osapi does this
-when it takes gohai v1.29.0, the first release after osapi-io/gohai#875
-(osapi-io/osapi#1930). A command that fails exits 1, or 2 for an error in how it
-ran, such as a missing required flag. With `--json`, it writes
-`{"error", "reason"}` to stderr. `gohai help <command> --json` gives the flags
-of a command, and for the root the contract of the errors and the exit codes. A
-group refuses a word that it does not know.
+with gohai v1.29.0 (osapi-io/osapi#2350). A command that fails exits 1, or 2 for
+an error in how it ran, such as a missing required flag. With `--json`, it
+writes `{"error", "reason"}` to stderr. `gohai help <command> --json` gives the
+flags of a command, and for the root the contract of the errors and the exit
+codes. A group refuses a word that it does not know.
 
 The JSON of each verb is the JSON of the rules. The number of what a `validate`
 checked is `collectors`, `extensions` or `facts`. `extension create` prints
