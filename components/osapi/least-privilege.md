@@ -692,6 +692,22 @@ of `enable`. When the groups of the enabled behaviors change, `enable` and
 `disable` run the install of the agent again in their process. The install
 writes the unit of the broker with the new groups, and restarts the agent.
 
+The three commands print an item for each behavior that the list names, and for
+each behavior that an enabled behavior uses:
+
+```json
+{
+  "items": [
+    { "name": "managedfile", "enabled": false, "granted": true },
+    { "name": "sysctl", "enabled": true, "granted": true }
+  ]
+}
+```
+
+`granted` tells if the broker runs the work of the behavior. A name of the list
+that the binary has no behavior for is enabled and not granted. Two lists of
+names cannot show that, so each behavior is one item (osapi-io/osapi#2348).
+
 `enable` and `disable` write the list with `atomicfile.Write`: a temporary file
 beside it, then a rename. Thus a command that stops before the rename leaves the
 list that was there. When a command changes the list, it writes the audit entry
