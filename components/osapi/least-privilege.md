@@ -590,14 +590,27 @@ from `osapi agent extension get`. Those reads are the reads of the extension on
 an empty host of each platform. They also have the reads that it declares for a
 host with content, with `collector.ContentReads` (gohai v1.30.0,
 [Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A read that
-starts with `~/` is a read in the home of each user that the host lists.
-AppArmor gets `/**/<path>{,/**} r`, because a home can be outside `/home`, and a
-read of a directory is a read of each path below it. SELinux gets `search` on
-the types of homes in a table. It also gets the read of the type of the path in
-the home, by its first directory: `ssh_home_t` for `.ssh` and `config_home_t`
-for `.config`. On fedora-1 of the lab, `matchpathcon /srv /home/u/.config` gives
-these types, and opensuse-1 has the same. `ssh_home_t` also covers the private
-keys in `~/.ssh`. Thus only the modes of those files keep them closed.
+starts with `~/` is a read in the home of each user that the host lists. Its
+first directory is a key of `homePathLabels`, and the read names a path below
+that directory. Both renderers refuse each other `~/` read. AppArmor gets
+`/**/<path>{,/**} r`, because a home can be outside `/home`, and a read of a
+directory is a read of each path below it. That rule matches at each depth, so
+`~/shadow` would match `/etc/shadow`. A whole `~/.ssh` would have the private
+keys of each user. SELinux gets `search` on the types of homes in a table. It
+also gets the read of the type of the first directory: `ssh_home_t` for `.ssh`
+and `config_home_t` for `.config`. On fedora-1 of the lab,
+`matchpathcon /srv /home/u/.config` gives these types, and opensuse-1 has the
+same. Such a type is each file of that directory of each user. `ssh_home_t` also
+covers the private keys in `~/.ssh`. A read of `~/.config/acme` lets the domain
+read each file of each `~/.config`. Thus only the modes of those files keep them
+closed.
+
+A program gets its type from `programLabels`, or `bin_t` when it has no entry.
+The enforcing runs of `just int` in the lab check the `bin_t` of each built-in
+program. Nothing checks the program of a gohai extension. Thus a program that
+only an extension runs needs an entry, `bin_t` too, and the renderer refuses it
+without one. `mdadm` is `mdadm_exec_t` on fedora-1 and opensuse-1. The rule
+`policy` cannot check that an entry is the type that the host gives.
 
 On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
 file that zypper moves from there into `/var/cache/zypp` keeps the type
