@@ -35,28 +35,53 @@ private support is in `pkg/gohai/internal/`, which a program outside gohai
 cannot import. The CLI is a consumer of the library. The top-level `internal/`
 holds only code of the CLI, and no program calls the CLI.
 
-| Package                    | Public | What it has                                                                    |
-| -------------------------- | ------ | ------------------------------------------------------------------------------ |
-| `pkg/gohai`                | yes    | `New`, `Facts` and the options                                                 |
-| `pkg/gohai/collector`      | yes    | The collector contract, its errors, `Family`, and the extensions of `New[T]`   |
-| `pkg/gohai/collectors/...` | yes    | One package for each built-in collector: its typed `Info`, `New` and `NewWith` |
-| `pkg/gohai/source`         | yes    | The sources that a collector reads through                                     |
-| `pkg/gohai/sourcetest`     | yes    | The fake host of a collector test, with no testify and no gomock in its API    |
-| `pkg/gohai/extensiontest`  | yes    | `Check`, which checks an extension against its rules in its own test           |
-| `pkg/gohai/validate`       | yes    | The embedded JSON Schema of the facts, the schemas of extensions, and `JSON`   |
-| `pkg/gohai/ocsf`           | yes    | The conversion of the facts to OCSF                                            |
-| `pkg/gohai/xbuild`         | yes    | `Build`, which builds a binary of a program with extensions compiled in        |
-| `pkg/gohai/internal/...`   | no     | The engine, the source wiring, the mocks, the generators, and the shared code  |
-| `cmd`                      | no     | The CLI commands                                                               |
-| `internal/...`             | no     | The CLI: its output, the catalogs, the specs and rules, and the skills         |
+| Package                    | Public | What it has                                                                            |
+| -------------------------- | ------ | -------------------------------------------------------------------------------------- |
+| `pkg/gohai`                | yes    | `New`, `Facts` and the options                                                         |
+| `pkg/gohai/collector`      | yes    | The collector contract, its errors, `Family`, and `New[T]`, which makes each collector |
+| `pkg/gohai/collectors/...` | yes    | One package for each built-in collector: its typed `Info`, and its `Key`               |
+| `pkg/gohai/source`         | yes    | The sources that a collector reads through                                             |
+| `pkg/gohai/sourcetest`     | yes    | The fake host of a collector test, with no testify and no gomock in its API            |
+| `pkg/gohai/extensiontest`  | yes    | `Check`, which checks an extension against its rules in its own test                   |
+| `pkg/gohai/validate`       | yes    | The embedded JSON Schema of the facts, the schemas of extensions, and `JSON`           |
+| `pkg/gohai/ocsf`           | yes    | The conversion of the facts to OCSF                                                    |
+| `pkg/gohai/xbuild`         | yes    | `Build`, which builds a binary of a program with extensions compiled in                |
+| `pkg/gohai/internal/...`   | no     | The engine, the source wiring, the mocks, the generators, and the shared code          |
+| `cmd`                      | no     | The CLI commands                                                                       |
+| `internal/...`             | no     | The CLI: its output, the catalogs, the specs and rules, and the skills                 |
 
 No public signature has a type of a library outside the standard library, avfs
 and gohai. Thus a change of `santhosh-tekuri/jsonschema` or of gomock is not a
 change of the SDK.
 
-## The collector contract (`pkg/gohai/collector/collector.go`)
+## The collector contract (`pkg/gohai/collector`)
 
-The interface has five methods, and nothing more.
+`collector.New` makes each collector: each built-in, and each extension. It
+takes the name, the category and the function that reads the fact. Options give
+the rest. It returns a `*collector.Of[T]`, which is the collector and the typed
+key of its fact. Each built-in package exports it with the name `Key`:
+
+```go
+var Key = collector.New(
+    "dmi",
+    collector.CategoryHardware,
+    collect,
+    collector.OptIn(),
+    collector.Privileged(needs, without, collector.StatusOK),
+)
+
+func collect(
+    ctx context.Context,
+    src source.Sources,
+    prior collector.FactReader,
+) (*Info, error)
+```
+
+The author writes a function that returns a `*Info`. The compiler refuses a
+function that returns a different type. A built-in gives `src` to the variant of
+its family, which `collect` selects. `Key.NewWith(src)` builds the collector on
+the host of `src`. That is a `collector.Collector`, the interface that the
+registry runs. It has six methods, and nothing more:
 
 ```go
 type Collector interface {
@@ -64,9 +89,18 @@ type Collector interface {
     Category() Category
     DefaultEnabled() bool
     Dependencies() []string
-    Collect(ctx context.Context, prior PriorResults) (any, error)
+    Privilege() Privilege
+    Collect(ctx context.Context, prior FactReader) (any, error)
 }
 ```
+
+`Collect` returns the fact as an `any`, because Go has no generic method on an
+interface. Thus the registry holds each fact as an `any`. The type is checked at
+the boundaries: the collect function returns a `*Info`, and `Key.From` gives a
+`*Info` back. A program that runs one collector with no `gohai.New`, such as
+osapi, uses `Key.Collect(ctx, src, prior)`, which gives the `*Info` with no type
+assertion. The collector of `Key.NewWith` runs through it, so the two cannot
+differ.
 
 What `Collect` returns sets the status of the collector in the facts. The status
 is in `_status` of the output, and in `Facts.Status`:
@@ -87,23 +121,24 @@ collector. Neither is an error of the run, and neither goes into `_errors`. A
 `StatusOf` in `collector.go` makes this decision, and `Absent` tells a source
 that is not on the host from a read that failed.
 
-Two more helpers in `collector.go` keep the status correct. `Result` changes a
-nil pointer to an untyped nil. A typed nil `*Info` in an `any` is not nil, so
-without `Result` the output has a `null` fact. `Cancelled` tells a read that
-stopped because the run was cancelled or ran out of time. Then the collector
-gives no fact, also when earlier reads worked, because the run did not finish.
+Two more parts keep the status correct. The collector that `New` makes changes a
+nil `*Info` to an untyped nil. A typed nil `*Info` in an `any` is not nil, so
+without this change the output has a `null` fact. `Cancelled` in `collector.go`
+tells a read that stopped because the run was cancelled or ran out of time. Then
+the collector gives no fact, also when earlier reads worked, because the run did
+not finish.
 
-`DefaultEnabled` keeps a collector off until a caller asks for it. A default run
-has 21 of the 64 collectors, and the `DEFAULT` column of `gohai collector list`
-names them. The large and privileged collectors are off, such as ssh host keys,
-the full package inventory and the full service list. Each cloud collector, and
-many hardware and Linux collectors, are off too. A collector that is off still
-runs when a selected collector depends on it, such as `dmi` for `ec2`. No
-default collector depends on a collector that is off, so a default run has 21
-statuses. A consumer who expects a collector that is off gets nothing and no
-error.
+`collector.OptIn()` keeps a collector off until a caller asks for it: its
+`DefaultEnabled` is false. A default run has 21 of the 65 collectors, and the
+`DEFAULT` column of `gohai collector list` names them. The large and privileged
+collectors are off, such as ssh host keys, the full package inventory and the
+full service list. Each cloud collector, and many hardware and Linux collectors,
+are off too. A collector that is off still runs when a selected collector
+depends on it, such as `dmi` for `ec2`. No default collector depends on a
+collector that is off, so a default run has 21 statuses. A consumer who expects
+a collector that is off gets nothing and no error.
 
-`Category` returns one of ten values. Constants close the set. A convention does
+The category is one of ten values. Constants close the set. A convention does
 not.
 
 ```
@@ -116,9 +151,20 @@ Do not give a new string.
 
 ### Dependencies between collectors
 
-`Dependencies` declares what must run first. `PriorResults` has the typed output
-of the collectors that completed. The generic `GetDep[T]` gets one result with
-its type.
+`collector.DependsOn(dmi.Key)` declares what must run first. It takes keys, not
+names, so the compiler checks each dependency. A cycle of package variables is
+an initialization cycle, which the compiler refuses too. The option keeps the
+name of each key, which the registry uses. The collect function reads the fact
+of a dependency from `prior` with the same key. `dmi.Key.From(prior)` is a
+`*dmi.Info`, and the compiler checks the type. A key of the wrong collector does
+not compile, and no read uses a string. `From` gives nil when `prior` has no
+fact of the collector.
+
+`prior` is a `collector.FactReader`, as `*gohai.Facts` is. Thus a test gives a
+collector the facts of its dependencies as `&gohai.Facts{DMI: &dmi.Info{}}`.
+`From` gives an error only for a fact that is not a `*T`, or for JSON that does
+not decode as a `T`. The prior of a run holds the `*T` that each collect
+function returned.
 
 `prior` has each declared collector that returned a fact, with the status `ok`
 or `partial`. A declared collector that is `absent` or `unsupported` is not in
@@ -140,9 +186,9 @@ seven exported functions, and nothing more.
 NewRegistry  Register  Get  Names  NamesInCategory  SelectedWith  Run
 ```
 
-`Names` and `NamesInCategory` return sorted names. `Register` refuses a
-duplicate name, and a collector that `wire.CheckSources` refuses: a field with a
-source name such as `FS` or `Exec`, and another type.
+`Names` and `NamesInCategory` return sorted names. `Register` refuses an empty
+name and a duplicate name. `Run` gives each collector the facts of the
+collectors that finished, by name, as its `prior`.
 
 `Run` takes `Hooks`, with three optional callbacks. `OnError` gets the error of
 each collector that failed or was partial. `OnComplete` gets the time of each
@@ -221,9 +267,9 @@ what the group describes. `Checks` has each rule with its fix. `spec get` prints
 the `Spec`, and the help and the problems of `validate` read the `Checks`. Thus
 the rules come from the binary, not from a page or a skill.
 
-Each collector package exports its `Info`, `New` and `NewWith`, which return a
-`collector.Collector`. Its variants, such as `linux` and `darwin`, are not
-exported. A test builds each variant with `NewWith` and the family of its OS.
+Each collector package exports its `Info` and its `Key`, which `collector.New`
+made. Its variants, such as `linux` and `darwin`, are not exported. A test
+builds each variant with `Key.NewWith` and the family of its OS.
 
 ## Extensions
 
@@ -305,16 +351,23 @@ as a `T`. `From` reads by a `collector.Key`, and only `New` makes a key. Thus no
 caller reads the fact of an extension by a string. `From` also reads facts that
 come back from JSON.
 
-`Facts` keeps the fact of an extension as JSON. Thus `From` gives a copy of the
-value that the collect function returned, after a JSON round trip, also in the
-process that ran it. A field with the tag `json:"-"` comes back empty, and a
-`time.Time` loses its monotonic clock reading.
+`From` reads a built-in fact the same way: `dmi.Key.From(facts)` is the
+`*dmi.Info` of `facts.DMI`. `Facts` keeps the fact of an extension as JSON. Thus
+`From` gives a copy of the fact of an extension, after a JSON round trip. This
+is also true in the process that ran it. A field with the tag `json:"-"` comes
+back empty, and a `time.Time` loses its monotonic clock reading.
 
 `From` decodes as `encoding/json` does. A field of the JSON that `T` does not
 have is ignored. A field of `T` that the JSON does not have stays zero. Thus an
 extension with a different `T` over the same name reads that fact with no error,
 and gets zero values. The guard is the name: `gohai.New` refuses two extensions
 with one name, so a run has one `T` for each name.
+
+A program that has only the extensions of `gohai.Extensions`, and not their
+types, reads each fact typed with `Decode`. Each `collector.Extension` has it.
+`e.Decode(data)` decodes the JSON of the fact with the code of `From`. It gives
+the `*T` in an `any`. The agent of osapi reads the fact of each extension of its
+build with it. Thus it does not decode into `FactType()` with its own code.
 
 The built-ins keep their typed fields of `Facts`. The JSON of `Facts` has the
 fact of an extension at the top level, under its name, next to the built-ins. A
