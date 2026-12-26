@@ -491,13 +491,13 @@ Each rule of the model has one access of `internal/securitypolicy/model.go`:
 Each rule names the declaration that it comes from. A policy takes the rules of
 the platforms of its family. The model comes from these declarations:
 
-| Declaration                                                        | Rules of the model  |
-| ------------------------------------------------------------------ | ------------------- |
-| `Reads` of each collector of gohai, its `Files` and its `Commands` | read, run a program |
-| `Method.Runs` of each behavior                                     | run a program       |
-| The files of the agent in the install: its config and its state    | read, write         |
-| The socket of the broker, `/run/osapi/privileged.sock`             | connect             |
-| The NATS server and the interfaces of the host: tcp, udp, netlink  | network             |
+| Declaration                                                                                 | Rules of the model  |
+| ------------------------------------------------------------------------------------------- | ------------------- |
+| `Reads` of each collector of gohai and each gohai extension, its `Files` and its `Commands` | read, run a program |
+| `Method.Runs` of each behavior                                                              | run a program       |
+| The files of the agent in the install: its config and its state                             | read, write         |
+| The socket of the broker, `/run/osapi/privileged.sock`                                      | connect             |
+| The NATS server and the interfaces of the host: tcp, udp, netlink                           | network             |
 
 The calls of the broker are not in the model, because they do not run in the
 agent. The [sandbox of a call](#the-sandbox-of-a-call) and the module above
@@ -567,10 +567,14 @@ run with no record does not show that the policies let each access. A run of
 `just int` that passes on each VM shows it.
 
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
-osapi-io/osapi#2274). A read that starts with `~/` is a read in the home of each
-user that the host lists. AppArmor gets `/**/<path> r`, because a home can be
-outside `/home`. SELinux gets `search` on the types of homes in a table. It also
-gets the read of the type of the path in the home, such as `ssh_home_t` for
+osapi-io/osapi#2274). `collectors.List` adds each gohai extension of the binary,
+from `osapi agent extension get`. Those reads are the reads of the extension on
+an empty host of each platform. The reads that an extension declares for a real
+host come with the first gohai release after osapi-io/gohai#876
+(osapi-io/osapi#1930). A read that starts with `~/` is a read in the home of
+each user that the host lists. AppArmor gets `/**/<path> r`, because a home can
+be outside `/home`. SELinux gets `search` on the types of homes in a table. It
+also gets the read of the type of the path in the home, such as `ssh_home_t` for
 `.ssh`. `ssh_home_t` also covers the private keys in `~/.ssh`. Thus only the
 modes of those files keep them closed.
 

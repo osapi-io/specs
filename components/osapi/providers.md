@@ -180,9 +180,10 @@ nil.
 
 **gohai collects the facts, not the providers.** `writeFacts` in
 `internal/agent/facts.go` makes one gohai call with the kernel, hostname, cpu,
-init, package_mgr, network and virtualization collectors. It changes the result
-into `job.FactsRegistration` and writes it to the facts bucket. A new fact is a
-new gohai collector, or a new field of one. It is never a method of a provider
+init, package_mgr, network and virtualization collectors. The call also has each
+gohai extension of the binary. It changes the result into
+`job.FactsRegistration` and writes it to the facts bucket. A new fact is a new
+gohai collector, or a new field of one. It is never a method of a provider
 (osapi-io/osapi#962). When gohai does not have a read, the change goes into
 gohai first, as the process shares did (osapi-io/osapi#960).
 
@@ -196,6 +197,71 @@ facts holder, and the registry does not inject facts. The fake host of
 `behaviortest` gives no facts, as
 [the host a provider gets](behaviors.md#the-host-a-provider-gets) tells
 (osapi-io/osapi#1138).
+
+### The facts of gohai extensions
+
+A gohai extension is a collector of a module outside gohai that the binary
+compiles in ([Extensions](extensions.md)). `factNames` names each extension of
+`gohai.Extensions` in `gohai.WithCollectors`, also one with `collector.OptIn()`,
+because the build selected it. `extensionFacts` decodes the JSON of the facts,
+which has the fact of each extension under its name, and puts each one in
+`facts` of `job.FactsRegistration`. It does not use `Facts.Fact`, because that
+takes a `collector.Key`, and the `collector.Extension` that `gohai.Extensions`
+gives has only its name:
+
+```json
+{ "architecture": "x86_64", "facts": { "acme.raid": { "disks": ["sda", "sdb"] } } }
+```
+
+A failed built-in collector keeps the last facts. A failed extension does not
+stop the built-in facts. Its name is not in `facts`, and the agent logs a
+warning with the name, the status and the error. The agent also leaves out a
+fact over 64 KiB. `writeFacts` puts all the facts of a host in one entry of the
+facts bucket. A large fact would take that entry over the NATS payload limit of
+1 MiB. Then each write would fail, and the facts of the host would go away after
+the TTL of 5m.
+
+The `FactsIncomplete` condition of the agent names each extension that the last
+facts do not have in full. It gives the status of each, `failed`, `partial` or
+`too large`, and its error. The agent runs gohai as the user `osapi`
+([Least privilege](least-privilege.md)). Thus an extension with
+`collector.Privileged` gives the fact of a run that is not root, which is often
+partial.
+
+`agent.facts.disabled` lists the collectors that the agent does not name to
+gohai. Each is a built-in fact collector or an extension, such as one that is
+slow on a host. The agent refuses to start when the list names another
+collector, so a typo does not pass in silence. It also refuses to start when
+`gohai.New` refuses a registered extension, such as two with one name. An
+extension with the name of a built-in fact key stops the start too.
+
+The `osapi-operations` skill names `osapi agent extension` with its `--json`
+use. The guide `operate/add-a-gohai-extension.md` of the docs site tells how to
+add a gohai extension to osapi, and the skill links it.
+
+### The keys of the facts
+
+An input refers to a fact as `@fact.<key>`. The keys are the built-in keys of
+`internal/facts`, such as `interface.primary`, and the keys of each gohai
+extension of the binary. An extension has `<vendor>.<name>` for the whole fact.
+Each field has `<vendor>.<name>.<field>`, with the JSON name of the field, such
+as `acme.raid.disks`. `facts.ExtensionKeys` makes them one time, from the spec
+that `osapi agent extension get` prints, with the Go type of each field.
+
+The agent resolves the key of an extension from `facts`. A string resolves to
+its text. Another value resolves to compact JSON, such as `2` or
+`["sda","sdb"]`. A key is known when it is a built-in key or a key of an
+extension. Thus a validator that takes a fact reference refuses each other key
+before the API queues the job. Nothing fills `facts` under other names, so osapi
+has no `custom.` key.
+
+| Client   | The fact of an extension                                                                                                     |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| API      | `facts` of `GET /api/agent/{hostname}`. `GET /api/agent/facts` lists each key with its type and its description.             |
+| SDK      | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.              |
+| CLI      | `facts` in `osapi client agent get --json`, and each key in `osapi client agent facts list`                                  |
+| UI       | The fact picker lists each key with its type. The fields of the fact on the page of the agent come with osapi-io/osapi#2344. |
+| Template | `{{ .Fact "acme.raid.disks" }}`, with the key of the reference, as `{{ .Fact "interface.primary" }}` reads a built-in fact   |
 
 ## Three rules about the boundary
 

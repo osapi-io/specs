@@ -216,6 +216,15 @@ These choices are deliberate:
   ([The status not_found](job-system.md#the-status-not_found),
   osapi-io/osapi#2209).
 
+- **A fact that the agent leaves out is an event.** The fact of a gohai
+  extension is part of each run of `agent-facts`. That run has the span
+  `reconciler.reconcile`, and the `kv.put` of the facts. A failed extension, or
+  a fact over 64 KiB, is a `facts.extension_left_out` event on that span. The
+  event has the name of the extension in `osapi.extension`, its status in
+  `osapi.status` and its error in `osapi.error`. The agent writes no audit
+  entry, because an agent host keeps no audit log
+  ([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
+
 - **A command span has no arguments.** An argument can hold a secret. The span
   has the program in `process.executable.name` and the exit code in
   `process.exit.code`.
@@ -687,8 +696,11 @@ degraded, so that an operator does not have to read a graph.
 | `ConditionMemoryPressure` | memory used % over the threshold          | `memory_pressure_threshold: 90` |
 | `ConditionDiskPressure`   | **any** mount over the threshold          | `disk_pressure_threshold: 90`   |
 
-The three are under `agent.conditions` in `osapi.yaml`. Two details can surprise
-you:
+The three are under `agent.conditions` in `osapi.yaml`. Other conditions of the
+agent have no threshold, such as `FactsIncomplete`. It names each gohai
+extension whose fact the last facts do not have in full
+([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
+Two details can surprise you:
 
 - The high-load condition changes with the CPU count. It is not absolute. A 2.0
   multiplier means load 8 on a four-core machine, and load 64 on a 32-core
