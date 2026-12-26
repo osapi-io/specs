@@ -1669,8 +1669,9 @@ The run has three parts:
    must give the `changed` of its output, and a second run must give
    `changed: false`. Then each read back of the example must answer its want.
    After the example, the run deletes each item and object that the example
-   made, also when the example failed. A behavior with no `delete` gets its item
-   back through `get` and `update`.
+   made, also when the example failed or the run was interrupted. A behavior
+   with no `delete` gets its item back through `get` and `update`. After an
+   interrupt, the run starts no new read or example.
 
 An object and the name of a host get the prefix of the run. The runs of one
 controller share its Object Store. Also, the controller gives no work to a host
@@ -1688,6 +1689,7 @@ evidence:
  "fixes": {"recorded": "Declare the collector read, the program or the label of the record."}}
 ```
 
+`target` is the hostname of the agent that has the machine ID of the target.
 `examples` is the count of the reads and the examples that ran. `records` tells
 where the run read the records of the policy, or why it could not. The rule of a
 problem tells what the evidence points to:
@@ -1739,8 +1741,12 @@ The command has the root span `behavior.verify`, with `osapi.behavior`,
 has the child span `behavior.verify.command`, with the words of the command
 before its flags in `osapi.command`, and `osapi.exit_code`. The flags carry the
 values of an input, so the span does not have them. A secret goes on the
-standard input of the command, not in a flag. Each command is a process with a
-trace of its own, as each client command has.
+standard input of the command, not in a flag. A command that does not start, or
+that exits with a code that is not 0, marks its span failed. Each command is a
+process with a trace of its own, as each client command has. The read of the
+records of the policy has the child span `behavior.verify.records`, with
+`osapi.records.from`, where the run read them, and `osapi.records.count`. A read
+that fails marks the span failed.
 
 The suite reads the records of the policy as root on the target. It reads them
 on its own host for the server of the suite. Against a deployment, it reads them
