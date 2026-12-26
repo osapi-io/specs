@@ -566,8 +566,8 @@ The platform, not the schema, reads these tags:
   `range` over `.Fact "interfaces"`. Thus an error in a template is a 400, not a
   failure on each host. The values of the facts are known only on each host, so
   the API does not check them. `behavior spec get` lists each key of `.Fact`
-  with its type and its description: the built-in keys, then the keys of the
-  extensions.
+  with its type, its description and its fields: the built-in keys, then the
+  keys of the extensions.
 
   When the input has `content_type`, the rule checks the field only when it is
   `template`. Thus the `content` of `node file update` carries the rule, and raw

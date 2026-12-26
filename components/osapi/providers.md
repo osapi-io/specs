@@ -265,19 +265,35 @@ built-in key from `facts.Registration`: an `int` for `cpu.count`, and a list of
 `facts.NetworkInterface` for `interfaces`. It decodes the fact of an extension
 from `facts` into the type of the fact, as `From` of the extension does. `.Fact`
 of a template gives this value. Thus `eq (.Fact "cpu.count") 4` is true, and
-`{{ range .Fact "interfaces" }}{{ .Name }}{{ end }}` reads each interface. Only
-an `@fact.<key>` reference in a string input gives text, because the input must
-stay a string. `facts.Resolve` gives a string as it is, and another value as
-compact JSON, such as `2` or `["sda","sdb"]`.
+`{{ range .Fact "interfaces" }}{{ .Name }}{{ end }}` reads each interface.
 
-A key is known when it is a built-in key or a key of an extension. Thus a
-validator that takes a fact reference refuses each other key before the API
-queues the job. Nothing fills `facts` under other names, so osapi has no
-`custom.` key.
+A template reads a field by its Go name, such as `.IPv4`. A listing shows the
+JSON name, `ipv4`. Thus `GET /api/agent/facts` gives the fields of a list or an
+object fact. Each JSON name has the name that a template reads, such as
+`"ipv4": ".IPv4"`. `osapi client agent facts list`, the fact picker of the UI
+and `behavior spec get` show them. When a template reads a JSON name, the
+template rule names the field in its place.
+
+An `@fact.<key>` reference takes only a scalar key: a string, a number or a
+bool. The reference is text in a string input, and a list or an object is not
+one value there. `facts.ReferenceProblem` says why a key cannot be a reference:
+it is not a fact key, or it is a list or an object. Its fix is a key of one
+value, such as `interface.primary`, or `.Fact` in the text of a template. These
+rules use it before the API queues the job:
+
+- `ip_or_fact`, `interface_name` and `alphanum_or_fact`, for a value that is all
+  a reference
+- `fact_refs`, for text with references in it, such as the arguments and the
+  command line of `command`
+- the template rule, for the text of a template
+
+The agent refuses one too, when `facts.Resolve` resolves a reference to the text
+of its value. Nothing fills `facts` under other names, so osapi has no `custom.`
+key.
 
 | Client   | The fact of an extension                                                                                                     |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| API      | `facts` of `GET /api/agent/{hostname}`. `GET /api/agent/facts` lists each key with its type and its description.             |
+| API      | `facts` of `GET /api/agent/{hostname}`. `GET /api/agent/facts` lists each key with its type, its description and its fields. |
 | SDK      | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.              |
 | CLI      | `facts` in `osapi client agent get --json`, and each key in `osapi client agent facts list`                                  |
 | UI       | The fact picker lists each key with its type. The fields of the fact on the page of the agent come with osapi-io/osapi#2344. |
