@@ -288,8 +288,11 @@ rules use it before the API queues the job:
 - the template rule, for the text of a template
 
 The agent refuses one too, when `facts.Resolve` resolves a reference to the text
-of its value. Nothing fills `facts` under other names, so osapi has no `custom.`
-key.
+of its value. `GET /api/agent/facts` gives `reference` for each key, true when
+`facts.ReferenceProblem` passes it, so a client does not work out the rule
+again. `osapi client agent facts list` shows it in a column. The fact picker of
+the UI offers only those keys, and shows a list or an object with the reason.
+Nothing fills `facts` under other names, so osapi has no `custom.` key.
 
 | Client   | The fact of an extension                                                                                                     |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
