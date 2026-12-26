@@ -505,9 +505,10 @@ limit them. A domain for each call is a different decision,
 [osapi-io/osapi#2074](https://github.com/osapi-io/osapi/issues/2074).
 
 Two renderers take the model. The SELinux renderer adds `osapi_agent_t` to the
-CIL module, with an `allow` rule for each rule of the model. A path gets its
-type from a table of labels, as the paths of `/etc` get theirs from `etcLabels`.
-A path with no label stops `go generate`, and `osapi install` refuses it.
+CIL module, with an `allow` rule for each rule of the model. A path gets the
+type of its longest entry in a table of labels, such as `var_t` for `/srv`. The
+paths of `/etc` get theirs from `etcLabels` in the same way. A path with no
+label stops `go generate`, and `osapi install` refuses it.
 
 The AppArmor renderer writes the profile `osapi-agent`, with
 `<abstractions/base>` and a rule for each rule of the model. A path of the
@@ -587,9 +588,8 @@ osapi-io/osapi#2274). `collectors.List` adds each gohai extension of the binary,
 from `osapi agent extension get`. Those reads are the reads of the extension on
 an empty host of each platform. They also have the reads that it declares for a
 host with content, with `collector.ContentReads` (gohai v1.30.0,
-[Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A path gets
-the type of its longest entry in the table, such as `var_t` for `/srv`. A read
-that starts with `~/` is a read in the home of each user that the host lists.
+[Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A read that
+starts with `~/` is a read in the home of each user that the host lists.
 AppArmor gets `/**/<path>{,/**} r`, because a home can be outside `/home`, and a
 read of a directory is a read of each path below it. SELinux gets `search` on
 the types of homes in a table. It also gets the read of the type of the path in
