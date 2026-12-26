@@ -494,9 +494,9 @@ first tier that has a name for it.
 
 | Tier | Authority                                   | Fields | Share |
 | ---: | ------------------------------------------- | -----: | ----: |
-|    1 | OCSF                                        |    110 |   10% |
-|    2 | OpenTelemetry resource semantic conventions |     92 |    9% |
-|    3 | gohai convention                            |    865 |   81% |
+|    1 | OCSF                                        |    112 |   10% |
+|    2 | OpenTelemetry resource semantic conventions |     92 |    8% |
+|    3 | gohai convention                            |    934 |   82% |
 
 **Four fifths of the fields obey neither standard.** Know this number before you
 read the rules. The third tier is the usual case, and the first two are the
@@ -530,7 +530,10 @@ The Go field is the PascalCase form of the last key. The exception is where the
 Go convention for initialisms is different. The `cpu_id` of OCSF becomes
 `CPUID`, not `CpuId`, and the JSON tag still obeys the rule above. A name
 without a schema-mapping claim is invented. The citations for each field in
-`schemas/field-mapping.md` make that visible.
+`schemas/field-mapping.md` make that visible. `TestFieldMappingRows` in
+`pkg/gohai/ocsf` fails on a property of a collector's JSON schema with no row of
+its own struct. It also fails on a row with no tier or no citation. It finds the
+struct of a row by its path, such as `openstack.devices[]`.
 
 ### The type of a field
 
