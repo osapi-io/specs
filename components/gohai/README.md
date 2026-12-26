@@ -264,7 +264,7 @@ function that returns another type. The function reads the host only through
 and `collector.DependsOn(...)` change its default and its dependencies. The
 option `collector.ContentReads(...)` gives what the extension reads only on a
 host with content. The option `collector.Network(what)` gives what it reads over
-the network. With osapi-io/osapi#1930, osapi makes its policy from these reads
+the network. The policy of the osapi agent comes from these reads
 ([The reads of a host with content](collectors.md#the-reads-of-a-host-with-content)).
 
 The `init` of the package of the extension calls `gohai.Register(ext)`. Then
@@ -435,12 +435,11 @@ and osapi is their model. The root has a persistent `-j, --json`.
 `cmd.NewCollectorCommand(path)` and `cmd.NewExtensionCommand(path)` read the
 `json` flag of the root that mounts them, and declare no `json` flag of their
 own. Thus a program that mounts them gives them its own `-j`. osapi does this
-when it takes gohai v1.29.0, the first release after osapi-io/gohai#875
-(osapi-io/osapi#1930). A command that fails exits 1, or 2 for an error in how it
-ran, such as a missing required flag. With `--json`, it writes
-`{"error", "reason"}` to stderr. `gohai help <command> --json` gives the flags
-of a command, and for the root the contract of the errors and the exit codes. A
-group refuses a word that it does not know.
+with gohai v1.29.0 (osapi-io/osapi#2350). A command that fails exits 1, or 2 for
+an error in how it ran, such as a missing required flag. With `--json`, it
+writes `{"error", "reason"}` to stderr. `gohai help <command> --json` gives the
+flags of a command, and for the root the contract of the errors and the exit
+codes. A group refuses a word that it does not know.
 
 The JSON of each verb is the JSON of the rules. The number of what a `validate`
 checked is `collectors`, `extensions` or `facts`. `extension create` prints

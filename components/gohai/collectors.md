@@ -268,7 +268,7 @@ home:
 
 | Policy   | `~/.ssh/authorized_keys` becomes                                                                                                    |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| AppArmor | `/**/.ssh/authorized_keys r,`                                                                                                       |
+| AppArmor | `/**/.ssh/authorized_keys{,/**} r,`                                                                                                 |
 | SELinux  | `search` on the type of each home, and the read of the type of the path in the home, by its first directory: `.ssh` is `ssh_home_t` |
 
 The profile uses `/**/`, not `@{HOME}`, because `@{HOME}` is `/home/*/` and
