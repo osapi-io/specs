@@ -10,9 +10,9 @@ process.
 osapi has one binary for each platform. Its build sets `GOFIPS140=v1.26.0`, from
 the `[env]` of `.mise.toml`. Through mise, that file gives it to `just`, to `go`
 and to the build of the lab. Each workflow that builds osapi reads it from the
-same file: CI, the release and the image. [osapi xbuild](xbuild.md) builds with
-the `GOFIPS140` of the environment, or else with the `GOFIPS140` in the build
-info of the osapi that runs it. A second binary out of FIPS 140-3 mode gives
+same file: CI, the release and the image.
+[The flags of a release](xbuild.md#the-flags-of-a-release) tells the `GOFIPS140`
+of a build of `osapi xbuild`. A second binary out of FIPS 140-3 mode gives
 nothing that `GODEBUG=fips140=off` does not give, so osapi ships none. The owner
 decided this on 20 December 2026.
 

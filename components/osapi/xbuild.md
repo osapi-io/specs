@@ -75,16 +75,19 @@ test of the extension checks them with `extensiontest.Check`, and
 
 The runner sets the flags that `.goreleaser.yaml` sets for a release:
 
-| Flag                                                 | Value                                                                                 |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `CGO_ENABLED`                                        | `0`                                                                                   |
-| `GOFIPS140`                                          | The value of the environment, or else the `GOFIPS140` of the build info of this osapi |
-| `-ldflags`                                           | `-s -w`                                                                               |
-| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with no `v`, as the release sets it          |
+| Flag                                                 | Value                                                                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `CGO_ENABLED`                                        | `0`                                                                                                                     |
+| `GOFIPS140`                                          | The value of the environment, or else the version of the `GOFIPS140` of the build info of this osapi, such as `v1.26.0` |
+| `-ldflags`                                           | `-s -w`                                                                                                                 |
+| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with no `v`, as the release sets it                                            |
 
 A release records `GOFIPS140` in its build info, from the `[env]` of
-`.mise.toml`. Thus a build of xbuild links the Go Cryptographic Module of the
-osapi that runs it, and starts in FIPS 140-3 mode
+`.mise.toml`. The build info names the snapshot of the module, such as
+`v1.26.0-cd900eea`. A go command before go1.27.5 refuses that value with
+`unknown GOFIPS140 version`. Thus `buildFIPS` in `cmd/version.go` removes the
+suffix, and xbuild gives `v1.26.0`. A build of xbuild then links the Go
+Cryptographic Module of the osapi that runs it, and starts in FIPS 140-3 mode
 ([The binary](crypto.md#the-binary)). `just go-fips-build-check` passes on such
 a build.
 
