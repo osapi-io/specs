@@ -56,7 +56,7 @@ change of the SDK.
 
 ## The collector contract (`pkg/gohai/collector/collector.go`)
 
-The interface has five methods, and nothing more.
+The interface has six methods, and nothing more.
 
 ```go
 type Collector interface {
@@ -64,6 +64,7 @@ type Collector interface {
     Category() Category
     DefaultEnabled() bool
     Dependencies() []string
+    Privilege() Privilege
     Collect(ctx context.Context, prior PriorResults) (any, error)
 }
 ```
@@ -94,7 +95,7 @@ stopped because the run was cancelled or ran out of time. Then the collector
 gives no fact, also when earlier reads worked, because the run did not finish.
 
 `DefaultEnabled` keeps a collector off until a caller asks for it. A default run
-has 21 of the 64 collectors, and the `DEFAULT` column of `gohai collector list`
+has 21 of the 65 collectors, and the `DEFAULT` column of `gohai collector list`
 names them. The large and privileged collectors are off, such as ssh host keys,
 the full package inventory and the full service list. Each cloud collector, and
 many hardware and Linux collectors, are off too. A collector that is off still
@@ -529,7 +530,7 @@ collectors that a collector did not declare. A read of one of those works only
 when that collector finished first. Which collector finishes first can change
 from one run to the next, and nothing warns about it. Declare what you read.
 
-**A default run has 21 of the 64 collectors, and says nothing about the
+**A default run has 21 of the 65 collectors, and says nothing about the
 others.** `DefaultEnabled` returns false for the other 43. Examples are ssh host
 keys, the full package inventory, the full service list and each cloud
 collector. A consumer who expects one of those in a default run gets no value
