@@ -130,7 +130,7 @@ compatibility covers. The owner decided this on 25 December 2026.
 - The privileges of each method, as a built-in declares them. A missing
   declaration fails validation.
 - The tests, with the test kit: `Check(t, …)` fails the test with each problem,
-  and `Problems(…)` returns them. The built-in test kit gets the same names.
+  and `Problems(…)` returns them. The built-in test kit has the same names.
 
 The extension module runs the generators of osapi with
 `go tool osapi extension generate`, and commits what they write. Its CI fails
@@ -342,42 +342,29 @@ gohai releases that change first, before the guide exists.
 
 ## The order of the build
 
-1. The rules of
-   [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
-   in osapi (osapi-io/osapi#2342). gohai keeps them (osapi-io/gohai#874).
-   [Where gohai and osapi differ](#where-gohai-and-osapi-differ) lists the work.
-2. gohai v1.29.0 in osapi: the first gohai release after osapi-io/gohai#875.
+1. gohai v1.29.0 in osapi: the first gohai release after osapi-io/gohai#875.
    With it, the facts of gohai extensions in the agent, the policy of their
-   reads, and `osapi xbuild` with the UI asset (osapi-io/osapi#1930).
-3. The public packages, with the test kit names (osapi-io/osapi#1319).
-4. `osapi extension`, the behaviors and endpoint groups of an extension, and the
+   reads, and `osapi xbuild` with the UI asset (osapi-io/osapi#1930). It also
+   removes the last item of
+   [Where gohai and osapi differ](#where-gohai-and-osapi-differ).
+2. The public packages, with the test kit (osapi-io/osapi#1319).
+3. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
-5. The generic UI page of an endpoint group, and the fields of a fact
+4. The generic UI page of an endpoint group, and the fields of a fact
    (osapi-io/osapi#2344).
-6. The `write-an-extension` skill and the tests of the skills
+5. The `write-an-extension` skill and the tests of the skills
    (osapi-io/osapi#2345).
 
 ## Where gohai and osapi differ
 
-A read-only audit of gohai at 2edef5fb and osapi at dfe38f29a0 found these
-differences from the rules. gohai keeps the rules (osapi-io/gohai#874). These
-are the changes of osapi:
+gohai and osapi keep the rules of
+[The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
+(osapi-io/gohai#874, osapi-io/osapi#2342), with one difference:
 
 - `osapi agent collector` does not take the `-j` of osapi, because osapi has
   gohai v1.27.0. Its `list --json` prints a bare array. osapi gets the `-j` and
   `{"items": [...]}` when it takes gohai v1.29.0. It then reads the new shape of
   `gohai collector list --json` (osapi-io/osapi#1930).
-- `skill install` has no `--check`. It writes its section in `CLAUDE.md` for
-  claude and in `AGENTS.md` for codex, and `AGENTS.md` has no Skills table.
-- The test kit has `Run(t, …)` to fail a test and `Check(…)` to return the
-  problems, the opposite of gohai.
-- A second registration of a name replaces the first, with no error at the
-  start.
-- `--out` and `--root` name directories.
-- `version` names no extension.
-- Only the specs of the behavior DSL and the endpoint DSL end with a section of
-  what is not built. The specs of commands, reconcilers, chains and the SDK do
-  not.
 
 ## Not decided
 

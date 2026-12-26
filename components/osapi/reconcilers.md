@@ -28,7 +28,8 @@ tests. A new reconciler then has only its own logic.
 
 A reconciler is a Go definition in `internal/reconcilers/<name>/`, which
 `reconciler.Register` adds to the registry, as `behavior.Register` does for a
-behavior. A definition has these parts:
+behavior. A second definition with a name that is registered stops the start,
+with an error that names the two packages. A definition has these parts:
 
 - **Name and kind.** The kind is the thing that it owns, such as `Cluster` or
   `MachineRevocation`.

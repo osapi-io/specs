@@ -17,6 +17,7 @@ the docs page `development/dsl/new-dsl.md` points to the skill, and
 | Part         | Where it is                                    | What it holds                                                    |
 | ------------ | ---------------------------------------------- | ---------------------------------------------------------------- |
 | Spec         | `guide.Spec` in `internal/guide`               | a term for each exported part of the DSL: what it does, when     |
+| Not built    | `guide.NotYet` in `internal/guide`             | the last section of each spec: what is not built, and to stop    |
 | Checks       | `guide.Checks` in `internal/guide`             | each rule of validate, what it requires, and its fix             |
 | Registry     | `dsl.Register` in `internal/dsl`               | each DSL with its command, skill, page, permissions, operations  |
 | Commands     | `dsl.Commands()`                               | the commands that each DSL has, listed below                     |
@@ -73,6 +74,10 @@ Tests hold each table to the code:
   `Rule` constant. The endpoint DSL and the command DSL also fail on a check
   that no test case triggers.
 - A test of each registry runs validate on each registered definition.
+- `TestSpecsEndWithNotYet`, in `cmd/`, fails a spec of `dslPages`, or the spec
+  of the SDK, whose last section is not `guide.NotYet` with a term.
+  `guide.Spec.Sections` puts that section last, also after a section that a spec
+  appends, such as the types of the SDK.
 - `cli-docs-gen-check` fails when a DSL page differs from the binary.
 
 ## Typed values
