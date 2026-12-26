@@ -1618,11 +1618,9 @@ test, gets the same findings as warnings.
 
 ### Verify one behavior on a host
 
-osapi-io/osapi#2251 built verify in the integration suite. The command
-`osapi dsl behavior verify` (osapi-io/osapi#2253) waits for extensions. The
-checks above use a fake host. Only a real host shows the sandbox of the agent's
-unit, the units of the broker and the security module. These runs put each write
-example on a real host, as the agent runs it:
+The checks above use a fake host. Only a real host shows the sandbox of the
+agent's unit, the units of the broker and the security module. These runs put
+each write example on a real host, as the agent runs it:
 
 - The integration job of CI, on its Ubuntu runner, as the checks above tell. It
   runs on each push to main, and on a pull request only with the `integration`
@@ -1648,21 +1646,59 @@ had no SELinux host and no openSUSE host, so it could not find them. Also, a run
 does not give the author of one behavior a short answer. A failure is a test
 failure of the whole suite, not the declaration that the behavior does not have.
 
-Verify adds these to the integration suite:
+Verify gives that short answer. `internal/behavior/verify` runs the reads and
+the write examples of one behavior, and makes the report. It runs them with the
+commands of the CLI, as a person runs them. Two callers run it, so they give the
+same report:
 
-- `OSAPI_INTEGRATION_BEHAVIOR=<name>` runs the reads, the refusals and the write
-  examples of one behavior only. Each subtest starts with the name of its
-  behavior, such as `sysctl update`. A name of no behavior fails the suite.
-- A report of each example that failed, or that the policy of the agent
-  recorded, with the declaration that its evidence points to.
-  `BehaviorSmokeSuite` prints it at the end. The table below has the evidence
-  that the report reads.
+- `osapi dsl behavior verify --name <name>` (osapi-io/osapi#2253), for the
+  author of a behavior who has no checkout. It runs on the host of an agent.
+- The integration suite, with `OSAPI_INTEGRATION_BEHAVIOR=<name>`
+  (osapi-io/osapi#2251). Each subtest starts with the name of its behavior, such
+  as `sysctl update`. The suite also runs the refusals of the behavior, and a
+  name of no behavior fails the suite. `BehaviorSmokeSuite` prints the report at
+  the end, as `--json` of the command prints it.
 
-| Evidence                                                           | Where the suite reads it                                                                                                          | What it points to                                                              |
-| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| A root step that the broker refused                                | the chain of the job, which `noFailedSteps` reads                                                                                 | the call or the step that the reason names                                     |
-| A call or a step whose unit failed, such as exit 226 (`NAMESPACE`) | the error of the root step                                                                                                        | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
-| A denial of the policy of the agent, during the example            | `ausearch -m AVC,USER_AVC` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
+The run has three parts:
+
+1. Each read that names no item.
+2. Each example of a read that names an item. A call of the example before it,
+   with `After`, runs first, and only when the run has writes.
+3. Each write example. The run deletes the item of the example first. Then it
+   uploads the objects of `Stored` and runs the calls of `After`. The example
+   must give the `changed` of its output, and a second run must give
+   `changed: false`. Then each read back of the example must answer its want.
+   After the example, the run deletes each item and object that the example
+   made, also when the example failed. A behavior with no `delete` gets its item
+   back through `get` and `update`.
+
+An object and the name of a host get the prefix of the run. The runs of one
+controller share its Object Store. Also, the controller gives no work to a host
+that has the name of another host.
+
+The report has the shape of a validation, with one problem for each piece of
+evidence:
+
+```json
+{"behavior": "sysctl", "target": "web-01", "records": "on this host with sudo",
+ "examples": 9, "valid": false,
+ "problems": [{"example": "sysctl update A managed parameter", "rule": "recorded",
+   "message": "audit: type=1400 : apparmor=\"DENIED\" operation=\"open\" ...",
+   "fix": "Declare the collector read, the program or the label of the record."}],
+ "fixes": {"recorded": "Declare the collector read, the program or the label of the record."}}
+```
+
+`examples` is the count of the reads and the examples that ran. `records` tells
+where the run read the records of the policy, or why it could not. The rule of a
+problem tells what the evidence points to:
+
+| Rule           | Evidence                                                           | Where the run reads it                                                                                                            | The fix                                                                        |
+| -------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `refused`      | A root step that the broker refused                                | the chain of the job, with `osapi client job get`                                                                                 | the call or the step that the reason names                                     |
+| `not-declared` | A write of a path that the step does not declare                   | the error of the root step                                                                                                        | the path with `Writes`                                                         |
+| `unit-failed`  | A call or a step whose unit failed, such as exit 226 (`NAMESPACE`) | the error of the root step                                                                                                        | a path for `Reads` or `Writes`, a capability for `Needs`, or a label of `/etc` |
+| `recorded`     | A denial of the policy of the agent, during the example            | `ausearch -m AVC,USER_AVC` for `osapi_agent_t` on SELinux, and `journalctl -k` for the `osapi-agent` profile on AppArmor, as root | a collector read, a program or a label that has no declaration                 |
+| `failed`       | A failure whose error names no declaration                         | the output of the command, or the read back                                                                                       | none: the message tells what failed                                            |
 
 The SELinux VMs are in the job, not on a self-hosted runner, because the
 repository is public. A self-hosted runner runs the code of a pull request on a
@@ -1672,21 +1708,47 @@ kernel of the host, and the runner is Ubuntu.
 The two policies enforce (osapi-io/osapi#2079). Thus a record of the policy is a
 denial, and the example fails.
 
-Verify adds no route and no change of state of its own. Each request of the
-suite goes through the API. Thus the audit log has an entry for it, and the
-trace has its spans, as for each other request of the suite. The suite reads the
-records of the policy as root on the target. It reads them on its own host for
-the server of the suite. Against a deployment, it reads them through
-`OSAPI_INTEGRATION_HOST_SHELL`, such as the `ssh` of the lab. That read changes
-nothing.
+Verify adds no route and no change of state of its own. Each command of the run
+is a request of the API. Thus the audit log has an entry for it, and the trace
+has its spans, as for each other request. The command writes no audit entry of
+its own (`NoAudit`), because each change that it makes has its entry. The read
+of the records of the policy changes nothing.
 
-Verify is a part of the suite, not a command of the binary. The live runner of
-the examples, with `After`, the reads back and the cleanup, is test code in
-`test/integration/behavior_test.go`. Each author has a checkout today, because
-osapi loads no behavior from a different module, as
-`osapi dsl behavior spec get` says. Only an author with no checkout needs a
-command. Thus `osapi dsl behavior verify` comes with extensions
-(osapi-io/osapi#1064).
+The command runs on the host of an agent:
+
+```sh
+osapi dsl behavior verify --name sysctl --json
+```
+
+- `--name` is required. A missing name is a usage error, exit 2. `-j, --json`
+  comes from the root.
+- The command reads the machine ID of this host through gohai, and finds the
+  agent that has it in `osapi client agent list`. The target of each command is
+  that machine ID. Thus an example of `hostname`, which renames the host, does
+  not lose its target.
+- Each command is a command of the binary that runs, with the `-f` of the
+  command. The command reads that config, also when the file is not there, as
+  `osapi cluster apply` does. Each other command of `osapi dsl` reads no config.
+- The command reads the records of the policy on this host as root, with
+  `sudo -n` when the user is not root.
+- It exits 0 when the report is valid, and 1 with the report when it has a
+  problem.
+
+The command has the root span `behavior.verify`, with `osapi.behavior`,
+`osapi.verify.examples` and `osapi.verify.problems`. Each command that it runs
+has the child span `behavior.verify.command`, with the words of the command
+before its flags in `osapi.command`, and `osapi.exit_code`. The flags carry the
+values of an input, so the span does not have them. A secret goes on the
+standard input of the command, not in a flag. Each command is a process with a
+trace of its own, as each client command has.
+
+The suite reads the records of the policy as root on the target. It reads them
+on its own host for the server of the suite. Against a deployment, it reads them
+through `OSAPI_INTEGRATION_HOST_SHELL`, such as the `ssh` of the lab.
+
+The command verifies the behaviors that are in the binary. An extension behavior
+gets the command as a built-in behavior does, when extensions come
+(osapi-io/osapi#1064, [Later parts](extensions.md#later-parts)).
 
 ## Who may call a privileged write
 
@@ -2080,10 +2142,10 @@ only for the agent. It is a decision, osapi-io/osapi#2074.
 11. Done for osapi-io/osapi#1959: the checks of a read and of a program in
     [Checks](#checks) (osapi-io/osapi#2247, osapi-io/osapi#2248), and the text
     of [the rule](#the-rule) (osapi-io/osapi#2249, osapi-io/osapi#2250).
-12. Done in osapi-io/osapi#2251: verify one behavior in the integration suite,
-    as [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells.
-    The SELinux VMs in CI are from osapi-io/osapi#2252. Later: the command
-    (osapi-io/osapi#2253).
+12. Done in osapi-io/osapi#2251 and osapi-io/osapi#2253: verify one behavior in
+    the integration suite, and with `osapi dsl behavior verify`.
+    [Verify one behavior on a host](#verify-one-behavior-on-a-host) tells how.
+    The SELinux VMs in CI are from osapi-io/osapi#2252.
 
 Two problems found during this work are fixed. The agent no longer replaces a
 key that it cannot read (osapi #695). `osapi client agent delete` removes the
