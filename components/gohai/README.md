@@ -261,7 +261,11 @@ who adds it to the build, and by `go.sum` and the checksum database.
 Thus `T`, the type of the fact, comes from the function. The compiler refuses a
 function that returns another type. The function reads the host only through
 `src`. gohai sets no field of the extension by reflection. `collector.OptIn()`
-and `collector.DependsOn(...)` change its default and its dependencies.
+and `collector.DependsOn(...)` change its default and its dependencies. The
+option `collector.ContentReads(...)` gives what the extension reads only on a
+host with content. The option `collector.Network(what)` gives what it reads over
+the network. With osapi-io/osapi#1930, osapi makes its policy from these reads
+([The reads of a host with content](collectors.md#the-reads-of-a-host-with-content)).
 
 The `init` of the package of the extension calls `gohai.Register(ext)`. Then
 each `gohai.New` of the binary has the extension, and the CLI lists, collects
@@ -329,9 +333,11 @@ runs them:
 
 The rules of an extension are `extensiontest.Rules`, and
 `extensiontest.Problems` applies them. They are the checks of `gohai.New`, and
-one more. The fact is a struct that has a JSON Schema. Each exported field, also
-in an embedded or a nested struct, has a json tag that is not `json:"-"`. The
-reason is that `From` gives the fact after a JSON round trip.
+three more. The extension says what it needs privilege for. Each read of
+`collector.ContentReads` has a form that a policy can allow. The fact is a
+struct that has a JSON Schema. Each exported field, also in an embedded or a
+nested struct, has a json tag that is not `json:"-"`. The reason is that `From`
+gives the fact after a JSON round trip.
 
 Two rules are about the code of the extension, and
 `extensiontest.SourceProblems` checks them. The first rule is that the code has
