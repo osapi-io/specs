@@ -154,25 +154,23 @@ extension generates nothing. Each command takes `--json`.
 | `osapi extension generate`                                                           | Runs the generators of osapi in the extension module                                              |
 | `osapi xbuild --with <module>`                                                       | Builds an osapi binary with each module                                                           |
 
-`osapi agent extension` mounts the commands of gohai from
-`cmd.NewExtensionCommand`, as `osapi agent collector` does: `list`, `get`,
-`spec get`, `validate` and `create`. They show and check the gohai extensions of
-the binary that runs them, and read the persistent `--json` of osapi.
+`osapi agent extension` shows and checks the gohai extensions of the binary
+([The command line](cli.md)).
 
 `osapi version` names each extension, its kind, its module and its version, in
 the table and in `extensions` of `--json`, as `gohai version` does.
 
 ## What a part gets
 
-| Part                             | How                                                                                                                                                                                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Route, command, permission, area | The generated code of the extension, registered in `init`                                                                                                                                                                    |
-| API spec                         | The controller joins the fragment of each registered group at its start, so the served spec has the extension                                                                                                                |
-| Docs                             | `osapi extension get` and `spec get`, and the generated pages of the module                                                                                                                                                  |
-| SDK                              | A typed client in the extension module, generated on the transport of `pkg/sdk/client`                                                                                                                                       |
-| UI                               | The catalog describes each behavior, endpoint group and collector. The UI shows a behavior as it shows a built-in, an endpoint group on one generic page from its spec, and the fact of a collector on the page of the agent |
-| Audit and spans                  | From the DSL, as for a built-in                                                                                                                                                                                              |
-| SELinux and AppArmor policy      | `osapi install` makes the policy from each behavior and each collector in the binary. Its list of collectors takes the gohai extensions too: today it has only the built-ins of gohai                                        |
+| Part                             | How                                                                                                                                                                                                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Route, command, permission, area | The generated code of the extension, registered in `init`                                                                                                                                                                                                                    |
+| API spec                         | The controller joins the fragment of each registered group at its start, so the served spec has the extension                                                                                                                                                                |
+| Docs                             | `osapi extension get` and `spec get`, and the generated pages of the module                                                                                                                                                                                                  |
+| SDK                              | A typed client in the extension module, generated on the transport of `pkg/sdk/client`                                                                                                                                                                                       |
+| UI                               | The catalog describes each behavior, endpoint group and collector. The UI shows a behavior as it shows a built-in, an endpoint group on one generic page from its spec, and the fact of a collector on the page of the agent                                                 |
+| Audit and spans                  | From the DSL, as for a built-in                                                                                                                                                                                                                                              |
+| SELinux and AppArmor policy      | `osapi install` makes the policy from each behavior and each collector in the binary, the gohai extensions too ([Least privilege](least-privilege.md)). The reads that a gohai extension declares for a real host come with the first gohai release after osapi-io/gohai#876 |
 
 ## What an endpoint group uses
 
@@ -187,51 +185,13 @@ fixed public set, through public interfaces, and nothing more:
 
 An extension group gets no connection to NATS and no access to the PKI.
 
-## The fact in the agent
+## The fact on the page of the agent
 
-The agent collects each extension that `gohai.Extensions` gives, with the
-built-in `factCollectors` (`internal/agent/facts.go`). It names each one in
-`gohai.WithCollectors`, also one with `collector.OptIn()`, because the build
-selected it. `factsFromGohai` decodes `Facts.JSON()`, which has the fact of each
-extension under its name. It puts the value of each `Name()` of an extension in
-`facts` of `job.FactsRegistration`. It does not use `Facts.Fact`, because that
-takes a `collector.Key`, and the `collector.Extension` that `gohai.Extensions`
-gives has only its name:
-
-```json
-{ "architecture": "x86_64", "facts": { "acme.raid": { "disks": 2 } } }
-```
-
-`facts` already goes through the facts bucket to `AgentInfo`, the API and the
-SDK. Two parts change: the agent fills `facts`, and `@fact.custom.<name>` gives
-a value that is not a string as compact JSON. Today `lookupFact` gives
-`fmt.Sprintf("%v", val)`, such as `map[disks:2]`.
-
-A failed built-in collector keeps the last facts. A failed extension does not
-stop the built-in facts. Its name is not in `facts`, and the agent logs a
-warning with the name and the error. The agent also leaves out a fact over 64
-KiB, with the same warning. `writeFacts` puts all the facts of a host in one
-entry of the facts bucket. A large fact would take that entry over the NATS
-payload limit of 1 MiB. Then each write would fail, and the facts of the host
-would go away after the TTL of 5m. `gohai.New` refuses an extension that breaks
-a rule of registration, such as two extensions with one name. The agent stops
-its start with that error. The agent runs gohai as the user `osapi`
-([Least privilege](least-privilege.md)). Thus an extension with
-`collector.Privileged` gives the fact of a run that is not root.
-
-## What each client shows
-
-The fact is JSON under its name. The catalog gives the fields of each gohai
-extension, from its fact type, as `gohai extension get` does. The clients show
-it in these places:
-
-| Client    | What it shows                                                                                                       |
-| --------- | ------------------------------------------------------------------------------------------------------------------- |
-| API       | `facts` of `GET /api/agent/{hostname}`, an object with each name                                                    |
-| SDK       | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.     |
-| CLI       | `facts` in `osapi client agent get --json`                                                                          |
-| UI        | The page of the agent, with the fields that the catalog gives                                                       |
-| Reference | `@fact.custom.acme.raid` gives the fact as compact JSON. A template reads `index .Facts.facts "acme.raid" "disks"`. |
+The UI shows the fact of a gohai extension on the page of the agent, with its
+fields (osapi-io/osapi#2344). The catalog gives the fields from the fact type of
+the extension, as `gohai extension get` does. The agent, the API, the SDK, the
+CLI, the references and the templates have the fact now
+([Facts](providers.md#facts)).
 
 ## Put the build on the hosts
 
@@ -297,12 +257,8 @@ entry. It makes a span `xbuild.build` with each `--with`. A child span
 builder a runner that makes them.
 
 A behavior or an endpoint group of an extension writes the audit entries and
-makes the spans of its DSL, as a built-in does. The fact of an extension is part
-of each run of `agent-facts`: its span `reconciler.reconcile`, and the `kv.put`
-of the facts. A failed extension, or a fact over 64 KiB, is an event on that
-span, with its name and its error. The agent writes no audit entry, because an
-agent host keeps no audit log. The copy and the upload of the build have the
-entries and the spans of `osapi cluster apply`.
+makes the spans of its DSL, as a built-in does. The copy and the upload of the
+build have the entries and the spans of `osapi cluster apply`.
 
 ## What a user learns without the source
 
@@ -325,9 +281,10 @@ gohai `docs/extensions.md`, and does not repeat what they teach:
 - [Build a gohai binary with it](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#build-a-gohai-binary-with-it),
   for `gohai xbuild`
 
-The page `features/node/system-facts.md` links it. The `osapi-operations` skill
-names `osapi xbuild` and `osapi agent extension` in `references/components.md`,
-with their `--json` use.
+The guide builds osapi in a checkout with a blank import of the extension, until
+`osapi xbuild` replaces that step (osapi-io/osapi#1930). The `osapi-operations`
+skill names `osapi xbuild` in `references/components.md` with its `--json` use,
+next to `osapi agent extension`.
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short
@@ -342,11 +299,10 @@ gohai releases that change first, before the guide exists.
 
 ## The order of the build
 
-1. gohai v1.29.0 in osapi: the first gohai release after osapi-io/gohai#875.
-   With it, the facts of gohai extensions in the agent, the policy of their
-   reads, and `osapi xbuild` with the UI asset (osapi-io/osapi#1930). It also
-   removes the first item of
-   [Where gohai and osapi differ](#where-gohai-and-osapi-differ).
+1. `osapi xbuild` with the UI asset (osapi-io/osapi#1930). The policy of the
+   reads that a gohai extension declares for a real host is part of
+   osapi-io/osapi#1930 too. It waits for the first gohai release after
+   osapi-io/gohai#876.
 2. The public packages, with the test kit (osapi-io/osapi#1319).
 3. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
@@ -362,11 +318,6 @@ gohai keeps the rules of
 (osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with these
 differences:
 
-- `osapi agent collector` has the command line of gohai v1.27.0 until osapi
-  takes gohai v1.29.0 (osapi-io/osapi#1930). It does not take the `-j` of osapi.
-  `list --json`, `spec get --json` and `validate --json` print a bare array. The
-  last section of its spec is `extension`, not `not-yet`. `get` with no `--name`
-  exits 1 and prints text, not a usage error.
 - Some lists do not have the shape `{"items": [...]}` (osapi-io/osapi#2348).
   `osapi controller role list --json` prints `{"roles": [...]}`, and
   `osapi agent privileged list --json` prints

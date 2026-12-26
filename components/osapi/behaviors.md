@@ -551,15 +551,19 @@ The platform, not the schema, reads these tags:
 
 - `template:"vars"` marks a string input as a Go template. Its `.Vars` are in
   the input field `vars`, a `map[string]string`, which the CLI takes as
-  `--vars key=value`. A template reads `.Facts`, `.Vars` and `.Hostname`, the
-  fields of `behavior.TemplateData`, and the provider renders it with
-  `behavior.Render`.
+  `--vars key=value`. A template reads `.Facts`, `.Fact "<key>"`, `.Vars` and
+  `.Hostname`, the fields and the method of `behavior.TemplateData`, and the
+  provider renders it with `behavior.Render`. `.Fact` reads the fact of a gohai
+  extension with the key of its `@fact.` reference
+  ([The keys of the facts](providers.md#the-keys-of-the-facts)).
 
   Before osapi queues a job, `server.Valid` parses each template. It refuses a
   template that reads a different field, or a var that the request does not
-  give. Thus an error in a template is a 400, not a failure on each host. Facts
-  are known only on each host, so the API does not check them.
-  `behavior spec get` lists the fact keys from `job.FactsRegistration`.
+  give. It also refuses a `.Fact` key that no gohai extension of the binary has.
+  Thus an error in a template is a 400, not a failure on each host. The values
+  of the facts are known only on each host, so the API does not check them.
+  `behavior spec get` lists the fact keys from `job.FactsRegistration`, and the
+  keys of `.Fact` with their types.
 
   The `template` rule of `validate` checks the types. The generated API tests of
   each such method send a template with a missing var and expect a 400. File
@@ -1129,9 +1133,10 @@ error, not a panic, when the collector fails or returns a result of a different
 type.
 
 `behavior spec get` lists gohai's collectors, under "gohai collectors". It takes
-them from the output of `list --json` of gohai's collector command, which osapi
-mounts as `osapi agent collector`. The SDK of gohai does not hold the
-description of its collectors (gohai v1.22.0).
+them from the `items` of `list --json` of gohai's collector command, which osapi
+mounts as `osapi agent collector`. Then it adds each gohai extension of the
+binary, from `get --json` of `osapi agent extension`. The SDK of gohai does not
+hold the description of its collectors (gohai v1.22.0).
 
 Each entry says what the collector returns, and how a provider builds it, such
 as `dns.NewWith(h.Sources())`. It also gives the files and commands that the
