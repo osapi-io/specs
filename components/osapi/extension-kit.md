@@ -74,7 +74,7 @@ type Host struct {
 	FS        avfs.VFS
 	Exec      Exec
 	Settings  any
-	Facts     func() map[string]any
+	Facts     func() *types.Facts
 	Now       func() time.Time
 	Resolver  source.Resolver
 }
@@ -82,9 +82,11 @@ type Host struct {
 
 `Exec` is the interface of the kit with the six methods of the internal one, and
 `RunCmdFull` returns the `CmdResult` of the kit. `Sources()` gives the sources
-of gohai on the host, as the agent reads its facts. `Facts` are the facts of the
-agent, for a template of a provider. `Settings[T](h)` reads the settings that
-`Config` declares, and the config of osapi sets them under `behaviors.<name>`.
+of gohai on the host, as the agent reads its facts. `Facts` are the facts that
+the agent collected last, typed, as `*types.Facts` of `pkg/sdk/types`, or nil
+before it collects them. Thus an extension reads them as a built-in provider
+does. `Settings[T](h)` reads the settings that `Config` declares, and the config
+of osapi sets them under `behaviors.<name>`.
 
 A test of a provider gives the builder a `Host` with a filesystem in memory and
 the mock of `Exec` in `pkg/sdk/extension/behavior/mocks`.

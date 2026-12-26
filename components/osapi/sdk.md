@@ -56,9 +56,11 @@ The SDK gives a description of itself as data, as gohai does with
 `gohai collector list --json`:
 
 - `types.All()` is each closed set of `pkg/sdk/types`, with its doc and its
-  values. `internal/sdk/gen` writes it in `types.gen.go`, with a `Doc()` method
-  on each type from its doc comment. The spec uses `Doc()` as the description of
-  the schema. Thus the comment, the code and the spec say the same.
+  values. It also has each struct, such as `Facts`, with the JSON name, the Go
+  type and the doc of each field. `internal/sdk/gen` writes it in
+  `types.gen.go`, with a `Doc()` method on each type from its doc comment. The
+  spec uses `Doc()` as the description of the schema. Thus the comment, the code
+  and the spec say the same.
 - `client.Services()` is each service of the client and each method. Each method
   has the permission that it needs, its route, its input, its result and its
   number of examples. `internal/sdk/gen` writes it in `spec.gen.go` from the

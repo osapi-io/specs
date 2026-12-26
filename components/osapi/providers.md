@@ -181,21 +181,22 @@ nil.
 **gohai collects the facts, not the providers.** `writeFacts` in
 `internal/agent/facts.go` makes one gohai call with the kernel, hostname, cpu,
 init, package_mgr, network and virtualization collectors. The call also has each
-gohai extension of the binary. It changes the result into `facts.Registration`
-and writes it to the facts bucket. A new fact is a new gohai collector, or a new
+gohai extension of the binary. It changes the result into `types.Facts` and
+writes it to the facts bucket. A new fact is a new gohai collector, or a new
 field of one. It is never a method of a provider (osapi-io/osapi#962). When
 gohai does not have a read, the change goes into gohai first, as the process
 shares did (osapi-io/osapi#960).
 
 **A behavior's provider reads the facts from its host, as `h.Facts`.** It
-returns the typed `*facts.Registration`, never a map decoded from JSON. This is
-the only path for the facts to a provider. `buildRegistry` in
-`internal/agent/setup.go` sets `h.Facts` when it makes the host of the
-behaviors. The registry is made before the agent. Thus `h.Facts` reads the agent
-at each call, and returns the facts that the agent collected last. Before the
-agent collects the facts, `h.Facts` returns nil. A provider does not embed a
-facts holder, and the registry does not inject facts. The fake host of
-`behaviortest` gives no facts, as
+returns the typed `*types.Facts` of `pkg/sdk/types`, never a map decoded from
+JSON. An extension gets the same type through the kit
+([The extension kit](extension-kit.md)). This is the only path for the facts to
+a provider. `buildRegistry` in `internal/agent/setup.go` sets `h.Facts` when it
+makes the host of the behaviors. The registry is made before the agent. Thus
+`h.Facts` reads the agent at each call, and returns the facts that the agent
+collected last. Before the agent collects the facts, `h.Facts` returns nil. A
+provider does not embed a facts holder, and the registry does not inject facts.
+The fake host of `behaviortest` gives no facts, as
 [the host a provider gets](behaviors.md#the-host-a-provider-gets) tells
 (osapi-io/osapi#1138).
 
@@ -206,9 +207,9 @@ compiles in ([Extensions](extensions.md)). `factNames` names each extension of
 `gohai.Extensions` in `gohai.WithCollectors`, also one with `collector.OptIn()`,
 because the build selected it. `extensionFacts` decodes the JSON of the facts,
 which has the fact of each extension under its name, and puts each one in
-`facts` of `facts.Registration`. It does not use `Facts.Fact`, because that
-takes a `collector.Key`, and the `collector.Extension` that `gohai.Extensions`
-gives has only its name:
+`facts` of `types.Facts`. It does not use `Facts.Fact`, because that takes a
+`collector.Key`, and the `collector.Extension` that `gohai.Extensions` gives has
+only its name:
 
 ```json
 { "architecture": "x86_64", "facts": { "acme.raid": { "disks": ["sda", "sdb"] } } }
@@ -246,13 +247,13 @@ An input refers to a fact as `@fact.<key>`, and a template reads it as
 `{{ .Fact "<key>" }}`. Each fact has a key: a built-in key of `internal/facts`,
 or a key of a gohai extension of the binary.
 
-A built-in key names the hostname of the agent, or a field of
-`facts.Registration` other than `facts`. It is in lowercase words with no
-underscore: a noun, and a qualifier of the noun after a dot. Thus `arch` names
-`architecture`, `interface.primary` names `primary_interface`, and `cpu.count`
-names `cpu_count`. `facts.BuiltInKeys` gives each key with the JSON name of its
-field, its Go type and its description. A test fails when a field of
-`facts.Registration` has no key, so a new fact gets a key in the same change.
+A built-in key names the hostname of the agent, or a field of `types.Facts`
+other than `facts`. It is in lowercase words with no underscore: a noun, and a
+qualifier of the noun after a dot. Thus `arch` names `architecture`,
+`interface.primary` names `primary_interface`, and `cpu.count` names
+`cpu_count`. `facts.BuiltInKeys` gives each key with the JSON name of its field,
+its Go type and its description. A test fails when a field of `types.Facts` has
+no key, so a new fact gets a key in the same change.
 
 An extension has `<vendor>.<name>` for the whole fact. Each field has
 `<vendor>.<name>.<field>`, with the JSON name of the field, such as
@@ -261,7 +262,7 @@ of each field. It reads the type of the fact that `gohai.Extensions` gives, as
 `osapi agent extension get` does.
 
 A key gives the value with its Go type. `facts.Typed` reads the field of a
-built-in key from `facts.Registration`: an `int` for `cpu.count`, and a list of
+built-in key from `types.Facts`: an `int` for `cpu.count`, and a list of
 `facts.NetworkInterface` for `interfaces`. It decodes the fact of an extension
 from `facts` into the type of the fact, as `From` of the extension does. `.Fact`
 of a template gives this value. Thus `eq (.Fact "cpu.count") 4` is true, and
