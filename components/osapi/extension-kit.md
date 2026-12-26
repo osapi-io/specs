@@ -1,0 +1,217 @@
+# The extension kit
+
+`pkg/sdk/extension` is the part of the SDK that the parts of osapi are written
+on. A built-in behavior, endpoint group or reconciler uses it, and the same part
+of an extension uses it in the same way. Thus one path serves each built-in and
+each extension (osapi-io/osapi#1319).
+
+```
+pkg/sdk/extension/
+  behavior/       the DSL of a behavior, and the Host of its provider
+  endpoint/       the DSL of an endpoint group
+  reconciler/     the DSL of a reconciler
+  extensiontest/  the test kit: Check and Problems
+  spec.go         PackageSpec and NameSpec, the catalog of the kit
+```
+
+The kit is not stable until the initial version of osapi is complete. Each
+release of osapi can break an extension until then. After that, the kit is the
+first part that the rule of backward compatibility covers. The owner decided
+this on 25 December 2026.
+
+## The kit forwards to the internal DSLs
+
+Each name of the kit is its own type, with its own doc comment. A name forwards
+to the internal DSL: `behavior.Define` calls `internal/behavior.Define`. The
+`Behavior` that it returns holds the internal definition in a field that is not
+exported. The internal packages stay internal. Thus osapi can change them and
+the kit stays the same.
+
+An alias of an internal type is not in the kit. The author sees the internal
+name in an alias, and the rule of backward compatibility then covers the
+internal type. The one alias is of a type that has no name: `reconciler.Step` is
+`func(ctx context.Context) error`, in the kit and in `internal/reconciler`. Thus
+the `Step` that the agent gives is the deps of a reconciler of the kit.
+
+The kit imports `internal/`, as no other package of `pkg/` does. An extension is
+compiled into osapi, and the kit registers its parts in the registries of osapi,
+which are internal. `go-pkg-check` skips `pkg/sdk/extension` and checks each
+other package of `pkg/`. The client and the types import nothing of `internal/`
+([The Go SDK](sdk.md)).
+
+The SDK generator, `internal/sdk/gen`, loads the kit with its types. It fails
+when an exported declaration names a type of an internal package: a parameter, a
+result, an exported field or an exported method. Thus `sdk-gen-check` fails on
+an internal name in the kit, before a review sees it.
+
+## What each package has
+
+The kit has the names that its first parts use. The other built-ins bring the
+rest when they move ([The move of the built-ins](#the-move-of-the-built-ins)).
+The binary prints each name of its build, with its declaration and its doc:
+
+```sh
+osapi sdk get --name behavior --json
+```
+
+The area of a behavior or of a group is `types.Area`, a closed set of
+`pkg/sdk/types`. An extension selects one of the areas of osapi
+([Areas](endpoints.md#areas)).
+
+## The Host of a provider
+
+`behavior.Host` is the host of one agent, as the builder of a provider sees it.
+`Platform` gives a builder of the kit a `Host`, which the kit makes from the
+internal host of the agent:
+
+```go
+type Host struct {
+	Platform  PlatformName
+	Container bool
+	Hostname  func() string
+	MachineID func() string
+	Logger    *slog.Logger
+	FS        avfs.VFS
+	Exec      Exec
+	Settings  any
+	Facts     func() map[string]any
+	Now       func() time.Time
+	Resolver  source.Resolver
+}
+```
+
+`Exec` is the interface of the kit with the six methods of the internal one, and
+`RunCmdFull` returns the `CmdResult` of the kit. `Sources()` gives the sources
+of gohai on the host, as the agent reads its facts. `Facts` are the facts of the
+agent, for a template of a provider. `Settings[T](h)` reads the settings that
+`Config` declares, and the config of osapi sets them under `behaviors.<name>`.
+
+A test of a provider gives the builder a `Host` with a filesystem in memory and
+the mock of `Exec` in `pkg/sdk/extension/behavior/mocks`.
+
+## The test kit
+
+`extensiontest.Check(t, b)` fails a test with each problem of the behavior `b`:
+
+- each rule of the definition that `b` breaks, as `osapi dsl behavior validate`
+  finds it
+- each example and each refusal that does not hold on the fake host, on each
+  platform of `b`
+- a direct call of a method of a behavior that `b` requires
+
+`extensiontest.Problems(b)` returns the first two as sentences. A behavior that
+is not registered is one problem. The fake host is the host of the examples of
+`internal/behavior/behaviortest`: a filesystem in memory, and a record of each
+program that a provider runs. Each example says what the host has before, and
+what the example changes.
+
+`extensiontest` is a package of its own, as `net/http/httptest` is. Thus a
+binary does not link the code of the tests.
+
+## A name with a dot
+
+An extension names its part `<vendor>.<name>`, with one dot. A built-in name has
+no dot, so the two cannot clash. The name rule of `osapi dsl behavior validate`
+takes one dot between two words of lowercase letters and digits. The test over
+each registered built-in in `internal/behaviors/all` fails on a dot.
+
+A Go name has no dot. `TypeName` and the variables of the CLI drop it and title
+each word: `acme.hello` is `AcmeHello`, and its command `get` is
+`acmeHelloGetCmd`. A job operation is the name of the behavior, a dot and the
+method. The agent and `osapi client job retry` cut it at the last dot, because a
+method name has no dot. `behavior.SplitOperation` is the inverse of `Operation`.
+
+How the dot maps in the route, the permission and the other names that a name
+makes is not decided ([Not decided](extensions.md#not-decided)).
+
+## The catalog
+
+The kit is part of the SDK. Thus each of its names is in the catalog of
+`osapi sdk`, as each type and each service is
+([The SDK describes itself](sdk.md#the-sdk-describes-itself)).
+
+- `extension.Packages()` is each package of the kit, with its doc, and each
+  exported name with its kind, its declaration and its doc. The SDK generator
+  writes it in `pkg/sdk/extension/packages.gen.go`.
+- `osapi sdk list` has a row of kind `package` for each package.
+- `osapi sdk get --name behavior` prints each name of the package. The import
+  path is a name too.
+- `osapi sdk spec get` has the section "Extension kit".
+- `osapi sdk validate` fails a package or a name with no doc.
+
+The `osapi-sdk` skill names each package, and sends an agent to
+`osapi sdk get --name <package> --json`. `TestSkillsTeachTheSDK` fails when the
+skill does not name a package of `extension.Packages()`. `internal/dslcheck`
+reviews each string in the API of the kit, as it reviews the internal DSLs.
+
+## Registration
+
+`Register` of each package forwards to `RegisterBy` of the internal registry,
+with the package that called the kit. Thus the error of a second registration of
+a name names the two packages of the author, not the kit.
+
+The variable of a part of the kit has the type of the kit. Thus the code that
+osapi generates for a built-in finds its definition by its name:
+
+- the handler of each route of a behavior calls
+  `dispatch.Run(ctx, d, behavior.Lookup("timezone"), ...)`
+- the routes and the commands of an endpoint group take
+  `endpoint.Lookup("cluster")`
+
+The agent gives a reconciler of the kit its step through the internal
+definition, which it finds by the name of the reconciler.
+
+A name that nothing registered is a mistake in the build, not a panic.
+`dispatch.Run` answers an internal error. `server.Serve` and the `AddCommands`
+of the CLI report it to wiring, which stops the start of the controller or of
+the CLI.
+
+## Audit and spans
+
+Each part of the kit is the internal definition, so it writes the audit entries
+and makes the spans of the internal DSL. The kit adds no path:
+
+- A route of a behavior or of a group goes through the audit middleware of the
+  controller, which writes one entry for each request. It goes through the spans
+  of the endpoint server too.
+- A method of a behavior makes the span of `dispatch.Run` on the controller and
+  the spans of the job on the agent.
+- A run of a reconciler makes the spans of the manager.
+
+The tests of these paths pass with no change after the move of timezone, cluster
+and agent-renew: `internal/controller/audit_public_test.go`,
+`internal/behavior/dispatch/dispatch_public_test.go`,
+`internal/controller/endpoints/cluster/methods_public_test.go` and
+`internal/reconciler/manager_public_test.go`. The routes, the commands and the
+spec of the three parts do not change: `behavior-gen-check`,
+`cli-docs-gen-check` and the golden file of `internal/apicontract` pass.
+
+## The move of the built-ins
+
+timezone, the cluster group and agent-renew are written on the kit. Each other
+built-in behavior, endpoint group and reconciler moves to it in the next part of
+osapi-io/osapi#1319, with the names that it uses:
+
+- the chain: `Requires`, `Call` and `Require`, and `Lookup` of a built-in
+  behavior, which an extension requires through the kit
+- the privileged steps and the rest of the host: `Escalate`, `Objects`,
+  `FileState`
+- `Watch`, `Allows` and `Fix` of a reconciler
+- the scaffold of `osapi dsl behavior create`, which writes on the kit
+
+The registration hooks of the native-extension sweep come with the built-ins
+that use them. The policy tables of `internal/securitypolicy` become the
+declarations of each behavior, and the rescuer of a pending change registers
+with sysctl and netconfig.
+
+## What this page does not cover
+
+- The layer of the generated code, and `osapi extension generate`
+  ([Extensions](extensions.md#the-public-packages)).
+- `osapi extension` and the checks of a fleet (osapi-io/osapi#2343).
+- A reconciler as a part of an extension (osapi-io/osapi#2349).
+
+______________________________________________________________________
+
+Written from `pkg/sdk/extension/`, `internal/sdk/gen/kitdoc.go` and
+`internal/sdk/sdkspec/`.

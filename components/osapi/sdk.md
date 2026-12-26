@@ -8,14 +8,16 @@ pkg/sdk/
   client/      calls the API over HTTP
   types/       the shared vocabulary: the job states, the permissions and roles,
                the error reasons, the content types, the admission states,
-               Step, the targets
-  extension/   later: what an extension imports to register itself (osapi#1319)
+               the areas, Step, the targets
+  extension/   the kit that the parts of osapi and of an extension are written
+               on (extension-kit.md)
 ```
 
-`go-pkg-check` fails when a package of `pkg/` imports `internal/`, and when
-`pkg/sdk/types` imports any other package of osapi. Thus osapi's own packages,
-the client and an extension can each import `types`, and each value has one
-definition.
+`go-pkg-check` fails when a package of `pkg/` but the extension kit imports
+`internal/`, and when `pkg/sdk/types` imports any other package of osapi. Thus
+osapi's own packages, the client and an extension can each import `types`, and
+each value has one definition. The kit forwards to the internal DSLs, so it
+imports `internal/` ([The extension kit](extension-kit.md)).
 
 ## The shared vocabulary
 
@@ -61,14 +63,17 @@ The SDK gives a description of itself as data, as gohai does with
   has the permission that it needs, its route, its input, its result and its
   number of examples. `internal/sdk/gen` writes it in `spec.gen.go` from the
   same model as the methods.
+- `extension.Packages()` is each package of the extension kit, with each
+  exported name, its declaration and its doc. `internal/sdk/gen` writes it in
+  `packages.gen.go` ([The catalog](extension-kit.md#the-catalog)).
 
 The binary prints the description: `osapi sdk list`, `get --name`, `spec get`
 and `validate`, the four commands of each DSL ([the CLI](cli.md)).
-`internal/sdk/sdkspec` makes the spec and the checks of `validate` from the two
-functions. The `osapi-sdk` skill, which `osapi skill install` installs, sends an
-agent to these commands. Each DSL's `spec get` also ends with a section "Types
-for values" from `types.All()`. Thus each skill that reads a spec teaches the
-types (osapi-io/osapi#1326, osapi-io/osapi#1339).
+`internal/sdk/sdkspec` makes the spec and the checks of `validate` from the
+three functions. The `osapi-sdk` skill, which `osapi skill install` installs,
+sends an agent to these commands. Each DSL's `spec get` also ends with a section
+"Types for values" from `types.All()`. Thus each skill that reads a spec teaches
+the types (osapi-io/osapi#1326, osapi-io/osapi#1339).
 
 ## The client
 
@@ -329,8 +334,8 @@ caller's side and calls no operation of its own, so it has no example. The
 vocabulary is in `pkg/sdk/types`, not in the client. Each program under
 `examples/sdk/client/` is generated.
 
-The SDK imports nothing from `internal/`. `go-pkg-check` fails when it does. For
-a route with no typed method, use the generic call:
+The client and the types import nothing from `internal/`. `go-pkg-check` fails
+when they do. For a route with no typed method, use the generic call:
 
 ```go
 resp, err := c.Request(ctx, http.MethodGet, "/api/node/_all/sysctl/vm.swappiness", nil)
