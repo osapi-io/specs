@@ -220,8 +220,9 @@ These choices are deliberate:
   extension is part of each run of `agent-facts`. That run has the span
   `reconciler.reconcile`, and the `kv.put` of the facts. A failed extension, or
   a fact over 64 KiB, is a `facts.extension_left_out` event on that span. The
-  event has the name of the extension, its status and its error. The agent
-  writes no audit entry, because an agent host keeps no audit log
+  event has the name of the extension in `osapi.extension`, its status in
+  `osapi.status` and its error in `osapi.error`. The agent writes no audit
+  entry, because an agent host keeps no audit log
   ([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
 
 - **A command span has no arguments.** An argument can hold a secret. The span

@@ -190,7 +190,7 @@ An extension group gets no connection to NATS and no access to the PKI.
 The UI shows the fact of a gohai extension on the page of the agent, with its
 fields (osapi-io/osapi#2344). The catalog gives the fields from the fact type of
 the extension, as `gohai extension get` does. The agent, the API, the SDK, the
-CLI, the references and the templates have the fact now
+CLI, the references and the templates have the fact
 ([Facts](providers.md#facts)).
 
 ## Put the build on the hosts
@@ -262,29 +262,18 @@ build have the entries and the spans of `osapi cluster apply`.
 
 ## What a user learns without the source
 
-osapi installs a `write-an-extension` skill, as gohai does, with the same
-outline. The `osapi` skill names `osapi extension list --json`,
-`osapi agent extension list --json` and `osapi xbuild`. A skill never names a
-file of osapi. The tests that fail when no skill names a command group cover
-`osapi extension` too.
+The `osapi-operations` skill names `osapi agent extension` with its `--json`
+use, and links the guide `operate/add-a-gohai-extension.md`. These parts are not
+built:
 
-The guide `operate/add-a-gohai-extension.md` of the docs site is "Add a gohai
-extension to osapi". It tells only the osapi part: `osapi xbuild`,
-`osapi agent extension validate`, `binaries` with `osapi cluster apply`, and
-`osapi client agent get --json`. For the extension, it links three parts of
-gohai `docs/extensions.md`, and does not repeat what they teach:
-
-- [the page](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md),
-  which writes and tests an extension
-- [Start an extension](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#start-an-extension),
-  for `gohai extension create`
-- [Build a gohai binary with it](https://github.com/osapi-io/gohai/blob/main/docs/extensions.md#build-a-gohai-binary-with-it),
-  for `gohai xbuild`
-
-The guide builds osapi in a checkout with a blank import of the extension, until
-`osapi xbuild` replaces that step (osapi-io/osapi#1930). The `osapi-operations`
-skill names `osapi xbuild` in `references/components.md` with its `--json` use,
-next to `osapi agent extension`.
+- osapi installs a `write-an-extension` skill, as gohai does, with the same
+  outline (osapi-io/osapi#2345).
+- The `osapi` skill names `osapi extension list --json` and `osapi xbuild`, and
+  `osapi-operations` names `osapi xbuild` with its `--json` use. A skill never
+  names a file of osapi. The tests that fail when no skill names a command group
+  cover `osapi extension` too.
+- The guide builds osapi in a checkout with a blank import of the extension.
+  `osapi xbuild` replaces that step (osapi-io/osapi#1930).
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short
