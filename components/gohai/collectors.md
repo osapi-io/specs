@@ -185,7 +185,12 @@ The empty host is the limit. A collector reads under these paths when they have
 content, such as each device under `/sys/class/net`. The list does not show
 those reads. A cloud collector also runs, with an `HTTP` that does not connect,
 and `readlog` does not log HTTP. Thus the list has its reads of the host, and
-its `network` entry names the metadata service.
+its `network` entry names the metadata service. The `HTTP` field of the type of
+a built-in gives that entry. Each extension has one type and the same sources,
+and a run on an empty host does not send a request that only content starts.
+Thus the `network` entry of an extension is what its option
+`collector.Network(what)` says, such as
+`"the API of the RAID controller, over HTTPS"`.
 
 ### The reads of a host with content
 
@@ -309,11 +314,45 @@ A read is in the list by these rules:
 
 `gohai collector spec get` teaches the method: its term
 `ContentReads(platform) collector.Reads` is in
-`internal/spec/collector_spec.go`, beside the term of `Privilege()`. An
-extension does not declare such reads. The fixture test is what finds a
-collector that needs `ContentReads`, and gohai has no fixtures of an extension.
-An extension that needs it is a new option of `collector.New`, in its own
-change.
+`internal/spec/collector_spec.go`, beside the term of `Privilege()`.
+
+An extension gives the same reads with the option
+`collector.ContentReads(func(platform string) collector.Reads)` of
+`collector.New`. Its collector is then a `ContentReader`, and
+`catalog.ExtensionSpecs` adds the reads to the reads of each platform, as
+`catalog.Specs()` does for a built-in. `gohai extension get` prints them.
+
+```go
+collector.ContentReads(func(platform string) collector.Reads {
+	if platform == family.Darwin {
+		return collector.Reads{}
+	}
+
+	return collector.Reads{
+		Files:    []string{"/sys/block"},
+		Commands: []string{"mdadm --detail <device>"},
+	}
+}),
+```
+
+gohai has no fixtures of an extension, so no test finds a read that the author
+did not declare. The `reads` rule of `extensiontest.Problems` and of
+`gohai extension validate` checks the form of each declared read, for each
+platform:
+
+- A file is a clean absolute path below `/`, or a `~/` path. It has no space, no
+  pattern such as `*`, and no placeholder such as `<device>`. The policy of
+  osapi allows the path and each path below it, and does not read it as a
+  pattern.
+- A command starts with its program. The policy of osapi allows the first word
+  of the command, and an empty command has no first word. An argument can be a
+  placeholder.
+- A function that panics is a problem of the rule, and an error of
+  `gohai extension get`.
+- A read that the empty host already shows can also be in the list.
+
+`gohai extension spec get` teaches the two options, and the `write-an-extension`
+skill has the example of `mdadm`.
 
 The list is built in the process that prints it, from the code of the binary. It
 changes no state and crosses no process or store. Thus it writes no audit entry
