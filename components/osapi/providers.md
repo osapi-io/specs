@@ -257,7 +257,7 @@ has no `custom.` key.
 | SDK      | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.              |
 | CLI      | `facts` in `osapi client agent get --json`, and each key in `osapi client agent facts list`                                  |
 | UI       | The fact picker lists each key with its type. The fields of the fact on the page of the agent come with osapi-io/osapi#2344. |
-| Template | `{{ .Fact "acme.raid.disks" }}`, with the key of the reference                                                               |
+| Template | `{{ .Fact "acme.raid.disks" }}`, with the key of the reference, as `{{ .Fact "interface.primary" }}` reads a built-in fact   |
 
 ## Three rules about the boundary
 

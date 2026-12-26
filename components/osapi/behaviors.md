@@ -553,17 +553,21 @@ The platform, not the schema, reads these tags:
   the input field `vars`, a `map[string]string`, which the CLI takes as
   `--vars key=value`. A template reads `.Facts`, `.Fact "<key>"`, `.Vars` and
   `.Hostname`, the fields and the method of `behavior.TemplateData`, and the
-  provider renders it with `behavior.Render`. `.Fact` reads the fact of a gohai
-  extension with the key of its `@fact.` reference
-  ([The keys of the facts](providers.md#the-keys-of-the-facts)).
+  provider renders it with `behavior.Render`. `.Fact` reads a fact with the key
+  of its `@fact.` reference, a built-in key or a key of a gohai extension. It
+  resolves the key as a reference does
+  ([The keys of the facts](providers.md#the-keys-of-the-facts)). Thus one fact
+  has one form. `.Facts` has each fact by its JSON name, for the facts that have
+  no key, such as `cpu_count` and `interfaces`.
 
   Before osapi queues a job, `server.Valid` parses each template. It refuses a
   template that reads a different field, or a var that the request does not
-  give. It also refuses a `.Fact` key that no gohai extension of the binary has.
-  Thus an error in a template is a 400, not a failure on each host. The values
-  of the facts are known only on each host, so the API does not check them.
-  `behavior spec get` lists the fact keys from `job.FactsRegistration`, and the
-  keys of `.Fact` with their types.
+  give. It also refuses a `.Fact` key that is not a fact key of the binary. Thus
+  an error in a template is a 400, not a failure on each host. The values of the
+  facts are known only on each host, so the API does not check them.
+  `behavior spec get` lists the JSON names of `job.FactsRegistration` for
+  `.Facts`. It also lists the keys of `.Fact`: the built-in keys, then the keys
+  of the extensions with their types.
 
   The `template` rule of `validate` checks the types. The generated API tests of
   each such method send a template with a missing var and expect a 400. File
