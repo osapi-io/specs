@@ -494,9 +494,9 @@ first tier that has a name for it.
 
 | Tier | Authority                                   | Fields | Share |
 | ---: | ------------------------------------------- | -----: | ----: |
-|    1 | OCSF                                        |    108 |   11% |
+|    1 | OCSF                                        |    110 |   10% |
 |    2 | OpenTelemetry resource semantic conventions |     92 |    9% |
-|    3 | gohai convention                            |    780 |   80% |
+|    3 | gohai convention                            |    865 |   81% |
 
 **Four fifths of the fields obey neither standard.** Know this number before you
 read the rules. The third tier is the usual case, and the first two are the
@@ -545,6 +545,14 @@ the union of the platform types of the OCI API. A value with a type that is
 different from the other values of its map gets a field of its own. The
 `Adaptive RX: on  TX: off` line of `ethtool -c` is `adaptive_coalesce`.
 
+A number or a flag for which 0 or false is a value can also be absent from the
+source. Such a field is a pointer with `omitempty`, such as `*int`, `*int64` or
+`*bool`. A field with no key in the source is `nil`, and a value of 0 or false
+is a pointer, not `nil`. An `int` or a `bool` with `omitempty` drops a real 0 or
+false. JSON leaves out a zero value and a key that is not there in the same way.
+An example is the `lun` of an Azure disk. An OS disk has no `lun`, and a data
+disk can be at LUN 0.
+
 This command finds a field of type `map[string]any`, and gives nothing:
 
 ```sh
@@ -591,12 +599,20 @@ the source:
 - `mapped` names the key of the fact that maps it.
 - `dropped` gives the reason that the fact does not keep it. A reason is a
   secret, not a fact of the host, or the same value as a different key. A key
-  that must become a fact has `to map in phase 2: <field>`.
+  that is a fact of the host is mapped, not dropped.
+
+A map that a user sets has one rule. A map that the provider defines as labels
+of the resource is a fact, and the fact keeps it. Examples are the tags of EC2,
+Azure, OCI, Alibaba Cloud and DigitalOcean, and the labels of a Docker
+container. Each reader of the resource sees such a map. A map that the provider
+passes as data to software in the guest is dropped. Examples are user data and
+vendor data, the attributes of GCE, the metadata of OCI and the meta of
+OpenStack. The values of the environment of a container are dropped too.
 
 ```go
 dropped = map[string]string{
 	"SPPowerDataType[].AC Power.Wake On LAN": energySetting,
-	"SPStorageDataType[].physical_drive.protocol": "to map in phase 2: storage[].protocol",
+	"SPStorageDataType[].physical_drive.media_name": "the media of the APFS container, the same for each of its volumes",
 }
 ```
 
@@ -609,14 +625,6 @@ dropped = map[string]string{
 Thus a new key of a source fails the test, and the fact drops a key only by a
 decision that the test shows. The output of a tool such as `lsscsi` has no keys,
 so the test names the fields of a line.
-
-**Build now** (osapi-io/gohai#882). The keys that a test marks
-`to map in phase 2` become fields of their facts. This command lists them:
-
-```sh
-cd ~/git/osapi-io/gohai
-git grep -h 'to map in phase 2' -- 'pkg/gohai/collectors/*/unmapped_public_test.go'
-```
 
 `go-test-name-check` wants a production file with the name of each test file. No
 production file has this subject. Thus `go_test_name_skip` in the justfile names
