@@ -352,7 +352,10 @@ Each check has its rule and its fix, as for endpoints.
    `skill`, `init`, `start`, `agent` and `controller`. `version` is built
    (osapi-io/osapi#914): a flat group at the root, with the build of the binary
    as its output type. `osapi version --json` has snake_case keys, such as
-   `version`, as the rest of the API does.
+   `version`, as the rest of the API does. Its `extensions` has an item for each
+   extension of the binary, with the fields of an item of `extension list`.
+   These fields are `name`, `kind`, `module` and `module_version`. osapi has no
+   extension yet. Thus the list is empty, and the table prints None under it.
 
    `config` is built (osapi-io/osapi#915). Its `validate` returns its report
    with `command.Fail()`: the report prints, then the command exits 1.

@@ -20,9 +20,10 @@ package that reads them. The osapi CONTRIBUTING states this rule for each
 embedded file. The source of the skill is in the repository next to the code
 that it describes. Thus a release ships exactly the skill that matches it.
 
-There are two skills, because different requests start them. `osapi` changes
-hosts through osapi. `osapi-operations` runs osapi itself. A request to start
-the controller must not load the sysctl guide, and the opposite is also true.
+There are three skills, because different requests start them. `osapi` changes
+hosts through osapi. `osapi-operations` runs osapi itself. `osapi-sdk` writes a
+Go program that uses osapi. A request to start the controller must not load the
+sysctl guide, and the opposite is also true.
 
 ```
 internal/skills/resources/skills/osapi/
@@ -30,6 +31,7 @@ internal/skills/resources/skills/osapi/
   references/behaviors.md   reading behavior get --json and building a request
   references/targets.md     --target: a host, _any, _all, a label
   references/errors.md      the error codes and what to do about each
+  references/pages.md       the docs page of each command that the skill names
 
 internal/skills/resources/skills/osapi-operations/
   SKILL.md                  rules and a routing table
@@ -37,13 +39,19 @@ internal/skills/resources/skills/osapi-operations/
   references/config.md      config list, get and validate; precedence; required keys
   references/tokens.md      generating and checking tokens; unauthorized versus forbidden
   references/health.md      health, agent list, a missing host, a stuck job
+  references/pages.md       the docs page of each command that the skill names
+
+internal/skills/resources/skills/osapi-sdk/
+  SKILL.md                  the SDK catalog, a client, a call and a job
+  references/pages.md       the docs page of each command that the skill names
 ```
 
 `SKILL.md` starts with YAML frontmatter, `name` and `description`. The tool uses
 it to decide if it loads the skill. `internal/skills/resources_public_test.go`
-fails a skill without it. `md_extra_excludes` keeps mdformat out of the
-directory. One time, mdformat changed the frontmatter into a heading, and the
-installed skill never loaded. Nothing reported it.
+fails a skill without it. `just md-fmt` formats the directory with the
+`mdformat-frontmatter` plugin, which keeps the frontmatter. One time, mdformat
+without the plugin changed the frontmatter into a heading, and the installed
+skill never loaded. Nothing reported it.
 
 ### The skill that builds a behavior
 
@@ -223,27 +231,43 @@ pull request.
 osapi skill install                              # claude, in the current directory
 osapi skill install --tool claude --tool codex   # both tools
 osapi skill install --path ./ops-repo --json
+osapi skill install --tool claude,codex --check  # in CI: exit 1 when a file is not current
 ```
 
 For each tool, it writes the skills to the directory that the tool reads. It
-also writes a short section in the file that the tool reads in each session:
+writes one osapi section in `AGENTS.md`, which names the commands and the
+skills. Claude Code reads `CLAUDE.md`. Thus for claude it also writes a section
+with the line `@AGENTS.md` in `CLAUDE.md`. It does not when `CLAUDE.md` already
+has that line. gohai writes its section in the same way.
 
-| `--tool` | Skills                  | Instructions |
-| -------- | ----------------------- | ------------ |
-| `claude` | `.claude/skills/osapi/` | `CLAUDE.md`  |
-| `codex`  | `.agents/skills/osapi/` | `AGENTS.md`  |
+| `--tool` | Skills                  | Instructions                           |
+| -------- | ----------------------- | -------------------------------------- |
+| `claude` | `.claude/skills/osapi/` | `AGENTS.md`, which `CLAUDE.md` imports |
+| `codex`  | `.agents/skills/osapi/` | `AGENTS.md`                            |
 
-The section is between `<!-- osapi:begin -->` and `<!-- osapi:end -->`. It names
-the version, tells the agent to use the skill, and gives the first two rules
-again. `skill install` writes again only what is between the markers. When there
-are no markers, it adds the section at the end. Thus the instructions of the
-repository stay after each run.
+Each section is between `<!-- osapi:begin -->` and `<!-- osapi:end -->`. The
+section of `AGENTS.md` is `internal/skills/section.md`, which `just md-fmt`
+formats. Thus a repository that formats its markdown with mdformat does not
+change it. `skill install` writes again only what is between the markers. When
+there are no markers, it adds the section at the end. Thus the instructions of
+the repository stay after each run.
 
 A second run of `skill install` is the upgrade. It reports each file as
 `created`, `updated`, `unchanged` or `removed`. It removes a file in the skill
 directory of osapi that this version does not ship. Thus a renamed reference
 with old advice does not stay. Other skills in the same directory do not belong
 to osapi, and `skill install` does not touch them.
+
+With `--check`, `skill install` changes no file. It reports the status that each
+file would get, and exits 1 when a file is not current. The output has `check`,
+and a `Next` section. After an install, the steps are to commit the files and to
+run the check in CI. After a check that found a file that is not current, the
+step is the install.
+
+Each skill that `skill install` installs has `references/pages.md`. It links the
+docs page of each command that the skill names. `TestSkillsLinkTheirCommands`
+fails a skill that names a command in code and does not link its page. gohai has
+a test with the same name.
 
 `skill install` needs no config file and no controller. The installer is
 `internal/skills`. It writes through the same filesystem abstraction as the rest
@@ -255,8 +279,7 @@ of the CLI, so its tests run in memory.
 
 The skill in a repository comes from the `osapi` that last ran `skill install`.
 An agent that runs a newer `osapi` reads older advice until somebody runs
-`skill install` again. The section in the instructions file names the version
-that wrote it. That is the only signal.
+`skill install` again. `skill install --check` in CI finds it, and exits 1.
 
 **Codex reads `.agents/skills`, not `.codex/`.** That is the path of the shared
 agent-skills layout. swamp also writes it for Codex.
