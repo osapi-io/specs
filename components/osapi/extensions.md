@@ -112,15 +112,14 @@ extension generates nothing. Each command takes `--json`.
 
 ## What a part gets
 
-| Part                             | How                                                                                                                                                                                                                                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Route, command, permission, area | The generated code of the extension, registered in `init`                                                                                                                                                                                                                    |
-| API spec                         | The controller joins the fragment of each registered group at its start, so the served spec has the extension                                                                                                                                                                |
-| Docs                             | `osapi extension get` and `spec get`, and the generated pages of the module                                                                                                                                                                                                  |
-| SDK                              | A typed client in the extension module, generated on the transport of `pkg/sdk/client`                                                                                                                                                                                       |
-| UI                               | The catalog describes each behavior, endpoint group and collector. The UI shows a behavior as it shows a built-in, an endpoint group on one generic page from its spec, and the fact of a collector on the page of the agent                                                 |
-| Audit and spans                  | From the DSL, as for a built-in                                                                                                                                                                                                                                              |
-| SELinux and AppArmor policy      | `osapi install` makes the policy from each behavior and each collector in the binary, the gohai extensions too ([Least privilege](least-privilege.md)). The reads that a gohai extension declares for a real host come with the first gohai release after osapi-io/gohai#876 |
+| Part                             | How                                                                                                                                                                                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Route, command, permission, area | The generated code of the extension, registered in `init`                                                                                                                                                                    |
+| API spec                         | The controller joins the fragment of each registered group at its start, so the served spec has the extension                                                                                                                |
+| Docs                             | `osapi extension get` and `spec get`, and the generated pages of the module                                                                                                                                                  |
+| SDK                              | A typed client in the extension module, generated on the transport of `pkg/sdk/client`                                                                                                                                       |
+| UI                               | The catalog describes each behavior, endpoint group and collector. The UI shows a behavior as it shows a built-in, an endpoint group on one generic page from its spec, and the fact of a collector on the page of the agent |
+| Audit and spans                  | From the DSL, as for a built-in                                                                                                                                                                                              |
 
 ## What an endpoint group uses
 
@@ -199,14 +198,12 @@ gohai releases that change first, before the guide exists.
 
 ## The order of the build
 
-1. The policy of the reads that a gohai extension declares for a real host
-   (osapi-io/osapi#1930), with the gohai release that has osapi-io/gohai#876.
-2. The public packages, with the test kit (osapi-io/osapi#1319).
-3. `osapi extension`, the behaviors and endpoint groups of an extension, and the
+1. The public packages, with the test kit (osapi-io/osapi#1319).
+2. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
-4. The generic UI page of an endpoint group, and the fields of a fact
+3. The generic UI page of an endpoint group, and the fields of a fact
    (osapi-io/osapi#2344).
-5. The `write-an-extension` skill and the tests of the skills
+4. The `write-an-extension` skill and the tests of the skills
    (osapi-io/osapi#2345).
 
 ## Where gohai and osapi differ

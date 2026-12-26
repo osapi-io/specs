@@ -507,14 +507,17 @@ limit them. A domain for each call is a different decision,
 Two renderers take the model. The SELinux renderer adds `osapi_agent_t` to the
 CIL module, with an `allow` rule for each rule of the model. A path gets its
 type from a table of labels, as the paths of `/etc` get theirs from `etcLabels`.
-A path with no label stops `go generate`.
+A path with no label stops `go generate`, and `osapi install` refuses it.
 
 The AppArmor renderer writes the profile `osapi-agent`, with
-`<abstractions/base>` and a rule for each rule of the model. AppArmor checks the
-run of a program at the file that a link names. Thus the `run` of a program that
-is a link also gets a rule for that file, from `apparmorLinks`. On Ubuntu 26.04,
-`uname`, `id` and `df` of `/usr/bin` are links to files of uutils or of GNU
-coreutils.
+`<abstractions/base>` and a rule for each rule of the model. A path of the
+profile is clean and absolute, or a `~/` path, with no space and none of the
+characters `"{}[]*?^,`. A program is a name with no `/`. Each other target stops
+the renderer, because one bad path stops `apparmor_parser` for the whole
+profile. AppArmor checks the run of a program at the file that a link names.
+Thus the `run` of a program that is a link also gets a rule for that file, from
+`apparmorLinks`. On Ubuntu 26.04, `uname`, `id` and `df` of `/usr/bin` are links
+to files of uutils or of GNU coreutils.
 
 After `<abstractions/base>`, the profile has
 `signal (send) peer=osapi-agent//&unconfined`. That label is the profile stacked
@@ -528,6 +531,19 @@ test makes the model from `behavior.All()` and the collectors. For each
 platform, it fails when the list of a renderer is not equal to the model. Thus
 the two policies cannot let the agent do different things. `go generate` writes
 both to `internal/behaviors/all/gen/`.
+
+`osapi dsl behavior validate` makes the model of the binary that runs it, with
+its gohai extensions. It gives each rule to each renderer of its family. Each
+rule that a renderer cannot write is a problem of the rule `policy`. Its message
+names the declaration and the path:
+
+```text
+collector acme.raid: /mnt/raid has no SELinux label in securitypolicy: add it to pathLabels
+```
+
+Thus the author of an extension finds such a read in the build of
+[osapi xbuild](xbuild.md), before `osapi install` refuses the policy on a host.
+The fix is a read under a path that the tables label, or a new label in osapi.
 
 The two policies enforce (osapi-io/osapi#2079). Thus the kernel refuses each
 access that a declaration does not have. It records most refusals. SELinux does
@@ -569,14 +585,18 @@ run with no record does not show that the policies let each access. A run of
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
 osapi-io/osapi#2274). `collectors.List` adds each gohai extension of the binary,
 from `osapi agent extension get`. Those reads are the reads of the extension on
-an empty host of each platform. The reads that an extension declares for a real
-host come with the first gohai release after osapi-io/gohai#876
-(osapi-io/osapi#1930). A read that starts with `~/` is a read in the home of
-each user that the host lists. AppArmor gets `/**/<path> r`, because a home can
-be outside `/home`. SELinux gets `search` on the types of homes in a table. It
-also gets the read of the type of the path in the home, such as `ssh_home_t` for
-`.ssh`. `ssh_home_t` also covers the private keys in `~/.ssh`. Thus only the
-modes of those files keep them closed.
+an empty host of each platform. They also have the reads that it declares for a
+host with content, with `collector.ContentReads` (gohai v1.30.0,
+[Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A path gets
+the type of its longest entry in the table, such as `var_t` for `/srv`. A read
+that starts with `~/` is a read in the home of each user that the host lists.
+AppArmor gets `/**/<path> r`, because a home can be outside `/home`. SELinux
+gets `search` on the types of homes in a table. It also gets the read of the
+type of the path in the home, by its first directory: `ssh_home_t` for `.ssh`
+and `config_home_t` for `.config`. On fedora-1 of the lab,
+`matchpathcon /srv /home/u/.config` gives these types, and opensuse-1 has the
+same. `ssh_home_t` also covers the private keys in `~/.ssh`. Thus only the modes
+of those files keep them closed.
 
 On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
 file that zypper moves from there into `/var/cache/zypp` keeps the type

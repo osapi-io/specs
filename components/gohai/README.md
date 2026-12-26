@@ -264,7 +264,7 @@ function that returns another type. The function reads the host only through
 and `collector.DependsOn(...)` change its default and its dependencies. The
 option `collector.ContentReads(...)` gives what the extension reads only on a
 host with content. The option `collector.Network(what)` gives what it reads over
-the network. With osapi-io/osapi#1930, osapi makes its policy from these reads
+the network. The policy of the osapi agent comes from these reads
 ([The reads of a host with content](collectors.md#the-reads-of-a-host-with-content)).
 
 The `init` of the package of the extension calls `gohai.Register(ext)`. Then

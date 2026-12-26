@@ -70,6 +70,9 @@ so that a `go.work` or a `GOFLAGS` of the user does not change the build.
 xbuild does not check the rules of gohai, such as a read only through `src`. The
 test of the extension checks them with `extensiontest.Check`, and
 `osapi agent extension validate` checks them in the build.
+`osapi dsl behavior validate` checks that the policy of the agent can have each
+read of each extension
+([Least privilege](least-privilege.md#the-policy-of-the-agent)).
 
 ## The flags of a release
 
@@ -196,7 +199,6 @@ A span has no secret. A `--with` is a package, a version or a path.
 ## What this page does not cover
 
 - The parts of an extension that are not built: [Extensions](extensions.md).
-  These include the generators of osapi on an osapi extension, and the policy of
-  the reads that a gohai extension declares.
+  These include the generators of osapi on an osapi extension.
 - The release itself:
   [The files of a release](install.md#the-files-of-a-release).
