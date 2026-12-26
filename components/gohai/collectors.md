@@ -50,9 +50,11 @@ the real host, so `Key.NewWith(source.Sources{})` reads the real host.
 
 `Key.NewWith` returns `collector.Collector`, not a type of the package, as
 `sha256.New` returns `hash.Hash`. The variant is unexported, and the family of
-`src` selects it each time the collector runs. A read that the collector does
-not give is a function of the package that takes the sources. An example is
-`process.Read(ctx, src, pid)`, which reads one process.
+`src` selects it each time the collector runs. A program reads the fact of one
+collector typed with `Key.Collect(ctx, src, prior)`, with no type assertion. A
+read that the collector does not give is a function of the package that takes
+the sources. An example is `process.Read(ctx, src, pid)`, which reads one
+process.
 
 A variant always has each source, because `Key.NewWith` sets a zero source to
 the one of the real host. Thus a variant does not check a source for nil.

@@ -96,8 +96,11 @@ type Collector interface {
 
 `Collect` returns the fact as an `any`, because Go has no generic method on an
 interface. Thus the registry holds each fact as an `any`. The type is checked at
-the two boundaries: the collect function returns a `*Info`, and `Key.From` gives
-a `*Info` back.
+the boundaries: the collect function returns a `*Info`, and `Key.From` gives a
+`*Info` back. A program that runs one collector with no `gohai.New`, such as
+osapi, uses `Key.Collect(ctx, src, prior)`, which gives the `*Info` with no type
+assertion. The collector of `Key.NewWith` runs through it, so the two cannot
+differ.
 
 What `Collect` returns sets the status of the collector in the facts. The status
 is in `_status` of the output, and in `Facts.Status`:
@@ -148,11 +151,14 @@ Do not give a new string.
 
 ### Dependencies between collectors
 
-`collector.DependsOn` declares what must run first. The collect function reads
-the fact of a dependency from `prior` with the key of its collector.
-`dmi.Key.From(prior)` is a `*dmi.Info`, and the compiler checks the type. A key
-of the wrong collector does not compile, and no read uses a string. `From` gives
-nil when `prior` has no fact of the collector.
+`collector.DependsOn(dmi.Key)` declares what must run first. It takes keys, not
+names, so the compiler checks each dependency. A cycle of package variables is
+an initialization cycle, which the compiler refuses too. The option keeps the
+name of each key, which the registry uses. The collect function reads the fact
+of a dependency from `prior` with the same key. `dmi.Key.From(prior)` is a
+`*dmi.Info`, and the compiler checks the type. A key of the wrong collector does
+not compile, and no read uses a string. `From` gives nil when `prior` has no
+fact of the collector.
 
 `prior` is a `collector.FactReader`, as `*gohai.Facts` is. Thus a test gives a
 collector the facts of its dependencies as `&gohai.Facts{DMI: &dmi.Info{}}`.
