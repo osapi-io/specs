@@ -344,11 +344,11 @@ gohai releases that change first, before the guide exists.
 
 1. The rules of
    [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
-   in osapi (osapi-io/osapi#2342). gohai keeps them since osapi-io/gohai#874.
+   in osapi (osapi-io/osapi#2342). gohai keeps them (osapi-io/gohai#874).
    [Where gohai and osapi differ](#where-gohai-and-osapi-differ) lists the work.
-2. gohai v1.28.0 in osapi, the facts of gohai extensions in the agent, the
-   policy of their reads, and `osapi xbuild` with the UI asset
-   (osapi-io/osapi#1930).
+2. gohai v1.29.0 in osapi: the first gohai release after osapi-io/gohai#875.
+   With it, the facts of gohai extensions in the agent, the policy of their
+   reads, and `osapi xbuild` with the UI asset (osapi-io/osapi#1930).
 3. The public packages, with the test kit names (osapi-io/osapi#1319).
 4. `osapi extension`, the behaviors and endpoint groups of an extension, and the
    checks of a fleet (osapi-io/osapi#2343).
@@ -360,11 +360,13 @@ gohai releases that change first, before the guide exists.
 ## Where gohai and osapi differ
 
 A read-only audit of gohai at 2edef5fb and osapi at dfe38f29a0 found these
-differences from the rules. Since osapi-io/gohai#874, gohai keeps the rules.
-When osapi takes that release, it reads the new shape of
-`gohai collector list --json` (osapi-io/osapi#1930). These are the changes of
-osapi:
+differences from the rules. gohai keeps the rules (osapi-io/gohai#874). These
+are the changes of osapi:
 
+- `osapi agent collector` does not take the `-j` of osapi, because osapi has
+  gohai v1.27.0. Its `list --json` prints a bare array. osapi gets the `-j` and
+  `{"items": [...]}` when it takes gohai v1.29.0. It then reads the new shape of
+  `gohai collector list --json` (osapi-io/osapi#1930).
 - `skill install` has no `--check`. It writes its section in `CLAUDE.md` for
   claude and in `AGENTS.md` for codex, and `AGENTS.md` has no Skills table.
 - The test kit has `Run(t, …)` to fail a test and `Check(…)` to return the
