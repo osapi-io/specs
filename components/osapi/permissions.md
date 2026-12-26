@@ -334,7 +334,9 @@ role of the config.
 An operator who configures a custom role looks for the list of permissions. The
 authentication page of the published site had that list as a table that people
 updated by hand. It now points to `osapi controller role list`. That command
-prints the list from the binary, so it cannot be out of date.
+prints the list from the binary, so it cannot be out of date. With `--json` it
+prints `{"items": [...]}`, an item for each role with its `name`, `source`,
+`permissions` and `privileged` grants.
 
 **Select by the possible damage, not by the endpoint group.** If two operations
 can do different amounts of damage, they need two permissions. This holds also

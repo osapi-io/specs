@@ -302,13 +302,9 @@ gohai releases that change first, before the guide exists.
 
 gohai keeps the rules of
 [The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
-(osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with these
-differences:
+(osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with one
+difference:
 
-- Some lists do not have the shape `{"items": [...]}` (osapi-io/osapi#2348).
-  `osapi controller role list --json` prints `{"roles": [...]}`, and
-  `osapi agent privileged list --json` prints
-  `{"enabled": [...], "granted": [...]}`.
 - The rows Extensions and Skills come with the order of the build. The `xbuild`
   command comes with osapi-io/osapi#1930, the `extension` group with
   osapi-io/osapi#2343, and the `write-an-extension` skill with
