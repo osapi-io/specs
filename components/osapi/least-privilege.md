@@ -590,13 +590,13 @@ host with content, with `collector.ContentReads` (gohai v1.30.0,
 [Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A path gets
 the type of its longest entry in the table, such as `var_t` for `/srv`. A read
 that starts with `~/` is a read in the home of each user that the host lists.
-AppArmor gets `/**/<path> r`, because a home can be outside `/home`. SELinux
-gets `search` on the types of homes in a table. It also gets the read of the
-type of the path in the home, by its first directory: `ssh_home_t` for `.ssh`
-and `config_home_t` for `.config`. On fedora-1 of the lab,
-`matchpathcon /srv /home/u/.config` gives these types, and opensuse-1 has the
-same. `ssh_home_t` also covers the private keys in `~/.ssh`. Thus only the modes
-of those files keep them closed.
+AppArmor gets `/**/<path>{,/**} r`, because a home can be outside `/home`, and a
+read of a directory is a read of each path below it. SELinux gets `search` on
+the types of homes in a table. It also gets the read of the type of the path in
+the home, by its first directory: `ssh_home_t` for `.ssh` and `config_home_t`
+for `.config`. On fedora-1 of the lab, `matchpathcon /srv /home/u/.config` gives
+these types, and opensuse-1 has the same. `ssh_home_t` also covers the private
+keys in `~/.ssh`. Thus only the modes of those files keep them closed.
 
 On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
 file that zypper moves from there into `/var/cache/zypp` keeps the type
