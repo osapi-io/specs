@@ -52,15 +52,12 @@ and the built-in parts are written on [the extension kit](extension-kit.md),
 `pkg/sdk/extension`, in the same way. The generated code calls the runtime of
 the generated code
 ([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
-These parts of osapi-io/osapi#1319 are not built:
-
-- `osapi extension generate`. The generators see only the parts that their own
-  program links. Thus the command builds a generator program that links the
-  extension, with the builder of xbuild, and runs it.
-- The typed `Require` and `Call` of a built-in, such as `managedfile`, for an
-  extension behavior. An extension names the built-in with `Lookup`. The type of
-  its provider and its methods are in an internal package of osapi, which a
-  module outside osapi cannot import.
+`osapi extension generate` runs the generators on an extension module
+([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
+This part of osapi-io/osapi#1319 is not built: the typed `Require` and `Call` of
+a built-in, such as `managedfile`, for an extension behavior. An extension names
+the built-in with `Lookup`. The type of its provider and its methods are in an
+internal package of osapi, which a module outside osapi cannot import.
 
 ## What an author writes
 
@@ -81,9 +78,15 @@ These parts of osapi-io/osapi#1319 are not built:
   ([The test kit](extension-kit.md#the-test-kit)).
 
 The extension module runs the generators of osapi with
-`go tool osapi extension generate`, and commits what they write. Its CI fails
-when the generated files are stale, as the CI of osapi does for a built-in. Thus
-the author runs the generated tests before a build.
+`go tool osapi extension generate`, and commits what they write
+([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
+The generated code of a part is in `<package>/gen/`, the same layout as a
+built-in. It is the endpoint group of a behavior, its spec, its routes, its
+decoders, its commands, and the tests of the routes and the commands. A package
+of the module imports each gen package and each reconciler, and
+`osapi xbuild --with` names it. Its CI fails when the generated files are stale,
+as the CI of osapi does for a built-in. Thus the author runs the generated tests
+before a build.
 
 ## The commands
 
@@ -101,6 +104,10 @@ extension generates nothing. Each command takes `--json`.
 | `osapi extension validate`                                                           | Checks each extension in the binary against those rules                                           |
 | `osapi extension generate`                                                           | Runs the generators of osapi in the extension module                                              |
 | `osapi client extension list`                                                        | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
+
+`osapi extension generate` is built
+([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
+The other commands come with osapi-io/osapi#2343.
 
 `osapi extension` is one group for the two kinds. `osapi agent extension` shows
 and checks the gohai extensions of the binary now ([The command line](cli.md)).
@@ -300,8 +307,9 @@ gohai keeps the rules of
 difference:
 
 - The rows Extensions and Skills come with the order of the build. The
-  `extension` group comes with osapi-io/osapi#2343, and the `write-an-extension`
-  skill with osapi-io/osapi#2345.
+  `extension` group has `generate` only. Its other verbs come with
+  osapi-io/osapi#2343, and the `write-an-extension` skill with
+  osapi-io/osapi#2345.
 
 ## Not decided
 

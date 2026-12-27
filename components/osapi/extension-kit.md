@@ -12,6 +12,7 @@ pkg/sdk/extension/
   reconciler/     the DSL of a reconciler
   extensiontest/  the test kit: Check and Problems
   runtime/        what the generated code calls, not an author
+    extensiongen/ the main of the program of the generators
   spec.go         PackageSpec and NameSpec, the catalog of the kit
 ```
 
@@ -52,9 +53,11 @@ an internal name in the kit, before a review sees it.
 
 `pkg/sdk/extension/runtime/` is what the generated code calls. The generated
 code of each built-in and of each extension calls it, so one path serves the
-two. An author does not call it. Each package re-exports the internal package
-whose name it has, and the generated code keeps the names that it calls, such as
-`server.Serve` and `dispatch.Run`:
+two. An author does not call it. Each package of the table re-exports the
+internal package whose name it has. The generated code keeps the names that it
+calls, such as `server.Serve` and `dispatch.Run`. `runtime/extensiongen` is not
+a re-export: it is the main of the program of the generators
+([The generators of an extension](#the-generators-of-an-extension)).
 
 | Package       | Re-exports                                                                                                                           | The generated code that calls it                        |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
@@ -84,6 +87,81 @@ none. An extension generates its code again with the osapi that it pins, so the
 generated code and the runtime come from one release. The SDK generator does not
 check the runtime for internal types, and the catalog does not list it. The doc
 of each package says so.
+
+## The generators of an extension
+
+`osapi extension generate` runs the generators of osapi on an extension module,
+as `go generate` runs them on osapi. An author runs it in the module, as
+`go tool osapi extension generate`, and commits what it writes.
+
+A generator sees only the parts that its own program links. Thus the command
+builds a program of the generators that links the module, with the builder of
+[osapi xbuild](xbuild.md), and runs it. The main of the program calls
+`extensiongen.Main` of `runtime/extensiongen`, named in the family of the
+generators that it runs, such as `behaviorgen`. The program builds from the
+osapi that the module requires: the version of its `require`, or the directory
+of a `replace` with a directory. Thus the generated code and the runtime come
+from one release.
+
+The command runs two passes, as `go generate` of osapi runs
+`internal/behavior/gen` and then `internal/behavior/gen/group`:
+
+1. The first program links each package of the module that imports no gen
+   package of the module. Its pass writes the gen package of each endpoint
+   group, and the endpoint group of each behavior with the test of its routes.
+2. The second program also links the gen packages that the first pass wrote. Its
+   pass reads the endpoint group of each behavior. It writes the spec, the
+   routes, the decoders, the commands and the test of the commands.
+
+The passes run `behaviorgen` and `groupgen`, the same internal generators that
+`go generate` of osapi runs. A pass stops on the mistakes that stop the start of
+osapi. Two packages register one name, or a behavior requires a name that no
+package registers.
+
+The generated code of a part is in the `gen` directory of its package, as the
+generated code of a built-in is in `internal/behaviors/<name>/gen/`. The command
+writes nothing else: the registries and the full spec of the API are only for
+osapi. A `gen` directory has only generated files. The runtime is not in one,
+because its packages are written by hand.
+
+A part cannot import its own gen package, because the gen package imports the
+part. Thus a package of the module imports each gen package and each reconciler,
+and `osapi xbuild --with` names that package:
+
+```
+acme/
+  go.mod          tool github.com/osapi-io/osapi
+  extension.go    imports greet/gen, hello/gen and tick
+  hello/          the behavior acme.hello
+    gen/          group.go, api.go, decode.go, cli.go, api.yaml and their tests
+  greet/          the endpoint group acmegreet
+    gen/          api.go, decode.go, cli.go and api.yaml
+  tick/           the reconciler acme-tick
+```
+
+Before the first run, the gen packages do not exist. `go mod tidy -e` writes the
+requirements of the module anyway. A test of a part can import the gen package
+of the part, such as a test of its routes. The builder of xbuild runs
+`go mod tidy`, which loads the tests of each linked package. Thus the command
+runs it with `-e`.
+
+The pass of the parts writes the parts that the packages of the module register:
+each behavior, endpoint group and reconciler. The command refuses a module that
+registers no part. A module with only a reconciler has no generated code, and
+the parts of other modules can have none too. Then the command gives the parts
+and the step of `osapi xbuild`, and runs no second pass.
+
+`just extension-generate-check` of osapi runs on the module
+`internal/cli/commands/extensioncmd/testdata/acme`. It generates the module, and
+fails unless the run wrote only the files of `hello/gen/` and `greet/gen/`. Then
+it runs `go vet` and `go test`, builds a binary with `osapi xbuild`, and
+validates the parts in the binary. The DSLs of the endpoint groups and of the
+reconcilers refuse a dot in a name. Thus the group and the reconciler of the
+sample have none (osapi-io/osapi#2343, osapi-io/osapi#2349).
+
+The run writes no audit entry, because it changes no host and no store of osapi.
+It is a root span `extension.generate`, with a span `extension.go` for each run
+of the go command and a span `extension.pass` for each pass.
 
 ## What each package has
 
@@ -346,7 +424,7 @@ behavior. Their registration by an extension is osapi-io/osapi#2343.
 
 ## What this page does not cover
 
-- `osapi extension generate`, and the typed `Require` and `Call` of a built-in
+- The typed `Require` and `Call` of a built-in
   ([Extensions](extensions.md#the-public-packages)).
 - `osapi extension` and the checks of a fleet (osapi-io/osapi#2343).
 - A reconciler as a part of an extension (osapi-io/osapi#2349).
