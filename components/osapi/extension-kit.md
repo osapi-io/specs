@@ -55,8 +55,12 @@ an internal name in the kit, before a review sees it.
 - the calls as root: `Root`, `RootOnPlatform` and `Method.RootCall`
 - the `Host` of a provider
 
-`endpoint` and `reconciler` have the names that their first parts use. The other
-built-ins bring the rest when they move
+`endpoint` has each name that a built-in group uses. These include the options
+of a group, such as `Doc`, `SubDoc` and `CommandLong`. They include the path and
+the command of a method, such as `Sub`, `Action`, `Key`, `CommandSub` and
+`NoCommand`. They also include the answers of a handler: `Errorf`, `Internal`
+and `Answer`. `reconciler` has the names that its first part uses. The
+reconcilers bring the rest when they move
 ([The move of the built-ins](#the-move-of-the-built-ins)). The binary prints
 each name of its build, with its declaration and its doc:
 
@@ -284,15 +288,18 @@ These built-ins are written on the kit:
 
 - each behavior, with the scaffold of `osapi dsl behavior create`, which writes
   on the kit
-- the cluster group
+- each endpoint group
 - agent-renew
+
+The catalog group reads the internal registry of each group, as the install
+behavior reads the internal registry of each behavior. Each is a part of osapi
+that describes or installs osapi, not a part that an extension writes.
 
 Each other built-in moves to it in osapi-io/osapi#1319, in this order:
 
-1. the endpoint groups
-2. the reconcilers, with `Watch`, `Allows` and `Fix`, and the rescuer of a
+1. the reconcilers, with `Watch`, `Allows` and `Fix`, and the rescuer of a
    pending change, which sysctl and netconfig use
-3. the scaffolds of an endpoint group and of a reconciler, and the deletion of
+2. the scaffolds of an endpoint group and of a reconciler, and the deletion of
    the internal paths that nothing uses
 
 The policy of the agent reads what each behavior declares: `Runs`, `Writes` and
