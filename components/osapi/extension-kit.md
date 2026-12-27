@@ -297,7 +297,7 @@ Each other built-in moves to it in osapi-io/osapi#1319, in this order:
 
 The policy of the agent reads what each behavior declares: `Runs`, `Writes` and
 `ReadsFiles`
-([The policy of the agent](least-privilege.md#the-policy-of-the-agent)). The
+([The policy of the agent](security-policy.md#the-policy-of-the-agent)). The
 tables of labels of `internal/securitypolicy` are by path and by program, not by
 behavior. Their registration by an extension is osapi-io/osapi#2343.
 
