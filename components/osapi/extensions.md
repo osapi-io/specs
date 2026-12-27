@@ -60,10 +60,6 @@ built:
 - `osapi extension generate`. The generators see only the parts that their own
   program links. Thus the command builds a generator program that links the
   extension, with the builder of xbuild, and runs it.
-- The move of each other built-in onto the kit
-  ([The move of the built-ins](extension-kit.md#the-move-of-the-built-ins)).
-  With it come the typed `Requires` and `Call` of a built-in, such as
-  `managedfile`, that an extension behavior requires through the kit.
 
 ## What an author writes
 
