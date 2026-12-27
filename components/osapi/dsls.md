@@ -169,6 +169,12 @@ is in a `gen/` directory beside it, and each file starts with the `DO NOT EDIT`
 header. `internal/behavior/gen/group` is a second program, because it reads the
 endpoint group that the gen package of the first program registers. A part that
 writes no file is named for what it holds, such as `layout` and `sdkmodel`.
+Generated output is outside a `gen/` directory in three cases. A generated part
+of a public package is a `*.gen.go` file in that package, because a user imports
+its path. These are the services and the types of `pkg/sdk/client`, the
+permissions of `pkg/sdk/types` and the catalog of `pkg/sdk/extension`. The
+examples of `examples/sdk/client` are programs that a user runs from their own
+path. A mock is a `*.gen.go` file in the `mocks` package beside its interface.
 osapi CONTRIBUTING, Generated code, states the same layout.
 
 `filegen.Writer` records each change, and `Flush` makes the changes at the end
