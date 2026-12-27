@@ -724,9 +724,10 @@ each write example on a real host, as the agent runs it:
 
 The faults of osapi-io/osapi#1943 showed first in the lab. SELinux refused the
 mounts over the shadow files, and it denied `ping` the files of the broker. On
-openSUSE, systemd 257 closed the connection when the broker gave it a pipe. A
-run does not give the author of one behavior a short answer. A failure is a test
-failure of the whole suite, not the declaration that the behavior does not have.
+openSUSE, systemd closed the connection when the broker gave it a pipe
+([The sandbox of a call](root-broker.md#the-sandbox-of-a-call)). A run does not
+give the author of one behavior a short answer. A failure is a test failure of
+the whole suite, not the declaration that the behavior does not have.
 
 Verify gives that short answer. `internal/behavior/verify` runs the reads and
 the write examples of one behavior, and makes the report. It runs them with the
@@ -791,8 +792,9 @@ repository is public. A self-hosted runner runs the code of a pull request on a
 machine of the owner. A container cannot run them, because SELinux is in the
 kernel of the host, and the runner is Ubuntu.
 
-The two policies enforce (osapi-io/osapi#2079). Thus a record of the policy is a
-denial, and the example fails.
+The two policies enforce
+([The SELinux module](security-policy.md#the-selinux-module)). Thus a record of
+the policy is a denial, and the example fails.
 
 Verify adds no route and no change of state of its own. Each command of the run
 is a request of the API. Thus the audit log has an entry for it, and the trace
