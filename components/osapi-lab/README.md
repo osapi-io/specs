@@ -1001,10 +1001,9 @@ ignores SIGINT. Thus an interrupt sends SIGTERM to each process of each chain.
 The runs share one controller. Thus the suite gives each run its own names on
 the controller. Each object that a run uploads has a prefix of the run. A run
 finds its own failed job by a user name with the stamp of the run
-(osapi-io/osapi#1950). Thus the cleanup of one run does not delete what a
-different run uses. The netplan rescue scenario is an exception. It finds its
-job by the interface name `osapi8`, which each target uses, so a run can read
-the job of a different target (osapi-io/osapi#1983).
+(osapi-io/osapi#1950). The netplan rescue scenario finds its job by the name of
+its interface, which has the stamp of the run, such as `osapi56339000`. Thus the
+cleanup of one run does not delete what a different run uses.
 
 **Ansible, not a justfile of shell.** The first version was bash in the
 justfile. It had a render script for templates, an scp loop for the VMs and a
