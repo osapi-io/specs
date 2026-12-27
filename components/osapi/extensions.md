@@ -100,9 +100,12 @@ extension generates nothing. Each command takes `--json`.
 | `osapi extension spec get`                                                           | The rules of an extension, from one declaration                                                   |
 | `osapi extension validate`                                                           | Checks each extension in the binary against those rules                                           |
 | `osapi extension generate`                                                           | Runs the generators of osapi in the extension module                                              |
+| `osapi client extension list`                                                        | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
 
-`osapi agent extension` shows and checks the gohai extensions of the binary
-([The command line](cli.md)).
+`osapi extension` is one group for the two kinds. `osapi agent extension` shows
+and checks the gohai extensions of the binary now ([The command line](cli.md)).
+It moves into `osapi extension`, so `list` gives the gohai collectors and the
+osapi parts in one list.
 
 `osapi version` names each osapi extension, as it names each gohai extension
 ([The version of a build](xbuild.md#the-version-of-a-build)).
@@ -131,13 +134,59 @@ fixed public set, through public interfaces, and nothing more:
 
 An extension group gets no connection to NATS and no access to the PKI.
 
-## The fact on the page of the agent
+## Where an extension shows
 
-The UI shows the fact of a gohai extension on the page of the agent, with its
-fields (osapi-io/osapi#2344). The catalog gives the fields from the fact type of
-the extension, as `gohai extension get` does. The agent, the API, the SDK, the
-CLI, the references and the templates have the fact
-([Facts](providers.md#facts)).
+The owner decided on 26 December 2026 where an extension shows
+(osapi-io/osapi#2343, osapi-io/osapi#2344). Each place uses one item type, the
+item of `gohai extension list`. The kind is `collector` for a gohai extension,
+and `behavior`, `endpoint` or `reconciler` for an osapi part:
+
+```json
+{
+  "name": "acme.raid",
+  "kind": "collector",
+  "module": "github.com/acme/gohai-raid",
+  "module_version": "v1.2.0"
+}
+```
+
+`osapi extension list` gives these items for the binary. The agent in the API
+and in the SDK, `osapi client agent get` and the UI give them for a host. The
+agent has `extensions`, with each kind in one list, and `gohai_version`. The
+gohai items and the version come from `_gohai` in the facts of gohai v1.33.0
+(osapi-io/gohai#891). There is one list, because a second list for gohai has the
+same items.
+
+The controller also reports its extensions, because the endpoint groups and the
+reconcilers run there. Its registry entry has them, `osapi client health status`
+prints them, and its row of the dashboard shows them.
+
+One endpoint of the API gives the extensions of the fleet. Each extension has
+its kind, its source and each version that the fleet has. The source is the
+vendor of its name and its module. Each version lists the hosts that have it.
+The API also gives a flag on each agent whose set of extensions is different
+from the fleet. The API calculates the versions and the flag. The UI and the CLI
+only show them, so the two show the same data. `osapi client extension list`
+prints the response of the endpoint.
+
+The UI shows the extensions in these places:
+
+- Fleet > Extensions is a page next to Agents. It shows the response of the
+  endpoint of the fleet. Each row links to its hosts, and to the parts of the
+  extension in the catalog.
+- The page of an agent shows the extensions of the host in one table, with a
+  kind column. The gohai collectors and the osapi parts are in the same table.
+- The list of agents shows the flag of an agent whose set is different.
+- The row of the controller on the dashboard shows its extensions.
+- The Behaviors page, the Reconcilers page and the page of an extension endpoint
+  group show a tag on each part of an extension. The tag has the vendor and the
+  `module@version` of the extension, such as
+  `acme github.com/acme/osapi-backup@v0.4.0`. A built-in has no tag.
+
+The page of the agent also shows the fact of a gohai extension, with its fields.
+The catalog gives the fields from the fact type of the extension, as
+`gohai extension get` does. The agent, the API, the SDK, the CLI, the references
+and the templates have the fact ([Facts](providers.md#facts)).
 
 ## Put the build on the hosts
 
@@ -146,9 +195,10 @@ build of xbuild gets to the hosts. Two checks of a fleet are not built:
 
 - A build from a checkout has no release version. When such a binary runs
   `apply`, `apply` refuses each other platform of the hosts with no path.
-- Each agent reports its extensions in its heartbeat. The controller sends a job
-  of an extension only to an agent that has it. For a target with no such agent,
-  it refuses the job with an error that names the extension
+- Each agent reports its `extensions` in its heartbeat
+  ([Where an extension shows](#where-an-extension-shows)). The controller sends
+  a job of an extension only to an agent that has it. For a target with no such
+  agent, it refuses the job with an error that names the extension
   (osapi-io/osapi#2343).
 
 ## The trust
@@ -178,8 +228,9 @@ These parts are not built:
 
 - osapi installs a `write-an-extension` skill, as gohai does, with the same
   outline (osapi-io/osapi#2345).
-- The `osapi` skill names `osapi extension list --json`. A skill never names a
-  file of osapi. The tests that fail when no skill names a command group cover
+- The `osapi` and `osapi-operations` skills name `osapi extension` and
+  `osapi client extension list`, each with its `--json` use. A skill never names
+  a file of osapi. The tests that fail when no skill names a command group cover
   `osapi extension` too.
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
@@ -197,8 +248,11 @@ gohai releases that change first, before the guide exists.
 
 1. The public packages, with the test kit (osapi-io/osapi#1319).
 2. `osapi extension`, the behaviors and endpoint groups of an extension, and the
-   checks of a fleet (osapi-io/osapi#2343).
-3. The generic UI page of an endpoint group, and the fields of a fact
+   checks of a fleet (osapi-io/osapi#2343). It also has the extensions of each
+   agent and of the controller, and the endpoint of the fleet. The agent needs
+   gohai v1.33.0, which has `_gohai` (osapi-io/gohai#891).
+3. The generic UI page of an endpoint group, the fields of a fact, Fleet >
+   Extensions and the other places where an extension shows
    (osapi-io/osapi#2344).
 4. The `write-an-extension` skill and the tests of the skills
    (osapi-io/osapi#2345).
@@ -225,5 +279,7 @@ difference:
   - the KV bucket of a group
 - Whether an extension behavior is on the API by default, or only when the
   config turns it on.
+- The set that the flag of an agent compares with: the set that most agents
+  have, or the set of the controller.
 - One meaning of the word `Privileged`: gohai uses it for a read that needs
   root, and osapi for a step that runs as root.
