@@ -232,13 +232,14 @@ These built-ins are written on the kit:
 - the behaviors outside the chain: command, container and image, connectivity,
   log and its sources, packages and its updates, pending, power, process and
   timezone
+- status and the reads that it requires: disk, hostname, load, memory, os and
+  uptime
 - the cluster group
 - agent-renew
 
 Each other built-in moves to it in osapi-io/osapi#1319, in this order:
 
-1. the behaviors of the chain: managedfile and the behaviors that require it,
-   and status with the reads that it requires
+1. the rest of the chain: managedfile and the behaviors that require it
 2. the endpoint groups
 3. the reconcilers, with `Watch`, `Allows` and `Fix`
 4. the scaffold of `osapi dsl behavior create`, which writes on the kit, and the
