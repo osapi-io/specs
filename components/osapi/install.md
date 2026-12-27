@@ -42,8 +42,8 @@ step has the checks and the tests of its behavior.
 02. `user create`: `osapi`, `osapi-nats` and `osapi-controller`, each a system
     user with no home and no login shell.
 03. `directory update`: the state directories of
-    [The files of each component](least-privilege.md#the-files-of-each-component),
-    with their owner, their group and their mode, such as 2750 for
+    [The files of each component](#the-files-of-each-component), with their
+    owner, their group and their mode, such as 2750 for
     `/var/lib/osapi/controller/pki`.
 04. `file update`: the config file of each component, only when it is not there,
     and the enabled list of the broker.
@@ -58,7 +58,7 @@ step has the checks and the tests of its behavior.
     `Type=notify`, and NATS reports that it is ready after it signed them. The
     other restarts are at the end.
 06. `file update`: the copy of the NATS files that the controller uses
-    ([What the controller takes from NATS](least-privilege.md#what-the-controller-takes-from-nats)).
+    ([What the controller takes from NATS](transport.md#what-the-controller-takes-from-nats)).
 07. `service create` and `service start`: the controller.
 08. The join string of the agent. The command makes a join token with 1 use that
     expires in 10 minutes, with the code of `osapi controller join token create`
@@ -67,7 +67,7 @@ step has the checks and the tests of its behavior.
     config of the agent. Thus a host that runs each component needs no input. A
     host that has the config of the agent gets no token.
 09. `sysctl create`: the range of ping, when the range does not hold the group
-    of `osapi` ([Capabilities](least-privilege.md#capabilities)).
+    of `osapi` ([Capabilities](privileges.md#capabilities)).
 10. `service create`: the socket and the service of the root broker, the units
     of the rescue, and the unit of the agent. Then `service enable` and
     `service start` on `osapi-privileged.socket`, so that it listens before the
@@ -117,6 +117,263 @@ included. Thus the host is new to osapi. The install sets the owner of each
 config, also of a config that the host had before it, so the purge removes that
 config too. It does not remove the users and the groups. A file that a user owns
 can stay on the host, and a new user with the same ID would get it.
+
+## What the install puts on a host
+
+| File                                            | Owner and mode     | What it is                                                                                       |
+| ----------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| `/etc/systemd/system/osapi-agent.service`       | `root:root` 0644   | the agent, as `osapi`, in [its unit](#the-agents-unit)                                           |
+| `/etc/systemd/system/osapi-privileged.socket`   | `root:root` 0644   | the socket of the broker                                                                         |
+| `/etc/systemd/system/osapi-privileged@.service` | `root:root` 0644   | the broker, one instance for each connection                                                     |
+| `/etc/osapi/privileged`                         | `root:root` 0755   | the directory of the enabled list                                                                |
+| `/etc/osapi/privileged/enabled`                 | `root:root` 0644   | the [enabled behaviors](privileges.md#enabled-behaviors)                                         |
+| `/etc/osapi/osapi.yaml`                         | `osapi:osapi` 0600 | the config of the agent                                                                          |
+| `/var/lib/osapi`                                | `root:root` 0755   | the state of osapi                                                                               |
+| `/var/lib/osapi/agent`                          | `osapi:osapi` 0711 | the state of the agent                                                                           |
+| `/var/lib/osapi/privileged`                     | `root:root` 0711   | the state of root: the rescue                                                                    |
+| `/var/lib/osapi/privileged/osapi.cil`           | `root:root` 0644   | the [SELinux module](security-policy.md#the-selinux-module), when SELinux is enabled             |
+| `/etc/apparmor.d/osapi-agent`                   | `root:root` 0644   | the [profile of the agent](security-policy.md#the-policy-of-the-agent), when AppArmor is enabled |
+
+The steps of [the chain](#the-chain) write each of them.
+
+### The agent's unit
+
+```ini
+[Unit]
+Wants=osapi-privileged.socket
+After=osapi-privileged.socket
+
+[Service]
+User=osapi
+Group=osapi
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+SystemCallFilter=~@clock syslog
+SystemCallErrorNumber=EPERM
+InaccessiblePaths=-/proc/kmsg -/dev/kmsg
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+StateDirectory=osapi/agent
+StateDirectoryMode=0711
+ConfigurationDirectory=osapi
+UMask=0077
+Environment=HOME=/var/lib/osapi/agent
+SELinuxContext=-system_u:system_r:osapi_agent_t:s0
+AppArmorProfile=-osapi-agent
+```
+
+The unit is the same for each host. It does not change when the admin enables a
+behavior, because the agent never runs a program as root. `SELinuxContext=` and
+`AppArmorProfile=` put the agent in
+[its policy](security-policy.md#the-policy-of-the-agent). `NoNewPrivileges=yes`
+stops each set-user-ID program, sudo too. The empty bounding set stops each
+capability. Thus a taken-over agent has one path to root: a request that the
+broker accepts. `Wants=` and `After=` start the socket of the broker before the
+agent, so the first request of the agent finds it.
+
+`SystemCallFilter=`, `SystemCallErrorNumber=` and `InaccessiblePaths=` do what
+`ProtectClock=yes` and `ProtectKernelLogs=yes` do, in a form that systemd 239
+takes. Those two settings need systemd 245 and 244, and 239 ignores them in a
+unit file.
+
+A system call that sets a clock or reads the kernel log fails with `EPERM`, and
+the unit hides `/proc/kmsg` and `/dev/kmsg`. Without `SystemCallErrorNumber=`,
+such a call kills the process with `SIGSYS`. The units of NATS and the
+controller have the same lines. Version 242 of systemd added
+`RestrictSUIDSGID=`, and the 239 of RHEL 8 has it too. A host with an older
+systemd ignores it.
+
+`Environment=HOME=` gives each program that the agent runs a home that it can
+write, the state directory of the agent. The program dnf5 on Fedora writes its
+state under `$HOME/.local/state`. The `osapi` user has no home, and
+`ProtectHome=yes` hides `/home`.
+
+A behavior that reads through a group, such as `Groups("systemd-journal")` for
+the logs, adds the group to the unit. It adds the group as
+`SupplementaryGroups=`, when the admin enables the behavior. `behavior validate`
+refuses a [group that gives root](privileges.md#groups-that-give-root). A read
+that needs such a group is a read step.
+
+`ProtectSystem=strict` keeps `ConfigurationDirectory=` read-only for the
+service. Thus each file that the agent writes while it runs is under
+`StateDirectory=`. These are its key and certificate in
+`/var/lib/osapi/agent/pki`, which it writes when it joins and when it rotates
+the key. `osapi pki key list` and `osapi pki key get` read that directory as the
+admin (`internal/cli/commands/pkikey/sources.go`). Thus the modes let the admin
+read the public files and not the private ones:
+
+| Path                                        | Owner and group     | Mode | Why                                                                       |
+| ------------------------------------------- | ------------------- | ---- | ------------------------------------------------------------------------- |
+| `/var/lib/osapi`                            | `root:root`         | 0755 | the parent of `StateDirectory=`: the agent cannot rename what is in it    |
+| `/var/lib/osapi/agent`                      | `osapi:osapi`       | 0711 | `StateDirectoryMode=0711`: the admin can pass through it, but not list it |
+| `/var/lib/osapi/agent/pki`                  | `osapi:osapi-admin` | 2750 | the admin lists it; the set-group-ID bit gives each new file the group    |
+| `agent.skey`, `agent.kkey`                  | `osapi:osapi-admin` | 0600 | private keys: only the agent reads them                                   |
+| `agent.pub`, `agent.epub`, each certificate | `osapi:osapi-admin` | 0640 | public files: the admin reads them through `osapi-admin`                  |
+
+The install makes `/var/lib/osapi/agent/pki` with mode 2750 and the group
+`osapi-admin`, `/var/lib/osapi/agent` with mode 0711, and `/var/lib/osapi` and
+`/var/lib/osapi/privileged` as root. It makes each one through descriptors. It
+opens the parent with `O_DIRECTORY|O_NOFOLLOW`, and makes the directory with
+`mkdirat`. Then it opens the directory with `openat` and `O_NOFOLLOW`, and sets
+the owner and the mode with `fchown` and `fchmod`. It refuses a link in the
+place of the directory. The agent is not in `osapi-admin`, and it cannot give a
+file that group itself.
+
+The set-group-ID bit of the directory gives the group to each file that the
+agent makes there. The agent sets the mode of each file.
+
+systemd changes the owner of the whole tree of `StateDirectory=` again when the
+owner of its top directory is not the user of the unit. Then `UMask=` can change
+the modes. The top is `osapi:osapi`, so systemd keeps the group and the mode of
+`pki`. The lab checks this on each platform, after a restart of the agent. `pki`
+is still `osapi:osapi-admin` with mode 2750, and each file in it keeps its group
+and its mode. If systemd changes one, the unit keeps
+`StateDirectory=osapi/agent` for the top only, and the install makes `pki`.
+
+`pki key list` and `pki key get` show a file that they cannot read as a row with
+the state `no access`. They show no error, and they do not leave the row out.
+Thus the admin sees that the private key is there (osapi#1986).
+
+The fingerprint of the agent covers its signing key and the public part of its
+encryption key, as its admission does. The agent writes `agent.epub`, the public
+part alone, with mode 0640, at each start. The command reads the public parts
+from `agent.pub` and `agent.epub`, not from `agent.kkey`, the private key
+(`internal/cli/commands/pkikey/methods.go`, `readEKey`). The admin then sees the
+same fingerprint as the admission, without the private files. When `agent.epub`
+is not there, the row says that the agent writes it at its start.
+
+The default key directory of the agent is `/var/lib/osapi/agent/pki`, as
+[Agent identity](agent-identity.md) says. The agent only reads `/etc/osapi`.
+
+## A user for each component
+
+Each component of osapi runs as its own system user. The agent gets root only
+through the broker. The NATS server and the controller need no root: each
+listens on a port above 1024, and writes only its own files. When one of them
+runs as root, or as the user of a person, a bug in it can read the keys of the
+others.
+
+| Component   | User               | Its secret files                                                                                     |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
+| NATS server | `osapi-nats`       | `/etc/osapi/nats.yaml`, the JetStream store, the operator files in `nats-auth`, its TLS key          |
+| Controller  | `osapi-controller` | `/etc/osapi/controller.yaml`, its keys, the vault key, its copy of the NATS credentials that it uses |
+| Agent       | `osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`       |
+
+The names have the prefix `osapi-` because a distribution's package of the NATS
+server can make a user named `nats`. Two programs with one user can read the
+files of each other.
+
+A host with the three components runs three services under three users.
+
+### The units of NATS and the controller
+
+Each of the three uses one sandbox function of `internal/initsys`, with these
+lines for each component:
+
+| Line                   | NATS                                       | Controller                                             |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------ |
+| `Type=`                | `notify`                                   | none                                                   |
+| `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                     |
+| `StateDirectory=`      | `osapi/nats`, mode 0711                    | none                                                   |
+| `SupplementaryGroups=` | none                                       | none                                                   |
+| `ReadWritePaths=`      | none                                       | `/var/lib/osapi/controller`                            |
+| `ExecStart=`           | `osapi -f /etc/osapi/nats.yaml nats start` | `osapi -f /etc/osapi/controller.yaml controller start` |
+
+Each other line is the same as in the agent's unit: `NoNewPrivileges=yes`, an
+empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
+`ConfigurationDirectory=osapi` and `UMask=0077`. `initsys.ControllerSandbox`
+takes no directory of NATS.
+
+`osapi cluster apply` can add the drop-in `osapi-cluster.conf` to the unit of
+NATS and of the controller. The drop-in has a `LoadCredential=` line for each
+certificate and key of `tls` in the cluster file. At the start of the unit,
+systemd gives the copies in `/run/credentials/<unit>/` to the user of the unit
+only. Thus a file on the host that only root can read works. The user of the
+unit gets no access to the file itself
+([The certificates of the API and NATS](reconcilers.md#the-certificates-of-the-api-and-nats)).
+
+The controller unit has no `StateDirectory=`. At each start, systemd gives a
+state directory its `StateDirectoryMode=`. The owner or the group of the
+directory can be different from the user or the group of the unit. Then systemd
+also gives each file in it the user and the group of the unit.
+
+The files of the controller have the group `osapi-admin`
+([the files](#the-files-of-each-component)). Thus a `StateDirectory=` changes
+them back at each start. The install makes `/var/lib/osapi/controller`, and
+`ReadWritePaths=` lets the controller write it (osapi-io/osapi#2075). The agent
+and NATS keep `StateDirectory=`, because the top of each of their state
+directories has the user and the group of the unit.
+
+`UMask=0077` removes the group bits from the mode that a write gives a new file.
+Thus the controller sets the mode of a key that `osapi-admin` reads after it
+writes the key.
+
+### The files of each component
+
+| Path                                    | Owner and group                     | Mode | What it is                                               |
+| --------------------------------------- | ----------------------------------- | ---- | -------------------------------------------------------- |
+| `/etc/osapi/nats.yaml`                  | `osapi-nats:osapi-nats`             | 0600 | the config of NATS                                       |
+| `/etc/osapi/controller.yaml`            | `osapi-controller:osapi-controller` | 0600 | the config of the controller                             |
+| `/var/lib/osapi/nats`                   | `osapi-nats:osapi-nats`             | 0711 | `nats.server.store_dir`; the store is in `jetstream`     |
+| `/var/lib/osapi/nats/pki`               | `osapi-nats:osapi-nats`             | 0711 | `nats.server.key_dir`                                    |
+| `/var/lib/osapi/nats/pki/nats-auth`     | `osapi-nats:osapi-nats`             | 0700 | the operator, the account and the credentials            |
+| `/var/lib/osapi/nats/pki/tls`           | `osapi-nats:osapi-nats`             | 0711 | the certificate of NATS, which NATS rotates              |
+| `/var/lib/osapi/nats/pki/jetstream`     | `osapi-nats:osapi-admin`            | 2750 | the key of the JetStream store, which NATS makes         |
+| `/var/lib/osapi/controller`             | `osapi-controller:osapi-admin`      | 2711 | the state of the controller; the admin passes through it |
+| `/var/lib/osapi/controller/pki`         | `osapi-controller:osapi-admin`      | 2750 | `controller.pki.key_dir`                                 |
+| `/var/lib/osapi/controller/secrets.key` | `osapi-controller:osapi-admin`      | 0640 | the key of the `default` vault                           |
+| `/var/lib/osapi/controller/nats-auth`   | `osapi-controller:osapi-admin`      | 2750 | the copy of the NATS files that the controller uses      |
+
+These are the defaults of the config, not only the values of the install. Thus a
+command of the admin on the host, as root, finds each file with no config.
+
+### The rules for each component
+
+- Each component has its own config file. One config with the secrets of two
+  components gives each of them the secrets of the other.
+- The user of the component owns its files. A secret file has mode 0600, and a
+  directory has mode 0700.
+- A certificate that other components must read has mode 0644: the CA
+  certificate, and the certificate of a server. Each client checks the server
+  with it, and it holds no secret. It is the one exception.
+- A key that an admin command reads has mode 0640, with the group `osapi-admin`.
+  The admin user of the host is a member, and no component user is. The
+  set-group-ID bit of the directories of the controller gives each new file the
+  group. The controller writes its private key, also on a rotation, its token
+  signing key and each vault key with mode 0640. Thus `osapi pki key get`,
+  `osapi controller token generate` and `osapi controller join token create` run
+  as the admin, without `sudo -u` (osapi-io/osapi#1985). A session that started
+  before the admin joined the group does not have the group. The admin logs in
+  again. `sg osapi-admin -c "<command>"` also works.
+- The keys of NATS in its `nats-auth`, such as `operator.nk` and `account.nk`,
+  stay 0600 with `osapi-nats`, because no admin command reads them. NATS makes
+  the JetStream key at its first start, with mode 0640, in `jetstream`. The
+  set-group-ID bit of that directory gives the key the group `osapi-admin`, so
+  `osapi pki key get --name jetstream` runs with no root (osapi-io/osapi#2068).
+- The private key of the agent is the exception to the 0640 rule. It stays 0600,
+  because no admin command needs its private part. Its public files are 0640
+  with `osapi-admin`, so `osapi pki key list` and `get` read them.
+  [The agent's unit](#the-agents-unit) has the modes.
+- root owns the binary and the units, with mode 0755 and 0644. Thus a component
+  cannot change its own program or how it starts.
+- The identity key of the NATS operator stays with NATS, or with the admin who
+  made it. The controller gets only the signing keys of the join and of the
+  revocation.
+- `ConfigurationDirectory=` stays read-only for the service. Thus each file that
+  a component writes while it runs, such as a key that it makes or a store, is
+  under `StateDirectory=`. For the controller, the file is in `ReadWritePaths=`.
+
+The pages `operate/nats.md`, `operate/controller.md` and `operate/join.md` of
+the osapi docs give the user, the files and the unit of each component. The lab
+follows those pages, and does not make rules of its own.
 
 ## In the process, with no broker
 
@@ -203,9 +460,9 @@ too:
   `ca_file` and no `fingerprint`, and `nats.server.tls.cert_file` is empty
 
 The agent runs as `osapi`, and it cannot read `nats-auth` or `tls`
-([The files of each component](least-privilege.md#the-files-of-each-component)).
-Thus such an agent cannot connect. The refusal, `ErrConfigNoJoin`, tells the
-admin to do one of two things:
+([The files of each component](#the-files-of-each-component)). Thus such an
+agent cannot connect. The refusal, `ErrConfigNoJoin`, tells the admin to do one
+of two things:
 
 - set `agent.join` to a NATS join string of `osapi controller join token create`
 - give the agent an auth of its own that it can read, and a `fingerprint` or a
@@ -358,8 +615,8 @@ root starts. Thus the behavior is `RootEquivalent()`, and its docs page says so.
 A host takes part in the install through the controller only when it enables the
 behavior, with `sudo osapi agent privileged enable --name install`. The broker
 then runs the three steps of `install`
-([Enabled behaviors](least-privilege.md#enabled-behaviors)). A taken-over agent
-on such a host has root. A host that does not enable it keeps the limits of its
+([Enabled behaviors](privileges.md#enabled-behaviors)). A taken-over agent on
+such a host has root. A host that does not enable it keeps the limits of its
 enabled list.
 
 ### Audit and spans
@@ -367,11 +624,10 @@ enabled list.
 The route writes the audit entry of each request. The join string is a
 `secret.Value` input, so the entry has it replaced. The job has its chain, with
 each root step of the broker
-([Root steps in the chain record](least-privilege.md#root-steps-in-the-chain-record)).
+([Root steps in the chain record](root-broker.md#root-steps-in-the-chain-record)).
 The spans are those of a job, of each call of a behavior, and of each request to
-the broker
-([The spans of the broker](least-privilege.md#the-spans-of-the-broker)). The
-install adds no span of its own.
+the broker ([The spans of the broker](root-broker.md#the-spans-of-the-broker)).
+The install adds no span of its own.
 
 ### What a user learns without the source
 
@@ -500,8 +756,8 @@ runs them in a Linux VM on it.
 
 ## What this page does not cover
 
-- Each file, unit and sandbox that the install writes:
-  [Least privilege](least-privilege.md).
+- The sandbox of each call and step that the broker runs:
+  [The root broker](root-broker.md).
 - The join of an agent: [Agent join](agent-join.md), also
   [with no SSH](agent-join.md#join-a-machine-with-no-ssh).
 - A deb or an rpm package. osapi has none.

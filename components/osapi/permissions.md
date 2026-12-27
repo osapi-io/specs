@@ -143,27 +143,55 @@ that needs it is marked `AdminOnly()`:
 | `admission:write`, `agent:write`, `audit:read` | `AdminOnly()` on the endpoint groups                                                  |
 | `secret:reveal`                                | `AdminOnly()` on secret reveal: the value of a secret                                 |
 
-**Build now** (osapi-io/osapi#1907). Each write and action that can reach root
-becomes admin only. A write or an action reaches root when its behavior, or a
-behavior that it uses, has a declared root call or a privileged step. The
-permissions that this adds, and what `automation` and `operator` lose, are in
-[Who may call a privileged write](least-privilege.md#who-may-call-a-privileged-write).
+A write that can reach root, or that makes a trust decision for the host, is
+`.AdminOnly()`. Such a write is one of these:
 
-Admin only is a property of the permission, not of the method. When one method
-of `sysctl:write` reaches root, `sysctl:write` is admin only. `authtoken.Check`
-refuses methods of one permission with different marks. A permission that stays
-open to the other roles says why, with `.NotAdminOnly("<reason>")` on each
-method that uses it.
+- each write and action of a behavior with a declared call or a privileged step,
+  also through a behavior that it uses
+- each write of the trust store of the certificate behavior
+- each write of docker and image
+
+Admin only is a property of the permission, not of the method.
+`authtoken.AdminOnly(p)` is true when a method that needs `p` is marked.
+`authtoken.Check` fails with "`<permission>` is AdminOnly on `<a>` but not on
+`<b>`" when the methods of one permission do not agree. Thus each write method
+of sysctl shares `sysctl:write`, and when one of them reaches root, the whole
+permission is admin only. Each action of a behavior shares `<behavior>:execute`.
+Thus one action that reaches root makes each action of the behavior admin only.
+The exception is an action that reaches root and has a verb of its own with
+`.PermitAs`.
+
+A read step does not make a read admin only. It returns only fields that hold no
+secret, so the read permission is enough.
+
+The built-in roles lose these permissions:
+
+| Built-in role | What it loses                                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `automation`  | each `write` permission that needs root, such as `file:write`, `package:write`, `sysctl:write`, `service:write`, `certificate:write`, `ntp:write`, `interface:write` and `user:write` |
+| `operator`    | each `execute` permission of an action that needs root, such as a reboot of `power` and a signal of `process`. It keeps each read, `job:write` and the actions that need no root      |
+| `read`        | nothing                                                                                                                                                                               |
+
+A deployment that wants a role other than `admin` to change hosts gives the
+permission back in one of two ways:
+
+- **A custom role** in `controller.api.security.roles` that names each
+  permission. A custom role with the name of a built-in role replaces it, so a
+  custom `automation` can name `package:write`. The audit log shows the grant.
+- **`.NotAdminOnly("<reason>")`** on the permission, in the code of osapi. Each
+  method that uses the permission carries the same mark and reason, and
+  `authtoken.Check` keeps refusing a mix of marks. This gives the permission
+  back to the built-in roles on each deployment. `behavior get` and the docs
+  page of the behavior print the reason. `behavior validate` fails a write that
+  reaches root and has neither `.AdminOnly()` nor a reason. Thus a person
+  decides each exception, and the decision is in the declaration, not in a
+  review.
 
 `schedule:write` is admin only from `AdminOnly()` on the create, update and
 delete methods of the schedule behavior (osapi-io/osapi#1106). `command:execute`
 is admin only from `AdminOnly()` on the exec action of the command behavior
 (osapi-io/osapi#1113). `builtinAdminOnly`, the list of the admin permissions of
 the hand-written domains, is gone (osapi-io/osapi#1171).
-
-Each method that needs a permission marks `AdminOnly()` the same.
-`authtoken.Check` fails when they do not agree, because one permission cannot be
-admin only on one method and not on another.
 
 An action can have a verb of its own, with `.PermitAs(verb)`. The docker
 behavior needs it (osapi-io/osapi#1136). The docker commands start and stop are
@@ -188,16 +216,15 @@ or a bind mount is also refused, when the enabled list of the broker does not
 name `command`. The refusal is `host.ErrCommandDisabled`, the same as for docker
 exec.
 
-`file:write`, `package:write` and `sysctl:write` are with `automation` today.
-Each of them can reach root:
+`file:write`, `package:write` and `sysctl:write` are admin only. Each of them
+can reach root:
 
 - a file can be a unit or a sudoers entry
 - a package runs install scripts
 - a sysctl value can weaken the kernel
 
-With osapi-io/osapi#1907 they become admin only, and `automation` loses them. A
-deployment that trusts a program as root gives them back with a custom role that
-names them, and the audit log shows that grant.
+A deployment that trusts a program as root gives them back with a custom role
+that names them, and the audit log shows that grant.
 
 `read` keeps `log:read`, `file:read` and `process:read`, which can show a
 secret: a log line, the content of a file, the arguments of a process. A
@@ -269,9 +296,14 @@ removes that permission.
 `RolePermissions` leaves each admin-only permission out of `operator`,
 `automation` and `read`. A custom role and the direct permissions of a token get
 each permission that they name, also an admin-only one. That is how a deployment
-gives a privileged write to a role other than `admin`. With osapi-io/osapi#1907,
-`role get` and `role list` mark such a permission as a privileged grant. The
-controller audits the grant when it loads the role or issues the token.
+gives a privileged write to a role other than `admin`. `role get` and
+`role list` mark such a permission as a privileged grant, and `behavior get`
+marks each admin-only method. The controller writes an audit entry when it loads
+a custom role that names an admin-only permission. It also writes one when it
+issues a token with an admin-only direct permission. The entry names the role or
+the token and the permission. `behavior validate` and the tests of `authtoken`
+cover both paths: a built-in role without the permission, and a custom role and
+a token with it.
 
 `HasPermission` is then a map lookup. There is no wildcard, no inheritance at
 check time and no implicit grant.

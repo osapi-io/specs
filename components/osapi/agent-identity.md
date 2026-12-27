@@ -451,8 +451,8 @@ for a test fleet such as the lab and the integration suite.
 The default key directories differ: `/var/lib/osapi/controller/pki` for the
 controller and `/var/lib/osapi/agent/pki` for the agent. The agent runs as
 `osapi` and writes its key there at run time
-([A user for each component](least-privilege.md#a-user-for-each-component)). The
-agent keeps the public key of the controller as `enrolled-controller.pub` in its
+([A user for each component](install.md#a-user-for-each-component)). The agent
+keeps the public key of the controller as `enrolled-controller.pub` in its
 directory. The controller keeps its own public key as `controller.pub` in its
 directory. Thus one directory for the two does not make the agent read the key
 of the controller as its own enrollment.

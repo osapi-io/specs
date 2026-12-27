@@ -72,7 +72,7 @@ test of the extension checks them with `extensiontest.Check`, and
 `osapi agent extension validate` checks them in the build.
 `osapi dsl behavior validate` checks that the policy of the agent can have each
 read of each extension
-([Least privilege](least-privilege.md#the-policy-of-the-agent)).
+([The policy of the agent](security-policy.md#the-policy-of-the-agent)).
 
 ## The flags of a release
 

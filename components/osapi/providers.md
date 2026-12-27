@@ -226,9 +226,8 @@ the TTL of 5m.
 The `FactsIncomplete` condition of the agent names each extension that the last
 facts do not have in full. It gives the status of each, `failed`, `partial` or
 `too large`, and its error. The agent runs gohai as the user `osapi`
-([Least privilege](least-privilege.md)). Thus an extension with
-`collector.Privileged` gives the fact of a run that is not root, which is often
-partial.
+([Privileges](privileges.md)). Thus an extension with `collector.Privileged`
+gives the fact of a run that is not root, which is often partial.
 
 `agent.facts.disabled` lists the collectors that the agent does not name to
 gohai. Each is a built-in fact collector or an extension, such as one that is

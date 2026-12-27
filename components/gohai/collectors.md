@@ -217,10 +217,11 @@ two (osapi-io/osapi#2079):
   a service user, such as `/var/spool/lpd` for `lp`.
 
 osapi makes the SELinux domain and the AppArmor profile of its agent from the
-list ([Least privilege](../osapi/least-privilege.md)). The policy enforces. Thus
-a read that the list does not show is refused, and the policy records it. Also,
-osapi does not keep its own copy of a read of gohai. Thus the list of gohai
-names these reads.
+list
+([The policy of the agent](../osapi/security-policy.md#the-policy-of-the-agent)).
+The policy enforces. Thus a read that the list does not show is refused, and the
+policy records it. Also, osapi does not keep its own copy of a read of gohai.
+Thus the list of gohai names these reads.
 
 A collector that reads more on a host with content declares the reads of each
 platform with the option `collector.ContentReads` of its `collector.New`. The
@@ -381,7 +382,7 @@ Each collector gives `collector.Privileged(needs, without, status)` or
 `collector.Unprivileged()` to its `collector.New`, a built-in as an extension
 does. `gohai collector get` and `gohai extension get` print it. osapi runs its
 agent as a user that is not root
-([Least privilege](../osapi/least-privilege.md)). It reads this to tell an
+([Privileges](../osapi/privileges.md#read-steps)). It reads this to tell an
 operator which facts that agent cannot have, and does not guess.
 
 `validate` checks four rules:
