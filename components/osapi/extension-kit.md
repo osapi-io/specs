@@ -11,6 +11,7 @@ pkg/sdk/extension/
   endpoint/       the DSL of an endpoint group
   reconciler/     the DSL of a reconciler
   extensiontest/  the test kit: Check and Problems
+  runtime/        what the generated code calls, not an author
   spec.go         PackageSpec and NameSpec, the catalog of the kit
 ```
 
@@ -27,9 +28,12 @@ to the internal DSL: `behavior.Define` calls `internal/behavior.Define`. The
 exported. The internal packages stay internal. Thus osapi can change them and
 the kit stays the same.
 
-An alias of an internal type is not in the kit. The author sees the internal
-name in an alias, and the rule of backward compatibility then covers the
-internal type. The one alias is of a type that has no name: `reconciler.Step` is
+An alias of an internal type is not in a package that an author calls. The
+author sees the internal name in an alias, and the rule of backward
+compatibility then covers the internal type. The runtime of the generated code
+is the exception
+([The runtime of the generated code](#the-runtime-of-the-generated-code)). An
+author sees one alias, of a type that has no name. `reconciler.Step` is
 `func(ctx context.Context) error`, in the kit and in `internal/reconciler`. Thus
 the `Step` that the agent gives is the deps of a reconciler of the kit.
 
@@ -43,6 +47,43 @@ The SDK generator, `internal/sdk/gen`, loads the kit with its types. It fails
 when an exported declaration names a type of an internal package: a parameter, a
 result, an exported field or an exported method. Thus `sdk-gen-check` fails on
 an internal name in the kit, before a review sees it.
+
+## The runtime of the generated code
+
+`pkg/sdk/extension/runtime/` is what the generated code calls. The generated
+code of each built-in and of each extension calls it, so one path serves the
+two. An author does not call it. Each package re-exports the internal package
+whose name it has, and the generated code keeps the names that it calls, such as
+`server.Serve` and `dispatch.Run`:
+
+| Package       | Re-exports                                                                                                                           | The generated code that calls it                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `server`      | `internal/controller/endpoint/server`                                                                                                | the routes and the decoders                             |
+| `endpoint`    | `internal/controller/endpoint`                                                                                                       | the endpoint group of a behavior, and `endpoint.Lookup` |
+| `dispatch`    | `internal/behavior/dispatch`, with `Lookup`, `RegisterGroup` and the errors of `internal/behavior`, and `WithList` of `internal/job` | the handlers of a behavior, and the init of its group   |
+| `command`     | `internal/cli/command`, with the annotations of `internal/cli/reference` and `BindFlags` of `internal/config`                        | the commands                                            |
+| `apicommand`  | `internal/controller/endpoint/command`                                                                                               | the command of a method of the API                      |
+| `servertest`  | `internal/behavior/dispatch/servertest`                                                                                              | the test of the routes                                  |
+| `commandtest` | `internal/behavior/command/commandtest`                                                                                              | the test of the commands                                |
+
+Two internal packages have the name `command`. The command layer keeps it, and
+the runner of a command of the API is `apicommand`. The few names of
+`internal/behavior` and `internal/job` are in `dispatch`, which the handlers and
+the group of a behavior call. The names of `internal/cli/reference` and
+`internal/config` are in `command`, which the commands call. Thus each package
+is one kind of thing.
+
+A type is an alias, because the controller, the router and the CLI find a value
+by its type. A function that is not generic is a variable that holds the
+function of osapi. A generic function forwards, such as `dispatch.Run`.
+`servertest` and `commandtest` are packages of their own, so that a binary does
+not link the code of the tests.
+
+The runtime has no promise of compatibility, as `protoimpl` of protobuf has
+none. An extension generates its code again with the osapi that it pins, so the
+generated code and the runtime come from one release. The SDK generator does not
+check the runtime for internal types, and the catalog does not list it. The doc
+of each package says so.
 
 ## What each package has
 
@@ -207,9 +248,9 @@ The variable of a part of the kit has the type of the kit. Thus the code that
 osapi generates for a built-in finds its definition by its name:
 
 - the handler of each route of a behavior calls
-  `dispatch.Run(ctx, d, behavior.Lookup("timezone"), ...)`
+  `dispatch.Run(ctx, d, dispatch.Lookup("timezone"), ...)` of `runtime/dispatch`
 - the routes and the commands of an endpoint group take
-  `endpoint.Lookup("cluster")`
+  `endpoint.Lookup("cluster")` of `runtime/endpoint`
 
 The agent gives a reconciler of the kit its step through the internal
 definition, which it finds by the name of the reconciler.
@@ -305,7 +346,7 @@ behavior. Their registration by an extension is osapi-io/osapi#2343.
 
 ## What this page does not cover
 
-- The layer of the generated code, and `osapi extension generate`
+- `osapi extension generate`, and the typed `Require` and `Call` of a built-in
   ([Extensions](extensions.md#the-public-packages)).
 - `osapi extension` and the checks of a fleet (osapi-io/osapi#2343).
 - A reconciler as a part of an extension (osapi-io/osapi#2349).

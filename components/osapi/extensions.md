@@ -49,14 +49,11 @@ runs the generators in the extension module
 The owner decided on 26 December 2026 that an extension imports only `pkg/sdk`,
 and that the internal packages of osapi stay internal. The parts of an extension
 and the built-in parts are written on [the extension kit](extension-kit.md),
-`pkg/sdk/extension`, in the same way. These parts of osapi-io/osapi#1319 are not
-built:
+`pkg/sdk/extension`, in the same way. The generated code calls the runtime of
+the generated code
+([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
+These parts of osapi-io/osapi#1319 are not built:
 
-- The layer of the generated code: a package under `pkg/sdk/extension` for
-  generated code only, as protobuf has `protoimpl`. It has the forwarders to the
-  dispatch, the route server and the CLI that the generated code of an extension
-  calls. It has no promise of compatibility, because an extension generates its
-  code again with the osapi that it pins.
 - `osapi extension generate`. The generators see only the parts that their own
   program links. Thus the command builds a generator program that links the
   extension, with the builder of xbuild, and runs it.
