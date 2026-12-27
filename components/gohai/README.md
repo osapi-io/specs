@@ -232,8 +232,8 @@ the source that the caller gave.
 
 A program uses `New` with options such as `WithCollectors` and `WithSources`,
 then `Collect`, which returns `Facts`. `Facts` has a typed field for each
-collector, `Errors` (`_errors`), `Status` (`_status`) and, with `WithTimings`,
-`Timings`.
+collector, `Gohai` (`_gohai`), `Errors` (`_errors`), `Status` (`_status`) and,
+with `WithTimings`, `Timings`.
 
 `New` returns an error when the caller disables a collector that a selected
 collector depends on, directly or through a different dependency. The registry
@@ -418,9 +418,10 @@ line of each problem.
 `go list` picks the files. Thus a file that a build constraint leaves out, a
 package `main`, a test file and generated code are not read. Thus `go test`
 fails on a `panic` also when the module changes its lint config. Package `gohai`
-keeps only `Register`, `Extensions` and `BuiltinNames` for extensions, so the
-SDK that runs facts stays small. `internal/spec` gives the CLI the same rules.
-`cmd.NewExtensionCommand(path)` is exported, as `cmd.NewCollectorCommand` is.
+keeps only `Register`, `Extensions`, `BuiltinNames` and `ExtensionModules` for
+extensions, so the SDK that runs facts stays small. `internal/spec` gives the
+CLI the same rules. `cmd.NewExtensionCommand(path)` is exported, as
+`cmd.NewCollectorCommand` is.
 
 The binary has its skills. `gohai skill list|get|install` serves them, as
 `osapi skill` serves the skills of osapi. `install` writes them into a
@@ -486,7 +487,10 @@ files, from a file or a directory, and you can give the flag more than one time.
 
 With an extension in the binary, the flag or the option, each extension fact
 must agree with the schema that has its name. An extension fact with no schema
-is an error. Without them, an extension fact passes with each value.
+is an error. The error names the file that the fact needs. When `_gohai` of the
+document lists the extension, it also names its module and module version:
+`acme.raid: no extension schema: acme.raid.schema.json of github.com/acme/gohai-raid v1.2.0`.
+Without them, an extension fact passes with each value.
 
 ## The command line
 
@@ -519,6 +523,14 @@ section with the steps to run next. `--json` has them as `next`.
 `gohai extension list`. It has the name, the kind `collector`, the module of the
 package of the extension, and the version of that module. They come from the
 build information. A module of a directory has the version `(devel)`.
+`gohai.ExtensionModules` gives these items, and `gohai.Version` gives the
+version. A release links its version into `internal/buildinfo.Version`, such as
+`v1.32.0`. Each other build has the version of the module
+`github.com/osapi-io/gohai` in its build information. That module is the main
+module of `go install`. It is a dependency of a program that imports gohai, such
+as osapi or a binary of `xbuild`. The version is `devel` when the build
+information has none, such as for `go run` in a checkout. Thus the version of a
+library and of a binary have one form.
 
 `cmd/docgen` writes a page for each command and each spec under
 `docs/reference/`, from the binary. `just docs-gen-check` fails when a page is
@@ -534,9 +546,33 @@ The collectors give facts as Go values. `FromFacts` in `pkg/gohai/ocsf` changes
 them to an OCSF form. It converts what gohai already collected. It is not a
 second collection path.
 
-`pkg/gohai/validate/gohai.schema.json` describes the fact output, with
+`pkg/gohai/validate/gohai.schema.json` describes the fact output, with `_gohai`,
 `_errors`, `_status` and `_timings`. `pkg/gohai/internal/schemagen` writes it
 from `gohai.Facts`. Thus the next run removes a change that you make by hand.
+
+`_gohai` tells which gohai collected the facts, and which extensions it had.
+`Collect` sets it in each `Facts`. Thus a stored document of facts tells its
+reader which schemas it needs. These are the schema of that version of gohai,
+and the `<vendor>.<name>.schema.json` of each extension at its module version.
+From it, osapi can show the gohai and the extensions of each host.
+
+```json
+"_gohai": {
+  "version": "v1.32.0",
+  "extensions": [
+    {
+      "name": "acme.raid",
+      "kind": "collector",
+      "module": "github.com/acme/gohai-raid",
+      "module_version": "v1.2.0"
+    }
+  ]
+}
+```
+
+`version` is what `gohai version` prints, and each item of `extensions` is an
+item of `gohai extension list`, in its order. The list has each extension of the
+`Gohai`, also one that gave no fact. It is `[]` when there is no extension.
 
 ## Counting collectors
 
