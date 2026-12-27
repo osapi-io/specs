@@ -86,7 +86,9 @@ Some things are not API operations, and stay code:
 
 ## The definition
 
-The agent group, as `internal/controller/endpoints/agent/agent.go` has it, cut
+Each group is written on `pkg/sdk/extension/endpoint`, the endpoint package of
+the [extension kit](extension-kit.md), as the group of an extension is. The
+agent group, as `internal/controller/endpoints/agent/agent.go` has it, cut
 short:
 
 ```go
