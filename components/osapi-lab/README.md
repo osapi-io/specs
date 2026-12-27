@@ -989,8 +989,9 @@ write the same host. First the recipe builds osapi and the suite one time, into
 the build cache of Go, and writes `.lab/int/build.log`. Thus a build error shows
 one time, and the runs do not compile the same packages at the same time.
 
-The runs share no local files. Each run has its own temporary directory, its own
-ports and its own binary. The build cache of Go is safe for runs at the same
+The runs share one local file, the lock of the controller's key below. Each run
+has its own directory under the temporary directory of the hub (`$TMPDIR`), its
+own ports and its own binary. The build cache of Go is safe for runs at the same
 time.
 
 When each chain stops, the recipe prints one line for each VM and client. Then
@@ -1009,9 +1010,10 @@ The controller has one key, and each run rotates it. A run waits for the switch
 to the key of its rotation. A rotation of a different run can start one second
 after that switch, and then the run does not see its key again. Thus a scenario
 that rotates the controller's key locks a file while it runs:
-`osapi-integration-controller-key.lock` in the temporary directory. The example
-of `client pki key rotate` locks it too. The runs then rotate the key one at a
-time. The lock is a file on the hub, so it holds only the runs on the hub.
+`osapi-integration-controller-key.lock` in the temporary directory of the hub,
+not in the directory of the run. The example of `client pki key rotate` locks it
+too. The runs then rotate the key one at a time. The lock is a file on the hub,
+so it holds only the runs on the hub.
 
 **Ansible, not a justfile of shell.** The first version was bash in the
 justfile. It had a render script for templates, an scp loop for the VMs and a
