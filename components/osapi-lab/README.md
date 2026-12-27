@@ -1009,7 +1009,7 @@ cleanup of one run does not delete what a different run uses.
 The controller has one key, and each run rotates it. A run waits for the switch
 to the key of its rotation. A rotation of a different run can start one second
 after that switch, and then the run does not see its key again. Thus a scenario
-that rotates the controller's key locks a file while it runs:
+that rotates the controller's key locks a file while it runs. The file is
 `osapi-integration-controller-key.lock` in the temporary directory of the hub,
 not in the directory of the run. The example of `client pki key rotate` locks it
 too. The runs then rotate the key one at a time. The lock is a file on the hub,
