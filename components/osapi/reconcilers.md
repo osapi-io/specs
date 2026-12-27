@@ -82,8 +82,10 @@ Cluster, declares more workers.
 
 ## The framework
 
-The framework is the package `internal/reconciler`. This section tells how it
-runs in the controller.
+The framework is the package `internal/reconciler`. Each reconciler is written
+on `pkg/sdk/extension/reconciler`, the reconciler package of the
+[extension kit](extension-kit.md), as the reconciler of an extension is. This
+section tells how the framework runs in the controller.
 
 - **The queue.** One queue for each reconciler, with each key one time. A key
   that is in the queue or that runs does not go in again. Thus a burst of events

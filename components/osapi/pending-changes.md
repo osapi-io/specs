@@ -78,7 +78,17 @@ The snapshot is in `/var/lib/osapi/agent/pending/<job>/`:
   result.
 - `state/`: a copy of the config that the change tried, which the rescue makes
   before it puts the files back.
-  [An interface that a change adds](#an-interface-that-a-change-adds) tells why.
+
+The rescue does not read a directory or a command from the snapshot. Each
+behavior that makes a pending change declares its rescue in its definition, with
+`behavior.Rescues(platform, behavior.Rescue{...})`. A `Rescue` has the directory
+of the config and the pattern of the files of osapi in it. It also has the
+commands that apply and check the config. The netconfig behavior declares one
+for debian, with netplan, and one for linux, with NetworkManager. The sysctl
+behavior declares one for linux. A host whose platform has no `Rescue` gets the
+one of linux. An extension declares the rescue of its behavior in the same way.
+[An interface that a change adds](#an-interface-that-a-change-adds) tells why.
+
 - `announced`: an empty marker. It shows that the controller has the `pending`
   result of the job. The agent writes the `pending` result again until it
   exists.
