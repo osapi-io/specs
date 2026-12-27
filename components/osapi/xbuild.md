@@ -83,7 +83,7 @@ The runner sets the flags that `.goreleaser.yaml` sets for a release:
 | `CGO_ENABLED`                                        | `0`                                                                                                                     |
 | `GOFIPS140`                                          | The value of the environment, or else the version of the `GOFIPS140` of the build info of this osapi, such as `v1.26.0` |
 | `-ldflags`                                           | `-s -w`                                                                                                                 |
-| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with no `v`, as the release sets it                                            |
+| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with its `v`, as the release sets it                                           |
 
 A release records `GOFIPS140` in its build info, from the `[env]` of
 `.mise.toml`. The build info names the snapshot of the module, such as
@@ -141,7 +141,7 @@ The build info of a build of xbuild names the main package
 
 | Built from                      | The osapi module in the build info | `osapi version`                         |
 | ------------------------------- | ---------------------------------- | --------------------------------------- |
-| A release                       | `v0.0.0 => <the copy>`             | The version of `-X`, such as `1.4.0`    |
+| A release                       | `v0.0.0 => <the copy>`             | The version of `-X`, such as `v1.4.0`   |
 | A version that is not a release | Its pseudo-version                 | The pseudo-version, from the build info |
 | A checkout                      | `v0.0.0 => <dir>`                  | `devel`                                 |
 

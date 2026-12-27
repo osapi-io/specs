@@ -524,13 +524,13 @@ section with the steps to run next. `--json` has them as `next`.
 package of the extension, and the version of that module. They come from the
 build information. A module of a directory has the version `(devel)`.
 `gohai.ExtensionModules` gives these items, and `gohai.Version` gives the
-version. A release links its version into `internal/buildinfo.Version`, such as
-`v1.32.0`. Each other build has the version of the module
-`github.com/osapi-io/gohai` in its build information. That module is the main
-module of `go install`. It is a dependency of a program that imports gohai, such
-as osapi or a binary of `xbuild`. The version is `devel` when the build
-information has none, such as for `go run` in a checkout. Thus the version of a
-library and of a binary have one form.
+version. A release links its version into
+`pkg/gohai/internal/buildinfo.Version`, such as `v1.32.0`. Each other build has
+the version of the module `github.com/osapi-io/gohai` in its build information.
+That module is the main module of `go install`. It is a dependency of a program
+that imports gohai, such as osapi or a binary of `xbuild`. The version is
+`devel` when the build information has none, such as for `go run` in a checkout.
+Thus the version of a library and of a binary has one form.
 
 `cmd/docgen` writes a page for each command and each spec under
 `docs/reference/`, from the binary. `just docs-gen-check` fails when a page is
