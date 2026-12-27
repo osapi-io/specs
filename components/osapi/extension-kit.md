@@ -289,9 +289,9 @@ spec of a built-in do not change when it moves: `behavior-gen-check`,
 ## The built-ins on the kit
 
 Each built-in behavior, endpoint group and reconciler is written on the kit, and
-each scaffold of `osapi dsl behavior|endpoint|reconciler create` writes on it. A
-part of osapi that runs a built-in finds the part of the kit by its name.
-Examples are the manager of the reconcilers and the generated routes.
+each scaffold of `osapi dsl behavior|endpoint|reconciler create` writes on it.
+The code of osapi finds each part of the kit by its name
+([Registration](#registration)).
 
 The catalog group reads the internal registry of each group, and the install
 behavior reads the internal registry of each behavior. Each is a part of osapi
