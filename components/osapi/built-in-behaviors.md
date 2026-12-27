@@ -681,11 +681,10 @@ because a provider runs each command through `h.Exec`.
   the host can read.
 - A container or an image that the host has is not made or pulled again, and
   reports `changed: false`. A pull compares the image ID before and after it.
-- `exec` is an action with `.Always()`. The agent refuses it unless the enabled
-  list of the broker names `command`: `h.CommandEnabled` reads the list at each
-  call. `RunPrivilegedCmdFull` in the `exec` step gives `exec` the standard
-  output, the standard error and the exit code. An exit code that is not 0 is a
-  result, not a failure.
+- `exec` is an action with `.Always()`. It needs the opt-in of command exec
+  ([Docker exec](#docker-exec)). `RunPrivilegedCmdFull` in the `exec` step gives
+  `exec` the standard output, the standard error and the exit code. An exit code
+  that is not 0 is a result, not a failure.
 - `exec` has `.PermitAs(types.VerbExec)`, so its permission is `docker:exec`,
   which only the admin role gets. `start` and `stop` keep `docker:execute`, and
   the `pull` of image has `image:execute`. The operator role gets both
@@ -804,16 +803,15 @@ permission is `command:execute`, for the admin role only. `shell` has
 `command:shell`, and only the admin role gets it. `AreaCommand` keeps the blocks
 under Command in the UI.
 
-**Off by default.** The agent refuses each command exec, command shell and
-docker exec job unless the enabled list of the broker names `command`. The agent
-makes the check, so a forged NATS message is refused too, not only an API call.
-When the list names it, a command runs as root, and each operation is a root
-shell for a job sender.
+**Off by default.** The agent refuses each command exec and command shell job
+unless the enabled list of the broker names `command`.
+[Docker exec](#docker-exec) has the same opt-in. The agent makes the check, so a
+forged NATS message is refused too, not only an API call. When the list names
+it, a command runs as root, and each operation is a root shell for a job sender.
 
-Docker exec is the `exec` action of the `docker` behavior (osapi-io/osapi#994).
-Its permission is `docker:exec`, from `.PermitAs(types.VerbExec)`, and only the
-admin role gets it (osapi-io/osapi#1136). It runs `docker exec` through a
-privileged step that builds the arguments from its typed input, marked
+Docker exec is the `exec` action of the `docker` behavior (osapi-io/osapi#994),
+with the permission that [Containers](#containers) tells. It runs `docker exec`
+through a privileged step that builds the arguments from its typed input, marked
 `RootEquivalent()`.
 
 A missing typed operation becomes its own behavior. It is validated and safe to

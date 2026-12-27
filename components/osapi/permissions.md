@@ -175,9 +175,8 @@ The built-in roles lose these permissions:
 A deployment that wants a role other than `admin` to change hosts gives the
 permission back in one of two ways:
 
-- **A custom role** in `controller.api.security.roles` that names each
-  permission. A custom role with the name of a built-in role replaces it, so a
-  custom `automation` can name `package:write`. The audit log shows the grant.
+- **A custom role** that names the permission
+  ([Admin only limits the built-in roles](#how-a-token-resolves-to-a-permission-set)).
 - **`.NotAdminOnly("<reason>")`** on the permission, in the code of osapi. Each
   method that uses the permission carries the same mark and reason, and
   `authtoken.Check` keeps refusing a mix of marks. This gives the permission
@@ -212,9 +211,8 @@ the same verbs in `adminVerbs`.
 `docker:write` is admin only from `AdminOnly()` on the create and delete methods
 of the docker behavior (GHSA-5wjc-r9cp-cx5x). A container that mounts `/` and
 runs a command is a root shell on the host. A docker create that sets a command
-or a bind mount is also refused, when the enabled list of the broker does not
-name `command`. The refusal is `host.ErrCommandDisabled`, the same as for docker
-exec.
+or a bind mount also needs the opt-in of command exec
+([Docker exec](built-in-behaviors.md#docker-exec)).
 
 `file:write`, `package:write` and `sysctl:write` are admin only. Each of them
 can reach root:
@@ -222,9 +220,6 @@ can reach root:
 - a file can be a unit or a sudoers entry
 - a package runs install scripts
 - a sysctl value can weaken the kernel
-
-A deployment that trusts a program as root gives them back with a custom role
-that names them, and the audit log shows that grant.
 
 `read` keeps `log:read`, `file:read` and `process:read`, which can show a
 secret: a log line, the content of a file, the arguments of a process. A
@@ -293,17 +288,18 @@ built-in `admin`. It does not add to it. A custom role without `audit:read`
 removes that permission.
 
 **Admin only limits the built-in roles, not an explicit grant.**
-`RolePermissions` leaves each admin-only permission out of `operator`,
-`automation` and `read`. A custom role and the direct permissions of a token get
-each permission that they name, also an admin-only one. That is how a deployment
-gives a privileged write to a role other than `admin`. `role get` and
-`role list` mark such a permission as a privileged grant, and `behavior get`
-marks each admin-only method. The controller writes an audit entry when it loads
-a custom role that names an admin-only permission. It also writes one when it
-issues a token with an admin-only direct permission. The entry names the role or
-the token and the permission. `behavior validate` and the tests of `authtoken`
-cover both paths: a built-in role without the permission, and a custom role and
-a token with it.
+`RolePermissions` leaves each admin-only permission out of the built-in roles
+([what they lose](#the-built-in-roles)). A custom role in
+`controller.api.security.roles` and the direct permissions of a token get each
+permission that they name, also an admin-only one. That is how a deployment
+gives a privileged write to a role other than `admin`, such as `package:write`
+to a custom `automation`. `role get` and `role list` mark such a permission as a
+privileged grant, and `behavior get` marks each admin-only method. The
+controller writes an audit entry when it loads a custom role that names an
+admin-only permission. It also writes one when it issues a token with an
+admin-only direct permission. The entry names the role or the token and the
+permission. `behavior validate` and the tests of `authtoken` cover both paths: a
+built-in role without the permission, and a custom role and a token with it.
 
 `HasPermission` is then a map lookup. There is no wildcard, no inheritance at
 check time and no implicit grant.

@@ -145,11 +145,8 @@ with its own `write` and `remove` steps held to its own paths, never gets the
 The agent cannot change the list. The admin, as root, decides which behaviors
 can reach root on the host, and the broker reads the decision at each request.
 
-A host that `osapi cluster apply` manages always has `install` in its list, and
-`install` is root equivalent
-([osapi cluster apply](reconcilers.md#osapi-cluster-apply)). The `privileged`
-list of the host in the cluster file names what its agent can do as root beyond
-that.
+[osapi cluster apply](reconcilers.md#osapi-cluster-apply) tells what the list of
+a host that a cluster manages holds.
 
 ## Declared calls
 
