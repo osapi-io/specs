@@ -73,6 +73,7 @@ rule:
    | runs on this host, on a key or a certificate of a component        | `pki`                                                                    |
    | runs on this host, on the config that each component reads         | `config`                                                                 |
    | works on the definitions of osapi, for an author                   | `dsl`                                                                    |
+   | works on an extension module, for its author                       | `extension`                                                              |
    | works on the skills in the binary                                  | `skill`                                                                  |
    | describes or checks the Go SDK in the binary, for its callers      | `sdk`                                                                    |
    | installs or removes osapi on the hosts of a cluster file, over SSH | `cluster`                                                                |
@@ -140,7 +141,12 @@ rule:
 | `sdk`        | List, describe and check the Go SDK in this binary: its types and its services |
 | `cluster`    | Install osapi on the hosts of a cluster file over SSH, and remove it           |
 | `dsl`        | Describe, check and document the definitions of osapi, for authors             |
+| `extension`  | Generate the code of an extension module of osapi, for authors                 |
 | `client`     | Call the API of the controller                                                 |
+
+The owner decided `extension` with the design of extensions on 26 December 2026
+([The commands](extensions.md#the-commands)). It has `generate` now, and
+osapi-io/osapi#2343 adds the other verbs.
 
 ### The tree
 
@@ -159,6 +165,7 @@ osapi
   sdk         list | get | spec get | validate
   cluster     apply | reset
   dsl         behavior … | chain … | endpoint … | command … | docs generate
+  extension   generate
   client
     admission   list | get | admit | reject | revoke | delete
     agent       list | get | drain | undrain | facts list
