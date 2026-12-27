@@ -177,33 +177,45 @@ from it.
 | ------------------- | ---------------------------- | ------------- | --------------- |
 | `GET /api/timeline` | `osapi client timeline list` | `GetTimeline` | `timeline:read` |
 
-| Input         | Validator                                              | Default          |
-| ------------- | ------------------------------------------------------ | ---------------- |
-| `kind`        | `omitempty,enum`, of `types.EventKind`                 | each kind        |
-| `host`        | `omitempty,min=1,max=255`                              | each host        |
-| `agent`       | `omitempty,min=1,max=255`                              | no thing         |
-| `machine`     | `omitempty,min=1,max=64`                               | no thing         |
-| `job`         | `omitempty,uuid`                                       | no thing         |
-| `reconciler`  | `omitempty,min=1,max=64`                               | no thing         |
-| `certificate` | `omitempty,min=1,max=255`                              | no thing         |
-| `component`   | `omitempty,enum`, of `types.ComponentType`             | no thing         |
-| `secret`      | `omitempty,max=193`, with `pattern:"^([^/]+/[^/]+)?$"` | no thing         |
-| `limit`       | `omitempty,min=1,max=500`                              | 100              |
-| `after`       | `omitempty,max=20`, with `pattern:"^[0-9]*$"`          | the newest event |
+| Input         | Validator                                                    | Default          |
+| ------------- | ------------------------------------------------------------ | ---------------- |
+| `kind`        | `omitempty,enum`, of `types.EventKind`                       | each kind        |
+| `host`        | `omitempty,min=1,max=255`                                    | each host        |
+| `agent`       | `omitempty,min=1,max=255`                                    | no thing         |
+| `machine`     | `omitempty,min=1,max=64`                                     | no thing         |
+| `job`         | `omitempty,uuid`                                             | no thing         |
+| `reconciler`  | `omitempty,min=1,max=64`                                     | no thing         |
+| `certificate` | `omitempty,min=1,max=255`                                    | no thing         |
+| `component`   | `omitempty,enum`, of `types.ComponentType`                   | no thing         |
+| `secret`      | `omitempty,max=193`, with `pattern:"^([^/]+/[^/]+)?$"`       | no thing         |
+| `limit`       | `omitempty,min=1,max=500`                                    | 100              |
+| `after`       | `omitempty,max=41`, with `pattern:"^([0-9]+([.][0-9]+)?)?$"` | the newest event |
 
 Each input is in the query. `kind` is a `types.EventKind`, and `enum` is the
 rule of a type that has a list of values, so the input needs no new rule. `host`
-and `agent` have the rule of the hostname filters of `agent` and `pki`, and
-`after` has the cursor rule of `audit export`. The validator refuses a bad value
-with 400 and `invalid_request`, with the error on its field. A host that no
-agent has is not an error, because the timeline tells the past.
+and `agent` have the rule of the hostname filters of `agent` and `pki`. The
+validator refuses a bad value with 400 and `invalid_request`, with the error on
+its field. A host that no agent has is not an error, because the timeline tells
+the past.
 
 It is a [cursor list](api.md#a-list-is-items-and-total_items),
 `.Pages("after", "next")`: `items`, newest first, and `next`. `next` is the time
 of the last event of the page, in unix nanoseconds, as the key of a timeline has
-it. The next request sends it as `after`. A page holds the events older than
-`after`. A page does not end between two events with the same time, so it can
-hold more than `limit` events. On the last page, `next` is empty.
+it. When the page read the audit log, `next` also has a dot and a sequence of
+the audit log, such as `1797798665123456789.48213`. The next request sends
+`next` as `after`. A page holds the events older than the time of `after`. A
+page does not end between two events with the same time, so it can hold more
+than `limit` events. On the last page, `next` is empty.
+
+The sequence is the sequence of the newest audit entry that the page read and
+left out, plus one. When the page has each audit entry that it read, it is the
+sequence of the oldest entry that the read got. The audit read of the next page
+starts below the sequence. Thus a page does not read the newer entries of the
+log again. An export of the audit log pages in the same way
+([An export reads one page](audit.md#an-export-reads-one-page)). The time alone
+cannot start the read. The time of a request entry is the start of the request,
+and the stream keeps the entry at the end of the request. Thus the log is not in
+the order of time.
 
 The command reads each page until `next` is empty, as
 `osapi client audit export` does, and prints each page when it reads it. With
@@ -212,8 +224,8 @@ The command reads each page until `next` is empty, as
 of `web-01` that the records keep, in documents of 100 events. `--limit` sets
 the size of a page. `--agent`, `--machine`, `--job`, `--reconciler`,
 `--certificate`, `--component` and `--secret` set the filters of one thing. Each
-page reads the records again from the newest entry, and skips the entries newer
-than `after`.
+page reads the `agent`, `job` and `reconciler` records again from the newest
+entry, and skips the entries newer than `after`.
 
 ### Each kind needs the permission of its record
 
@@ -256,11 +268,19 @@ A request with no `kind` and no thing reads the four records:
   reads each result of the `reconcile` bucket. The filter `reconciler` reads the
   timeline of that reconciler, through `Manager.Timeline`. A reconciler that the
   controller does not have gives no event.
-- `audit`: `Scan` of the audit log, newest first, until the page is full. The
-  timeline of the fleet keeps the entries with an actor. The timeline of a thing
-  keeps the writes of the thing. An entry with an actor has no subject of its
-  own. Thus the scan can read the whole log, as the audit list does
-  ([The list reads the whole log](audit.md#the-list-reads-the-whole-log)).
+- `audit`: `Scan` of the audit log, newest first, below the sequence of `after`,
+  until the page is full. The timeline of the fleet keeps the entries with an
+  actor. The timeline of a thing keeps the writes of the thing. An entry with an
+  actor has no subject of its own. Thus the scan of one page can read the whole
+  log, as the audit list does
+  ([The list reads the whole log](audit.md#the-list-reads-the-whole-log)). The
+  scans of all the pages read the log one time. When each page read the log from
+  its newest entry, the time of a page grew with its depth. On the lab, the log
+  had about 88,000 entries. The 84 pages of `kind=audit` took 50 s, from 144 ms
+  for the first page to 926 ms for the last. Below the sequence, each page took
+  about 150 ms, and the 84 pages took 8.6 s.
+  `time osapi client timeline list --kind audit --json > /dev/null` measures it
+  again.
 
 A read that fails fails the request, with its error. A timeline without one of
 its records looks complete, and it is not.
@@ -305,8 +325,9 @@ of the operation, not its data. An `audit` entry has no key or credential
   fails. An agent of 256 characters, a machine of 65, a reconciler of 65 and a
   certificate of 256 fail. A job that is not a UUID fails. A component that is
   not a type of component fails. A secret with no key, or of more than 193
-  characters, fails. An `after` that is not a number, or that has 21 digits,
-  fails. The endpoint DSL runs each case.
+  characters, fails. An `after` that is not a number, an `after` with no
+  sequence after its dot, and an `after` of 42 characters fail. The endpoint DSL
+  runs each case.
 
 ## What a user learns
 
