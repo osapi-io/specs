@@ -139,6 +139,12 @@ is not registered is one problem. The fake host is the host of the examples of
 program that a provider runs. Each example says what the host has before, and
 what the example changes.
 
+`behavior.Provider(b, h)` builds the provider of `b` on `h` as `h` gives it. The
+builder gets the settings and the required providers of `h`. Thus a test of a
+provider gives mocks of the required ones. `behavior.Build(b, h)` builds it as
+the agent does: with the settings of `b`, after the provider of each behavior
+that `b` requires.
+
 `extensiontest.ReadsThroughRunCmd(m)` makes each `RunReadCmd` of the mock `Exec`
 `m` answer what its `RunCmd` answers. A provider reads a fact with gohai through
 `h.Sources()`, which runs `RunReadCmd`. Thus a test sets only the `RunCmd` of
@@ -205,6 +211,53 @@ A name that nothing registered is a mistake in the build, not a panic.
 of the CLI report it to wiring, which stops the start of the controller or of
 the CLI.
 
+## A behavior that a behavior requires
+
+An extension cannot import a package of osapi, and an extension does not have to
+import the package of an other extension. Thus a behavior names a behavior that
+it requires by its name, with `Lookup`, in a package variable:
+
+```go
+var Behavior = behavior.Register(behavior.Define(
+	"acme.a", "The greeting of the host",
+	behavior.Node,
+	behavior.Requires(behavior.Lookup("acme.b")),
+	behavior.UsesSteps(behavior.Lookup("acme.b"), "write"),
+	behavior.Platform(behavior.PlatformLinux, newLinux),
+	...
+))
+```
+
+Go starts a package that does not import an other one in the order of their
+import paths. Thus `github.com/acme/...` starts before
+`github.com/osapi-io/osapi/...`, and the package of the name can register its
+behavior after the lookup. `Lookup` gives a reference by the name. The start of
+each binary of osapi resolves each reference, after each package registered its
+behaviors. `wiring.Take` runs the check `behavior.Resolve`. The start stops with
+each name that no package registers:
+
+```text
+behavior "acme.a" requires "acme.b", which no package of this binary registers: build the binary with the extension of "acme.b"
+```
+
+`extensiontest.Check` and `Problems` resolve the names first in the same way.
+`Call`, `Build` and `Provider` find the registered behavior of a reference when
+they run.
+
+`TestExtensionChain` of the kit gives two behaviors of extensions, `acme.a`,
+which requires `acme.b` and names it before `acme.b` registers. It shows that
+the chain of a built-in holds for them:
+
+- the record of the job has the call of `acme.b` under the call of `acme.a`
+- the builder of `acme.a` gets the provider of `acme.b`
+- `behavior.Granted` of `acme.a` has `acme.b`, and the steps that the broker
+  grants have the step of `acme.b` that `UsesSteps` names, and no other
+- the policy of the agent has what `acme.b` declares, with `behavior acme.b` as
+  its source
+
+`TestLookup` of the kit shows the start that stops when no package registers the
+name.
+
 ## Audit and spans
 
 Each part of the kit is the internal definition, so it writes the audit entries
@@ -229,26 +282,24 @@ spec of a built-in do not change when it moves: `behavior-gen-check`,
 
 These built-ins are written on the kit:
 
-- the behaviors outside the chain: command, container and image, connectivity,
-  log and its sources, packages and its updates, pending, power, process and
-  timezone
-- status and the reads that it requires: disk, hostname, load, memory, os and
-  uptime
+- each behavior, with the scaffold of `osapi dsl behavior create`, which writes
+  on the kit
 - the cluster group
 - agent-renew
 
 Each other built-in moves to it in osapi-io/osapi#1319, in this order:
 
-1. the rest of the chain: managedfile and the behaviors that require it
-2. the endpoint groups
-3. the reconcilers, with `Watch`, `Allows` and `Fix`
-4. the scaffold of `osapi dsl behavior create`, which writes on the kit, and the
-   deletion of the internal paths that nothing uses
+1. the endpoint groups
+2. the reconcilers, with `Watch`, `Allows` and `Fix`, and the rescuer of a
+   pending change, which sysctl and netconfig use
+3. the scaffolds of an endpoint group and of a reconciler, and the deletion of
+   the internal paths that nothing uses
 
-The registration hooks of the native-extension sweep come with the built-ins
-that use them. The policy tables of `internal/securitypolicy` become the
-declarations of each behavior, and the rescuer of a pending change registers
-with sysctl and netconfig.
+The policy of the agent reads what each behavior declares: `Runs`, `Writes` and
+`ReadsFiles`
+([The policy of the agent](least-privilege.md#the-policy-of-the-agent)). The
+tables of labels of `internal/securitypolicy` are by path and by program, not by
+behavior. Their registration by an extension is osapi-io/osapi#2343.
 
 ## What this page does not cover
 

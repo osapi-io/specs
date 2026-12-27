@@ -91,6 +91,7 @@ the platforms of its family. The model comes from these declarations:
 | ------------------------------------------------------------------------------------------- | ------------------- |
 | `Reads` of each collector of gohai and each gohai extension, its `Files` and its `Commands` | read, run a program |
 | `Method.Runs` of each behavior                                                              | run a program       |
+| `ReadsFiles` of each behavior: what the code of its providers reads as the agent            | read                |
 | The files of the agent in the install: its config and its state                             | read, write         |
 | The socket of the broker, `/run/osapi/privileged.sock`                                      | connect             |
 | The NATS server and the interfaces of the host: tcp, udp, netlink                           | network             |
