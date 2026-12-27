@@ -92,8 +92,15 @@ The snapshot has no old content, because the agent writes it. Root keeps the old
 content. When the rescue unit starts, root copies each file of osapi in the
 config directory of the behavior to
 `/var/lib/osapi/privileged/rescue/<job>/before`. It does this before it tells
-systemd that it is ready. Root owns that directory with mode 0700. The rescue
-accepts only the files that the behavior declares:
+systemd that it is ready. Root owns that directory with mode 0700.
+
+The rescue does not read a directory, a pattern or a command from the snapshot.
+Each behavior that makes a pending change declares them in its definition, with
+`behavior.Rescues(platform, behavior.Rescue{...})`. A `Rescue` has the directory
+of the config and the pattern of the files of osapi in it. It also has the
+commands that apply and check the config. A host whose platform has no `Rescue`
+gets the one of linux. An extension declares the rescue of its behavior in the
+same way. The rescue accepts only the files that the behavior declares:
 
 | Behavior                    | Config directory                                   | Files                  |
 | --------------------------- | -------------------------------------------------- | ---------------------- |
