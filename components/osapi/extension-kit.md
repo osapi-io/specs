@@ -46,9 +46,19 @@ an internal name in the kit, before a review sees it.
 
 ## What each package has
 
-The kit has the names that its first parts use. The other built-ins bring the
-rest when they move ([The move of the built-ins](#the-move-of-the-built-ins)).
-The binary prints each name of its build, with its declaration and its doc:
+`behavior` has each name that a built-in behavior uses:
+
+- the DSL, the methods and the examples
+- the chain: `Requires`, `Lookup`, `Require` and `Call`, with `Of`, `Under`,
+  `UsesSteps` and `UsesCalls`
+- the privileged steps: `Privileged`, `Escalate` and `PrivilegedArgs`
+- the calls as root: `Root`, `RootOnPlatform` and `Method.RootCall`
+- the `Host` of a provider
+
+`endpoint` and `reconciler` have the names that their first parts use. The other
+built-ins bring the rest when they move
+([The move of the built-ins](#the-move-of-the-built-ins)). The binary prints
+each name of its build, with its declaration and its doc:
 
 ```sh
 osapi sdk get --name behavior --json
@@ -77,21 +87,41 @@ type Host struct {
 	Facts     func() *types.Facts
 	Now       func() time.Time
 	Resolver  source.Resolver
+	Required  map[string]any
+	Escalator Escalator
+	Root      RootRunner
+	Objects   Objects
+	FileState FileState
+
+	FileStateBucket string
+	CommandEnabled  func() bool
+	ListenICMP      func(network string) (net.PacketConn, error)
+	BuildInfo       func(r io.ReaderAt) (*debug.BuildInfo, error)
 }
 ```
 
 `Exec` is the interface of the kit with the six methods of the internal one, and
-`RunCmdFull` returns the `CmdResult` of the kit. `Sources()` gives the sources
-of gohai on the host, as the agent reads its facts. `Facts` are the facts that
-the agent collected last, typed, as `*types.Facts` of `pkg/sdk/types`, or nil
-before it collects them. Thus an extension reads them as a built-in provider
-does. Each call gives a new deep copy. The agent and the other methods read the
-facts at the same time. Thus a provider that changes the facts changes only its
-copy, and does not race with them. `Settings[T](h)` reads the settings that
-`Config` declares, and the config of osapi sets them under `behaviors.<name>`.
+`RunCmdFull` returns the `CmdResult` of the kit. `Escalator`, `RootRunner`,
+`Objects` and `FileState` are interfaces of the kit with the methods of the
+internal ones. Their methods name no internal type. Thus the value of the agent
+is a value of the kit, with no adapter. `Require` reads `Required`, `Escalate`
+calls `Escalator`, and `RunsCommands()` reads `CommandEnabled`. `Sources()`
+gives the sources of gohai on the host, as the agent reads its facts. `Facts`
+are the facts that the agent collected last, typed, as `*types.Facts` of
+`pkg/sdk/types`, or nil before it collects them. Thus an extension reads them as
+a built-in provider does. Each call gives a new deep copy. The agent and the
+other methods read the facts at the same time. Thus a provider that changes the
+facts changes only its copy, and does not race with them. `Settings[T](h)` reads
+the settings that `Config` declares, and the config of osapi sets them under
+`behaviors.<name>`.
 
 A test of a provider gives the builder a `Host` with a filesystem in memory and
-the mock of `Exec` in `pkg/sdk/extension/behavior/mocks`.
+the mocks of `pkg/sdk/extension/behavior/mocks`. The mocks are `MockExec`,
+`MockEscalator`, `MockRootRunner`, `MockObjects` and `MockFileState`. The
+builder that `Platform` registers, and the step that `Privileged` registers,
+take the internal host of the agent or a `Host`. Thus a test can build a
+provider, or run a step with its checks, through the registered definition, with
+a `Host` of its own.
 
 ## The test kit
 
@@ -108,6 +138,11 @@ is not registered is one problem. The fake host is the host of the examples of
 `internal/behavior/behaviortest`: a filesystem in memory, and a record of each
 program that a provider runs. Each example says what the host has before, and
 what the example changes.
+
+`extensiontest.ReadsThroughRunCmd(m)` makes each `RunReadCmd` of the mock `Exec`
+`m` answer what its `RunCmd` answers. A provider reads a fact with gohai through
+`h.Sources()`, which runs `RunReadCmd`. Thus a test sets only the `RunCmd` of
+each program.
 
 `extensiontest` is a package of its own, as `net/http/httptest` is. Thus a
 binary does not link the code of the tests.
@@ -182,26 +217,32 @@ and makes the spans of the internal DSL. The kit adds no path:
   the spans of the job on the agent.
 - A run of a reconciler makes the spans of the manager.
 
-The tests of these paths pass with no change after the move of timezone, cluster
-and agent-renew: `internal/controller/audit_public_test.go`,
+The tests of these paths pass with no change after each move of a built-in:
+`internal/controller/audit_public_test.go`,
 `internal/behavior/dispatch/dispatch_public_test.go`,
 `internal/controller/endpoints/cluster/methods_public_test.go` and
 `internal/reconciler/manager_public_test.go`. The routes, the commands and the
-spec of the three parts do not change: `behavior-gen-check`,
+spec of a built-in do not change when it moves: `behavior-gen-check`,
 `cli-docs-gen-check` and the golden file of `internal/apicontract` pass.
 
 ## The move of the built-ins
 
-timezone, the cluster group and agent-renew are written on the kit. Each other
-built-in behavior, endpoint group and reconciler moves to it in the next part of
-osapi-io/osapi#1319, with the names that it uses:
+These built-ins are written on the kit:
 
-- the chain: `Requires`, `Call` and `Require`, and `Lookup` of a built-in
-  behavior, which an extension requires through the kit
-- the privileged steps and the rest of the host: `Escalate`, `Objects`,
-  `FileState`
-- `Watch`, `Allows` and `Fix` of a reconciler
-- the scaffold of `osapi dsl behavior create`, which writes on the kit
+- the behaviors outside the chain: command, container and image, connectivity,
+  log and its sources, packages and its updates, pending, power, process and
+  timezone
+- the cluster group
+- agent-renew
+
+Each other built-in moves to it in osapi-io/osapi#1319, in this order:
+
+1. the behaviors of the chain: managedfile and the behaviors that require it,
+   and status with the reads that it requires
+2. the endpoint groups
+3. the reconcilers, with `Watch`, `Allows` and `Fix`
+4. the scaffold of `osapi dsl behavior create`, which writes on the kit, and the
+   deletion of the internal paths that nothing uses
 
 The registration hooks of the native-extension sweep come with the built-ins
 that use them. The policy tables of `internal/securitypolicy` become the
