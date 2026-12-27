@@ -554,7 +554,8 @@ from `gohai.Facts`. Thus the next run removes a change that you make by hand.
 `Collect` sets it in each `Facts`. Thus a stored document of facts tells its
 reader which schemas it needs. These are the schema of that version of gohai,
 and the `<vendor>.<name>.schema.json` of each extension at its module version.
-From it, osapi can show the gohai and the extensions of each host.
+From it, osapi can show the gohai and the extensions of each host. The OCSF
+event of `FromFacts` has the version in `metadata.product.version`.
 
 ```json
 "_gohai": {
