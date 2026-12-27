@@ -36,9 +36,11 @@ The owner decided on 6 December 2026 that the family selects the program. The
 `family.Detect` of gohai already gives the family, so the selection needs no new
 read.
 
-The package is `internal/behaviors/network/netconfig`. The directory `network/`
-groups dns, iface, route and connectivity. A package named `network` in that
-directory would put packages under a package, which the Go rules of the
+The package of netconfig is `pkg/sdk/extension/blocks/netconfig`, with the other
+building blocks ([The building blocks](extension-kit.md#the-building-blocks)).
+The directory `internal/behaviors/network/` groups dns, iface, route and
+connectivity. A package named `network` in that directory would put packages
+under a package, which the Go rules of the
 [constitution](../../CONSTITUTION.md#a-go-package-is-one-thing) do not permit.
 
 ## The lab

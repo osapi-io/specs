@@ -11,6 +11,7 @@ pkg/sdk/extension/
   endpoint/       the DSL of an endpoint group
   reconciler/     the DSL of a reconciler
   extensiontest/  the test kit: Check and Problems
+  blocks/         the building blocks: managedfile, object and netconfig
   runtime/        what the generated code calls, not an author
     extensiongen/ the main of the program of the generators
   spec.go         PackageSpec and NameSpec, the catalog of the kit
@@ -340,8 +341,10 @@ the CLI.
 
 ## A behavior that a behavior requires
 
-An extension cannot import a package of osapi, and an extension does not have to
-import the package of a different extension. Thus a behavior names a behavior
+An extension cannot import an internal package of osapi, and an extension does
+not have to import the package of a different extension. A building block is the
+exception: its package is in the kit
+([The building blocks](#the-building-blocks)). Thus a behavior names a behavior
 that it requires by its name, with `Lookup`, in a package variable:
 
 ```go
@@ -385,6 +388,51 @@ the chain of a built-in holds for them:
 `TestLookup` of the kit shows the start that stops when no package registers the
 name.
 
+## The building blocks
+
+The building blocks of osapi are in the kit, under `pkg/sdk/extension/blocks`:
+`managedfile`, `object` and `netconfig`. `osapi dsl chain spec get` lists them.
+Each package has the `Behavior` of the block, its `Provider`, its methods and
+their types. Thus a behavior of an extension requires and calls a block with its
+types, as a built-in does:
+
+```go
+var Behavior = behavior.Register(behavior.Define(
+	"acme.hello", "The greeting of the host",
+	behavior.Node,
+	behavior.Requires(managedfile.Behavior),
+	behavior.Options(managedfile.Steps(false, "/etc/acme/hello")...),
+	...
+))
+
+func newLinux(h behavior.Host) (Provider, error) {
+	files := behavior.Require[managedfile.Provider](h, managedfile.Behavior)
+	...
+	return &linux{files: managedfile.Through(files, h, "acme.hello")}, nil
+}
+
+result, err := behavior.Call(ctx, managedfile.Behavior, managedfile.Update, l.files,
+	managedfile.UpdateInput{Path: "/etc/acme/hello", Content: text, Mode: "0644"})
+```
+
+`managedfile.Steps` declares the privileged steps that write the paths of the
+behavior, and `Through` gives the provider that writes through them.
+
+The owner decided on 26 December 2026 to move the three packages whole. The
+implementation of a block stays in the package of its types, because `Steps`
+names its write step and `Through` takes its provider. The built-in behaviors
+import the same path. Each declaration of a block names only types of the kit.
+`NewDebian` and `Settle` of managedfile take the `FileState` of the kit, and the
+checkpoint step of netconfig is not exported. Thus `sdk-gen-check` finds no
+internal type in them. The catalog lists each block, and `behavior-cover-check`
+holds each to 100%.
+
+A behavior of osapi that is not a block, such as `user` or `service`, stays
+internal. An extension names one with `Lookup`, and cannot call its methods.
+"Not supported yet" of the chain spec says so. The sample of
+`extension-generate-check` has a behavior that requires managedfile and calls
+`managedfile.Update`.
+
 ## Audit and spans
 
 Each part of the kit is the internal definition, so it writes the audit entries
@@ -424,8 +472,6 @@ behavior. Their registration by an extension is osapi-io/osapi#2343.
 
 ## What this page does not cover
 
-- The typed `Require` and `Call` of a built-in
-  ([Extensions](extensions.md#the-public-packages)).
 - `osapi extension` and the checks of a fleet (osapi-io/osapi#2343).
 - A reconciler as a part of an extension (osapi-io/osapi#2349).
 

@@ -56,7 +56,10 @@ nothing to learn operations from, until `osapi skill install`, `help --json` and
 
 ## What a definition is
 
-A behavior is under `internal/behaviors/<name>/`. Its definition is one call:
+A behavior is under `internal/behaviors/<name>/`, and a building block is under
+`pkg/sdk/extension/blocks/<name>/`
+([The building blocks](extension-kit.md#the-building-blocks)). Its definition is
+one call:
 
 ```go
 var Behavior = behavior.Register(behavior.Define(
@@ -695,12 +698,16 @@ attach under the fixed segments of the group's prefix, such as `next node`.
 `internal/behavior/command` keeps the one table layout that each behavior
 renders in, as the renderer of each method, and the pages of each behavior.
 
-Behaviors are under `internal/`:
+Behaviors are under `internal/`, but for the building blocks:
 
 - the framework in `internal/behavior/`, with the parts that build or test a
   definition in subdirectories (`host`, `behaviortest`, `openapi`, `gen`)
 - the behaviors in `internal/behaviors/<name>/`. A grouped behavior is under its
   group, as its routes are. Thus the directory of a behavior matches its URL.
+- the building blocks, managedfile, object and netconfig, in
+  `pkg/sdk/extension/blocks/<name>/`. A block is public, so an extension calls
+  it with its types
+  ([The building blocks](extension-kit.md#the-building-blocks)).
 
 The test helper of each runtime is next to the runtime that it drives:
 `internal/behavior/dispatch/servertest` and

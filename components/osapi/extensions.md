@@ -54,10 +54,9 @@ the generated code
 ([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
 `osapi extension generate` runs the generators on an extension module
 ([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
-This part of osapi-io/osapi#1319 is not built: the typed `Require` and `Call` of
-a built-in, such as `managedfile`, for an extension behavior. An extension names
-the built-in with `Lookup`. The type of its provider and its methods are in an
-internal package of osapi, which a module outside osapi cannot import.
+The building blocks of osapi, such as `managedfile`, are in the kit. Thus an
+extension requires and calls a block with its types
+([The building blocks](extension-kit.md#the-building-blocks)).
 
 ## What an author writes
 
@@ -68,10 +67,10 @@ internal package of osapi, which a module outside osapi cannot import.
 - A behavior, an endpoint group or a reconciler, on the kit, as a built-in is
   written. A behavior can require a behavior of a different extension
   ([A behavior that a behavior requires](extension-kit.md#a-behavior-that-a-behavior-requires)).
-  The chain of a built-in waits on its typed `Require` and `Call`
-  ([The public packages](#the-public-packages)). `Register` runs in `init`. Two
-  registrations of one name stop the process at its start, with an error that
-  names the two packages.
+  A behavior requires and calls a building block of osapi with its types
+  ([The building blocks](extension-kit.md#the-building-blocks)). `Register` runs
+  in `init`. Two registrations of one name stop the process at its start, with
+  an error that names the two packages.
 - The privileges of each method, as a built-in declares them. A missing
   declaration fails validation.
 - The tests, with `extensiontest.Check(t, …)` and `extensiontest.Problems(…)`
