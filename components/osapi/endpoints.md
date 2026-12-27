@@ -736,11 +736,11 @@ Each step is one pull request, with its own specs change.
    goes. Built: the command writer is `internal/cli/command/gen/commandgen`. The
    route writer is `internal/controller/endpoint/gen/routegen`. The two read the
    fields of an input with `jsontag.Fields`. The behavior generator writes the
-   `gen/cli.go` of each behavior with the command writer. The route writer and
-   the behavior generator, `behaviorgen`, lay out a jen group with
-   `internal/controller/endpoint/gen/layout`. The endpoint DSL gained an
-   example's doc, `CommandNotes` and the command path of a prefix. The endpoint
-   command runtime gives a renderer the trace ID of its call.
+   `gen/cli.go` of each behavior with the command writer. The route writer, the
+   behavior generator, `behaviorgen`, the SDK generator and the scaffolds lay
+   out a jen group with `internal/controller/endpoint/gen/layout`. The endpoint
+   DSL gained an example's doc, `CommandNotes` and the command path of a prefix.
+   The endpoint command runtime gives a renderer the trace ID of its call.
 
    The two generators also share their file writer,
    `internal/cli/command/gen/filegen`. It cleans, writes, groups imports,

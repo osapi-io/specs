@@ -54,9 +54,9 @@ the generated code
 ([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
 `osapi extension generate` runs the generators on an extension module
 ([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
-The building blocks of osapi, such as `managedfile`, are in the kit. Thus an
-extension requires and calls a block with its types
-([The building blocks](extension-kit.md#the-building-blocks)).
+The behaviors of osapi that others require, such as `managedfile`, are in the
+kit. Thus an extension requires and calls one with its types
+([The behaviors of the kit](extension-kit.md#the-behaviors-of-the-kit)).
 
 ## What an author writes
 
@@ -67,10 +67,10 @@ extension requires and calls a block with its types
 - A behavior, an endpoint group or a reconciler, on the kit, as a built-in is
   written. A behavior can require a behavior of a different extension
   ([A behavior that a behavior requires](extension-kit.md#a-behavior-that-a-behavior-requires)).
-  A behavior requires and calls a building block of osapi with its types
-  ([The building blocks](extension-kit.md#the-building-blocks)). `Register` runs
-  in `init`. Two registrations of one name stop the process at its start, with
-  an error that names the two packages.
+  A behavior requires and calls a behavior of the kit with its types
+  ([The behaviors of the kit](extension-kit.md#the-behaviors-of-the-kit)).
+  `Register` runs in `init`. Two registrations of one name stop the process at
+  its start, with an error that names the two packages.
 - The privileges of each method, as a built-in declares them. A missing
   declaration fails validation.
 - The tests, with `extensiontest.Check(t, …)` and `extensiontest.Problems(…)`

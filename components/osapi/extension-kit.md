@@ -11,7 +11,8 @@ pkg/sdk/extension/
   endpoint/       the DSL of an endpoint group
   reconciler/     the DSL of a reconciler
   extensiontest/  the test kit: Check and Problems
-  blocks/         the building blocks: managedfile, object and netconfig
+  behaviors/      the behaviors that others require: managedfile, object and
+                  netconfig
   runtime/        what the generated code calls, not an author
     extensiongen/ the main of the program of the generators
   spec.go         PackageSpec and NameSpec, the catalog of the kit
@@ -342,10 +343,10 @@ the CLI.
 ## A behavior that a behavior requires
 
 An extension cannot import an internal package of osapi, and an extension does
-not have to import the package of a different extension. A building block is the
-exception: its package is in the kit
-([The building blocks](#the-building-blocks)). Thus a behavior names a behavior
-that it requires by its name, with `Lookup`, in a package variable:
+not have to import the package of a different extension. A behavior of the kit
+is the exception: its package is in the kit
+([The behaviors of the kit](#the-behaviors-of-the-kit)). Thus a behavior names a
+behavior that it requires by its name, with `Lookup`, in a package variable:
 
 ```go
 var Behavior = behavior.Register(behavior.Define(
@@ -388,13 +389,14 @@ the chain of a built-in holds for them:
 `TestLookup` of the kit shows the start that stops when no package registers the
 name.
 
-## The building blocks
+## The behaviors of the kit
 
-The building blocks of osapi are in the kit, under `pkg/sdk/extension/blocks`:
-`managedfile`, `object` and `netconfig`. `osapi dsl chain spec get` lists them.
-Each package has the `Behavior` of the block, its `Provider`, its methods and
-their types. Thus a behavior of an extension requires and calls a block with its
-types, as a built-in does:
+The behaviors that the built-ins of osapi require are in the kit, under
+`pkg/sdk/extension/behaviors`: `managedfile`, `object` and `netconfig`.
+`osapi dsl chain spec get` lists them under "Behaviors that others require".
+Each package has the `Behavior`, its `Provider`, its methods and their types.
+Thus a behavior of an extension requires and calls one with its types, as a
+built-in does:
 
 ```go
 var Behavior = behavior.Register(behavior.Define(
@@ -419,15 +421,17 @@ result, err := behavior.Call(ctx, managedfile.Behavior, managedfile.Update, l.fi
 behavior, and `Through` gives the provider that writes through them.
 
 The owner decided on 26 December 2026 to move the three packages whole. The
-implementation of a block stays in the package of its types, because `Steps`
-names its write step and `Through` takes its provider. The built-in behaviors
-import the same path. Each declaration of a block names only types of the kit.
-`NewDebian` and `Settle` of managedfile take the `FileState` of the kit, and the
-checkpoint step of netconfig is not exported. Thus `sdk-gen-check` finds no
-internal type in them. The catalog lists each block, and `behavior-cover-check`
-holds each to 100%.
+directory is `behaviors`, as `internal/behaviors/<name>` is each behavior,
+because behaviors and chains are the parts of osapi (owner decision, 27 December
+2026). The implementation of each behavior stays in the package of its types,
+because `Steps` names its write step and `Through` takes its provider. The
+built-in behaviors import the same path. Each declaration of the three packages
+names only types of the kit. `NewDebian` and `Settle` of managedfile take the
+`FileState` of the kit, and the checkpoint step of netconfig is not exported.
+Thus `sdk-gen-check` finds no internal type in them. The catalog lists each
+package, and `behavior-cover-check` holds each to 100%.
 
-A behavior of osapi that is not a block, such as `user` or `service`, stays
+A behavior of osapi that is not in the kit, such as `user` or `service`, stays
 internal. An extension names one with `Lookup`, and cannot call its methods.
 "Not supported yet" of the chain spec says so. The sample of
 `extension-generate-check` has a behavior that requires managedfile and calls
