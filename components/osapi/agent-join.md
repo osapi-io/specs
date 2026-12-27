@@ -696,14 +696,21 @@ A test on a NATS server shows that an agent gets its answer in its own inbox.
 
 The credentials of `operator create` have the subjects of the version that made
 them. The template of the signing key of the agents has them too. At each start,
-the NATS server of osapi compares the templates of the scoped signing keys in
-`account.jwt` with those of its version, `natsauth.Current`. When they differ,
-it signs the account and the credentials again with the same keys, before it
-reads `resolver.conf`. Thus no agent joins again. The update writes the audit
-entry `natsauth.update`, with the summary `type=operator templates`, and the
-span `nats.operator.update`. `osapi install` then copies the new credentials to
-the controller and restarts it ([The chain](install.md#the-chain)). With no
-install, restart the controller. On a server that osapi does not run,
+the NATS server of osapi compares them with those of its version,
+`natsauth.Current`. It compares the templates of the scoped signing keys in
+`account.jwt`, and the user in `setup.creds`, `controller.creds` and
+`agent.creds`. For each of those users, it checks the permissions of its role
+and the seed in its file. It also checks that the account key signed the user,
+with no expiry and no bearer token. The account key signs those three users with
+their own permissions and no template. Thus a version that adds a subject only
+to the setup role or to the controller changes no template. When one of them
+differs, the server signs the account and the credentials again, before it reads
+`resolver.conf`. The signing keys stay, so no agent joins again. The three users
+of the credentials files get new user keys. The update writes the audit entry
+`natsauth.update`, with the summary `type=operator templates`, and the span
+`nats.operator.update`. `osapi install` then copies the new credentials to the
+controller and restarts it ([The chain](install.md#the-chain)). With no install,
+restart the controller. On a server that osapi does not run,
 `osapi nats auth operator update` signs them again.
 
 In each setup, the NATS credential is not the identity of the agent. The
