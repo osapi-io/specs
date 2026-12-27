@@ -60,11 +60,13 @@ an internal name in the kit, before a review sees it.
 of a group, such as `Doc`, `SubDoc` and `CommandLong`. They include the path and
 the command of a method, such as `Sub`, `Action`, `Key`, `CommandSub` and
 `NoCommand`. They also include the answers of a handler: `Errorf`, `Internal`
-and `Answer`. `reconciler` has each name that a built-in reconciler uses.
-`Watch` and `WatchKeys` watch a bucket of osapi. `Fix` runs a method of a
-behavior as the API runs it, with the permissions that `Allows` gives. `Ended`
-ends a key. The binary prints each name of its build, with its declaration and
-its doc:
+and `Answer`.
+
+`reconciler` has each name that a built-in reconciler uses. `Watch` and
+`WatchKeys` watch a bucket of osapi. `Fix` runs a method of a behavior as the
+API runs it, with the permissions that `Allows` gives. `Ended` ends a key.
+
+The binary prints each name of its build, with its declaration and its doc:
 
 ```sh
 osapi sdk get --name behavior --json
@@ -284,23 +286,16 @@ The tests of these paths pass with no change after each move of a built-in:
 spec of a built-in do not change when it moves: `behavior-gen-check`,
 `cli-docs-gen-check` and the golden file of `internal/apicontract` pass.
 
-## The move of the built-ins
+## The built-ins on the kit
 
-These built-ins are written on the kit:
+Each built-in behavior, endpoint group and reconciler is written on the kit, and
+each scaffold of `osapi dsl behavior|endpoint|reconciler create` writes on it.
+The code of osapi finds each part of the kit by its name
+([Registration](#registration)).
 
-- each behavior, with the scaffold of `osapi dsl behavior create`, which writes
-  on the kit
-- each endpoint group
-- each reconciler
-
-The catalog group reads the internal registry of each group, as the install
+The catalog group reads the internal registry of each group, and the install
 behavior reads the internal registry of each behavior. Each is a part of osapi
 that describes or installs osapi, not a part that an extension writes.
-
-The scaffolds of an endpoint group and of a reconciler move to the kit next, in
-osapi-io/osapi#1319. The internal paths that nothing uses then go. Each part of
-osapi that a built-in names, such as the manager, finds a reconciler or a group
-of the kit by its name.
 
 The policy of the agent reads what each behavior declares: `Runs`, `Writes` and
 `ReadsFiles`

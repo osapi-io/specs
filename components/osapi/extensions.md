@@ -60,10 +60,10 @@ built:
 - `osapi extension generate`. The generators see only the parts that their own
   program links. Thus the command builds a generator program that links the
   extension, with the builder of xbuild, and runs it.
-- The move of each other built-in onto the kit
-  ([The move of the built-ins](extension-kit.md#the-move-of-the-built-ins)).
-  With it come the typed `Requires` and `Call` of a built-in, such as
-  `managedfile`, that an extension behavior requires through the kit.
+- The typed `Require` and `Call` of a built-in, such as `managedfile`, for an
+  extension behavior. An extension names the built-in with `Lookup`. The type of
+  its provider and its methods are in an internal package of osapi, which a
+  module outside osapi cannot import.
 
 ## What an author writes
 
@@ -72,9 +72,12 @@ built:
   name makes keeps the vendor: the route, the command, the permission and the Go
   names. The area is one of the areas of osapi.
 - A behavior, an endpoint group or a reconciler, on the kit, as a built-in is
-  written. A behavior can be a chain of built-in behaviors. `Register` runs in
-  `init`. Two registrations of one name stop the process at its start, with an
-  error that names the two packages.
+  written. A behavior can require a behavior of a different extension
+  ([A behavior that a behavior requires](extension-kit.md#a-behavior-that-a-behavior-requires)).
+  The chain of a built-in waits on its typed `Require` and `Call`
+  ([The public packages](#the-public-packages)). `Register` runs in `init`. Two
+  registrations of one name stop the process at its start, with an error that
+  names the two packages.
 - The privileges of each method, as a built-in declares them. A missing
   declaration fails validation.
 - The tests, with `extensiontest.Check(t, …)` and `extensiontest.Problems(…)`
