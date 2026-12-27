@@ -1131,20 +1131,19 @@ author with only the binary learns the types. `TestSpecHasEveryHostService`
 reads each field and each method of `host.Host` with its type, and fails when no
 term has it.
 
-A read of a fact of the host goes through gohai. It uses a collector with
-`h.Sources()`, such as `services.NewWith(h.Sources())`. The runner of gohai
-marks the context of each command that it runs (`host.FromGohai`). The `gohai`
-test check fails a read whose command does not have the mark.
+A read of a fact of the host goes through gohai. It calls `Collect` of the key
+of a collector with `h.Sources()`, such as
+`services.Key.Collect(ctx, h.Sources(), nil)`. It gives the fact typed, a
+`*services.Info`, so a provider has no type assertion. The runner of gohai marks
+the context of each command that it runs (`host.FromGohai`). The `gohai` test
+check fails a read whose command does not have the mark.
 
 Two reads say `.NotAFact`. One is the updates of the package index, which are
 what the repositories have. The other is the definition that netplan has of an
 interface, which is the configuration of netplan. A write runs its programs with
 `h.Exec`.
 
-A fact that gohai does not read is a change to gohai first. A provider takes the
-result of a collector with `host.Collected[T](got, err, what)`. It returns an
-error, not a panic, when the collector fails or returns a result of a different
-type.
+A fact that gohai does not read is a change to gohai first.
 
 `behavior spec get` lists gohai's collectors, under "gohai collectors". It takes
 them from the `items` of `list --json` of gohai's collector command, which osapi
@@ -1152,10 +1151,10 @@ mounts as `osapi agent collector`. Then it adds each gohai extension of the
 binary, from `get --json` of `osapi agent extension`. The SDK of gohai does not
 hold the description of its collectors (gohai v1.22.0).
 
-Each entry says what the collector returns, and how a provider builds it, such
-as `dns.NewWith(h.Sources())`. It also gives the files and commands that the
-collector reads on debian and rhel. The collectors of gohai also read macOS. The
-section leaves those reads out, because the agent runs only on Linux.
+Each entry says what the collector returns, and how a provider reads it, such as
+`dns.Key.Collect(ctx, h.Sources(), nil)`. It also gives the files and commands
+that the collector reads on debian and rhel. The collectors of gohai also read
+macOS. The section leaves those reads out, because the agent runs only on Linux.
 
 An example gives the files and the commands with `Exists` and `Prints`. On an
 empty host, gohai records the reads. Thus a collector also reads under those

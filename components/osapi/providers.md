@@ -190,13 +190,13 @@ shares did (osapi-io/osapi#960).
 **A behavior's provider reads the facts from its host, as `h.Facts`.** It
 returns the typed `*types.Facts` of `pkg/sdk/types`, never a map decoded from
 JSON. An extension gets the same type through the kit
-([The extension kit](extension-kit.md)). This is the only path for the facts to
-a provider. `buildRegistry` in `internal/agent/setup.go` sets `h.Facts` when it
-makes the host of the behaviors. The registry is made before the agent. Thus
-`h.Facts` reads the agent at each call, and returns the facts that the agent
-collected last. Before the agent collects the facts, `h.Facts` returns nil. A
-provider does not embed a facts holder, and the registry does not inject facts.
-The fake host of `behaviortest` gives no facts, as
+([The extension kit](extension-kit.md)), as a copy. This is the only path for
+the facts to a provider. `buildRegistry` in `internal/agent/setup.go` sets
+`h.Facts` when it makes the host of the behaviors. The registry is made before
+the agent. Thus `h.Facts` reads the agent at each call, and returns the facts
+that the agent collected last. Before the agent collects the facts, `h.Facts`
+returns nil. A provider does not embed a facts holder, and the registry does not
+inject facts. The fake host of `behaviortest` gives no facts, as
 [the host a provider gets](behaviors.md#the-host-a-provider-gets) tells
 (osapi-io/osapi#1138).
 
@@ -263,9 +263,9 @@ of each field. It reads the type of the fact that `gohai.Extensions` gives, as
 
 A key gives the value with its Go type. `facts.Typed` reads the field of a
 built-in key from `types.Facts`: an `int` for `cpu.count`, and a list of
-`types.NetworkInterface` for `interfaces`. It decodes the fact of an extension
-from `facts` into the type of the fact, as `From` of the extension does. `.Fact`
-of a template gives this value. Thus `eq (.Fact "cpu.count") 4` is true, and
+`types.NetworkInterface` for `interfaces`. `Decode` of an extension decodes its
+fact from `facts` into the type of the fact, as its `From` does. `.Fact` of a
+template gives this value. Thus `eq (.Fact "cpu.count") 4` is true, and
 `{{ range .Fact "interfaces" }}{{ .Name }}{{ end }}` reads each interface.
 
 A template reads a field by its Go name, such as `.IPv4`. A listing shows the

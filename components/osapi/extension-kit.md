@@ -85,8 +85,10 @@ type Host struct {
 of gohai on the host, as the agent reads its facts. `Facts` are the facts that
 the agent collected last, typed, as `*types.Facts` of `pkg/sdk/types`, or nil
 before it collects them. Thus an extension reads them as a built-in provider
-does. `Settings[T](h)` reads the settings that `Config` declares, and the config
-of osapi sets them under `behaviors.<name>`.
+does. Each call gives a new deep copy. The agent and the other methods read the
+facts at the same time. Thus a provider that changes the facts changes only its
+copy, and does not race with them. `Settings[T](h)` reads the settings that
+`Config` declares, and the config of osapi sets them under `behaviors.<name>`.
 
 A test of a provider gives the builder a `Host` with a filesystem in memory and
 the mock of `Exec` in `pkg/sdk/extension/behavior/mocks`.
