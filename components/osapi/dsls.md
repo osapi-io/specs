@@ -14,21 +14,21 @@ the docs page `development/dsl/new-dsl.md` points to the skill, and
 
 ## The parts
 
-| Part         | Where it is                                    | What it holds                                                    |
-| ------------ | ---------------------------------------------- | ---------------------------------------------------------------- |
-| Spec         | `guide.Spec` in `internal/guide`               | a term for each exported part of the DSL: what it does, when     |
-| Not built    | `guide.NotYet` in `internal/guide`             | the last section of each spec: what is not built, and to stop    |
-| Checks       | `guide.Checks` in `internal/guide`             | each rule of validate, what it requires, and its fix             |
-| Registry     | `dsl.Register` in `internal/dsl`               | each DSL with its command, skill, page, permissions, operations  |
-| Commands     | `dsl.Commands()`                               | the commands that each DSL has, listed below                     |
-| Typed values | named types and constants in the DSL package   | each value from a fixed set, with a validate rule                |
-| Tag keys     | `command.KnownTags`, `command.TagKeys`         | the struct tag keys that the three DSLs read                     |
-| Secrets      | `secret.Value` in `internal/secret`            | the type of an input that holds a secret, with the rule `secret` |
-| Permissions  | `Permissions` of each registered DSL           | the permission of each method that the API serves                |
-| Generation   | `genfile.Writer` in `internal/cli/command/gen` | the files of a run, written only when the whole run succeeds     |
-| Checks of CI | `go-generate-check`, `*-scaffold-check`        | generated files that match, and a scaffold that passes its test  |
-| Docs page    | `dslPages` in `cmd/commands.go`                | the page under `development/dsl/` that the spec writes           |
-| Skill        | `internal/skills/resources/dev-skills/`        | judgment only; it sends an agent to `spec get` and `validate`    |
+| Part         | Where it is                                            | What it holds                                                    |
+| ------------ | ------------------------------------------------------ | ---------------------------------------------------------------- |
+| Spec         | `guide.Spec` in `internal/guide`                       | a term for each exported part of the DSL: what it does, when     |
+| Not built    | `guide.NotYet` in `internal/guide`                     | the last section of each spec: what is not built, and to stop    |
+| Checks       | `guide.Checks` in `internal/guide`                     | each rule of validate, what it requires, and its fix             |
+| Registry     | `dsl.Register` in `internal/dsl`                       | each DSL with its command, skill, page, permissions, operations  |
+| Commands     | `dsl.Commands()`                                       | the commands that each DSL has, listed below                     |
+| Typed values | named types and constants in the DSL package           | each value from a fixed set, with a validate rule                |
+| Tag keys     | `command.KnownTags`, `command.TagKeys`                 | the struct tag keys that the three DSLs read                     |
+| Secrets      | `secret.Value` in `internal/secret`                    | the type of an input that holds a secret, with the rule `secret` |
+| Permissions  | `Permissions` of each registered DSL                   | the permission of each method that the API serves                |
+| Generation   | `filegen.Writer` in `internal/cli/command/gen/filegen` | the files of a run, written only when the whole run succeeds     |
+| Checks of CI | `go-generate-check`, `*-scaffold-check`                | generated files that match, and a scaffold that passes its test  |
+| Docs page    | `dslPages` in `cmd/commands.go`                        | the page under `development/dsl/` that the spec writes           |
+| Skill        | `internal/skills/resources/dev-skills/`                | judgment only; it sends an agent to `spec get` and `validate`    |
 
 ## The shared commands
 
@@ -160,7 +160,28 @@ the behaviors come before those of the endpoint groups.
 
 ## Generation
 
-`genfile.Writer` records each change, and `Flush` makes the changes at the end
+Each generator of Go code has one layout. `<domain>/gen/` is the generator
+program, the package main that `go generate` runs, such as
+`internal/controller/endpoint/gen`. Its library parts are
+`<domain>/gen/<what>gen`, named for what each writes, such as `routegen`,
+`commandgen`, `behaviorgen` and `filegen`. The generated output of a definition
+is in a `gen/` directory beside it, and each file starts with the `DO NOT EDIT`
+header. `internal/behavior/gen/group` is a second program, because it reads the
+endpoint group that the gen package of the first program registers. A part that
+writes no file is named for what it holds, such as `layout` and `sdkmodel`.
+Generated output is outside a `gen/` directory in three cases. A generated part
+of a public package is a `*.gen.go` file in that package, because a user imports
+its path. These are the services and the types of `pkg/sdk/client`, the
+permissions and the `Doc` methods of `pkg/sdk/types` (`permissions.gen.go` and
+`types.gen.go`), and the catalog of `pkg/sdk/extension`. The examples of
+`examples/sdk/client` are programs that a user runs from their own path. A mock
+is a `*.gen.go` file in the `mocks` package beside its interface. The layout is
+for Go code. A generated file of the docs site is in the tree of the site.
+`internal/cli/gen` writes `docs/src/palette.gen.ts` and
+`docs/src/css/palette.gen.css`. osapi CONTRIBUTING, Generated code, states the
+same layout.
+
+`filegen.Writer` records each change, and `Flush` makes the changes at the end
 of a run that succeeds. Thus a generator that fails or panics part way changes
 nothing on disk. Before this, a generator that panicked left a `gen/` directory
 empty. A commit then removed its files (osapi-io/osapi#1070). The `Lit` of

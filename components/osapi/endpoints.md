@@ -733,20 +733,23 @@ Each step is one pull request, with its own specs change.
 
 3. The commands. The endpoint command runtime makes the behavior commands, with
    the result table as a renderer, and the rest of `internal/behavior/command`
-   goes. Built: the endpoint generator's command writer is
-   `internal/controller/endpoint/gen/commandgen`, beside `routegen`, with their
-   shared helpers in `gen/genutil`. The behavior generator writes each group's
-   `gen/cli.go` with it. The endpoint DSL gained an example's doc,
-   `CommandNotes` and the command path of a prefix. The endpoint command runtime
-   gives a renderer the trace ID of its call.
+   goes. Built: the command writer is `internal/cli/command/gen/commandgen`. The
+   route writer is `internal/controller/endpoint/gen/routegen`. The two read the
+   fields of an input with `jsontag.Fields`. The behavior generator writes the
+   `gen/cli.go` of each behavior with the command writer. The route writer and
+   the behavior generator, `behaviorgen`, lay out a jen group with
+   `internal/controller/endpoint/gen/layout`. The endpoint DSL gained an
+   example's doc, `CommandNotes` and the command path of a prefix. The endpoint
+   command runtime gives a renderer the trace ID of its call.
 
-   The two generators also share their file writer, `gen/genfile`. It cleans,
-   writes, groups imports, formats and writes the registry of blank imports.
-   They also share their spec writer, `gen/specgen`, with one encoding and one
-   reference to the shared `ErrorResponse`. A `genfile.Writer` changes nothing
-   on disk until the run calls `Flush` at its end. Thus a run that fails or
-   panics part way leaves the files of the last run. Before, a panic in jennifer
-   left a `gen/` directory empty, and a commit removed its files (osapi#1070).
+   The two generators also share their file writer,
+   `internal/cli/command/gen/filegen`. It cleans, writes, groups imports,
+   formats and writes the registry of blank imports. They also share their spec
+   writer, `gen/specgen`, with one encoding and one reference to the shared
+   `ErrorResponse`. A `filegen.Writer` changes nothing on disk until the run
+   calls `Flush` at its end. Thus a run that fails or panics part way leaves the
+   files of the last run. Before, a panic in jennifer left a `gen/` directory
+   empty, and a commit removed its files (osapi#1070).
 
 After step 3, a node domain that moves to a behavior (osapi#731, osapi#838) is
 an endpoint group too.
