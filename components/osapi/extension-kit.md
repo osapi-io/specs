@@ -53,9 +53,11 @@ an internal name in the kit, before a review sees it.
 
 `pkg/sdk/extension/runtime/` is what the generated code calls. The generated
 code of each built-in and of each extension calls it, so one path serves the
-two. An author does not call it. Each package re-exports the internal package
-whose name it has, and the generated code keeps the names that it calls, such as
-`server.Serve` and `dispatch.Run`:
+two. An author does not call it. Each package of the table re-exports the
+internal package whose name it has. The generated code keeps the names that it
+calls, such as `server.Serve` and `dispatch.Run`. `runtime/extensiongen` is not
+a re-export: it is the main of the program of the generators
+([The generators of an extension](#the-generators-of-an-extension)).
 
 | Package       | Re-exports                                                                                                                           | The generated code that calls it                        |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
@@ -138,7 +140,16 @@ acme/
 ```
 
 Before the first run, the gen packages do not exist. `go mod tidy -e` writes the
-requirements of the module anyway.
+requirements of the module anyway. A test of a part can import the gen package
+of the part, such as a test of its routes. The builder of xbuild runs
+`go mod tidy`, which loads the tests of each linked package. Thus the command
+runs it with `-e`.
+
+The pass of the parts writes the parts that the packages of the module register:
+each behavior, endpoint group and reconciler. The command refuses a module that
+registers no part. A module with only a reconciler has no generated code, and
+the parts of other modules can have none too. Then the command gives the parts
+and the step of `osapi xbuild`, and runs no second pass.
 
 `just extension-generate-check` of osapi runs on the module
 `internal/cli/commands/extensioncmd/testdata/acme`. It generates the module, and
