@@ -428,11 +428,11 @@ for this reason.
 
 `schedule` calls the provider of `service`. Thus it names the steps and the
 calls of `service` that it uses, with `UsesSteps` and `UsesCalls`
-([least privilege](least-privilege.md)). These are the `write` and `remove`
-steps of the units, `daemon-reload`, `disable --now` and the actions. It has no
-steps of its own. The broker accepts a request only from a behavior of the
-enabled list. Thus an admin enables `schedule`, and an enabled `service` does
-not give it.
+([Enabled behaviors](privileges.md#enabled-behaviors)). These are the `write`
+and `remove` steps of the units, `daemon-reload`, `disable --now` and the
+actions. It has no steps of its own. The broker accepts a request only from a
+behavior of the enabled list. Thus an admin enables `schedule`, and an enabled
+`service` does not give it.
 
 `list` and `get` read the records of `managedfile` that have
 `behavior: schedule`: the name, the object, the calendar and the user. Thus they
@@ -616,8 +616,8 @@ root and no `ping` program. The group of the agent must be in
 its reply for two seconds. The fake host gives a socket where a loopback address
 answers at once and each other address answers none, and its clock does not
 move. Thus the examples show round trips of 0.00ms. A host that does not answer
-is 100% loss, not an error. [Least privilege](least-privilege.md) tells why the
-ping does not use the broker.
+is 100% loss, not an error. [Capabilities](privileges.md#capabilities) tells why
+the ping does not use the broker.
 
 ## Users, groups and SSH keys
 
@@ -628,11 +628,11 @@ changes groups on each Linux family. Its permissions are `group:read` and
 custom role that named `user:write` for groups must name `group:write`.
 
 The rule `not_root_group` refuses a
-[group that gives root](least-privilege.md#groups-that-give-root), such as
-`sudo`, at the controller. It is on the name of group `create`, `update` and
-`delete`, and on the groups of user `create` and `update`. The steps keep their
-checks. Only the steps refuse a user or a group with the ID 0, or with the ID of
-such a group. Only the host knows which name has an ID.
+[group that gives root](privileges.md#groups-that-give-root), such as `sudo`, at
+the controller. It is on the name of group `create`, `update` and `delete`, and
+on the groups of user `create` and `update`. The steps keep their checks. Only
+the steps refuse a user or a group with the ID 0, or with the ID of such a
+group. Only the host knows which name has an ID.
 
 `user` moved after the group (osapi-io/osapi#992). Its `create` hashes the
 password on the controller, so the job has only the hash
@@ -681,11 +681,10 @@ because a provider runs each command through `h.Exec`.
   the host can read.
 - A container or an image that the host has is not made or pulled again, and
   reports `changed: false`. A pull compares the image ID before and after it.
-- `exec` is an action with `.Always()`. The agent refuses it unless the enabled
-  list of the broker names `command`: `h.CommandEnabled` reads the list at each
-  call. `RunPrivilegedCmdFull` in the `exec` step gives `exec` the standard
-  output, the standard error and the exit code. An exit code that is not 0 is a
-  result, not a failure.
+- `exec` is an action with `.Always()`. It needs the opt-in of command exec
+  ([Docker exec](#docker-exec)). `RunPrivilegedCmdFull` in the `exec` step gives
+  `exec` the standard output, the standard error and the exit code. An exit code
+  that is not 0 is a result, not a failure.
 - `exec` has `.PermitAs(types.VerbExec)`, so its permission is `docker:exec`,
   which only the admin role gets. `start` and `stop` keep `docker:execute`, and
   the `pull` of image has `image:execute`. The operator role gets both
@@ -804,17 +803,234 @@ permission is `command:execute`, for the admin role only. `shell` has
 `command:shell`, and only the admin role gets it. `AreaCommand` keeps the blocks
 under Command in the UI.
 
-The caller names the program, so `Runs(behavior.AnyProgram)` declares each
-program. Each method sends the privileged step `run` to the broker with
-`host.Escalate`. Thus a command runs as root, never as the user of the agent
-([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
-The step runs the program with `h.Exec.RunCmdFull`, in a directory and with a
-timeout. It returns the output, the error output and the exit code apart.
-`Exits` gives the exit code of a command on the fake host. When the enabled list
-does not name `command`, `host.Host.CommandEnabled` is false. Then the provider
-refuses each command. docker `exec` does the same, with the same
-`host.ErrCommandDisabled`. `/bin/sh -c` reads a command that starts with `-` as
-an option. Thus the command field of each method has `startsnotwith=-`.
+**Off by default.** The agent refuses each command exec and command shell job
+unless the enabled list of the broker names `command`.
+[Docker exec](#docker-exec) has the same opt-in. The agent makes the check, so a
+forged NATS message is refused too, not only an API call. When the list names
+it, a command runs as root, and each operation is a root shell for a job sender.
+
+Docker exec is the `exec` action of the `docker` behavior (osapi-io/osapi#994),
+with the permission that [Containers](#containers) tells. It runs `docker exec`
+through a privileged step that builds the arguments from its typed input, marked
+`RootEquivalent()`.
+
+A missing typed operation becomes its own behavior. It is validated and safe to
+run twice, so it is a better answer than command exec.
+
+### Command exec through the broker
+
+A command that a caller names runs as root, in the privileged step `run` of the
+`command` behavior. It runs only on a host where the admin enabled `command`.
+The enabled list is the one opt-in. The config has no key for it.
+
+A command never runs as `osapi`. The agent reads its key and its NATS
+credentials as `osapi`, so a command as `osapi` can act as the agent. That needs
+the same opt-in as root.
+
+A command gets to a host in these steps:
+
+1. The admin enables the behavior on the host, as root, with
+   `sudo osapi agent privileged enable --name command`.
+   `osapi install --agent --privileged command` does the same at the install.
+2. A caller with `command:execute` runs `osapi client node command exec`. A
+   caller with `command:shell` runs `osapi client node command shell`. The two
+   permissions do not change, and only the `admin` role has them.
+3. The agent reads the enabled list through `host.Host.CommandEnabled`. When the
+   list does not name `command`, the agent refuses the job with
+   `host.ErrCommandDisabled`, and the error names the command of step 1.
+4. The method sends the step `run` to the broker with `host.Escalate`. `exec`
+   sends the program and its arguments. `shell` sends `/bin/sh`, `-c` and the
+   command line.
+5. The broker checks the peer, the enabled list and the input again. Then it
+   runs the step as root, in a transient unit. The step runs the program with
+   `RunCmdFull`, in the directory and with the timeout of the input.
+
+The answer has the standard output, the standard error, the exit code and the
+duration. A program that exits with a code other than 0 is a result, not an
+error. The broker refuses the step on a host where `command` is not enabled,
+also when a taken-over agent sends it.
+
+The agent reads the enabled list at each call, not at its start. `enable`
+restarts the agent only when the groups change, and `command` adds no group.
+Thus an enable has an effect at the next job.
+
+`Exits` gives the exit code of a command on the fake host. `/bin/sh -c` reads a
+command that starts with `-` as an option. Thus the command field of each method
+has `startsnotwith=-`.
+
+#### The step
+
+| Field     | Check                                                 | The record has             |
+| --------- | ----------------------------------------------------- | -------------------------- |
+| `program` | `Arg`: a name or a path, with no space, not `-` first | the value                  |
+| `args`    | `Data`, which checks each argument                    | the length and the SHA-256 |
+| `cwd`     | `Arg`: an absolute path, or empty                     | the value                  |
+| `timeout` | `Arg`: 0 to 300 seconds                               | the value                  |
+
+`args` is data, as the command of docker exec is. An argument can be any text,
+also a secret, and the API request of command exec has no standard input. Thus
+these records have only the length and the SHA-256 of the arguments:
+
+- the journal entry of the broker
+- the chain record
+- the audit entry of the API request
+- the answer of `job get` and `job list`
+
+The command line of `shell` is data too. The program of `exec` is a name, and
+each record has it. Thus no record keeps the whole command, only its hash. A
+person who must prove which command ran compares its SHA-256 with the hash in a
+record.
+
+The fields `args` of `exec` and `command` of `shell` have the tag
+`audit:"digest"`, which `command.KnownTags` has. The summary of an audit entry
+finds the tagged fields by the method and the route of the request, from
+`behavior.DigestFields()`. It replaces the value of each with its length and
+SHA-256. It does not find them by the name, because `command` of `exec` is the
+program, which the summary keeps.
+
+The job endpoint does the same for the operation of a job in its answer, because
+`job:read` is in the `read` role. It finds the fields by the operation of the
+job. The job in NATS has the arguments, because the agent runs them. A tagged
+field is never an attribute of a span: the tag rule refuses one. Thus the span
+of the method has no command line of `shell`.
+
+The input of a step has at most 64 KiB of JSON (`MaxStepInput`), and `Data`
+checks each argument, not their sum. `json.Marshal` writes each `<`, `>` and `&`
+as 6 bytes. Thus each field of the input has a limit on its JSON, as
+`json.Marshal` writes it, with the rule `jsonmax=N`. The API refuses a larger
+request with 400, before it reaches the broker:
+
+| Field                                     | Its JSON at most |
+| ----------------------------------------- | ---------------- |
+| `args` of `exec`, `command` of `shell`    | 55 KiB           |
+| `command` of `exec`, `cwd` of each method | 4 KiB            |
+
+The sum stays under 64 KiB, with the names of the fields and the timeout. Thus a
+script of 70 KiB that `shell` runs gets a 400.
+`features/command/command-execution.md` and the description of each field give
+the limits.
+
+The step is `RootEquivalent()`, with `Runs(behavior.AnyProgram)`. Its unit has
+these settings:
+
+- each capability in its bounding set.
+- `ProtectSystem`, `ProtectHome`, `ProtectKernelTunables`,
+  `ProtectKernelModules`, `ProtectClock`, `PrivateDevices` and `NoNewPrivileges`
+  relaxed. These are each setting that a behavior can relax.
+- `PrivateTmp=yes`, `ProtectControlGroups=yes` and the four address families of
+  `RestrictAddressFamilies=`, which no behavior can relax. The DSL gets no new
+  `Relax` for them until a command needs one, with its reason.
+- `RuntimeMaxSec=` of 310 seconds. The input permits 300 seconds, so the timeout
+  of the command stops it first.
+
+Thus a command sees its own `/tmp`, not the `/tmp` of the host. It cannot write
+a cgroup, and it cannot open a packet socket, so `tcpdump` fails. Its directory
+is `/` when `cwd` is empty. Its environment is `HOME=/tmp` and the `PATH` that
+systemd gives a service, not the environment of the agent. When the command
+exits, systemd stops its unit, and ends each process that the command started,
+also a process in the background. To keep a process, start it in a unit of its
+own, such as with `systemd-run`.
+
+The broker keeps 1 MiB of the standard output of the unit, and the step writes
+its result there as JSON. The JSON of 1 MiB of output is more than 1 MiB. Then
+the broker stops the unit, and the step fails. Thus the step keeps each stream
+short enough that its JSON fits. It adds the line
+`[N more bytes of output not kept]`, as `internal/exec` does. The count has each
+byte that the command wrote and the answer does not keep. The step of docker
+exec uses the same `privileged.Fit` (osapi-io/osapi#2242). The JSON of the two
+streams stays under `privileged.MaxOutput`, less 4 KiB for the other fields.
+Each stream gets half, and the room that the other stream does not use.
+
+#### Docker exec
+
+The agent refuses docker exec, and a docker create with a command or a bind
+mount, unless the enabled list names `command`. It reads the list as for command
+exec. Thus one opt-in permits each command that a caller names. An admin who
+enables `docker` to start and stop containers does not also permit a root shell.
+The refusal is `host.ErrCommandDisabled`, as for command exec.
+
+The command of docker exec and of docker create has the tag `audit:"digest"`
+too. The audit entry of the request keeps only the length and the SHA-256 of its
+JSON, as the journal of the broker does. The answers of `job get` and `job list`
+do the same.
+
+#### The records of a command
+
+| Record                          | Where          | What it has                                                                                                                                                   |
+| ------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the audit entry                 | the controller | the user, `PostNodeCommandExec` or `PostNodeCommandShell`, the target, the request with the length and the SHA-256 of the arguments, the job ID and the chain |
+| the answer of `job get`         | the controller | the operation of the job, with the length and the SHA-256 of the arguments                                                                                    |
+| the root step in the chain      | the job        | the step `run` of `command`, with the program and the directory, the result and the duration                                                                  |
+| the journal entry of the broker | the host       | `OSAPI_BEHAVIOR=command`, the step, the input with the length and the SHA-256 of `args`, the result, the unit, the job ID, the user and the trace             |
+| the journal entry of an enable  | the host       | the identifier `osapi-privileged`, the behaviors that `enable` or `disable` adds or removes, the result and `SUDO_USER`                                       |
+| the audit entry of an enable    | the host       | `agent.privileged.enable` or `agent.privileged.disable`, from `audit.RecordLocal`, with the behaviors and the result                                          |
+
+A job that the agent refuses has its audit entry and no root step. A request
+that the broker refuses is a failed root step, with its journal entry.
+
+The enable of `command` is the only opt-in of a root command. Thus
+`osapi agent privileged enable` and `disable` write an audit entry and a journal
+entry, and make a root span
+([Enabled behaviors](privileges.md#enabled-behaviors)). The host has no
+connection to the audit log of the controller (osapi-io/osapi#1552), so the
+journal entry is the record that the host keeps. The span has the behaviors that
+the command adds or removes, and no secret. Each command starts the tracer
+through a `Tracer` in its `Deps`, as `agent start` does with
+`agentcmd.Deps.Tracer`. A tracer that does not start is a warning.
+
+The spans are those of each step: `behavior.command.exec` or
+`behavior.command.shell`, then `privileged.step`, `privileged.serve` and
+`privileged.unit`
+([The spans of the broker](root-broker.md#the-spans-of-the-broker)). No span has
+an argument.
+
+Rows of the test of the audit middleware, in `internal/controller/api`, check
+the records of the controller. They send `exec` and `shell` through their
+routes, with a marker in the arguments, and fail when the audit entry has the
+marker. A row of the test of `job list` keeps only the digest. The integration
+test of command exec reads the journal entry of its job with
+`journalctl OSAPI_JOB_ID=<job>`, and fails on the marker too. It also disables
+`command`, and checks the refusal.
+
+#### What a user learns without the source
+
+- `osapi dsl behavior privileges get --name command` prints the step, its unit
+  and `root_equivalent: true`. The reference page of the behavior says that it
+  is root equivalent.
+
+- The docs page `features/command/command-execution.md` tells the opt-in with
+  `privileged enable`, in place of the config key. It also tells what a command
+  cannot see in its unit.
+
+- The config reference has no `agent.command.enabled`, because the binary writes
+  it.
+
+- The `osapi-operations` skill names `privileged enable --name command` in
+  `references/join.md`, and the `osapi` skill names the refusal and its fix in
+  `references/errors.md`.
+
+- These four commands give the length and the SHA-256 in place of the arguments
+  of `exec` and `shell`:
+
+  - `osapi client job get` and `job list`
+  - `osapi client audit get` and `audit list`
+
+  `command-execution.md` tells it. The description of each of the four commands
+  says it, so their reference pages, which the binary writes, say it too. The
+  `osapi` skill says it in `references/endpoints.md`, where it names `job get`.
+
+#### The tests
+
+CI and the lab install the agent with each behavior enabled. Thus the write
+tests run command exec and command shell as root in each run.
+`osapi agent start` ignores a key that osapi does not know, such as an old
+`agent.command.enabled`. `osapi config validate` refuses it
+(osapi-io/osapi#2243).
+
+A test of the runner refuses a job on a host whose list does not name `command`,
+and the error names the enable command. A test of the step runs in `/` by
+default. For 2 MiB of output, it gives a result with the line of the bytes not
+kept. A test of the agent host reads the list at each call.
 
 ## What this page does not cover
 

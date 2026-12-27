@@ -796,6 +796,15 @@ controller does not connect to a host. Its `config` has the keys of `config` and
 of `tracing` of the file
 ([The config in the cluster file](#the-config-in-the-cluster-file)).
 
+Thus each host that the cluster manages has one root-equivalent behavior
+enabled, also when the file gives it no `privileged` list. `install` writes the
+units, the configs and the binaries of the services that root starts. It also
+loads the SELinux module and the AppArmor profile
+([The trust](install.md#the-trust)). The Cluster reconciler needs it to upgrade
+and fix a host through its agent. The `privileged` list of a host names what its
+agent can do as root beyond that
+([Enabled behaviors](privileges.md#enabled-behaviors)).
+
 The computer of the person often has a different OS or CPU from the host. Thus
 `binaries` of the file maps `linux/amd64` or `linux/arm64` to a path. The
 command takes the binary from the map, when the file has one. Else it downloads
@@ -1051,7 +1060,7 @@ has SSH to the two hosts, so it carries between them what each one needs:
    `sudo osapi install --nats --nats-url tls://192.0.2.10:4222`. NATS makes its
    keys, its credentials and its certificate at its first start.
 2. It reads `nats.crt` and
-   [the files that the controller takes](least-privilege.md#what-the-controller-takes-from-nats)
+   [the files that the controller takes](transport.md#what-the-controller-takes-from-nats)
    there. With no `nats-auth`, such as with static users, it stops. A
    certificate of the operator needs no copy
    ([The config in the cluster file](#the-config-in-the-cluster-file)).
@@ -1259,7 +1268,7 @@ The drop-in of NATS is in `osapi-nats.service.d`, and loads `nats.crt` and
 `nats.key`. The drop-in of the controller also loads those of NATS when NATS is
 on its host. For each unit, systemd gives the user of the unit a copy of each
 file in `/run/credentials/<unit>/`
-([The order of the install](least-privilege.md#the-order-of-the-install)).
+([The units of NATS and the controller](install.md#the-units-of-nats-and-the-controller)).
 `apply` writes a drop-in only when its content differs, and then runs
 `systemctl daemon-reload`.
 

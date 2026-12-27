@@ -248,9 +248,9 @@ a service of type `notify` whose command is
 instance `osapi-rescue@<job>.service` with
 `systemctl start osapi-rescue@<job>.service`, and a confirm stops it with
 `systemctl stop`. The template is owned by root, and the unit names the command
-that root runs. The agent is not root ([Least privilege](least-privilege.md)),
-so the `netconfig` behavior declares the three `systemctl` lines as calls, and
-the root broker runs them:
+that root runs. The agent is not root ([Privileges](privileges.md)), so the
+`netconfig` behavior declares the three `systemctl` lines as calls, and the root
+broker runs them:
 
 - `systemctl start osapi-rescue@<job>.service`, named `rescue-start`
 - `systemctl stop osapi-rescue@<job>.service`, named `rescue-stop`
@@ -537,5 +537,5 @@ rollback and `osapi agent rescue` have the entries and the spans of
   [The network config of a host](network-config.md) has the design of the rescue
   with NetworkManager.
 - The other declared calls of an agent that is not root.
-  [Least privilege](least-privilege.md) has them. This page has the three calls
-  of the rescue and check units.
+  [Privileges](privileges.md#declared-calls) has them. This page has the three
+  calls of the rescue and check units.

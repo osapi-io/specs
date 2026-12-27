@@ -7,16 +7,16 @@ polkit can do for the agent. Then no root process of osapi runs for them. The
 second part is research. Its result is that the broker stays for each operation.
 [The decision](#the-decision) tells why.
 
-[Least privilege](least-privilege.md) describes the broker, the declared calls
-and the privileged steps, and how the broker starts a unit. This page has the
-findings about D-Bus and polkit.
+[The root broker](root-broker.md) describes the broker and how it starts a unit.
+[Privileges](privileges.md) describes the declared calls and the privileged
+steps. This page has the findings about D-Bus and polkit.
 
 ## The broker talks to systemd over D-Bus
 
 The broker starts, waits for and stops its units over the D-Bus API of systemd,
 not with `systemd-run` and `systemctl`.
-[The unit over D-Bus](least-privilege.md#the-unit-over-d-bus) tells how, and how
-the broker handles a cancel and a unit that systemd does not have
+[The unit over D-Bus](root-broker.md#the-unit-over-d-bus) tells how, and how the
+broker handles a cancel and a unit that systemd does not have
 (osapi-io/osapi#1962, osapi-io/osapi#1971).
 
 The broker uses `github.com/godbus/dbus/v5` on the private socket of systemd,

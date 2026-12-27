@@ -30,7 +30,7 @@ behavior declares, and the admin enabled that behavior. Thus a provider does not
 get root only because it asks for root.
 
 A privileged step runs as root in the broker, so its commands run directly.
-[Least privilege](least-privilege.md) has the broker.
+[The root broker](root-broker.md) tells how it runs a call or a step.
 
 ## Ten minutes is a ceiling, not a fallback
 

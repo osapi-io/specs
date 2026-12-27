@@ -116,7 +116,7 @@ A config with no `controller.secrets.vaults` has one vault, `default`, of type
 Thus `secret://default/<key>` works on a new install with no config
 (osapi-io/osapi#1308). The key is in the state directory of the controller,
 because `ProtectSystem=strict` keeps `/etc/osapi` read-only for its unit
-([A user for each component](least-privilege.md#a-user-for-each-component)).
+([A user for each component](install.md#a-user-for-each-component)).
 
 Each item of `controller.secrets.vaults` is a `vault.Spec`:
 

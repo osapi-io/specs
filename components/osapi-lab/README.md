@@ -830,8 +830,8 @@ firewall and Tailscale.
 ## Each component as its own user
 
 The lab installs each component as the docs of osapi say
-([Least privilege](../osapi/least-privilege.md#a-user-for-each-component)). Each
-component has its own system user, with only its own files. `osapi install`
+([A user for each component](../osapi/install.md#a-user-for-each-component)).
+Each component has its own system user, with only its own files. `osapi install`
 makes the users, the units, the configs and the keys, and `osapi cluster apply`
 runs it on each VM.
 
@@ -876,7 +876,7 @@ token of one use. The cluster file enables each behavior that
 - the state directory and the key directory
 - the agent's unit (`User=osapi`, `NoNewPrivileges=yes`, an empty bounding set)
 - the socket and the service of the root broker
-  ([The root broker](../osapi/least-privilege.md#the-root-broker))
+  ([The root broker](../osapi/root-broker.md))
 - the enabled list and the units of the rescue of a pending change
   (osapi-io/osapi#1707)
 
@@ -947,7 +947,7 @@ VM gets its state back after each one.
 `just int` also sets `OSAPI_INTEGRATION_HOST_SHELL` to the `ssh` command of the
 VM, as `just ssh` uses it. Through it, the report of verify reads the records of
 the policy of the agent on the VM as root.
-[Verify one behavior on a host](../osapi/least-privilege.md#verify-one-behavior-on-a-host)
+[Verify one behavior on a host](../osapi/privileges.md#verify-one-behavior-on-a-host)
 has the report. Without it, the report says that it could not read them.
 
 The suite prepares the VM through osapi, the same as it prepares the CI runner:

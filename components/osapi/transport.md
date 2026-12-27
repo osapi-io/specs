@@ -136,6 +136,43 @@ credential for each role. `osapi nats auth password create` makes a credential
 for each role on a server with static users ([agent join](agent-join.md),
 osapi-io/osapi#1420).
 
+### What the controller takes from NATS
+
+The NATS server and the controller run as two users
+([A user for each component](install.md#a-user-for-each-component)). One
+agreement crosses the two users, and the install makes it. Neither component
+reads the private directory of the other.
+
+The credentials. In operator mode, NATS makes the operator, the account and the
+credentials of each role in `nats-auth` at its first start.
+
+The controller cannot read that directory. Thus `osapi install`, as root, copies
+the files that the controller uses into `/var/lib/osapi/controller/nats-auth`,
+with the owner `osapi-controller`, the group `osapi-admin` and mode 0640. The
+files are `controller.creds`, `system.creds`, `agent-signing.nk`,
+`join-signing.nk`, `account.pub`, `operator-signing.nk` and `account.jwt`. Its
+config names each copy, and the controller reads `account.pub` beside
+`join-signing.nk`. `operator.nk`, `account.nk` and `setup.creds` stay with NATS.
+When NATS has no `nats-auth`, such as with static users, the install copies
+nothing, and the admin gives the controller its auth in its config.
+
+The certificate. NATS makes, keeps and switches its own certificate
+(osapi-io/osapi#2259). The controller only decides, and signs the record
+([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
+Thus the controller unit has no supplementary group of NATS, and
+`ReadWritePaths=` has only `/var/lib/osapi/controller`. The `tls` directory in
+`nats.server.key_dir` has mode 0711, and the key of NATS has mode 0600,
+`config.NATSKeyMode`.
+
+`nats.crt` has mode 0644, as the certificate of each server has.
+`config.TrustLocal` gives it as the `ca_file` to a client on the same host that
+has no `ca_file` and no `fingerprint`. These clients are the controller and an
+agent with no NATS join string (`nats://` or `tls://`). An agent with an
+[`osapi://` join](agent-join.md#the-join-over-https) also gets this `ca_file`
+(osapi-io/osapi#2184). Mode 0711 lets a client pass through `tls` to `nats.crt`.
+The install still refuses a config of the agent that gets this `ca_file`, or the
+credentials of NATS ([A second run](install.md#a-second-run)).
+
 ## A NATS cluster that an admin runs
 
 This section is the design of osapi-io/osapi#1673. These parts are built:

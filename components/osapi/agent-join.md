@@ -145,7 +145,7 @@ When the list is empty, the string names `nats.server.url`.
 The agent also needs `agent.pki.key_dir`, where it makes its keys before it
 sends them. The default, `/var/lib/osapi/agent/pki`, needs no setting. It is
 under the `StateDirectory=` of the agent
-([Least privilege](least-privilege.md#the-agents-unit)).
+([The agent's unit](install.md#the-agents-unit)).
 
 ## Join tokens
 

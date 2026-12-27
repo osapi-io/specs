@@ -223,7 +223,7 @@ as the `command` of a Docker container has. The summary finds the tagged fields
 by the method and the route of the request, from `behavior.DigestFields()`. It
 does not find them by the name, because the `command` of exec is the program,
 which the summary keeps
-([Command exec through the broker](least-privilege.md#command-exec-through-the-broker)).
+([Command exec through the broker](built-in-behaviors.md#command-exec-through-the-broker)).
 
 **osapi stores a field that is not on the list as it came.**
 
