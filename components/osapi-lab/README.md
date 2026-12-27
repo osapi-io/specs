@@ -1005,6 +1005,14 @@ finds its own failed job by a user name with the stamp of the run
 its interface, which has the stamp of the run, such as `osapi56339000`. Thus the
 cleanup of one run does not delete what a different run uses.
 
+The controller has one key, and each run rotates it. A run waits for the switch
+to the key of its rotation. A rotation of a different run can start one second
+after that switch, and then the run does not see its key again. Thus a scenario
+that rotates the controller's key locks a file while it runs:
+`osapi-integration-controller-key.lock` in the temporary directory. The example
+of `client pki key rotate` locks it too. The runs then rotate the key one at a
+time. The lock is a file on the hub, so it holds only the runs on the hub.
+
 **Ansible, not a justfile of shell.** The first version was bash in the
 justfile. It had a render script for templates, an scp loop for the VMs and a
 sudo check written by hand. It also needed a copy of the repository on the hub,
