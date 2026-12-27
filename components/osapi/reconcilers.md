@@ -339,10 +339,10 @@ it from the cluster file, with no `ssh` block. A person can also write it with
 
 ```yaml
 url: https://ops.example.com
-version: 0.3.0
+version: v0.3.0
 binaries:
   - platform: linux/arm64
-    object: osapi-0.3.0-linux-arm64
+    object: osapi-v0.3.0-linux-arm64
     sha256: 9f2c4e7a1b8d3f6e0c5a9b2d7e4f1a8c3b6d9e2f5a8c1b4d7e0f3a6b9c2d5e8f
 hosts:
   - address: 192.0.2.10
@@ -367,7 +367,7 @@ config:
 - `url` is where a person reaches the controller.
 - `version` is the version of osapi on each host. It is the version that the
   binary of `osapi cluster apply` reports, and that each agent reports. A
-  release has no `v`, such as `0.3.0`. A build of a branch has a Go
+  release has its `v`, such as `v0.3.0`. A build of a branch has a Go
   pseudo-version, such as `v0.3.1-0.20261212000000-0123456789ab`.
 - `binaries` names the binary of each platform in the object store, with its
   SHA-256. A platform with no entry gets no upgrade.
