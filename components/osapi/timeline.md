@@ -209,13 +209,15 @@ than `limit` events. On the last page, `next` is empty.
 
 The sequence is the sequence of the newest audit entry that the page read and
 left out, plus one. When the page has each audit entry that it read, it is the
-sequence of the oldest entry that the read got. The audit read of the next page
-starts below the sequence. Thus a page does not read the newer entries of the
-log again. An export of the audit log pages in the same way
-([An export reads one page](audit.md#an-export-reads-one-page)). The time alone
-cannot start the read. The time of a request entry is the start of the request,
-and the stream keeps the entry at the end of the request. Thus the log is not in
-the order of time.
+sequence of the oldest entry that the read got. When the read got no entry, it
+is the sequence of `after`. The audit read of the next page starts below the
+sequence. Thus a page does not read the newer entries of the log again. An
+export of the audit log pages in the same way
+([An export reads one page](audit.md#an-export-reads-one-page)). The log can get
+an entry between the reads of two pages, with a time older than `after`. As in
+an export, that entry is on no later page. The time alone cannot start the read.
+The time of a request entry is the start of the request, and the stream keeps
+the entry at the end of the request. Thus the log is not in the order of time.
 
 The command reads each page until `next` is empty, as
 `osapi client audit export` does, and prints each page when it reads it. With
@@ -274,13 +276,10 @@ A request with no `kind` and no thing reads the four records:
   actor has no subject of its own. Thus the scan of one page can read the whole
   log, as the audit list does
   ([The list reads the whole log](audit.md#the-list-reads-the-whole-log)). The
-  scans of all the pages read the log one time. When each page read the log from
-  its newest entry, the time of a page grew with its depth. On the lab, the log
-  had about 88,000 entries. The 84 pages of `kind=audit` took 50 s, from 144 ms
-  for the first page to 926 ms for the last. Below the sequence, each page took
-  about 150 ms, and the 84 pages took 8.6 s.
-  `time osapi client timeline list --kind audit --json > /dev/null` measures it
-  again.
+  scans of all the pages read the log one time. On the lab, the log had about
+  88,000 entries. Each page of `kind=audit` took about 150 ms, and the 84 pages
+  took 8.6 s. `time osapi client timeline list --kind audit --json > /dev/null`
+  measures it again.
 
 A read that fails fails the request, with its error. A timeline without one of
 its records looks complete, and it is not.
