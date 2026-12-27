@@ -164,10 +164,20 @@ prints them, and its row of the dashboard shows them.
 One endpoint of the API gives the extensions of the fleet. Each extension has
 its kind, its source and each version that the fleet has. The source is the
 vendor of its name and its module. Each version lists the hosts that have it.
+
 The API also gives a flag on each agent whose set of extensions is different
-from the fleet. The API calculates the versions and the flag. The UI and the CLI
-only show them, so the two show the same data. `osapi client extension list`
-prints the response of the endpoint.
+from the set of the controller. The controller is the reference, because it
+serves the catalog and sends the jobs of an extension. The flag lists each
+difference with the set of the controller:
+
+- an extension that the agent does not have
+- an extension that only the agent has
+- an extension at a different module version
+
+Thus a person also sees a difference that a platform causes, such as an
+extension that registers only on Linux under a controller on macOS. The API
+calculates the versions and the flag. The UI and the CLI only show them, so the
+two show the same data.
 
 The UI shows the extensions in these places:
 
@@ -176,12 +186,37 @@ The UI shows the extensions in these places:
   extension in the catalog.
 - The page of an agent shows the extensions of the host in one table, with a
   kind column. The gohai collectors and the osapi parts are in the same table.
-- The list of agents shows the flag of an agent whose set is different.
+- The list of agents shows the flag of an agent whose set is different from the
+  set of the controller.
 - The row of the controller on the dashboard shows its extensions.
 - The Behaviors page, the Reconcilers page and the page of an extension endpoint
   group show a tag on each part of an extension. The tag has the vendor and the
   `module@version` of the extension, such as
   `acme github.com/acme/osapi-backup@v0.4.0`. A built-in has no tag.
+
+The CLI shows the same API data in the same places. With `--json`, each command
+gives the same items:
+
+| Command                                                | What it shows of the extensions                                                                 |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `osapi client agent get`                               | A `Gohai version` line, and an Extensions table with a DIFFERS column for each difference       |
+| `osapi client agent list`                              | An EXTENSIONS column: the count, and `differs` when the agent has the flag                      |
+| `osapi client health status`                           | The extensions of the controller, on its row                                                    |
+| `osapi client extension list`                          | Each extension: its name, its kind, its source as vendor and module, each version and its hosts |
+| `osapi dsl behavior list`, `osapi dsl reconciler list` | A SOURCE column: `built-in`, or the vendor and the `module@version` of the extension            |
+
+`osapi client agent get` shows the extensions of a host in this form:
+
+```text
+Gohai version:  v1.33.0
+
+Extensions:
+  NAME         KIND       MODULE                        MODULE VERSION  DIFFERS
+  acme.raid    collector  github.com/acme/gohai-raid    v1.2.0
+  acme.backup  behavior   github.com/acme/osapi-backup  v0.4.0          the controller has v0.5.0
+  acme.tape    collector  github.com/acme/gohai-tape    v0.1.0          only on this agent
+  acme.disk    behavior   github.com/acme/osapi-disk                    only on the controller
+```
 
 The page of the agent also shows the fact of a gohai extension, with its fields.
 The catalog gives the fields from the fact type of the extension, as
@@ -279,7 +314,5 @@ difference:
   - the KV bucket of a group
 - Whether an extension behavior is on the API by default, or only when the
   config turns it on.
-- The set that the flag of an agent compares with: the set that most agents
-  have, or the set of the controller.
 - One meaning of the word `Privileged`: gohai uses it for a read that needs
   root, and osapi for a step that runs as root.
