@@ -160,8 +160,8 @@ the behaviors come before those of the endpoint groups.
 
 ## Generation
 
-Each generator has one layout. `<domain>/gen/` is the generator program, the
-package main that `go generate` runs, such as
+Each generator of Go code has one layout. `<domain>/gen/` is the generator
+program, the package main that `go generate` runs, such as
 `internal/controller/endpoint/gen`. Its library parts are
 `<domain>/gen/<what>gen`, named for what each writes, such as `routegen`,
 `commandgen`, `behaviorgen` and `filegen`. The generated output of a definition
@@ -172,10 +172,14 @@ writes no file is named for what it holds, such as `layout` and `sdkmodel`.
 Generated output is outside a `gen/` directory in three cases. A generated part
 of a public package is a `*.gen.go` file in that package, because a user imports
 its path. These are the services and the types of `pkg/sdk/client`, the
-permissions of `pkg/sdk/types` and the catalog of `pkg/sdk/extension`. The
-examples of `examples/sdk/client` are programs that a user runs from their own
-path. A mock is a `*.gen.go` file in the `mocks` package beside its interface.
-osapi CONTRIBUTING, Generated code, states the same layout.
+permissions and the `Doc` methods of `pkg/sdk/types` (`permissions.gen.go` and
+`types.gen.go`), and the catalog of `pkg/sdk/extension`. The examples of
+`examples/sdk/client` are programs that a user runs from their own path. A mock
+is a `*.gen.go` file in the `mocks` package beside its interface. The layout is
+for Go code. A generated file of the docs site is in the tree of the site.
+`internal/cli/gen` writes `docs/src/palette.gen.ts` and
+`docs/src/css/palette.gen.css`. osapi CONTRIBUTING, Generated code, states the
+same layout.
 
 `filegen.Writer` records each change, and `Flush` makes the changes at the end
 of a run that succeeds. Thus a generator that fails or panics part way changes
