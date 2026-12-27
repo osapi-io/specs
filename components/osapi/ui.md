@@ -764,6 +764,10 @@ the groups, and a new page goes in its group:
 | Security    | Audit Log, Roles, Crypto, Secrets |
 | Diagnostics | Traces                            |
 
+Fleet will also have Extensions.
+[Where an extension shows](extensions.md#where-an-extension-shows) has its
+design.
+
 A link shows under `canCall` of the operation that its page reads. Plans does
 not show to a role that can change nothing. A group with no link does not show.
 Three links have a count of what waits for a person. Admission has the pending
