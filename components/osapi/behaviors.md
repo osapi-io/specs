@@ -1095,7 +1095,7 @@ the process that runs the methods of a behavior. Thus the flags go on
 The one setting of sysctl is `behaviors.sysctl.dir`, the directory where it
 writes its conf files. Before, this was a constant in the Debian provider. A
 provider builder reads settings from the host that it gets,
-`host.Settings[Settings](h)`. The reason is that the builder cannot name the
+`behavior.Settings[Settings](h)`. The reason is that the builder cannot name the
 variable of the behavior in its own initializer.
 
 ## The host a provider gets

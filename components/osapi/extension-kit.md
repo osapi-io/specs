@@ -214,8 +214,8 @@ the CLI.
 ## A behavior that a behavior requires
 
 An extension cannot import a package of osapi, and an extension does not have to
-import the package of an other extension. Thus a behavior names a behavior that
-it requires by its name, with `Lookup`, in a package variable:
+import the package of a different extension. Thus a behavior names a behavior
+that it requires by its name, with `Lookup`, in a package variable:
 
 ```go
 var Behavior = behavior.Register(behavior.Define(
@@ -228,7 +228,7 @@ var Behavior = behavior.Register(behavior.Define(
 ))
 ```
 
-Go starts a package that does not import an other one in the order of their
+Go starts a package that does not import a different one in the order of their
 import paths. Thus `github.com/acme/...` starts before
 `github.com/osapi-io/osapi/...`, and the package of the name can register its
 behavior after the lookup. `Lookup` gives a reference by the name. The start of
