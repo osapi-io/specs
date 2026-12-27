@@ -160,6 +160,17 @@ the behaviors come before those of the endpoint groups.
 
 ## Generation
 
+Each generator has one layout. `<domain>/gen/` is the generator program, the
+package main that `go generate` runs, such as
+`internal/controller/endpoint/gen`. Its library parts are
+`<domain>/gen/<what>gen`, named for what each writes, such as `routegen`,
+`commandgen`, `behaviorgen` and `filegen`. The generated output of a definition
+is in a `gen/` directory beside it, and each file starts with the `DO NOT EDIT`
+header. `internal/behavior/gen/group` is a second program, because it reads the
+endpoint group that the gen package of the first program registers. A part that
+writes no file is named for what it holds, such as `layout` and `sdkmodel`.
+osapi CONTRIBUTING, Generated code, states the same layout.
+
 `filegen.Writer` records each change, and `Flush` makes the changes at the end
 of a run that succeeds. Thus a generator that fails or panics part way changes
 nothing on disk. Before this, a generator that panicked left a `gen/` directory
