@@ -465,7 +465,9 @@ and `controller start`. A process's flags are config keys.
 `.Flag("agent.max_jobs")` makes `--agent-max-jobs`, with the type, the default
 and the doc of the key, and binds it to the key. The DSL package cannot read the
 config, because the config imports the CLI through the behaviors. Thus the
-generated command calls `config.BindFlags`.
+generated command calls `command.BindFlags` of
+`pkg/sdk/extension/runtime/command`, which is `config.BindFlags`
+([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
 
 Each start has a `Components` function, which makes its parts and starts none.
 Each debug log of the config is still written in its setup. `osapi start`, which
