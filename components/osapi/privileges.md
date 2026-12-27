@@ -793,8 +793,8 @@ machine of the owner. A container cannot run them, because SELinux is in the
 kernel of the host, and the runner is Ubuntu.
 
 The two policies enforce
-([The SELinux module](security-policy.md#the-selinux-module)). Thus a record of
-the policy is a denial, and the example fails.
+([The SELinux module](security-policy.md#the-policy-of-the-agent)). Thus a
+record of the policy is a denial, and the example fails.
 
 Verify adds no route and no change of state of its own. Each command of the run
 is a request of the API. Thus the audit log has an entry for it, and the trace
