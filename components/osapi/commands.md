@@ -99,7 +99,9 @@ The layout is the layout of the endpoints:
 ```
 internal/cli/
   command/                 the DSL and its runtime (from internal/controller/endpoint/command)
-    gen/                   the generator of the cobra commands (from endpoint/gen/commandgen)
+    gen/                   the program that generates the cobra commands
+      commandgen/          the command writer (from endpoint/gen/commandgen)
+      filegen/             the file writer of each generator
   commands/
     all/                   imports each group; gen/ registers each command
     token/

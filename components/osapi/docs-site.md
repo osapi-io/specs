@@ -237,9 +237,9 @@ and the JSON came back after it.
 
 A command of an endpoint group shows its output too. `.Prints(out)` gives an
 `.Example` the answer of the API, a value of the method's output type. The
-command generator, `internal/cli/command/gen`, prints the value through
-`command.Derive`, as the CLI prints the answer. It writes the screen and the
-JSON in the Result section of the page. An endpoint method runs on the
+command generator, `internal/cli/command/gen/commandgen`, prints the value
+through `command.Derive`, as the CLI prints the answer. It writes the screen and
+the JSON in the Result section of the page. An endpoint method runs on the
 controller, not on a host, so its page has no screen for the fleet.
 
 The generator fixes the time that an age is from to 2026-01-15 10:00 UTC, and
