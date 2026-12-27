@@ -56,10 +56,10 @@ nothing to learn operations from, until `osapi skill install`, `help --json` and
 
 ## What a definition is
 
-A behavior is under `internal/behaviors/<name>/`, and a building block is under
-`pkg/sdk/extension/blocks/<name>/`
-([The building blocks](extension-kit.md#the-building-blocks)). Its definition is
-one call:
+A behavior is under `internal/behaviors/<name>/`, and a behavior of the kit is
+under `pkg/sdk/extension/behaviors/<name>/`
+([The behaviors of the kit](extension-kit.md#the-behaviors-of-the-kit)). Its
+definition is one call:
 
 ```go
 var Behavior = behavior.Register(behavior.Define(
@@ -698,16 +698,16 @@ the group's prefix, such as `next node`. `internal/behavior/command` keeps the
 one table layout that each behavior renders in, as the renderer of each method,
 and the pages of each behavior.
 
-Behaviors are under `internal/`, but for the building blocks:
+Behaviors are under `internal/`, but for the behaviors of the kit:
 
 - the framework in `internal/behavior/`, with the parts that build or test a
   definition in subdirectories (`host`, `behaviortest`, `openapi`, `gen`)
 - the behaviors in `internal/behaviors/<name>/`. A grouped behavior is under its
   group, as its routes are. Thus the directory of a behavior matches its URL.
-- the building blocks, managedfile, object and netconfig, in
-  `pkg/sdk/extension/blocks/<name>/`. A block is public, so an extension calls
-  it with its types
-  ([The building blocks](extension-kit.md#the-building-blocks)).
+- the behaviors of the kit, managedfile, object and netconfig, in
+  `pkg/sdk/extension/behaviors/<name>/`. Other behaviors require them. Each is
+  public, so an extension calls it with its types
+  ([The behaviors of the kit](extension-kit.md#the-behaviors-of-the-kit)).
 
 The test helper of each runtime is next to the runtime that it drives:
 `internal/behavior/dispatch/servertest` and
@@ -995,7 +995,7 @@ osapi dsl behavior method get --name sysctl --method update  # one method in ful
 osapi dsl behavior spec get                                  # each part of the DSL, and when to use it
 osapi dsl behavior validate                                  # every definition against the rules, each with its fix
 osapi dsl behavior create --name motd --description "x"      # write a new behavior's layout
-osapi dsl behavior create --name ntpconf --description "x" --requires managedfile  # wired to a block
+osapi dsl behavior create --name ntpconf --description "x" --requires managedfile  # wired to managedfile
 ```
 
 Each one takes `--json`. Values come as flags, as in all of the [CLI](cli.md).
@@ -1016,10 +1016,10 @@ Each one takes `--json`. Values come as flags, as in all of the [CLI](cli.md).
 `behavior spec get` lists each option, method, refinement, part of an example,
 call in a provider and field tag. For each one it gives what it does and when to
 use it. It also lists the generated paths, and what the platform cannot do yet.
-The table is `Spec` in `internal/behavior/spec.go`. How to build on other
-behaviors, and the building blocks in the binary, are in `dsl chain spec get`,
-which the chain layer owns. A test fails on an option, method, part of an
-example or field tag of the package without a term in one of the two.
+The table is `Spec` in `internal/behavior/spec.go`. `dsl chain spec get` tells
+how to build on other behaviors, and lists the behaviors that others require.
+The chain layer owns it. A test fails on an option, method, part of an example
+or field tag of the package without a term in one of the two.
 
 `behavior create` writes `internal/behaviors/<name>/` as a working behavior that
 keeps a value in a file, with each standard file. It adds its import to
@@ -1264,7 +1264,8 @@ fails a change to a file that does not go through `atomicfile`: a write, a
 removal or a mode change through `h.FS`. Such a change has no `file.write`,
 `file.remove` or `file.chmod` span, and is not atomic. The fake host finds it
 from the stack of the call. The fix sends a behavior that manages a file to
-managedfile, and a building block to `atomicfile.Write`, `Remove` or `Chmod`.
+managedfile, and a behavior that others require to `atomicfile.Write`, `Remove`
+or `Chmod`.
 
 The generated HTTP tests split the cases of each method as the handler tests of
 the hand-written domains did. They use `Test<Method>` for the answers,
@@ -1379,11 +1380,11 @@ var Behavior = behavior.Register(behavior.Define(
 ))
 ```
 
-Generic work goes in a building block: an internal behavior that does one job,
-such as managedfile for a file that osapi manages. `behavior spec get` tells
-when to use one and when to make one, and lists each building block in the
-binary. The wiring is in three places: `Requires`, `behavior.Require` in the
-builder, and `Call` in the provider.
+Generic work goes in a behavior that others require: an internal behavior that
+does one job, such as managedfile for a file that osapi manages.
+`dsl chain spec get` tells when to require one and when to make one, and lists
+each behavior in the binary that others require. The wiring is in three places:
+`Requires`, `behavior.Require` in the builder, and `Call` in the provider.
 `osapi dsl behavior create --requires <behavior>[,<behavior>...]` writes the
 first two, and a field of the provider for each behavior that it names. The
 comment on the field shows the `Call` to write. The provider test gives a mock
@@ -1579,12 +1580,12 @@ behavior makes it (osapi-io/osapi#1000).
 
 `osapi dsl behavior chain` is a group of the command DSL, as `behavior` is:
 
-| Command                       | Does                                                                                      |
-| ----------------------------- | ----------------------------------------------------------------------------------------- |
-| `chain list`                  | each behavior in a chain, with its tree and what calls it                                 |
-| `chain get --name <behavior>` | the calls of each example of the behavior, with what each call sends and gets             |
-| `chain validate`              | the chain rules, each with its fix                                                        |
-| `chain spec get`              | what a chain is, how to build one, what occurs when a step fails, and the building blocks |
+| Command                       | Does                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `chain list`                  | each behavior in a chain, with its tree and what calls it                                               |
+| `chain get --name <behavior>` | the calls of each example of the behavior, with what each call sends and gets                           |
+| `chain validate`              | the chain rules, each with its fix                                                                      |
+| `chain spec get`              | what a chain is, how to build one, what occurs when a step fails, and the behaviors that others require |
 
 `chain get` does not read a record. It runs each example of the behavior on the
 fake host that `go test` uses. `behavior.Call` records each call under the call
@@ -1624,8 +1625,8 @@ has why the entry records the tree at request time.
 
 A chain does not roll back. A step that fails returns its error to the step that
 called it, and the job fails on that host. The writes before the failure stay on
-the host. Only a building block undoes its own change: netplan puts its file
-back when `netplan generate` refuses it.
+the host. Only a behavior that others require undoes its own change: netplan
+puts its file back when `netplan generate` refuses it.
 
 When `netplan apply` fails, the new file stays in `/etc/netplan`. The job shows
 the line
@@ -1708,8 +1709,8 @@ of the interface before it writes. Also, netplan puts its file back when
 `netplan generate` refuses it. A declarative chain would be too weak for that,
 or it would become a programming language. That is what osapi-orchestrator
 workflows are for, across hosts. A declarative `behavior.Chain` is worth it when
-two or more behaviors only pass the output of one building block to the next,
-with no logic.
+two or more behaviors only pass the output of one behavior to the next, with no
+logic.
 
 ## Secret inputs
 

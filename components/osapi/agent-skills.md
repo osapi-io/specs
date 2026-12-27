@@ -119,8 +119,8 @@ each question. It has defaults for a user with no preference.
 
 The skill gives a procedure and decisions. It is not a catalog. The platform
 describes itself. Thus the skill sends an agent to `behavior list`,
-`behavior get` and `go doc` to learn what each behavior, building block and
-option is. It tells the agent to believe them over the skill.
+`behavior get` and `go doc` to learn what each behavior, chain and option is. It
+tells the agent to believe them over the skill.
 
 The [MCP server](mcp.md) has the same rule. It makes each tool from the registry
 when the controller starts, and keeps no copy that can become different from the

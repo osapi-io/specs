@@ -170,9 +170,11 @@ var Group = command.Register(command.Define(
   group at the root, and its method `version` is `osapi version`. A command that
   stands alone under a parent that holds other things, such as
   `osapi controller start`, is a flat group `Under` `controller`. The group's
-  name stays its identity, for its package and for `dsl command get --name`.
-  Where the command goes, `Under`, and whether the group adds a word, `Flat`,
-  are two settings, so nothing is inferred from a name.
+  name stays its identity, for its package and for `dsl command get --name`. A
+  command of the root has no words before its method. Thus, when no group has
+  the name, `dsl command get` names each group of the root. Where the command
+  goes, `Under`, and whether the group adds a word, `Flat`, are two settings, so
+  nothing is inferred from a name.
 
 - **An example** names the flags of its command. `osapi dsl command validate`
   refuses a flag that the command does not have, under the rule `help`. The
