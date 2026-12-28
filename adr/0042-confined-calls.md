@@ -14,8 +14,7 @@ not the calls of the broker ([ADR 0014](0014-own-security-policy.md)).
 
 Each call of the root broker gets its own SELinux domain and AppArmor profile.
 The generator of the policy writes them from what the call declares: the files
-that it writes, the programs that it runs and its capabilities. Each call is
-shown in enforcing mode on the four distributions of the lab.
+that it writes, the programs that it runs and its capabilities.
 
 ## Rejected alternatives
 
