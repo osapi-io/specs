@@ -15,15 +15,24 @@ database and [the kill switch](extensions.md#the-kill-switch) do that part.
 ## The build key
 
 The build key is a hybrid signing key of [the suite](crypto.md#the-suite), as
-the controller key is. Each controller keeps the private key in its key
-directory as `build.skey` and `build.pub`, with mode 0600, beside the controller
-key. The private key does not leave the controller. `internal/buildkey` has the
-key, the list of the keys, and the bytes that a signature covers.
+the controller key is. Each controller keeps the key in its key directory,
+beside the controller key. The private key is in `build.skey`, with mode 0600.
+The public key is in `build.pub`, with mode 0640. The private key does not leave
+the controller. `internal/buildkey` has the key, the list of the keys, and the
+bytes that a signature covers.
 
 A controller makes its build key at its first start, when its key directory has
 none. `osapi install` starts the controller, so the install of a controller
 makes the first key. A make writes the audit entry `key.create` of the actor
 `system`, with the span `pki.key.create`, at once.
+
+A rotation writes the new key as `build.next.skey` and `build.next.pub`. Then it
+moves the two files in place of the old key. The controller key rotates in the
+same way
+([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
+A rotation that stops before the moves keeps the old key. At the next start, the
+controller finishes the moves of a rotation that stopped between them, and
+removes a new key that did not move.
 
 The fleet keeps the public part of each key in the key `build-keys` of the
 reconcile bucket:
@@ -199,7 +208,8 @@ on a host with `install.sh` alone has no signature of the fleet, so it shows
   subject of the token. These are the three writes of a key and each signature.
   The body of a signature has the SHA-256 and the modules, and no key.
 - Each key that a controller makes writes `key.create` and the span
-  `pki.key.create`, with the path and no key.
+  `pki.key.create`, with the path and no key. The path of a rotation is
+  `build.next.skey`.
 - The job client writes the spans `build.key.list`, `build.key.update`,
   `build.signature.get` and `build.signature.put`. The last has `osapi.sha256`
   and `osapi.build.key`, and no key and no signature.
