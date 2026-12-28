@@ -637,9 +637,11 @@ A person sees at rest what a click does. A hover only confirms it.
 
 | Thing                              | At rest                                              | On hover and focus                        |
 | ---------------------------------- | ---------------------------------------------------- | ----------------------------------------- |
-| a tile or a card that opens a page | a border, and an arrow at the top right              | a pointer, a lighter border, a focus ring |
-| a text link                        | the link color, the cyan of the logo                 | an underline                              |
-| a row that opens or expands        | a chevron at the right; it turns down on an open row | a background, a focus ring                |
+| a tile or a card that opens a page | a border, and → at the top right                     | a pointer, a lighter border, a focus ring |
+| a text link                        | the link color, the cyan of the logo, and → after it | an underline                              |
+| a row that opens a page            | → at its end                                         | a pointer, a background, a focus ring     |
+| a part that expands in place       | a chevron that turns down when the part is open      | a background, a focus ring                |
+| a row with no page                 | no arrow                                             | no change                                 |
 | tabs                               | a bar under the active tab, and a count on each tab  | the text color                            |
 | a button                           | a filled or an outlined shape with a label           | a lighter fill                            |
 | an icon-only button                | the icon, and its label as a tooltip                 | a background                              |
@@ -655,14 +657,28 @@ They were links and it was not, but only a hover showed it.
 Text that is not a link does not use the link color. A section heading has the
 ink color.
 
+→ (`ArrowRight` of lucide) means that a click opens a page of the app. A row, a
+card, a tile or a link that opens a page has → at its end. The sign ↗ shows an
+address outside the app. It opens in a new tab. A chevron is only on a part that
+expands in place, and it turns. Only a row that has a page looks clickable. A
+row of a list with no page has no hover, no pointer and no focus. Thus a person
+sees at rest which rows open.
+
+A process links to its own page in each place that names it. The controller
+links to `/controller/<host>`, a NATS server to `/nats/<host>`, and an agent to
+`/agents/<host>`. The rows of Crypto and the Where of a use are examples. The
+component of a certificate, a host of a reconciler, and the hosts of a job and
+of a result are other examples. `processPage` (`ui/src/lib/reconciler.ts`) gives
+the page of a process from its kind and its host.
+
 ### The keyboard and a screen reader
 
 The shared components do this, so a page does not:
 
-- `DataTable`: a row that opens or expands is a focus stop. Enter and Space act
-  as a click, and an expanding row has `aria-expanded`. A row has no buttons, so
-  each row has one height. The actions of a resource are on its page. A table
-  that is wider than the window scrolls in its card.
+- `DataTable`: only a row that opens or expands is a focus stop. Enter and Space
+  act as a click, and an expanding row has `aria-expanded`. A row has no
+  buttons, so each row has one height. The actions of a resource are on its
+  page. A table that is wider than the window scrolls in its card.
 - `Modal`: it has the role `dialog`, `aria-modal`, and its title as its label.
   Esc closes it. The focus stays in it while it is open, and goes back to the
   control that opened it.
@@ -712,13 +728,15 @@ the UI keeps no map of the hostnames and reads no list to make one:
 - `target_host` of a job and of a dead letter
 - `key_name` of a result of a reconciler, in the Keys tab
 
-`Host` takes the hostname as `name`. A value that has no hostname, such as
-`_all` or a machine ID that osapi does not know, shows as it is. An event of the
-[timeline](#the-timeline) has the hostname in its `host`. The key of a result of
-a reconciler has it too. The API puts it in place of the machine ID. An event of
-a reconciler whose key names an agent has `agent`, the hostname, and links to
-the page of that agent. The command palette reads the agent list for its hosts
-each minute, and only while it is open.
+`Host` takes the hostname as `name`. When the value names an agent, such as the
+target of a job, `to` is the page of the agent. Then the hostname is a link to
+that page. A value that has no hostname, such as `_all` or a machine ID that
+osapi does not know, shows as it is. An event of the [timeline](#the-timeline)
+has the hostname in its `host`. The key of a result of a reconciler has it too.
+The API puts it in place of the machine ID. An event of a reconciler whose key
+names an agent has `agent`, the hostname, and links to the page of that agent.
+The command palette reads the agent list for its hosts each minute, and only
+while it is open.
 
 ### A filter is in the URL
 
@@ -736,19 +754,21 @@ and a chip for each status with its count. A chip sets `?status=`, and All
 clears it. The tabs come next, then one table. The first column is the status,
 as a `StatusBadge`, and the second column is the name. A row opens the page of
 its thing: a click on the row, Enter, or the name, which is a link for a new
-tab. A list can put its rows in groups, such as by process, and the heading of a
-group has its count. One page of the rows is `?offset=` in the URL. A list has
-no action. The actions of a thing are on its page.
+tab. The row has → at its end. A row with no page, such as a dead letter with no
+job, does not open and does not look clickable. A list can put its rows in
+groups, such as by process, and the heading of a group has its count. One page
+of the rows is `?offset=` in the URL. A list has no action. The actions of a
+thing are on its page.
 
 Each page of one thing is a `DetailPage` (`components/layout/detail-page.tsx`),
 at a URL that names the thing ([Navigation](#navigation)). The list is a link
-above the title. The title has the status, one line under it, and at its right
-the actions of a role that can use them. Then come the tabs: Overview first when
-the page has one, then the parts of the thing, and Raw last. Raw shows the JSON
-of the answer that the page read, read only, with a copy button. It is the JSON
-that `osapi client <resource> get --json` prints. It shows nothing that the API
-did not send, so it has no secret. The job API masks each secret of an
-operation, and the other answers have none.
+with → above the title. The title has the status, one line under it, and at its
+right the actions of a role that can use them. Then come the tabs: Overview
+first when the page has one, then the parts of the thing, and Raw last. Raw
+shows the JSON of the answer that the page read, read only, with a copy button.
+It is the JSON that `osapi client <resource> get --json` prints. It shows
+nothing that the API did not send, so it has no secret. The job API masks each
+secret of an operation, and the other answers have none.
 
 ## Navigation
 
@@ -1325,7 +1345,7 @@ says that the module is the one of the toolchain.
   approved is first.
 - The status of a row is `FIPS <fips_mode>`: green when `fips_approved`, else
   amber. The columns are Host, Module, Go, and Why not in FIPS mode, the
-  `reasons` of the section. A row of an agent opens the page of the agent.
+  `reasons` of the section. A row opens the page of its process.
 - Uses, after the table, has one row for each name, algorithm, standard and
   verdict that the API gives for a use of crypto. A row has what it protects,
   the algorithm, the standard that it meets, and where it runs. Its status is
@@ -1335,8 +1355,8 @@ says that the module is the one of the toolchain.
   the whole verdict ([Color](#color-one-palette-with-the-cli)). Red is not
   approved, amber is refused in only mode, and green is approved. The red rows
   are first, then the amber rows. The page also puts the same use of each
-  process in one row. Where names the controller and NATS, and counts the
-  agents.
+  process in one row. Where names the controller and NATS, each a link to its
+  page, and counts the agents.
 - Show details opens one card with four parts. They tell what FIPS 140-3 means
   here, what makes osapi compliant, how NATS protects the data, and the
   post-quantum crypto of today and next. The first part names the `module` that
@@ -1474,16 +1494,18 @@ use a typed string for it (osapi-io/osapi#1234).
 These rules of [the design system](#the-design-system) have a test in
 `bun test`:
 
-| Test                                  | Fails when                                                                       |
-| ------------------------------------- | -------------------------------------------------------------------------------- |
-| `components/ui/data-table.test.tsx`   | a row that opens has no chevron, is not a focus stop, or ignores Enter and Space |
-| `components/ui/modal.test.tsx`        | the modal has no role `dialog`, Esc does not close it, or the focus leaves it    |
-| `components/ui/health-dot.test.tsx`   | the dot has no text for a screen reader                                          |
-| `components/ui/error-banner.test.tsx` | Retry does not call its handler                                                  |
-| `components/ui/raw-view.test.tsx`     | the text is not the JSON of the value, or copy does not copy it                  |
-| `components/domain/host.test.tsx`     | a machine ID with a hostname does not show it, or its tooltip has no ID          |
-| `sdk/fetch.test.ts`                   | a 401 with a token does not sign out with the reason, or a 403 signs out         |
-| `pages/dashboard.test.tsx`            | a tile is not a link to its page, or an error hides the tiles                    |
+| Test                                   | Fails when                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| `components/ui/data-table.test.tsx`    | a row with no click looks clickable, or a row with one ignores Enter and Space |
+| `components/layout/list-page.test.tsx` | a row with no page looks clickable, or a row with a page has no → at its end   |
+| `components/ui/stat-card.test.tsx`     | a tile with a page has no →, or a tile with no page changes on hover           |
+| `components/ui/modal.test.tsx`         | the modal has no role `dialog`, Esc does not close it, or the focus leaves it  |
+| `components/ui/health-dot.test.tsx`    | the dot has no text for a screen reader                                        |
+| `components/ui/error-banner.test.tsx`  | Retry does not call its handler                                                |
+| `components/ui/raw-view.test.tsx`      | the text is not the JSON of the value, or copy does not copy it                |
+| `components/domain/host.test.tsx`      | a machine ID with a hostname does not show it, or its tooltip has no ID        |
+| `sdk/fetch.test.ts`                    | a 401 with a token does not sign out with the reason, or a 403 signs out       |
+| `pages/dashboard.test.tsx`             | a tile is not a link to its page, or an error hides the tiles                  |
 
 The type check fails an `IconButton` with no `label`. The API changes that the
 pages read have their own tests:
