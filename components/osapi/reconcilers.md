@@ -787,7 +787,9 @@ The command runs on the computer of a person, in this order:
    Before the uploads, it removes each binary with a name of that form that it
    does not need. The Cluster spec on the controller does not name such a
    binary, and the run does not upload it. The reconciler gives a host only a
-   binary of that spec, so no host moves to a binary that the run removes. A
+   binary of that spec. A job of an older spec that still runs can lose its
+   object. Its install then fails before the copy, and the host keeps its
+   binary. The next reconcile gives the host the binary of the stored spec. A
    file with another name stays, also a file that a person uploaded. Thus the
    store keeps the binaries of at most two builds. The output names each removed
    binary in `removed`. The removal is in `apply` before the uploads, not in the
