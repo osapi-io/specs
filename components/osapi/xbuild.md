@@ -60,13 +60,15 @@ binary again with the flag. Thus xbuild runs the code of each extension on this
 computer, before an admin approved it. That run gets only `PATH`, a `HOME` of
 its own and `GOSUMDB=off`. `HOME` is `.home` in the work directory, and xbuild
 removes it. No other variable of the process gets to the code, such as a token
-of `controller.client`, which can have `build:sign`. `RunBare` of `xbuildcmd`
-runs it, and `Run` gives `go build` the environment of the user. A build for
-another platform does not run here. Then xbuild builds the same source for this
-computer, as `osapi-declared` in the work directory. It runs that binary, and
-removes it. Thus `cluster apply` reads the powers of a binary of each platform
-from its build information, as it reads its modules. A part that only a build
-tag of the other platform registers is not in the binary of this computer.
+of `controller.client`, which can have `build:sign`. The run does not limit the
+files. The code can read each file that the user can read, such as the config
+file of the CLI. `RunBare` of `xbuildcmd` runs the binary, and `Run` gives
+`go build` the environment of the user. A build for another platform does not
+run here. Then xbuild builds the same source for this computer, as
+`osapi-declared` in the work directory. It runs that binary, and removes it.
+Thus `cluster apply` reads the powers of a binary of each platform from its
+build information, as it reads its modules. A part that only a build tag of the
+other platform registers is not in the binary of this computer.
 `extensions.Parts` reads the flag, and `extensions.PartsFlag` writes it.
 
 `--sign` asks the controller of the config of the CLI to sign the build, which
