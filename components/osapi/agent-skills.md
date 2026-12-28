@@ -22,7 +22,7 @@ that it describes. Thus a release ships exactly the skill that matches it.
 
 There are four skills, because different requests start them. `osapi` changes
 hosts through osapi. `osapi-operations` runs osapi itself. `osapi-sdk` writes a
-Go program that uses osapi. `write-an-extension` writes an extension in a module
+Go program that uses osapi. `osapi-extension` writes an extension in a module
 outside osapi, and builds osapi with it. A request to start the controller must
 not load the sysctl guide, and the opposite is also true.
 
@@ -46,7 +46,7 @@ internal/skills/resources/skills/osapi-sdk/
   SKILL.md                  the SDK catalog, a client, a call and a job
   references/pages.md       the docs page of each command that the skill names
 
-internal/skills/resources/skills/write-an-extension/
+internal/skills/resources/skills/osapi-extension/
   SKILL.md                  when an extension fits, and its steps from create to the fleet
   references/pages.md       the docs page of each command that the skill names
 ```
@@ -58,15 +58,22 @@ fails a skill without it. `just md-fmt` formats the directory with the
 without the plugin changed the frontmatter into a heading, and the installed
 skill never loaded. Nothing reported it.
 
+The name of each skill starts with `osapi`, because `gohai skill install` writes
+its skills into the same directory. A skill of osapi with the same name as a
+skill of gohai replaces that skill, and nothing tells the user.
+`TestNamesStartWithOsapi` in `internal/skills` fails when the name of a skill
+that `osapi skill install` writes does not start with `osapi`.
+
 ### The skill that writes an extension
 
-`write-an-extension` has the outline of the gohai skill of the same name, with
-the same words for the same steps. First it tells when an extension fits, and
-when a built-in, a collector of gohai or osapi-orchestrator fits better. Then it
-has the steps from `osapi extension create` to a host that runs the part. It
-starts the module, writes the part, and generates and tests it. Then it builds
-osapi with the part, puts the build on the hosts, shows and stops the extension
-in the fleet, and upgrades osapi.
+`osapi-extension` has the outline of `gohai-extension`, the skill of gohai that
+writes an extension, with the same words for the same steps. First it tells when
+an extension fits, and when a built-in, a collector of gohai or
+osapi-orchestrator fits better. Then it has the steps from
+`osapi extension create` to a host that runs the part. It starts the module,
+writes the part, and generates and tests it. Then it builds osapi with the part,
+puts the build on the hosts, shows and stops the extension in the fleet, and
+upgrades osapi.
 
 In the module, the skill runs osapi as `go tool osapi`, the osapi of `go.mod`.
 Each step reads a catalog of that binary: `extension spec get`,

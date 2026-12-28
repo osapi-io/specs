@@ -399,7 +399,7 @@ behavior of an extension needs the extension on each host.
 `privileged` means the privileges of root in gohai and in osapi, and has the
 checks of a fleet.
 
-The `write-an-extension` skill has the steps of an extension, from its module to
+The `osapi-extension` skill has the steps of an extension, from its module to
 the fleet
 ([The skill that writes an extension](agent-skills.md#the-skill-that-writes-an-extension)).
 The guide `operate/add-a-behavior-extension.md` of the docs site has them for a
