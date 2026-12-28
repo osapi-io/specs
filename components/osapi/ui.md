@@ -938,12 +938,14 @@ The dashboard tells whether something is wrong, and where. The line under the
 title is `Nothing needs attention`, or the count of the things that need
 attention, with the color of the worst. Then come three sections:
 
-- **Needs you** has the counts that wait for a person: Pending admission, Failed
-  jobs and Dead letters. Each count is a tile that opens its list, such as
-  `/admission?status=pending` or `/jobs?status=failed`. A count shows only to a
-  role that can open its page. The section shows only when a count is above 0.
-  Pending admission is `pending` of `state_counts` of `GET /api/admission`. The
-  side bar shows the same count.
+- **Needs you** has the counts that wait for a person: Pending admission,
+  Pending approval, Failed jobs and Dead letters. Each count is a tile that
+  opens its list, such as `/admission?status=pending` or `/jobs?status=failed`.
+  A count shows only to a role that can open its page. The section shows only
+  when a count is above 0. Pending admission is `pending` of `state_counts` of
+  `GET /api/admission`. The side bar shows the same count. Pending approval is
+  `pending` of `state_counts` of `GET /api/extension/approval`, from
+  `usePendingApprovals`, and opens `/extensions`.
 
 - **Health** has one thin row for each part of the system: the controller, NATS,
   the agents, the reconcilers, the certificates and FIPS. Each row has a dot,
@@ -1137,6 +1139,21 @@ off until the reason has text. Enable sends the version of the entry, and asks
 nothing, because it undoes a disable. A refusal of the controller shows in the
 dialog or on the page. The API audits each disable and each enable
 ([The kill switch](extensions.md#the-kill-switch)).
+
+Above the table, under the header, **Waiting for approval** has a card for each
+entry of `GET /api/extension/approval?state=pending`, under
+`canCall("ListExtensionApprovals")`
+([The approval of an extension](extensions.md#the-approval-of-an-extension)).
+`ExtensionApprovalCard` (`components/domain/extension-approval-card.tsx`) has
+the module at its version, who asked and when, and the ID of the request. It has
+each extension of the module with its declared powers, in the words of
+`osapi client extension approval get`. An extension that declares no power says
+so. A card is not a link, so it does not look clickable. For a role with
+`extension:approve`, a card has Approve and Deny, as the card of a host that
+asks to join has Admit and Reject. Deny opens a field for the reason in the
+card, and the button is off until the field has text. After a decision, the page
+reads the approval list and the extensions again. A refusal of the controller
+shows in the card. The section shows only when an entry waits.
 
 `/endpoints/<name>` is the one page of each endpoint group of an extension,
 `EndpointPage`. It reads only `endpoints` of the catalog. It shows the title,
