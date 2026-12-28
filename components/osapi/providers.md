@@ -294,13 +294,13 @@ again. `osapi client agent facts list` shows it in a column. The fact picker of
 the UI offers only those keys, and shows a list or an object with the reason.
 Nothing fills `facts` under other names, so osapi has no `custom.` key.
 
-| Client   | The fact of an extension                                                                                                     |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| API      | `facts` of `GET /api/agent/{hostname}`. `GET /api/agent/facts` lists each key with its type, its description and its fields. |
-| SDK      | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.              |
-| CLI      | `facts` in `osapi client agent get --json`, and each key in `osapi client agent facts list`                                  |
-| UI       | The fact picker lists each key with its type. The fields of the fact on the page of the agent come with osapi-io/osapi#2344. |
-| Template | `{{ .Fact "acme.raid.disks" }}`, with the key of the reference, as `{{ .Fact "interface.primary" }}` reads a built-in fact   |
+| Client   | The fact of an extension                                                                                                                                                                                                                                          |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API      | `facts` of `GET /api/agent/{hostname}`. `GET /api/agent/facts` lists each key with its type, its description and its fields.                                                                                                                                      |
+| SDK      | `Facts map[string]any` of `AgentService.Get`. A caller that has the type of the fact decodes the value into it.                                                                                                                                                   |
+| CLI      | `facts` in `osapi client agent get --json`, and each key in `osapi client agent facts list`. The text of `agent get` has one line for each dotted key, such as `acme.raid.disks: 2`.                                                                              |
+| UI       | The fact picker lists each key with its type. The page of the agent shows each field of the fact with its type when the catalog has the fields, and else one line for each dotted key ([Agents and the page of an agent](ui.md#agents-and-the-page-of-an-agent)). |
+| Template | `{{ .Fact "acme.raid.disks" }}`, with the key of the reference, as `{{ .Fact "interface.primary" }}` reads a built-in fact                                                                                                                                        |
 
 ## Three rules about the boundary
 
