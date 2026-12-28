@@ -206,6 +206,19 @@ undrain. A pending agent is not. The Plans page asks this list for the hosts of
 each target of its steps, except `_any`, and matches no label itself
 ([Plans](ui.md#plans)). Thus it finds `group=web.dev` for `group:web`.
 
+The target of each method of a behavior of an extension has the rule
+`has_extension=<vendor>.<name>`. The behavior generator writes it for a name
+with a dot. The controller checks it with a lookup, as it checks `one_host`.
+Each agent that `job.Recipients` gives for the target has the extension at the
+module version of the controller. A drained or a cordoned agent counts too. The
+controller is the reference, because its catalog and its routes are of that
+version. Else the request is a 400 on the target, for one host and for a
+broadcast. The error names each such agent and the version that it has. A
+controller that does not have the extension refuses its job too. The lookup is
+the span `validate.has_extension`, and the registration of each agent signs the
+version of each extension
+([Where an extension shows](extensions.md#where-an-extension-shows)).
+
 ## Delivery is at-least-once, and the agent owes idempotency
 
 The bus can deliver the same job two times. Nothing prevents it. Thus **the

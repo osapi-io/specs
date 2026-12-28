@@ -501,7 +501,8 @@ behavior. Their registration by an extension is osapi-io/osapi#2343.
 
 ## What this page does not cover
 
-- `osapi extension` and the checks of a fleet (osapi-io/osapi#2343).
+- `osapi extension`, the checks of a fleet and the kill switch
+  ([Extensions](extensions.md)).
 - A reconciler as a part of an extension (osapi-io/osapi#2349).
 
 ______________________________________________________________________
