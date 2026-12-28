@@ -241,12 +241,13 @@ fail with "Connection reset by peer". The input is a file, not
 `StandardInputData=`. The reason is that each user of the host can read the
 properties of a unit, and the input can hold a secret.
 
-The broker needs systemd 239 or later, the systemd of RHEL 8. Thus each property
-of the unit has a form that 239 takes. Version 248 of systemd added `truncate:`.
-Thus the broker empties the output files, and `file:` writes from the start of
-each file. systemd added `ProtectClock=` in version 245. In its place, the unit
-of a call or a step has no `CAP_SYS_TIME` and no `CAP_WAKE_ALARM`. A filter
-fails each system call that sets a clock, with `EPERM`.
+The broker needs systemd 239 or later, the systemd of RHEL 8
+([ADR 0018](../../adr/0018-systemd-239.md)). Thus each property of the unit has
+a form that 239 takes. Version 248 of systemd added `truncate:`. Thus the broker
+empties the output files, and `file:` writes from the start of each file.
+systemd added `ProtectClock=` in version 245. In its place, the unit of a call
+or a step has no `CAP_SYS_TIME` and no `CAP_WAKE_ALARM`. A filter fails each
+system call that sets a clock, with `EPERM`.
 
 `/run` is memory. While the unit runs, the broker checks the size of its two
 output files every 100 ms. When they hold more than 1 MiB together, it stops the
