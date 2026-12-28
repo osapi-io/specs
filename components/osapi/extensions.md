@@ -319,9 +319,11 @@ it:
 - The reconciler manager does not run the handler of a reconciler of a disabled
   extension. Each key has the outcome `requeue` with the reason, and runs again
   after the wait of a pending fix. Thus an enable resumes it.
-- Each agent reads the list with its config, every 10 seconds. It does not run a
-  job of a behavior of a disabled extension, and the collection of the facts
-  skips a disabled gohai collector. A read that fails keeps the last list.
+- Each agent reads the list at its start, before its first job and its first
+  facts, and then with its config, every 10 seconds. It runs no extension until
+  a read of the list works. It does not run a job of a behavior of a disabled
+  extension, and the collection of the facts skips a disabled gohai collector. A
+  read that fails keeps the last list.
 
 `osapi client agent get`, `osapi client extension list` and
 `osapi client health status` show the entry. Each extension that it disables has
