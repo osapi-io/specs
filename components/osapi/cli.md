@@ -99,12 +99,13 @@ rule:
 7. **Each DSL has the same commands**, under `dsl <name>`. Each other thing that
    describes itself has the four that they share, each with `--json`: `list`,
    `get --name`, `spec get` and `validate`. These are `sdk`, from `types.All()`
-   and `client.Services()`, `agent collector` and `agent extension`. The last
-   two are gohai's own commands, `gohai collector` and `gohai extension`,
-   mounted with their paths. They read the persistent `-j, --json` of osapi, and
-   print a list as `{"items": [...]}`. Thus the two binaries print the same
-   collectors and the same gohai extensions. `agent extension` also has
-   `create`, which writes the module of a new extension.
+   and `client.Services()`, `agent collector` and `extension`. `agent collector`
+   is the own command of gohai, `gohai collector`, mounted with its path. It
+   reads the persistent `-j, --json` of osapi, and prints a list as
+   `{"items": [...]}`. Thus the two binaries print the same collectors.
+   `extension` lists the gohai extensions with the parts of osapi, in the items
+   of `gohai extension list`. It also has `create` and `generate`
+   ([The commands](extensions.md#the-commands)).
 
 8. **Each process is `<component> start`.** `install` installs each component as
    a service ([Install osapi on a host](install.md)).

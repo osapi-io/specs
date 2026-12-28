@@ -183,15 +183,15 @@ run with no record does not show that the policies let each access. A run of
 
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
 osapi-io/osapi#2274). `collectors.List` adds each gohai extension of the binary,
-from `osapi agent extension get`. Those reads are the reads of the extension on
-an empty host of each platform. They also have the reads that it declares for a
-host with content, with `collector.ContentReads` (gohai v1.30.0,
-[Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A read that
-starts with `~/` is a read in the home of each user that the host lists. Its
-first directory is a key of `homePathLabels`, and the read names a path below
-that directory. Both renderers refuse each other `~/` read. AppArmor gets
-`/**/<path>{,/**} r`, because a home can be outside `/home`, and a read of a
-directory is a read of each path below it. That rule matches at each depth, so
+from `get --json` of the extension command of gohai. Those reads are the reads
+of the extension on an empty host of each platform. They also have the reads
+that it declares for a host with content, with `collector.ContentReads` (gohai
+v1.30.0, [Content](../gohai/collectors.md#the-reads-of-a-host-with-content)). A
+read that starts with `~/` is a read in the home of each user that the host
+lists. Its first directory is a key of `homePathLabels`, and the read names a
+path below that directory. Both renderers refuse each other `~/` read. AppArmor
+gets `/**/<path>{,/**} r`, because a home can be outside `/home`, and a read of
+a directory is a read of each path below it. That rule matches at each depth, so
 `~/shadow` would match `/etc/shadow`. A whole `~/.ssh` would have the private
 keys of each user. SELinux gets `search` on the types of homes in a table. It
 also gets the read of the type of the first directory: `ssh_home_t` for `.ssh`
