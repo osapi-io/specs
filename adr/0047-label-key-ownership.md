@@ -6,10 +6,10 @@
 ## Context
 
 For a host in the cluster file, `osapi cluster apply` writes the labels of the
-file into the signed config of the agent. It writes over a label that a person
-set with `osapi client agent config update` when the file has a different value.
-Thus a label that a person set on such a host went away at the next apply, and
-nothing told the person.
+file into the signed config of the agent. When the labels of the config are not
+the labels of the file, it replaces all of them. This includes each label that a
+person set with `osapi client agent config update`. Thus a label that a person
+set on such a host went away at the next apply, and nothing told the person.
 
 ## Decision
 
