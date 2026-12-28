@@ -1673,7 +1673,8 @@ ran after the last write.
 
 Only an author composes behaviors, in Go, with `Requires`. A user does not
 compose behaviors on one host without Go. Multi-step work is an
-osapi-orchestrator workflow. Extensions (osapi-io/osapi#1064) can change it.
+osapi-orchestrator workflow (osapi-io/osapi#1063). Extensions
+(osapi-io/osapi#1064) can change it.
 
 The chain rules are `behavior.ChainChecks`. Two hold when the behaviors are
 built, and `behavior validate` checks them too. Four need a run of the examples,

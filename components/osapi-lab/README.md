@@ -1030,7 +1030,8 @@ build, the hostname and each package. Ansible installs no package on a VM that
 runs. After its boot, a VM gets its place on the tailnet and what
 `osapi cluster apply` installs. `controller-1` also gets the files of
 `controller_vm`. The cost is one image for each VM, not one for each
-distribution. The images are local Tart images on the hub and never leave it.
+distribution. The images are local Tart images on the hub and never leave it
+(osapi-io/osapi-lab#29).
 
 **The image is written in HCL.** `packer/lab.pkr.hcl` uses only the provisioners
 of Packer: `file` copies each file in, and `shell` runs short `inline` steps. A

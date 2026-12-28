@@ -497,10 +497,11 @@ of each Go dependency. The person who builds the binary selects it, and `go.sum`
 and the checksum database find a changed public module. For a module of
 `GOPRIVATE`, the trust is in the git server.
 
-A behavior of an extension is on the API, as a built-in is.
-`osapi xbuild --with` is the choice to have the behavior, so a second choice in
-the config adds nothing. A privileged step of the behavior still needs the list
-of the privileged behaviors that the agent enables, as a built-in does.
+A behavior of an extension is on the API, as a built-in is
+(osapi-io/osapi#2343). `osapi xbuild --with` is the choice to have the behavior,
+so a second choice in the config adds nothing. A privileged step of the behavior
+still needs the list of the privileged behaviors that the agent enables, as a
+built-in does.
 
 `osapi extension validate` checks the rules of the osapi parts. A fact goes to
 the facts bucket, the API and the UI with no redaction. Thus an extension must
