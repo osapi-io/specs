@@ -6,13 +6,17 @@
   description. Without it, an agent does not find the skill.
 - No page has an em dash, a requirement identifier (FR-001, SC-002, NFR-003),
   a user story, an acceptance scenario, or "MUST" outside quotes and code.
-- No sentence of a page under components/ has more than 25 words, the limit of
-  Simplified Technical English. Code, headings, tables and HTML are not
-  sentences, and the text of a link counts, not its target.
+- No sentence of a page under components/ or adr/ has more than 25 words, the
+  limit of Simplified Technical English. Code, headings, tables and HTML are
+  not sentences, and the text of a link counts, not its target.
+- Each ADR in adr/ has the shape of adr/template.md: its file name, its title,
+  its date, its status and its sections. A superseded ADR names a successor
+  that exists, and each "ADR NNNN" of a page names an ADR that exists.
 
 templates/ holds files for other repositories, so their links are not checked.
 """
 
+import datetime
 import pathlib
 import re
 import subprocess
@@ -35,6 +39,10 @@ LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 ITEM = re.compile(r"([-*+]|\d+\.)\s+")
 HEADING = re.compile(r"#{1,6}(\s|$)")
 SPLIT = re.compile(r"(?<=[.?!])\s+(?=[A-Z`*\[(])")
+ADR_NAME = re.compile(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
+ADR_STATUS = re.compile(r"superseded by \[(\d{4})\]\(((\d{4})-[a-z0-9-]+\.md)\)")
+ADR_SECTIONS = ["Context", "Decision", "Rejected alternatives", "Consequences", "Sources"]
+ADR_REF = re.compile(r"\bADR (\d{4})\b")
 
 
 def pages():
@@ -105,8 +113,48 @@ def sentences(raw):
     return out
 
 
+def adrs(problems):
+    # The numbers of the ADRs, after a check of each against adr/template.md.
+    folder = ROOT / "adr"
+    numbers = {}
+    for p in sorted(folder.glob("*.md")):
+        if p.name in ("README.md", "template.md"):
+            continue
+        rel = p.relative_to(ROOT)
+        m = ADR_NAME.fullmatch(p.name)
+        if not m:
+            problems.append(f"{rel}: the name of an ADR is NNNN-slug.md")
+            continue
+        n = m.group(1)
+        if n in numbers:
+            problems.append(f"{rel}: ADR {n} is also {numbers[n]}")
+        numbers[n] = p.name
+        lines = CODE.sub("", p.read_text()).splitlines()
+        if not lines or not re.fullmatch(rf"# {n}\. \S.*", lines[0]):
+            problems.append(f"{rel}: the title is not '# {n}. <the decision>'")
+        dates = [l[8:] for l in lines if l.startswith("- Date: ")]
+        try:
+            if len(dates) != 1:
+                raise ValueError
+            datetime.date.fromisoformat(dates[0])
+        except ValueError:
+            problems.append(f"{rel}: no one '- Date: YYYY-MM-DD' line")
+        status = [l[10:] for l in lines if l.startswith("- Status: ")]
+        s = ADR_STATUS.fullmatch(status[0]) if len(status) == 1 else None
+        if len(status) != 1 or (status[0] != "accepted" and not s):
+            problems.append(f"{rel}: the status is not 'accepted' or 'superseded by [NNNN](NNNN-slug.md)'")
+        elif s and (s.group(1) != s.group(3) or not (folder / s.group(2)).exists()):
+            problems.append(f"{rel}: the successor does not exist: {status[0]}")
+        heads = [l[3:] for l in lines if l.startswith("## ")]
+        want = [h for h in ADR_SECTIONS if h in heads or h != "Rejected alternatives"]
+        if heads != want:
+            problems.append(f"{rel}: the sections are {heads}, not {want}")
+    return numbers
+
+
 def main():
     problems = []
+    numbers = adrs(problems)
     for p in pages():
         rel = p.relative_to(ROOT)
         raw = p.read_text()
@@ -116,7 +164,10 @@ def main():
             for rx, what in RULES:
                 if rx.search(line):
                     problems.append(f"{rel}: {what}: {line.strip()[:100]}")
-        if rel.parts[0] == "components":
+            for ref in ADR_REF.findall(line):
+                if ref not in numbers:
+                    problems.append(f"{rel}: no ADR {ref}: {line.strip()[:100]}")
+        if rel.parts[0] in ("components", "adr"):
             for sentence in sentences(raw):
                 if len(LINK.sub(r"\1", sentence).split()) > WORDS:
                     problems.append(f"{rel}: over {WORDS} words: {sentence[:80]}")
