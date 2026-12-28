@@ -410,9 +410,13 @@ are also the capabilities of its root calls and steps. `relaxes` are the
 settings of the sandbox that the behavior, a root call or a step turns off. The
 powers are also the groups that the agent joins for it, and its privileged
 steps. `root_equivalent` are its root calls and steps that no check makes safe:
-a call by its program and a step by its name. The last are the route and the
-permission of each method. `osapi xbuild` keeps them in the build information of
-the binary ([The command](xbuild.md#the-command)).
+a call by its program and a step by its name. The root calls, the steps and the
+groups include those that the part gets from the behaviors that it requires.
+These are each read step, and each step and call that it names with `UsesSteps`
+and `UsesCalls`. Such a step has the name of its owner, such as
+`managedfile/write`, the root-equivalent `write` step of `managedfile`. The last
+are the route and the permission of each method. `osapi xbuild` keeps them in
+the build information of the binary ([The command](xbuild.md#the-command)).
 
 The routes are of the extension group, in the shape of Admission:
 

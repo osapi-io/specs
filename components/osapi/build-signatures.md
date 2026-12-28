@@ -14,7 +14,9 @@ version with its `go.sum` hash
 is separate from the provenance of a release of osapi. It does not vouch for the
 code of an extension: the module path, the checksum database and
 [the kill switch](extensions.md#the-kill-switch) do that part. An approval
-covers the declared powers of the code. On a host, the
+covers the declared powers of the code. They include the steps, the calls and
+the groups that a part gets from the behaviors that it requires. An example is
+the `write` step of `managedfile`. On a host, the
 [policy of the agent](security-policy.md) holds the code of a part to them. The
 powers include the settings of the sandbox that a part turns off. They also
 include its root-equivalent calls and steps. These let the code do more than its
