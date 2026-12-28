@@ -1,4 +1,4 @@
-# 0022. The rules of the Cluster spec
+# 0022. The Cluster spec is desired state in its own bucket, by machine ID
 
 - Date: 2026-12-12
 - Status: accepted

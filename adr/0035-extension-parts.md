@@ -1,4 +1,4 @@
-# 0035. The parts of an extension
+# 0035. An extension can add a reconciler, but not a group of commands
 
 - Date: 2026-12-26
 - Status: accepted
