@@ -361,7 +361,7 @@ platform:
   `gohai extension get`.
 - A read that the empty host already shows can also be in the list.
 
-`gohai extension spec get` teaches the two options, and the `write-an-extension`
+`gohai extension spec get` teaches the two options, and the `gohai-extension`
 skill has the example of `mdadm`.
 
 The list is built in the process that prints it, from the code of the binary. It
