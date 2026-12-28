@@ -250,6 +250,23 @@ the present tense, and write it one time. A design decision gives its reason in
 one sentence, at the first location where it occurs. For example, the reason
 that the liveness probe checks nothing goes next to the liveness probe.
 
+The decisions and their history are in `adr/` of specs, one architecture
+decision record (ADR) for each decision. An ADR tells what was decided, why,
+which options were rejected, and that the decision is settled. The page links
+the ADR next to the sentence of the reason. A page does not tell who decided, or
+when. A changed decision is a new ADR that supersedes the old one, so a page
+keeps no history. [adr/README.md](adr/README.md) tells when to write an ADR.
+
+On 28 December 2026, 54 lines of 26 pages had the words of a decision, such as
+"The owner decided this on". The owner's decisions were also in comments on
+about 65 issues. Reviewing agents did not read these as settled, and asked to
+change designs that the owner had decided:
+
+```sh
+cd ~/git/osapi-io/specs
+git grep -c -i -E 'owner (selected|decided|chose)|decided on|the decision' -- components ARCHITECTURE.md
+```
+
 A page has no comments about the document itself. It does not tell how somebody
 found a fact, that a fact is important, or what an earlier version said.
 

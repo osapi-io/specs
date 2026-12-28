@@ -8,7 +8,9 @@ write fixes.
 Read these files of the repository of the pull request in full: CONTRIBUTING.md,
 AGENTS.md and CLAUDE.md. Then read [AGENTS.md](../../../../AGENTS.md) and
 [CONSTITUTION.md](../../../../CONSTITUTION.md) of specs. A rule that these files
-do not state is not a finding.
+do not state is not a finding. Also read the ADRs of the area of the change in
+[adr/](../../../../adr/README.md) of specs. A change that obeys an accepted ADR
+is not a finding.
 
 ## 2. Read the diff
 

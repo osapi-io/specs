@@ -15,11 +15,15 @@ description. It is the same page in the two stages, and that is the purpose.
 There is no separate spec that somebody changes into documentation later,
 because that change is where the two become different.
 
-Thus a change here is one of three things:
+Thus a change here is one of four things:
 
 - A new subject: a new page under the component, with a link from its README.
 - A change to how something operates: an edit to the page that already covers
   it.
+- A decision: a new ADR in `adr/`, in the same change as the page that the
+  decision changes. The page gives the reason in one sentence and links the ADR.
+  [adr/README.md](adr/README.md) tells when a decision gets an ADR, and how to
+  write it from [the template](adr/template.md).
 - An agreement between repositories: an edit to `ARCHITECTURE.md`. If each
   repository must obey the agreement, add a rule to `CONSTITUTION.md`.
 
@@ -166,7 +170,8 @@ rules first:
   [the constitution](CONSTITUTION.md) requires of each repository. `/ste-100`
   checks it.
 - State a fact one time. Link to it from each other location that needs it.
-- When there was a tradeoff, say what it was.
+- When there was a tradeoff, say what it was. When an ADR records it, link the
+  ADR. Do not write who decided, or when.
 
 `just test` checks that each link works. It also fails on the signs of a bad
 page that a script can find: an em dash, "MUST", a requirement identifier, a

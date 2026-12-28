@@ -68,6 +68,10 @@ Read the page of the component under `components/`, and the subjects that it
 links. That page is the current description of how the component operates. It is
 more current than other prose about the component.
 
+Read the ADRs of the area in [adr/](adr/README.md) before you change a design or
+review it. An accepted ADR is settled. Do not ask to undo it. If the evidence
+shows that it is incorrect, propose a new ADR that supersedes it.
+
 Read [ARCHITECTURE.md](ARCHITECTURE.md) when the work has an effect on how the
 repositories fit together. The page of a component describes only its own
 operation. Thus it does not have an agreement between components. If the page
@@ -117,6 +121,11 @@ generation, many of them two times.
 the description of the pull request. Ask the owner only about a choice that no
 rule answers, or that changes the design. Give a recommendation with the
 question.
+
+**Write an ADR when the owner decides.** A decision of the owner that meets the
+bar of [adr/README.md](adr/README.md) gets an ADR in the same change. The page
+gets the reason in one sentence and a link to the ADR. A decision that changes
+an accepted ADR is a new ADR that supersedes it.
 
 **Do not keep backward compatibility.** Nobody but the owner uses osapi, its
 SDK, its CLI or its API. When a change makes something old or inconsistent,
