@@ -8,9 +8,14 @@ build that a key of the fleet signed. `--allow-unsigned` takes a development
 build. The owner decided this on 27 December 2026 (osapi-io/osapi#2343).
 
 A signature proves that a person with `build:sign` built this binary with these
-extension versions. It is separate from the provenance of a release of osapi. It
-does not vouch for the code of an extension: the module path, the checksum
-database and [the kill switch](extensions.md#the-kill-switch) do that part.
+extension versions. It also proves that an admin approved each module at its
+version with its `go.sum` hash
+([The approval of an extension](extensions.md#the-approval-of-an-extension)). It
+is separate from the provenance of a release of osapi. It does not vouch for the
+code of an extension: the module path, the checksum database and
+[the kill switch](extensions.md#the-kill-switch) do that part. An approval
+covers the declared powers of the code, and the
+[policy of the agent](security-policy.md) holds the code to them on each host.
 
 A signature does not protect against a compromised controller. The controller
 keeps the build key, so a person who controls it can sign each build. That
@@ -94,22 +99,42 @@ command: `osapi xbuild --sign` and `osapi cluster apply` call it.
 
 `release` is the release whose attestation the caller checked: `cluster apply`
 gives it for a binary of a release. `extensions` is the module of each
-extension, with its version and its `go.sum` hash. The signature covers the
-number of the key, the SHA-256 and the release. It also covers the subject of
-the token, the time, and each module by path, after the domain `osapi-build-v1`.
-Each text is quoted, so no text can end a line.
+extension, with its version and its `go.sum` hash. `parts` is each extension of
+the modules, with its module and its declared powers. They come from
+`-X main.parts` of the build information ([The command](xbuild.md#the-command)).
+The signature covers the number of the key, the SHA-256 and the release. It also
+covers the subject of the token, the time, and each module by path, after the
+domain `osapi-build-v1`. It does not cover `parts`. Each text is quoted, so no
+text can end a line.
 
 The controller does not sign a build with the module of an extension that the
 [deny list](extensions.md#the-kill-switch) disables at the version of the
 module. After the check of its key, it reads the deny list. When the list has
 entries, it reads the extensions that the agents and the controllers report.
-They give the module of each extension, because an entry names the extension,
-not its module. A module of the build whose extension an entry disables, with no
-version or with the version of the module, is `ErrDenied`, a 409. The error
-names the module, who disabled the extension, when and why. An entry of a
-different version does not refuse the build. An entry of an extension that no
-host reports refuses no build, because the controller does not know its module.
-A list that does not read is a 500, and the controller signs nothing.
+They and `parts` give the module of each extension, because an entry names the
+extension, not its module. A module of the build whose extension an entry
+disables, with no version or with the version of the module, is `ErrDenied`, a
+409\. The error names the module, who disabled the extension, when and why. An
+entry of a different version does not refuse the build. An entry of an extension
+that neither names refuses no build, because the controller does not know its
+module. A list that does not read is a 500, and the controller signs nothing.
+
+Then the controller signs the build only when the
+[approval list](extensions.md#the-approval-of-an-extension) has an approved
+entry of each module at its version with its hash:
+
+| The entry of the module                  | The answer                                            |
+| ---------------------------------------- | ----------------------------------------------------- |
+| approved, with the same hash             | the signature                                         |
+| none, or approved with a different hash  | a pending entry, with `parts` of the module, then 409 |
+| pending                                  | `ErrPending`, a 409 that names the request            |
+| denied                                   | `ErrDenied`, a 409 with who denied it, when and why   |
+| a module with no hash, such as `(devel)` | `ErrNoSum`, a 409: no approval covers it              |
+
+The 409 of `ErrPending` names each module that waits with the ID of its request,
+and the command that approves it. A person runs `xbuild --sign` or
+`cluster apply` again after the approval. A list that does not read is a 500. A
+build of a release has no module, so it needs no approval.
 
 The controller keeps the signature in the key `build-signature.<sha256>` of the
 reconcile bucket, in place of a signature of the same build. The answer also has
@@ -248,9 +273,13 @@ host with `install.sh` alone has no signature of the fleet, so it shows
 - `osapi xbuild --sign` makes the span `xbuild.sign`, and `cluster apply` makes
   `cluster.sign` for each platform, with `osapi.platform`, `osapi.sha256` and
   `osapi.build.key`.
-- A signature that the deny list refuses is the 409 of the audit entry of the
-  API. The span of the request has `osapi.build.denied`, the module and its
-  version, and no key.
+- A signature that the deny list or a denied module refuses is the 409 of the
+  audit entry of the API. The span of the request has `osapi.build.denied`, the
+  module and its version, and no key.
+- A signature that waits for an approval is the 409 of the audit entry of the
+  API, which has the modules of the body. The span of the request has
+  `osapi.build.pending`, each module that waits with its version. The job client
+  writes the pending entries in the span `extension.approval.request`.
 - A refusal of a check of a binary changes nothing, so it writes no entry. The
   job of an agent upgrade that fails has its error in the result of the job.
 
@@ -272,4 +301,6 @@ two points.
   [The files of a release](install.md#the-files-of-a-release).
 - A command that signs a binary of the object store by hand. The sign route has
   no command, because the CLI has no flag for a list of objects.
+- The approval list and its commands:
+  [The approval of an extension](extensions.md#the-approval-of-an-extension).
 - The UI of the build of a host.
