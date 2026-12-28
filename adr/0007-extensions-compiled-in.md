@@ -36,5 +36,6 @@ built-in part.
 
 - https://github.com/osapi-io/gohai/issues/799
 - https://github.com/osapi-io/gohai/issues/566#issuecomment-7233118175
+- https://github.com/osapi-io/osapi/issues/1064#issuecomment-7641069435
 - [osapi xbuild](../components/osapi/xbuild.md)
 - [Extensions of gohai](../components/gohai/README.md#extensions)
