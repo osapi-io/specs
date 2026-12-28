@@ -792,10 +792,12 @@ The command runs on the computer of a person, in this order:
    binary. The next reconcile gives the host the binary of the stored spec. A
    file with another name stays, also a file that a person uploaded. Thus the
    store keeps the binaries of at most two builds. The output names each removed
-   binary in `removed`. The removal is in `apply` before the uploads, not in the
-   reconciler after the upgrade. A full store refuses the upload before the
-   reconciler can remove a binary. A full store answers an upload with 507 and
-   the reason `insufficient_storage`, and `apply` stops at once with that error.
+   binary in `removed`. A binary that another run removed after the list answers
+   the delete with 404, and counts as removed. The removal is in `apply` before
+   the uploads, not in the reconciler after the upgrade. A full store refuses
+   the upload before the reconciler can remove a binary. A full store answers an
+   upload with 507 and the reason `insufficient_storage`, and `apply` stops at
+   once with that error.
 
 8. It writes the spec with `PUT /api/cluster`, through `Cluster.Update` of the
    SDK ([The route](#the-route)). First it reads the revision with
