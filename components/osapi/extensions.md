@@ -241,12 +241,13 @@ agents of its hosts, and no controller.
 The CLI shows the same API data. With `--json`, each command gives the same
 items:
 
-| Command                       | What it shows of the extensions                                                           |
-| ----------------------------- | ----------------------------------------------------------------------------------------- |
-| `osapi client agent get`      | A `Gohai version` line, and the extension list with a DIFFERS and a DISABLED column       |
-| `osapi client agent list`     | An EXTENSIONS column: the count, and `differs` when the agent has the flag                |
-| `osapi client health status`  | The extensions of each controller, on its row                                             |
-| `osapi client extension list` | One row for each version of each extension: its source, its hash, its hosts and its entry |
+| Command                       | What it shows of the extensions                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------- |
+| `osapi client agent get`      | A `Gohai version` line, and the extension list with a DIFFERS and a DISABLED column         |
+| `osapi client agent list`     | An EXTENSIONS column: the count, and `differs` when the agent has the flag                  |
+| `osapi client health status`  | The extensions of each controller, on its row                                               |
+| `osapi client extension list` | One row for each version of each extension: its source, its hash, its hosts and its entry   |
+| `osapi client catalog get`    | Each endpoint group of an extension with its spec, and each gohai extension with its fields |
 
 `osapi client agent get` shows the extensions of a host in this form:
 
@@ -261,25 +262,24 @@ Extension list (4):
   acme.disk    behavior   github.com/acme/osapi-disk                                only on the controller
 ```
 
-These places are not built (osapi-io/osapi#2344, osapi-io/osapi#1064):
+The UI shows the same API data
+([The embedded UI](ui.md#the-extensions-of-the-fleet)). Fleet > Extensions has
+the fleet. The page of an agent has the extensions and the build of the host,
+and the fact of each gohai extension with its fields. The list of agents has the
+flag, and the dashboard has the extensions of the controller. Each endpoint
+group of an extension has one page.
 
-- Fleet > Extensions is a page next to Agents. It shows the response of
-  `GET /api/extension`. Each row links to its hosts, and to the parts of the
-  extension in the catalog.
-- The page of an agent shows the extensions of the host in one table, with a
-  kind column. It also shows the fact of each gohai extension, with its fields.
-  The catalog gives the fields from the fact type of the extension, as
-  `gohai extension get` does.
-- The list of agents shows the flag, and the row of the controller on the
-  dashboard shows its extensions.
-- The Behaviors page, the Reconcilers page and the page of an extension endpoint
-  group show a tag on each part of an extension. The tag has the vendor and the
-  `module@version`, such as `acme github.com/acme/osapi-backup@v0.4.0`. A
-  built-in has no tag. `osapi dsl behavior list` and `osapi dsl reconciler list`
-  show the same tag in a SOURCE column, or `built-in`.
+A behavior, an endpoint group and a reconciler of an extension have `source`:
+the vendor and the `module@version`, such as
+`acme github.com/acme/osapi-backup@v0.4.0`, from `extensions.Sources`. A
+built-in has none. The catalog gives it for each behavior and each group, and
+`GET /api/reconcilers` for each reconciler. `osapi dsl behavior list`,
+`osapi dsl reconciler list` and `osapi client reconciler list` show it in a
+SOURCE column, with `built-in` for a built-in. The UI shows it as a tag beside
+the name.
 
-The agent, the API, the SDK, the CLI, the references and the templates have the
-fact of a gohai extension ([Facts](providers.md#facts)).
+The agent, the API, the SDK, the CLI, the UI, the references and the templates
+have the fact of a gohai extension ([Facts](providers.md#facts)).
 
 ## The kill switch
 
@@ -418,10 +418,7 @@ gohai releases that change first, before the guide exists.
 1. The public packages, with the test kit (osapi-io/osapi#1319).
 2. The [fixed public set](#what-an-endpoint-group-uses) of an endpoint group
    (osapi-io/osapi#1064). The checks of a fleet are built (osapi-io/osapi#2343).
-3. The generic UI page of an endpoint group, the fields of a fact, Fleet >
-   Extensions and the other places where an extension shows
-   (osapi-io/osapi#2344).
-4. The `write-an-extension` skill and the tests of the skills
+3. The `write-an-extension` skill and the tests of the skills
    (osapi-io/osapi#2345).
 
 ## Where gohai and osapi differ

@@ -209,8 +209,11 @@ One run with a build of `xbuild` installs, signs and rolls out.
 ## Who built a host
 
 Each agent reports the SHA-256 of its binary in its signed registration, as
-`binary_sha256`. The agent reads it at its start, from `os.Executable`. The API
-looks up the signature of the SHA-256, and gives `build` beside `version`:
+`binary_sha256`. The agent reads it at its start, from `os.Executable`. Each
+controller reports the SHA-256 of its binary in its registration too, which
+nothing signs. The API looks up the signature of the SHA-256, and gives `build`
+beside `version`. `buildkey.Of` makes the words for the agent and for the row of
+a controller in the health status:
 
 | `build`                                          | The binary                                   |
 | ------------------------------------------------ | -------------------------------------------- |
@@ -220,11 +223,16 @@ looks up the signature of the SHA-256, and gives `build` beside `version`:
 | `signed by key 9, which the fleet does not have` | a signature of a key that is not in the list |
 | `not signed`                                     | a binary that the fleet has no signature of  |
 
-`build` is absent when the agent reports no SHA-256, or when the controller
+`build` is absent when the process reports no SHA-256, or when the controller
 cannot read the signatures. `osapi client agent get` and `agent list` show it
-beside VERSION, and the SDK has it in `AgentInfo`. A release that a person put
-on a host with `install.sh` alone has no signature of the fleet, so it shows
-`not signed`. The UI page is a later track.
+beside VERSION, and `osapi client health status` shows it in the BUILD column of
+each controller. The SDK has it in `AgentInfo` and in the `ComponentEntry` of a
+controller. The UI shows it beside the version on the agent list and on the page
+of an agent
+([Agents and the page of an agent](ui.md#agents-and-the-page-of-an-agent)). The
+dashboard row of the controller shows it too. A release that a person put on a
+host with `install.sh` alone has no signature of the fleet, so it shows
+`not signed`.
 
 ## Audit and spans
 
