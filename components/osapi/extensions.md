@@ -346,6 +346,11 @@ build of xbuild gets to the hosts. A build from a checkout has no release
 version. When such a binary runs `apply`, `apply` refuses each other platform of
 the hosts with no path.
 
+`osapi xbuild --sign` and `osapi cluster apply` ask the controller to sign each
+build, with the module of each extension. An agent installs only a release or a
+build that a key of the fleet signed
+([The builds of the fleet](build-signatures.md)).
+
 The controller sends a job of an extension only to the agents that have the
 extension at its own module version
 ([Routing and targeting](job-system.md#routing-and-targeting)). A target with an

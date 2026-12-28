@@ -525,10 +525,11 @@ A reconcile of a key does these steps:
    input has the roles, the binary path `/usr/local/bin/osapi`, the labels, the
    URL for the controller, and the enabled list. The reconciler adds `install`
    to that list, because a list without it refuses the next reconcile. The input
-   also has the binary of the agent's platform, as its object and its SHA-256. A
-   host with only one of `nats` and `controller` gets
-   [no binary](#nats-and-the-controller-on-two-hosts). The input also has
-   `managed`, and the keys of the config of each component of the host
+   also has the binary of the agent's platform, as its object and its SHA-256,
+   and `allow_unsigned` of the spec. A host with only one of `nats` and
+   `controller` gets [no binary](#nats-and-the-controller-on-two-hosts). The
+   input also has `managed`, and the keys of the config of each component of the
+   host
    ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
 4. It ends the key as `Fix` sorts the result. `osapi cluster apply` enables
    `install` on each host, and each reconcile keeps it in the enabled list. A
@@ -735,7 +736,11 @@ The command runs on the computer of a person, in this order:
    gets the binary of the release of this build. A binary with extensions, which
    [osapi xbuild](xbuild.md) built, has no release. Thus `apply` refuses such a
    platform, and downloads nothing. The error names the extensions and
-   `binaries`.
+   `binaries`. The controller of the config of the CLI can answer at the start
+   of the run. Then it signs the binary before the copy. The run copies the
+   signature beside the binary as `/usr/local/bin/osapi.sig`, which
+   `osapi install` checks
+   ([The builds of the fleet](build-signatures.md#osapi-cluster-apply)).
 
 4. On the host with `nats` and `controller`, it runs
    `sudo osapi install --url <url>`. For two hosts, it does the steps of
@@ -768,11 +773,13 @@ The command runs on the computer of a person, in this order:
    wait ends.
 
 7. It uploads the binary of each platform to the object store as
-   `osapi-<version>-<os>-<arch>`, with the admin token. Each upgrade of the
-   reconciler reads it there. A stored binary with the same SHA-256 needs no
-   upload, and a stored binary of that name with a different content is
-   replaced. The first upload waits for the controller, which starts after its
-   install.
+   `osapi-<version>-<os>-<arch>`, with the admin token. It asks the controller
+   to sign each new binary: a release with its version, and a build of `xbuild`
+   with its modules. The first run signs here, after the controller started.
+   Each upgrade of the reconciler reads it there. A stored binary with the same
+   SHA-256 needs no upload, and a stored binary of that name with a different
+   content is replaced. The first upload waits for the controller, which starts
+   after its install.
 
 8. It writes the spec with `PUT /api/cluster`, through `Cluster.Update` of the
    SDK ([The route](#the-route)). First it reads the revision with
@@ -791,11 +798,13 @@ The command runs on the computer of a person, in this order:
    and the path of that config.
 
 The spec has the URL, the version of this binary as it reports it, and the
-binary of each platform. Each host has its address, its machine ID, its roles,
-its labels and its enabled list. The enabled list is `install`, then the
-`privileged` behaviors of the file. The spec has no `ssh` block, because the
-controller does not connect to a host. Its `config` has the keys of `config` and
-of `tracing` of the file
+binary of each platform. `--allow-unsigned` installs a development build. The
+run signs nothing, and each install gets `--allow-unsigned`. The spec has
+`allow_unsigned`, so the agents install the binaries with no signature. Each
+host has its address, its machine ID, its roles, its labels and its enabled
+list. The enabled list is `install`, then the `privileged` behaviors of the
+file. The spec has no `ssh` block, because the controller does not connect to a
+host. Its `config` has the keys of `config` and of `tracing` of the file
 ([The config in the cluster file](#the-config-in-the-cluster-file)).
 
 Thus each host that the cluster manages has one root-equivalent behavior
@@ -903,22 +912,24 @@ permissions, `natsauth.update`, at its start ([The audit trail](audit.md)). With
 two hosts, there are [two more entries](#nats-and-the-controller-on-two-hosts).
 
 The command makes a root span `cluster.apply`, and `reset` makes
-`cluster.reset`. The SSH connection to each host is a child span `cluster.dial`.
-It has `osapi.host` and `osapi.jump_hosts`, the addresses of the jump hosts. It
-also has `osapi.ssh_agent`, true when the command uses the SSH agent. It is
-false when no SSH agent is set, or when the SSH agent refuses to give its keys.
-For a refusal, `osapi.ssh_agent_error` has the reason. Each command over SSH is
-a child span `cluster.ssh`, with `osapi.host`, `osapi.command` and
-`osapi.exit_code`. No span has the standard input or output. A test fails when
-the join string or the admin token is an attribute. The write of the labels is a
-span `cluster.agent.labels` for each host, with `osapi.host`, `osapi.agent` and
-`osapi.changed`. The SDK carries the trace. The write of the spec is the child
-span `cluster.spec.write`, with `osapi.cluster.revision`. When the spec of the
-controller is the same, it has `osapi.changed` false, and no request writes the
-spec. The HTTP request of the SDK is its child. The routes of the object store
-and of the Cluster spec write an audit entry for each write. The write of the
-config of the CLI is the child span `cluster.client.write`, with the path of the
-file in `osapi.path`.
+`cluster.reset`. Each signature of a binary is a child span `cluster.sign`, with
+`osapi.platform`, `osapi.sha256` and `osapi.build.key`, and the controller
+audits its request. The SSH connection to each host is a child span
+`cluster.dial`. It has `osapi.host` and `osapi.jump_hosts`, the addresses of the
+jump hosts. It also has `osapi.ssh_agent`, true when the command uses the SSH
+agent. It is false when no SSH agent is set, or when the SSH agent refuses to
+give its keys. For a refusal, `osapi.ssh_agent_error` has the reason. Each
+command over SSH is a child span `cluster.ssh`, with `osapi.host`,
+`osapi.command` and `osapi.exit_code`. No span has the standard input or output.
+A test fails when the join string or the admin token is an attribute. The write
+of the labels is a span `cluster.agent.labels` for each host, with `osapi.host`,
+`osapi.agent` and `osapi.changed`. The SDK carries the trace. The write of the
+spec is the child span `cluster.spec.write`, with `osapi.cluster.revision`. When
+the spec of the controller is the same, it has `osapi.changed` false, and no
+request writes the spec. The HTTP request of the SDK is its child. The routes of
+the object store and of the Cluster spec write an audit entry for each write.
+The write of the config of the CLI is the child span `cluster.client.write`,
+with the path of the file in `osapi.path`.
 
 #### The wait for the hosts
 

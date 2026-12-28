@@ -769,10 +769,14 @@ left. Put no other secret in the user data.
 A machine that joined in this way keeps its version until you upgrade it:
 
 - Run the install script on it with no `--join`, then
-  `sudo osapi install --agent`.
+  `sudo osapi install --agent`. The install checks the attestation of the
+  release, so the machine needs GitHub and `tuf-repo-cdn.sigstore.dev`.
 - Or run `sudo osapi agent privileged enable --name install` on it one time,
   also as a line of `runcmd`. Then `osapi client node install update` upgrades
-  it ([The trust](install.md#the-trust)).
+  it ([The trust](install.md#the-trust)). The agent takes only a binary that a
+  build key of the fleet signed, and it cannot check the attestation of a
+  release. Verify a release that you upload yourself, and give
+  `--allow-unsigned` ([The builds of the fleet](build-signatures.md)).
 
 It cannot be in the file of `osapi cluster apply`, which connects to each host
 over SSH. `osapi client cluster update` can put it in the Cluster spec, but the
