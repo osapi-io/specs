@@ -204,10 +204,13 @@ A span has no secret. A `--with` is a package, a version or a path.
   `references/binary.md` of `osapi-operations` has its `--json` use, its output
   and its page.
 - `TestSkillsTeachEachGroup` fails on a command of the root, such as `xbuild`,
-  that no skill names.
-- The guide `operate/add-a-gohai-extension.md` builds the extension with
-  `osapi xbuild`. `operate/secure/verify-a-release.md` tells what xbuild checks
-  of the UI asset.
+  that no skill names. `TestSkillsTeachTheExtensions` fails when no skill names
+  `osapi xbuild` with `--json`.
+- The `write-an-extension` skill builds an extension with `osapi xbuild`, with
+  `--with` and `--sign`.
+- The guides `operate/add-a-gohai-extension.md` and
+  `operate/add-a-behavior-extension.md` build an extension with `osapi xbuild`.
+  `operate/secure/verify-a-release.md` tells what xbuild checks of the UI asset.
 
 ## What this page does not cover
 

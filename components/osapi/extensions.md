@@ -399,8 +399,11 @@ behavior of an extension needs the extension on each host.
 `privileged` means the privileges of root in gohai and in osapi, and has the
 checks of a fleet.
 
-osapi does not install a `write-an-extension` skill yet. gohai has one, and
-osapi-io/osapi#2345 adds the same outline to osapi.
+The `write-an-extension` skill has the steps of an extension, from its module to
+the fleet
+([The skill that writes an extension](agent-skills.md#the-skill-that-writes-an-extension)).
+The guide `operate/add-a-behavior-extension.md` of the docs site has them for a
+behavior.
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short
@@ -418,15 +421,3 @@ gohai releases that change first, before the guide exists.
 1. The public packages, with the test kit (osapi-io/osapi#1319).
 2. The [fixed public set](#what-an-endpoint-group-uses) of an endpoint group
    (osapi-io/osapi#1064). The checks of a fleet are built (osapi-io/osapi#2343).
-3. The `write-an-extension` skill and the tests of the skills
-   (osapi-io/osapi#2345).
-
-## Where gohai and osapi differ
-
-gohai keeps the rules of
-[The command line of gohai and osapi](../../ARCHITECTURE.md#the-command-line-of-gohai-and-osapi)
-(osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with one
-difference:
-
-- The row Skills comes with the order of the build: the `write-an-extension`
-  skill comes with osapi-io/osapi#2345.

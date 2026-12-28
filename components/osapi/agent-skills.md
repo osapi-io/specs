@@ -20,10 +20,11 @@ package that reads them. The osapi CONTRIBUTING states this rule for each
 embedded file. The source of the skill is in the repository next to the code
 that it describes. Thus a release ships exactly the skill that matches it.
 
-There are three skills, because different requests start them. `osapi` changes
+There are four skills, because different requests start them. `osapi` changes
 hosts through osapi. `osapi-operations` runs osapi itself. `osapi-sdk` writes a
-Go program that uses osapi. A request to start the controller must not load the
-sysctl guide, and the opposite is also true.
+Go program that uses osapi. `write-an-extension` writes an extension in a module
+outside osapi, and builds osapi with it. A request to start the controller must
+not load the sysctl guide, and the opposite is also true.
 
 ```
 internal/skills/resources/skills/osapi/
@@ -44,6 +45,10 @@ internal/skills/resources/skills/osapi-operations/
 internal/skills/resources/skills/osapi-sdk/
   SKILL.md                  the SDK catalog, a client, a call and a job
   references/pages.md       the docs page of each command that the skill names
+
+internal/skills/resources/skills/write-an-extension/
+  SKILL.md                  when an extension fits, and its steps from create to the fleet
+  references/pages.md       the docs page of each command that the skill names
 ```
 
 `SKILL.md` starts with YAML frontmatter, `name` and `description`. The tool uses
@@ -53,9 +58,32 @@ fails a skill without it. `just md-fmt` formats the directory with the
 without the plugin changed the frontmatter into a heading, and the installed
 skill never loaded. Nothing reported it.
 
+### The skill that writes an extension
+
+`write-an-extension` has the outline of the gohai skill of the same name, with
+the same words for the same steps. First it tells when an extension fits, and
+when a built-in, a collector of gohai or osapi-orchestrator fits better. Then it
+has the steps from `osapi extension create` to a host that runs the part. It
+starts the module, writes the part, and generates and tests it. Then it builds
+osapi with the part, puts the build on the hosts, shows and stops the extension
+in the fleet, and upgrades osapi.
+
+In the module, the skill runs osapi as `go tool osapi`, the osapi of `go.mod`.
+Each step reads a catalog of that binary: `extension spec get`,
+`dsl behavior|endpoint|reconciler spec get` and `sdk get`. The skill copies no
+rule of them. Each spec ends with what is not built, and the skill tells the
+agent to stop there. A collector is a gohai extension. Thus the skill sends the
+agent to the skills of gohai for its code, and back for the build of osapi.
+
+`TestSkillsTeachTheExtensions` reads each command of `osapi extension`,
+`osapi client extension`, `osapi client build` and `osapi xbuild`. It fails when
+no skill that a user installs names one with `--json` on one line. The docs site
+has the same steps for a person, with the output of each command:
+`operate/add-a-behavior-extension.md`.
+
 ### The skill that builds a behavior
 
-A third skill changes osapi. The binary also has it, in
+A dev skill changes osapi. The binary also has it, in
 `internal/skills/resources/dev-skills/build-a-behavior/`. The binary is the only
 source of the skill. No repository keeps a copy.
 
