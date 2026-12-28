@@ -398,8 +398,9 @@ scope, because they are not hosts.
 
 - **A host target** is in the scope when the scope names the host. It is also in
   the scope when the agent that the target resolves to has a label that a label
-  of the scope covers. The resolution is `ResolveTarget`, so a machine ID and a
-  hostname give the same result.
+  of the scope covers. Only a label that the controller counts covers it
+  ([The labels that count](agent-join.md#the-labels-that-count)). The resolution
+  is `ResolveTarget`, so a machine ID and a hostname give the same result.
 
 - **`_all` and `_any`** are never in a scope. They reach each agent, or an agent
   that NATS selects, and a scope cannot limit them.

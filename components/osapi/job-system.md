@@ -75,8 +75,10 @@ data before it stores the definition (`request` in `internal/job/client`,
 2. It seals the job key to the public key of each agent that the target can
    reach. The seal is HPKE in the suite of that key
    ([How a value gets to the agent](secrets.md#how-a-value-gets-to-the-agent)).
-   `job.Recipients` gives the agents: each agent that takes jobs for `_all`,
-   `_any` or a label, and the agent of one host. The admission store gives the
+   `job.Recipients` gives the agents. For `_all` or `_any`, it is each agent
+   that takes jobs. For a label, it is each such agent whose signed registration
+   has the label ([The labels that count](agent-join.md#the-labels-that-count)).
+   For one host, it is the agent of that host. The admission store gives the
    public key of each agent. An agent with no key gets no sealed key.
 3. The operation has `sealed_keys`, a map from machine ID to the sealed job key.
    The signed envelope covers it, so an agent knows that the controller sealed

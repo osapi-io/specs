@@ -168,13 +168,14 @@ controller and the agents together.
 makes *targeting* trustworthy. This half is less clear.
 
 A registration has the hostname, labels, machine ID and status, and targeting
-reads it. Without verification, a second machine can publish the same hostname
-and get the jobs for the first machine. **A target of a hostname needs a
-verified registration.** The admitted key signed such a registration, and its
-hostname is the hostname of the record. A target of a machine ID needs only the
-signature of the admitted key. Thus a host that a person renamed by hand still
-gets work by its machine ID
-([A name is for one machine](#a-name-is-for-one-machine)).
+reads it. Targeting takes the labels from the controller, not from the
+registration ([The labels that count](agent-join.md#the-labels-that-count)).
+Without verification, a second machine can publish the same hostname and get the
+jobs for the first machine. **A target of a hostname needs a verified
+registration.** The admitted key signed such a registration, and its hostname is
+the hostname of the record. A target of a machine ID needs only the signature of
+the admitted key. Thus a host that a person renamed by hand still gets work by
+its machine ID ([A name is for one machine](#a-name-is-for-one-machine)).
 
 The effect on a result depends on the target of the job:
 
@@ -307,6 +308,9 @@ two machines then report one hostname. These rules apply:
 - A job to `_all`, `_any` or a label can still reach the renamed host, and an
   agent whose registration the admitted key did not sign. Each agent reads the
   jobs of those targets itself (`jobConsumers` in `internal/agent/consumer.go`).
+  By a label, the job client seals the job key of a secret only to an agent
+  whose registration the admitted key signed. Thus the renamed host gets it, and
+  the other agent does not.
 - A token scope that names the hostname does not cover the renamed host.
 
 When more than one registration claims a target, a verified registration comes
