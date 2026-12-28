@@ -5,12 +5,13 @@ text moves to the page of its subject, and this page loses it.
 
 An extension is Go code from outside osapi that a custom osapi binary compiles
 in. It is one part with its own name. The part is a behavior, an endpoint group,
-a reconciler or a [gohai extension](../gohai/README.md#extensions). A gohai
-extension is a collector whose fact the agent keeps next to its built-in facts.
-One gohai extension is one collector in the same way. A module can hold more
-than one extension. Each part has what a built-in part has. That is a route, a
-command, a permission, an API spec, a page in the docs and an SDK method. It is
-also audit entries, spans, and a place in the UI.
+a reconciler or a [gohai extension](../gohai/README.md#extensions)
+([ADR 0035](../../adr/0035-extension-parts.md)). A gohai extension is a
+collector whose fact the agent keeps next to its built-in facts. One gohai
+extension is one collector in the same way. A module can hold more than one
+extension. Each part has what a built-in part has. That is a route, a command, a
+permission, an API spec, a page in the docs and an SDK method. It is also audit
+entries, spans, and a place in the UI.
 
 A team that wants its behavior in osapi itself sends a pull request. The
 behavior is then a built-in. An extension is for a behavior that stays with the
@@ -46,11 +47,11 @@ runs the generators in the extension module
 
 ## The public packages
 
-The owner decided on 26 December 2026 that an extension imports only `pkg/sdk`,
-and that the internal packages of osapi stay internal. The parts of an extension
-and the built-in parts are written on [the extension kit](extension-kit.md),
-`pkg/sdk/extension`, in the same way. The generated code calls the runtime of
-the generated code
+An extension imports only `pkg/sdk`, and the internal packages of osapi stay
+internal ([ADR 0034](../../adr/0034-extensions-import-sdk.md)). The parts of an
+extension and the built-in parts are written on
+[the extension kit](extension-kit.md), `pkg/sdk/extension`, in the same way. The
+generated code calls the runtime of the generated code
 ([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
 `osapi extension generate` runs the generators on an extension module
 ([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
@@ -164,11 +165,10 @@ An extension group gets no connection to NATS and no access to the PKI.
 
 ## Where an extension shows
 
-The owner decided on 26 and 27 December 2026 where an extension shows
-(osapi-io/osapi#2343, osapi-io/osapi#2344). Each place uses one item type,
-`types.Extension` of `pkg/sdk/types`. Its first four fields are the item of
-`gohai extension list`. The kind is `collector` for a gohai extension, and
-`behavior`, `endpoint` or `reconciler` for an osapi part:
+Each place uses one item type, `types.Extension` of `pkg/sdk/types`
+([ADR 0036](../../adr/0036-extension-module-identity.md)). Its first four fields
+are the item of `gohai extension list`. The kind is `collector` for a gohai
+extension, and `behavior`, `endpoint` or `reconciler` for an osapi part:
 
 ```json
 {
@@ -287,8 +287,8 @@ have the fact of a gohai extension ([Facts](providers.md#facts)).
 
 ## The kill switch
 
-The owner decided on 27 December 2026 that a person can disable an extension in
-the fleet (osapi-io/osapi#2343):
+A person can disable an extension in the fleet
+([ADR 0041](../../adr/0041-extension-kill-switch.md)):
 
 ```bash
 osapi client extension disable --name acme.backup --reason "it deletes the wrong backups"
@@ -358,9 +358,10 @@ build that has it at a disabled version
 
 ## The approval of an extension
 
-The owner decided on 28 December 2026 that the controller signs a build only
-when an admin approved each of its extensions (osapi-io/osapi#1064). Admission
-admits an agent in the same way. The controller keeps one approval list, the key
+The controller signs a build only when an admin approved each of its extensions.
+A signature shows who built a binary, but not what its extensions do
+([ADR 0043](../../adr/0043-extension-approval.md)). Admission admits an agent in
+the same way. The controller keeps one approval list, the key
 `extension-approvals` of the reconcile bucket. An entry of a module is a module
 of an extension at one version with its `go.sum` hash:
 
@@ -496,11 +497,11 @@ of each Go dependency. The person who builds the binary selects it, and `go.sum`
 and the checksum database find a changed public module. For a module of
 `GOPRIVATE`, the trust is in the git server.
 
-A behavior of an extension is on the API, as a built-in is. The owner decided
-this on 27 December 2026 (osapi-io/osapi#2343). `osapi xbuild --with` is the
-choice to have the behavior, so a second choice in the config adds nothing. A
-privileged step of the behavior still needs the list of the privileged behaviors
-that the agent enables, as a built-in does.
+A behavior of an extension is on the API, as a built-in is
+(osapi-io/osapi#2343). `osapi xbuild --with` is the choice to have the behavior,
+so a second choice in the config adds nothing. A privileged step of the behavior
+still needs the list of the privileged behaviors that the agent enables, as a
+built-in does.
 
 `osapi extension validate` checks the rules of the osapi parts. A fact goes to
 the facts bucket, the API and the UI with no redaction. Thus an extension must
@@ -524,7 +525,8 @@ The `osapi-operations` skill names `osapi client extension list`, `disable` and
 it does not. The `osapi` skill says that the target of a behavior of an
 extension needs the extension on each host. `osapi extension spec get` is the
 glossary of an extension. It says that `privileged` means the privileges of root
-in gohai and in osapi, and has the checks of a fleet.
+in gohai and in osapi ([ADR 0039](../../adr/0039-privileged-means-root.md)), and
+has the checks of a fleet.
 
 The `osapi-extension` skill has the steps of an extension, from its module to
 the fleet

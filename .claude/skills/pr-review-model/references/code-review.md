@@ -5,8 +5,11 @@ checks the rules, so you do not repeat its checks. You do not write fixes.
 
 ## 1. Read the issue and the diff
 
-Read each issue that the pull request closes or names, and its comments. Then
-read the whole diff, and the code around each change that it depends on.
+Read each issue that the pull request closes or names, and its comments. Read
+the ADRs of the area in [adr/](../../../../adr/README.md) of specs. Then read
+the whole diff, and the code around each change that it depends on. A design
+that an accepted ADR records is not a finding. If you disagree with it, write a
+note that does not block, and propose a new ADR.
 
 ```bash
 gh api repos/osapi-io/$r/pulls/$n -H 'Accept: application/vnd.github.diff'

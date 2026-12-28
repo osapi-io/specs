@@ -38,6 +38,11 @@ of them must both keep**.
 | How one repository behaves                                 | `components/<name>/`       |
 | Something two repositories must agree on                   | `ARCHITECTURE.md`          |
 | A rule every repository follows                            | `CONSTITUTION.md`          |
+| A decision, why, and what it rejected                      | `adr/NNNN-slug.md`         |
+
+A decision goes in an ADR, and the page keeps its reason in one sentence and a
+link to the ADR. [adr/README.md](../../../adr/README.md) has the bar, the
+template and the numbers. The page does not tell who decided, or when.
 
 Job retry logic is the operation of osapi. osapi and osapi-orchestrator both
 depend on the subject names, but neither owns them. Thus they go in

@@ -233,8 +233,9 @@ does not change the hostname that the agent reports.
 A job and its sealed secrets go to a name, and a target can be a hostname or a
 machine ID. Thus a name that is the hostname or the machine ID of an admitted
 machine is not for a different machine. The machine holds its name online and
-offline: the check reads the admitted records, not the registry
-(`refuseHeldName` in `internal/controller/admission/keystore.go`). The error is
+offline ([ADR 0015](../../adr/0015-held-hostname.md)). The check reads the
+admitted records, not the registry (`refuseHeldName` in
+`internal/controller/admission/keystore.go`). The error is
 `job.HostnameHeldError`, and it names the machine that holds the name. The check
 logs a record that does not decode, and leaves it out.
 

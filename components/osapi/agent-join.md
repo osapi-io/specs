@@ -87,7 +87,8 @@ reach, for example:
 
 An agent that must also reach the controller's API needs a second route, and
 that breaks a zero-touch join at such a site. Thus the rule is: an agent needs
-to reach NATS, and nothing else. The owner decided this on 25 Nov 2026.
+to reach NATS, and nothing else
+([ADR 0003](../../adr/0003-agent-reaches-only-nats.md)).
 
 To give an agent its NATS config over NATS is not circular. The join string
 carries the minimum that a first contact needs, as the HTTPS join string carries
@@ -435,12 +436,13 @@ and every 10 seconds. Each change of a key file has a span. NATS keeps its audit
 entry through `audit.Pending`, with the actor `system`, the user `nats` and the
 file, and never the key.
 
-The owner selected the signature of the controller's key on 11 December 2026. It
-holds with each `auth.type` of NATS, also `none`, and it is the check that each
-agent already does. The nkey of the controller's NATS user was the second
-option. NATS made that credential, but static users and `none` have no nkey.
-NATS authorization was the third option: a request in the `reconcile` bucket,
-which no agent can write. But with `auth.type` `none`, each client can write it.
+The signature of the controller's key is the check
+([ADR 0020](../../adr/0020-controller-key-signs.md)). It holds with each
+`auth.type` of NATS, also `none`, and it is the check that each agent already
+does. The nkey of the controller's NATS user was the second option. NATS made
+that credential, but static users and `none` have no nkey. NATS authorization
+was the third option: a request in the `reconcile` bucket, which no agent can
+write. But with `auth.type` `none`, each client can write it.
 
 The process of NATS connects as the role `setup`. That role reads the state
 bucket, to read the two records. It writes only the offer,
@@ -587,10 +589,11 @@ them. These labels select:
   ([A secret in the definition is sealed](job-system.md#a-secret-in-the-definition-is-sealed))
 - the hosts that the target scope of a token and the targets of a vault cover
 
-The labels decide who opens a secret, so the join and the controller decide
-them. A label that only the agent reports, such as a label of `agent.labels`
-with a key that neither sets, is in `reported_labels` of the API. The CLI shows
-it as `Reported labels`, and the UI shows it in chips with a dashed border. The
+The labels decide who opens a secret, so the join and the controller decide them
+([ADR 0046](../../adr/0046-labels-from-join-and-controller.md)). A label that
+only the agent reports, such as a label of `agent.labels` with a key that
+neither sets, is in `reported_labels` of the API. The CLI shows it as
+`Reported labels`, and the UI shows it in chips with a dashed border. The
 controller does not count it. A config that does not read gives the agent no
 label, so a label that the config changed does not come back from the join.
 
@@ -604,9 +607,9 @@ its config over that NATS connection. Thus a config that changed the NATS server
 would have to come over the connection that it replaces. If the new settings did
 not operate, the agent would lose the controller and could not get a correction.
 
-osapi-io/osapi#1524 decided this. The controller does not push NATS settings. A
-new name of NATS needs a new join. A new host with the same name, and a new
-certificate, do not
+The controller does not push NATS settings
+([ADR 0004](../../adr/0004-nats-settings-from-join.md)). A new name of NATS
+needs a new join. A new host with the same name, and a new certificate, do not
 ([A move to a different NATS server](#a-move-to-a-different-nats-server)).
 
 ## A move to a different NATS server

@@ -40,9 +40,10 @@ hub reboots.
 `controller-1` is a VM of Ubuntu with the roles `nats`, `controller` and
 `agent`. Each other VM has only the agent. The hub is only the Mac, so no VM has
 that name. [`osapi cluster apply`](../osapi/reconcilers.md#osapi-cluster-apply)
-installs and updates osapi on each VM, as an operator does. The image has no
-unit of osapi. [Each component as its own user](#each-component-as-its-own-user)
-has the users and the units. Your machine is not an agent, because the agent of
+installs and updates osapi on each VM, as an operator does
+([ADR 0016](../../adr/0016-lab-installs-with-osapi.md)). The image has no unit
+of osapi. [Each component as its own user](#each-component-as-its-own-user) has
+the users and the units. Your machine is not an agent, because the agent of
 osapi does not start on macOS.
 
 Each process sends its traces to Jaeger on the hub, over OTLP gRPC on 4317.
@@ -814,12 +815,11 @@ alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw --unb
 alice ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw --getappblocked /Users/alice/osapi-lab/.lab/bin/osapi-mcp
 ```
 
-The owner approved this rule. A process of the user can admit this one program,
-and no other. The rule has no wildcard: a `*` of sudoers also matches a space,
-so `--add /Users/alice/*` would allow
-`--add /Users/alice/x --setglobalstate off`. It does not allow a change to the
-global state of the firewall, such as block-all. The role checks that the user
-and the path have no character that sudoers reads. The path is in the real
+A process of the user can admit this one program, and no other. The rule has no
+wildcard: a `*` of sudoers also matches a space, so `--add /Users/alice/*` would
+allow `--add /Users/alice/x --setglobalstate off`. It does not allow a change to
+the global state of the firewall, such as block-all. The role checks that the
+user and the path have no character that sudoers reads. The path is in the real
 `.lab`, also in a run from a worktree. A move of the checkout changes the path:
 run `just firewall-sudoers` again.
 
@@ -838,8 +838,8 @@ runs it on each VM.
 The hub is a Mac, and `osapi install` installs services only on Linux with
 systemd ([Install osapi on a host](../osapi/install.md#platforms)). Thus NATS
 and the controller have a VM, `controller-1`, where osapi installs them as at a
-customer. The owner decided this in osapi-io/osapi-lab#159. The Mac runs only
-Tart, the VMs and Jaeger.
+customer. [ADR 0024](../../adr/0024-lab-controller-vm.md) has the reason. The
+Mac runs only Tart, the VMs and Jaeger.
 
 The lab follows the pages of osapi. When it needs a rule that they do not have,
 the rule goes into osapi's docs first. The lab has no mode with a root agent:
@@ -1030,8 +1030,8 @@ build, the hostname and each package. Ansible installs no package on a VM that
 runs. After its boot, a VM gets its place on the tailnet and what
 `osapi cluster apply` installs. `controller-1` also gets the files of
 `controller_vm`. The cost is one image for each VM, not one for each
-distribution. The images are local Tart images on the hub and never leave it.
-The owner decided this in osapi-io/osapi-lab#29.
+distribution. The images are local Tart images on the hub and never leave it
+(osapi-io/osapi-lab#29).
 
 **The image is written in HCL.** `packer/lab.pkr.hcl` uses only the provisioners
 of Packer: `file` copies each file in, and `shell` runs short `inline` steps. A

@@ -119,10 +119,9 @@ last refresh wrote, and does not get the index. It is under the collection of
 `/api/node/{hostname}/package/updates`. Its permissions are `package:read` and
 `package:write`, the parent's. The refresh stays a write, so `package:write`
 stays with `automation`. An `install` action would give it `package:execute`,
-which the operator role gets (the decision of the owner, 24 November 2026, in
-osapi-io/osapi#1258). Until osapi-io/osapi#1258 it was the behavior
-`updatepackages`, with the permissions `updatepackages:read` and
-`updatepackages:write`. The index is what the repositories have, not a fact
+which the operator role gets (osapi-io/osapi#1258). Until osapi-io/osapi#1258 it
+was the behavior `updatepackages`, with the permissions `updatepackages:read`
+and `updatepackages:write`. The index is what the repositories have, not a fact
 about the host, so gohai does not read it. A refresh runs `apt-get update`,
 `zypper --non-interactive refresh` or `dnf makecache --refresh`. It reports
 `changed: true` only when a file of the index changed: a Release file under
@@ -241,8 +240,8 @@ File deploy is the `file` behavior (osapi-io/osapi#1109). Deploy is `update`
 (`PUT`), undeploy is `delete` (`DELETE`), and `status` is a read, all at
 `/api/node/{hostname}/file`, with the path in the body or the query. Deploy and
 undeploy are writes, not actions, so that their permission is `file:write`. A
-deploy writes each path as root. Thus the decision of osapi-io/osapi#999 gives
-`file:write` to `automation`, not to `operator`.
+deploy writes each path as root. Thus `file:write` goes to `automation`, not to
+`operator` (osapi-io/osapi#999).
 
 On each Linux host, a deploy reads the object through the `object` behavior. A
 deploy can give the `content` of the file in the input in place of an object.
@@ -348,8 +347,8 @@ too.
 ## Schedules
 
 `schedule` runs a command at the times of a calendar, with a systemd timer
-(osapi-io/osapi#2004). It operates on each Linux family, because each family has
-systemd.
+(osapi-io/osapi#2004, [ADR 0012](../../adr/0012-systemd-timers.md)). It operates
+on each Linux family, because each family has systemd.
 
 A schedule `backup` is two units, which `create` deploys through the `service`
 behavior:
@@ -869,7 +868,8 @@ has `startsnotwith=-`.
 
 `args` is data, as the command of docker exec is. An argument can be any text,
 also a secret, and the API request of command exec has no standard input. Thus
-these records have only the length and the SHA-256 of the arguments:
+these records have only the length and the SHA-256 of the arguments
+([ADR 0021](../../adr/0021-command-arguments-hashed.md)):
 
 - the journal entry of the broker
 - the chain record

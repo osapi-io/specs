@@ -693,10 +693,10 @@ reads the flags into the request, sends it, and prints `--json` as the API sent
 it. `--target` is the flag of the request's `hostname` field. It has no default,
 and each command requires it, a read too. Thus a command with no `--target`
 never goes to the whole fleet. `--target _all` is the fan-out, and the caller
-sets it (osapi-io/osapi#1786). The commands attach under the fixed segments of
-the group's prefix, such as `next node`. `internal/behavior/command` keeps the
-one table layout that each behavior renders in, as the renderer of each method,
-and the pages of each behavior.
+sets it ([ADR 0010](../../adr/0010-target-required.md)). The commands attach
+under the fixed segments of the group's prefix, such as `next node`.
+`internal/behavior/command` keeps the one table layout that each behavior
+renders in, as the renderer of each method, and the pages of each behavior.
 
 Behaviors are under `internal/`, but for the behaviors of the kit:
 
@@ -1673,8 +1673,8 @@ ran after the last write.
 
 Only an author composes behaviors, in Go, with `Requires`. A user does not
 compose behaviors on one host without Go. Multi-step work is an
-osapi-orchestrator workflow. This is the current rule, from the decision on
-osapi-io/osapi#1063. Extensions (osapi-io/osapi#1064) can change it.
+osapi-orchestrator workflow (osapi-io/osapi#1063). Extensions
+(osapi-io/osapi#1064) can change it.
 
 The chain rules are `behavior.ChainChecks`. Two hold when the behaviors are
 built, and `behavior validate` checks them too. Four need a run of the examples,

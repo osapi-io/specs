@@ -32,9 +32,9 @@ behaviors have no `.On` and no `.Limited`, and each has an example for each
 provider. Thus the rule `linux` of `behavior validate` holds, and the
 integration suite runs the writes on each VM.
 
-The owner decided on 6 December 2026 that the family selects the program. The
-`family.Detect` of gohai already gives the family, so the selection needs no new
-read.
+The family selects the program
+([ADR 0011](../../adr/0011-network-by-family.md)). The `family.Detect` of gohai
+already gives the family, so the selection needs no new read.
 
 The package of netconfig is `pkg/sdk/extension/behaviors/netconfig`, with the
 other behaviors of the kit
@@ -185,12 +185,12 @@ netplan file. Thus the record, the drift and the pending state of the file are
 the same on each family. NetworkManager loads a keyfile only when root owns it
 and only root can read it.
 
-The owner selected a profile of osapi on 11 December 2026. The other option was
-a change of the active profile in place, as nmstate does. That change keeps each
-setting of the base, such as 802.1X or a DHCP client ID. But it writes an
-in-memory profile to disk and edits the file of cloud-init, which says "Changes
-will be lost". Also, a delete cannot put back the old value of a field without a
-second record, and `nmcli` cannot write user data.
+osapi writes a profile of its own. The other option was a change of the active
+profile in place, as nmstate does. That change keeps each setting of the base,
+such as 802.1X or a DHCP client ID. But it writes an in-memory profile to disk
+and edits the file of cloud-init, which says "Changes will be lost". Also, a
+delete cannot put back the old value of a field without a second record, and
+`nmcli` cannot write user data.
 
 The profile has `autoconnect-priority=999` and `interface-name=<name>`. Thus
 NetworkManager selects it at boot before each other profile of the interface.
@@ -348,13 +348,13 @@ unit that does not run. The rescue still puts the files back after a rollback of
 the checkpoint. Thus the keyfile on disk has the bytes that the record of osapi
 has.
 
-The checkpoint holds only the device of the interface. The owner selected this
-on 11 December 2026. A checkpoint of each device also holds `docker0` and `lo`,
-and a rollback acts on them too. NetworkManager shows them as connected
-externally on `fedora-1` and `opensuse-1`. A checkpoint of each device also
-permits only one pending change on the host, because NetworkManager refuses a
-second checkpoint of a device without `ALLOW_OVERLAPPING`. With one device, a
-pending change holds one interface, as on netplan it holds one file.
+The checkpoint holds only the device of the interface. A checkpoint of each
+device also holds `docker0` and `lo`, and a rollback acts on them too.
+NetworkManager shows them as connected externally on `fedora-1` and
+`opensuse-1`. A checkpoint of each device also permits only one pending change
+on the host, because NetworkManager refuses a second checkpoint of a device
+without `ALLOW_OVERLAPPING`. With one device, a pending change holds one
+interface, as on netplan it holds one file.
 
 The checkpoint has no flag. The rescue removes a new profile of osapi with the
 files, so it needs no flag that removes profiles. `DELETE_NEW_CONNECTIONS` can

@@ -47,6 +47,7 @@ that one decision:
 
 ```
 components/     one page per repository, plus a page per subject
+adr/            one record per decision: why, and what it rejected
 ARCHITECTURE.md how they fit together, and what breaks what
 CONSTITUTION.md the rules every repository follows
 ```
@@ -61,14 +62,15 @@ build showed an error. It is the same page all three times. Nothing changes from
 one form into another, because that change is where the design and the docs
 become different.
 
-Thus a change here is one of four things:
+Thus a change here is one of five things:
 
-| You are                                 | Change                          |
-| --------------------------------------- | ------------------------------- |
-| Designing something new                 | A new page under its component  |
-| Changing how something behaves          | The page that already covers it |
-| Agreeing something between repositories | `ARCHITECTURE.md`               |
-| Binding every repository to a rule      | `CONSTITUTION.md`               |
+| You are                                 | Change                                              |
+| --------------------------------------- | --------------------------------------------------- |
+| Designing something new                 | A new page under its component                      |
+| Changing how something behaves          | The page that already covers it                     |
+| Recording a decision and its reason     | A new [architecture decision record](adr/README.md) |
+| Agreeing something between repositories | `ARCHITECTURE.md`                                   |
+| Binding every repository to a rule      | `CONSTITUTION.md`                                   |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the test that selects one, and tells what
 a page looks like.
