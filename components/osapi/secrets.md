@@ -190,7 +190,9 @@ limits apply to each reference in a request. All three must pass:
 - **The targets of the vault.** A vault can name the targets that its secrets go
   to, such as `group:prod`. The route refuses a reference to that vault when the
   host of the request is outside them, and when the request names no host. A
-  vault with no targets goes to each host.
+  label covers a host only by a label that the controller counts
+  ([The labels that count](agent-join.md#the-labels-that-count)). A vault with
+  no targets goes to each host.
 
 The audit entry of the request records each reference that it used, because the
 audit keeps a reference in the body. Thus `osapi client audit list` shows who

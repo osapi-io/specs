@@ -36,8 +36,8 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   holds the agents' permissions as the template of their signing key. Each
   credentials file holds the permissions of its role
 
-- the labels of a join token: the agent takes them, and its own `agent.labels`
-  win
+- the labels of a join token, which win over the agent's own `agent.labels`. The
+  controller counts them ([The labels that count](#the-labels-that-count))
 
 - JWTs that expire and renew (osapi-io/osapi#1380). With
   `controller.join.agent_ttl`, an agent renews its JWT over NATS
@@ -574,6 +574,30 @@ version, one higher at each change. `osapi client agent get` and the UI show the
 version that the agent runs, and `behind` when the agent does not have the
 newest one.
 
+### The labels that count
+
+The job client takes the labels of an agent from the controller, not from the
+registration of the agent (`withLabels` in `internal/job/client`). They are the
+labels of the join token in the admission record, then the labels of this config
+over them. Only a registration that the admitted key of the agent signed has
+them. These labels select:
+
+- the hosts of a label target
+- the agents that the job client seals the job key of a secret to
+  ([A secret in the definition is sealed](job-system.md#a-secret-in-the-definition-is-sealed))
+- the hosts that the target scope of a token and the targets of a vault cover
+
+The labels decide who opens a secret, so the join and the controller decide
+them. A label that only the agent reports, such as a label of `agent.labels`
+with a key that neither sets, is in `reported_labels` of the API. The CLI shows
+it as `Reported labels`, and the UI shows it in chips with a dashed border. The
+controller does not count it. A config that does not read gives the agent no
+label, so a label that the config changed does not come back from the join.
+
+On the agent, a label of the join token wins over a label of `agent.labels` with
+the same key (`applyJoin` in `internal/agent/natsjoin.go`). The config wins over
+both. Thus the agent consumes the jobs of each label that selects it.
+
 The config has no NATS settings. A NATS join gives the agent its NATS server,
 its TLS and its user, and the renewal gives it new credentials. The agent reads
 its config over that NATS connection. Thus a config that changed the NATS server
@@ -761,10 +785,11 @@ it:
   user data with no login, as that of EC2 does
 - each person whose cloud account can read the settings of the machine
 
-With it, each of them can join a machine, which gets the labels of the token and
-the jobs for those labels. Thus give the token a short life and only the uses
-that you need. `osapi controller join token revoke` ends a token that has uses
-left. Put no other secret in the user data.
+With it, each of them can join a machine. That machine gets the labels of the
+token, the jobs for those labels and the secrets of those jobs. Thus give the
+token a short life and only the uses that you need.
+`osapi controller join token revoke` ends a token that has uses left. Put no
+other secret in the user data.
 
 A machine that joined in this way keeps its version until you upgrade it:
 
