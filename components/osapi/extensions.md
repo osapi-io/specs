@@ -275,8 +275,8 @@ the vendor and the `module@version`, such as
 built-in has none. The catalog gives it for each behavior and each group, and
 `GET /api/reconcilers` for each reconciler. `osapi dsl behavior list`,
 `osapi dsl reconciler list` and `osapi client reconciler list` show it in a
-SOURCE column. The two dsl lists show `built-in` for a built-in. The UI shows it
-as a tag beside the name.
+SOURCE column, with `built-in` for a built-in. The UI shows it as a tag beside
+the name.
 
 The agent, the API, the SDK, the CLI, the UI, the references and the templates
 have the fact of a gohai extension ([Facts](providers.md#facts)).
