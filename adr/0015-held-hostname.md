@@ -15,7 +15,8 @@ it.
 The controller refuses a hostname that an admitted machine holds, online or
 offline. The check reads the admitted records, not the registry. The same
 machine ID keeps its name. A host that a person installed again gets an error
-that names `osapi client agent remove` for the old machine.
+that names `osapi client admission delete --machine-id` with the ID of the old
+machine.
 
 ## Rejected alternatives
 
@@ -24,8 +25,8 @@ that names `osapi client agent remove` for the old machine.
 
 ## Consequences
 
-A person removes the old machine before a new install takes its name. A join, an
-admit and a rename make the same check.
+A person deletes the admission record of the old machine before a new install
+takes its name. A join, an admit and a rename make the same check.
 
 ## Sources
 
