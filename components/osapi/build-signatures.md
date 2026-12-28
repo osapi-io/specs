@@ -120,11 +120,11 @@ module.
 
 ## The checks
 
-| Where                 | It takes                                                                   | The trust                                         |
-| --------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
-| An agent upgrade      | a binary of the object store that a key of the fleet, not revoked, signed  | the reconcile bucket, which the controller writes |
-| `osapi install`       | a release whose attestation verifies, or `<binary>.sig` beside the binary  | a controller key of the host                      |
-| `osapi cluster apply` | a release whose attestation verifies, and signs each binary that it copies | the controller of the config of the CLI           |
+| Where                 | It takes                                                                  | The trust                                         |
+| --------------------- | ------------------------------------------------------------------------- | ------------------------------------------------- |
+| An agent upgrade      | a binary of the object store that a key of the fleet, not revoked, signed | the reconcile bucket, which the controller writes |
+| `osapi install`       | a release whose attestation verifies, or `<binary>.sig` beside the binary | a controller key of the host                      |
+| `osapi cluster apply` | a release whose attestation verifies, or a binary that it signs           | the controller of the config of the CLI           |
 
 `--allow-unsigned` of each of them takes a development build.
 
@@ -174,11 +174,17 @@ a mistake: the person who runs `osapi install` is root.
 At its start, `cluster apply` reads the Cluster spec through the config of the
 CLI ([osapi cluster apply](reconcilers.md#osapi-cluster-apply)). When that
 controller answers, it signs each binary before the copy to a host, and copies
-the signature beside the binary as `/usr/local/bin/osapi.sig`. After the upload
-of each binary to the object store, it signs the binaries that it did not sign
-yet. It signs each platform one time in a run. The first run has no controller,
-so it signs after the upload, and the first install trusts the binary. One run
-with a build of `xbuild` installs, signs and rolls out.
+the signature beside the binary as `/usr/local/bin/osapi.sig`. It also copies
+the signature to a host that already has the binary, so the install of that host
+takes it. After the upload of each binary to the object store, it signs the
+binaries that it did not sign yet. It signs each platform one time in a run.
+
+When that controller does not answer, `cluster apply` refuses a build for a host
+that has osapi, before the copy. The install of that host refuses a binary with
+no signature. It copies a release whose attestation verifies, because the
+install checks the release. The first run has no controller, and its hosts have
+no osapi: it signs after the upload, and the first install trusts the binary.
+One run with a build of `xbuild` installs, signs and rolls out.
 
 `--allow-unsigned` signs nothing, gives `--allow-unsigned` to each
 `osapi install`, and writes `allow_unsigned` in the spec.

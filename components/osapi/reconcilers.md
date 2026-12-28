@@ -738,9 +738,10 @@ The command runs on the computer of a person, in this order:
    platform, and downloads nothing. The error names the extensions and
    `binaries`. The controller of the config of the CLI can answer at the start
    of the run. Then it signs the binary before the copy. The run copies the
-   signature beside the binary as `/usr/local/bin/osapi.sig`, which
-   `osapi install` checks
-   ([The builds of the fleet](build-signatures.md#osapi-cluster-apply)).
+   signature beside the binary as `/usr/local/bin/osapi.sig`, also on a host
+   that has the binary, and `osapi install` checks it. When that controller does
+   not answer, the run refuses a build for a host that has osapi, before the
+   copy ([The builds of the fleet](build-signatures.md#osapi-cluster-apply)).
 
 4. On the host with `nats` and `controller`, it runs
    `sudo osapi install --url <url>`. For two hosts, it does the steps of
