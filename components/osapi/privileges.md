@@ -716,8 +716,10 @@ each write example on a real host, as the agent runs it:
   change can cut an agent off only from a NATS on a different host. The CLI
   client runs the suite against each VM. The job fails when SELinux or AppArmor
   does not enforce, before the suite and after it. It prints each denial with
-  its count. On Ubuntu and Debian, it also fails when a netplan scenario does
-  not pass or skips, because no other system of CI runs them.
+  its count, and fails on a denial that names the policy of osapi
+  ([The policy of the agent](security-policy.md#the-policy-of-the-agent)). On
+  Ubuntu and Debian, it also fails when a netplan scenario does not pass or
+  skips, because no other system of CI runs them.
 - `just int` in the lab, on each VM. AppArmor enforces on `ubuntu-1`, `debian-1`
   and `debian-lts`, and SELinux enforces on `fedora-1` and `opensuse-1`
   ([osapi-lab](../osapi-lab/README.md#checks-on-each-vm)).

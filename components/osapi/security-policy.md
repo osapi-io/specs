@@ -20,12 +20,13 @@ audit the refusal, so `ausearch` shows nothing. The unit fails with
 `Failed to create destination mount point node`.
 
 Thus osapi loads its own SELinux module. The default policy of the host stays
-on, and the agent keeps its domain, `unconfined_service_t`.
-`internal/securitypolicy` writes the module in CIL from the behaviors, and
-`go generate` writes it to `internal/behaviors/all/gen/osapi.cil`. Thus
-`behavior-gen-check` fails a behavior that changes it without the file. The
-module has two sets of rules, each in an `optional` block, so a host whose
-policy does not have a type loads the rest:
+on. The agent runs in its own domain, `osapi_agent_t`, which the module also has
+([The policy of the agent](#the-policy-of-the-agent)). `internal/securitypolicy`
+writes the module in CIL from the behaviors, and `go generate` writes it to
+`internal/behaviors/all/gen/osapi.cil`. Thus `behavior-gen-check` fails a
+behavior that changes it without the file. The module has two sets of rules,
+each in an `optional` block, so a host whose policy does not have a type loads
+the rest:
 
 - For each type of each path that a unit binds, and of each directory above one:
   `allow init_t <type>`. The rule lets `init_t` make the file or the directory
@@ -37,7 +38,8 @@ policy does not have a type loads the rest:
   `zypper` (`rpm_t`), `chronyc` (`chronyc_t`) and `docker`
   (`container_runtime_t`). For each such program: `nnp_transition` and
   `nosuid_transition` from the domain that runs it. That is `init_t` for a
-  declared call and `unconfined_service_t` for a program that the agent runs.
+  declared call and `unconfined_service_t` for a step of the broker. A program
+  that the agent runs stays in `osapi_agent_t`, so it needs no transition.
 
 The install of the agent, in `osapi install`, writes the module to
 `/var/lib/osapi/privileged/osapi.cil`. It loads it with `semodule -i` on a host
@@ -172,14 +174,20 @@ prints the profile. `osapi agent policy status` also tells whether AppArmor is
 enabled and whether the kernel has the profile. It reads both, and the modules
 of SELinux, through the `apparmor` and `selinux` collectors of gohai.
 
-The lab finds what the declarations do not have. After `just int` on each VM,
+CI and the lab find what the declarations do not have. After the suite, each
+`vm` job of Go Integration prints the denials of its VM. It reads them with
+`ausearch` on Fedora and openSUSE, and with `journalctl` of the kernel on Ubuntu
+and Debian. The job fails on a denial that names a type of the module, such as
+`osapi_agent_t`, or the profile `osapi-agent`. It prints a denial of a different
+program, and does not fail on it. `.github/scripts/int-vm.sh selftest` checks
+that filter on a sample of each kind. In the lab, after `just int` on each VM,
 `ausearch -m AVC,USER_AVC` shows the denials of `osapi_agent_t` on fedora-1 and
 opensuse-1. On ubuntu-1 and debian-1, `journalctl -k` shows the `apparmor=`
 lines of `osapi-agent`. Each record is a collector read, a program or a label
-that has no declaration. The fix goes in the declaration, not in a renderer, so
-that the other policy gets it too. SELinux does not record each refusal. Thus a
-run with no record does not show that the policies let each access. A run of
-`just int` that passes on each VM shows it.
+that has no declaration. The fix goes in the declaration, so that the other
+policy gets it too. SELinux does not record each refusal. Thus a run with no
+record does not show that the policies let each access. A run of the suite that
+passes on each VM shows it.
 
 The `Reads` of a collector come from the list of gohai (gohai v1.26.0,
 osapi-io/osapi#2274). `collectors.List` adds each gohai extension of the binary,
@@ -208,6 +216,13 @@ program. Nothing checks the program of a gohai extension. Thus a program that an
 extension runs needs an entry, `bin_t` too, and the renderer refuses it without
 one. `mdadm` is `mdadm_exec_t` on fedora-1 and opensuse-1. The rule `policy`
 cannot check that an entry is the type that the host gives.
+
+`zypper list-updates` runs `gpg` on the keys of the rpm database, and `gpgsm`
+for its version. Both are `gpg_exec_t`, and the needs of `zypper` run them. `df`
+reads the attributes of each mount point. `ProtectKernelTunables=yes` of the
+unit of the agent mounts the file `/proc/mtrr`, of the type `mtrr_device_t`.
+Thus the SELinux rules of `statfs` also let the agent read the attributes of
+that type.
 
 On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
 file that zypper moves from there into `/var/cache/zypp` keeps the type

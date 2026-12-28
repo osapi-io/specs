@@ -337,7 +337,9 @@ secret.
 The switch stops osapi from calling the extension. The code of a disabled
 extension is still in each binary, and its `init` runs at the start of the
 process. Thus it is not a defence against a malicious extension: build a binary
-without it, and put that binary on the hosts.
+without it, and put that binary on the hosts. The controller does not sign a
+build that has it at a disabled version
+([The signature](build-signatures.md#the-signature)).
 
 ## Put the build on the hosts
 
