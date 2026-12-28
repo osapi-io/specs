@@ -38,10 +38,6 @@ the failure as real.
 rule here and a design page do not agree, obey the design page. Say that they do
 not agree. Do not use the code to decide.
 
-Read the ADRs of the area in
-[osapi-io/specs adr/](https://github.com/osapi-io/specs/blob/main/adr/README.md)
-before you change a design. An accepted ADR is settled.
-
 ## Track work in issues
 
 Work that you agree to do later is an issue in the repository where the change
