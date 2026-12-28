@@ -784,6 +784,21 @@ The command runs on the computer of a person, in this order:
    content is replaced. The first upload waits for the controller, which starts
    after its install.
 
+   Before the uploads, it removes each binary with a name of that form that it
+   does not need. The Cluster spec on the controller does not name such a
+   binary, and the run does not upload it. The reconciler gives a host only a
+   binary of that spec. A job of an older spec that still runs can lose its
+   object. Its install then fails before the copy, and the host keeps its
+   binary. The next reconcile gives the host the binary of the stored spec. A
+   file with another name stays, also a file that a person uploaded. Thus the
+   store keeps the binaries of at most two builds. The output names each removed
+   binary in `removed`. A binary that another run removed after the list answers
+   the delete with 404, and counts as removed. The removal is in `apply` before
+   the uploads, not in the reconciler after the upgrade. A full store refuses
+   the upload before the reconciler can remove a binary. A full store answers an
+   upload with 507 and the reason `insufficient_storage`, and `apply` stops at
+   once with that error.
+
 8. It writes the spec with `PUT /api/cluster`, through `Cluster.Update` of the
    SDK ([The route](#the-route)). First it reads the revision with
    `GET /api/cluster`. The revision is 0 when there is no spec. A 409 reads the
@@ -908,30 +923,33 @@ none. The controller of the first host does not run yet. Also, the command has
 no connection to an audit log on the computer of the person. Thus the write of
 the config of the CLI also has no entry. The controller records each new host
 when its agent joins, in the entries of the admission. The write of the spec
-goes through the API, with its audit entry. So does the `PUT` of the config of
-an agent, with the version of the config. NATS writes the entry of its new
-permissions, `natsauth.update`, at its start ([The audit trail](audit.md)). With
-two hosts, there are [two more entries](#nats-and-the-controller-on-two-hosts).
+goes through the API, with its audit entry. So do the removal of each binary,
+and the `PUT` of the config of an agent, with the version of the config. NATS
+writes the entry of its new permissions, `natsauth.update`, at its start
+([The audit trail](audit.md)). With two hosts, there are
+[two more entries](#nats-and-the-controller-on-two-hosts).
 
 The command makes a root span `cluster.apply`, and `reset` makes
 `cluster.reset`. Each signature of a binary is a child span `cluster.sign`, with
 `osapi.platform`, `osapi.sha256` and `osapi.build.key`, and the controller
-audits its request. The SSH connection to each host is a child span
-`cluster.dial`. It has `osapi.host` and `osapi.jump_hosts`, the addresses of the
-jump hosts. It also has `osapi.ssh_agent`, true when the command uses the SSH
-agent. It is false when no SSH agent is set, or when the SSH agent refuses to
-give its keys. For a refusal, `osapi.ssh_agent_error` has the reason. Each
-command over SSH is a child span `cluster.ssh`, with `osapi.host`,
-`osapi.command` and `osapi.exit_code`. No span has the standard input or output.
-A test fails when the join string or the admin token is an attribute. The write
-of the labels is a span `cluster.agent.labels` for each host, with `osapi.host`,
-`osapi.agent` and `osapi.changed`. The SDK carries the trace. The write of the
-spec is the child span `cluster.spec.write`, with `osapi.cluster.revision`. When
-the spec of the controller is the same, it has `osapi.changed` false, and no
-request writes the spec. The HTTP request of the SDK is its child. The routes of
-the object store and of the Cluster spec write an audit entry for each write.
-The write of the config of the CLI is the child span `cluster.client.write`,
-with the path of the file in `osapi.path`.
+audits its request. Each removal of a binary is a child span
+`cluster.binary.delete`, with its name in `osapi.object`. The SSH connection to
+each host is a child span `cluster.dial`. It has `osapi.host` and
+`osapi.jump_hosts`, the addresses of the jump hosts. It also has
+`osapi.ssh_agent`, true when the command uses the SSH agent. It is false when no
+SSH agent is set, or when the SSH agent refuses to give its keys. For a refusal,
+`osapi.ssh_agent_error` has the reason. Each command over SSH is a child span
+`cluster.ssh`, with `osapi.host`, `osapi.command` and `osapi.exit_code`. No span
+has the standard input or output. A test fails when the join string or the admin
+token is an attribute. The write of the labels is a span `cluster.agent.labels`
+for each host, with `osapi.host`, `osapi.agent` and `osapi.changed`. The SDK
+carries the trace. The write of the spec is the child span `cluster.spec.write`,
+with `osapi.cluster.revision`. When the spec of the controller is the same, it
+has `osapi.changed` false, and no request writes the spec. The HTTP request of
+the SDK is its child. The routes of the object store and of the Cluster spec
+write an audit entry for each write and each delete. The write of the config of
+the CLI is the child span `cluster.client.write`, with the path of the file in
+`osapi.path`.
 
 #### The wait for the hosts
 
