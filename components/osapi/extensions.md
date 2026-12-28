@@ -105,6 +105,10 @@ extension generates nothing. Each command takes `--json`.
 | `osapi client extension list`                                                                    | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
 | `osapi client extension disable --name <vendor>.<name> --reason <text>`                          | Puts the extension on the deny list of the fleet ([The kill switch](#the-kill-switch))            |
 | `osapi client extension enable --name <vendor>.<name>`                                           | Takes the entry of the extension off the deny list                                                |
+| `osapi client extension approval list [--state pending]`                                         | The approval list ([The approval of an extension](#the-approval-of-an-extension))                 |
+| `osapi client extension approval get --id <id>`                                                  | One entry, with the declared powers of each extension of its module                               |
+| `osapi client extension approval approve --id <id>`                                              | Approves a pending module: the controller signs a build with it                                   |
+| `osapi client extension approval deny --id <id> --reason <text>`                                 | Denies a pending module: the fleet disables its extensions at the version                         |
 
 `osapi extension` is one group for each kind. `list` gives the gohai collectors
 and the osapi parts in one list, with the item of
@@ -300,11 +304,22 @@ off the list, and an entry that the list does not have is a 404. The two need
 `extension:write`, which only the admin role has. The name is `<vendor>.<name>`,
 so a built-in cannot be disabled.
 
-The deny list is the key `extensions-denied` of the reconcile bucket. Only the
-controller writes the bucket, and the agent role reads that key and the configs
-of the agents, and no other key of it. A change reads the list and writes it
-over the revision that it read, so two changes at the same time do not lose one.
-The list is not signed: the permissions of NATS keep each other writer out.
+The deny list is the denied side of the
+[approval list](#the-approval-of-an-extension), the key `extension-approvals` of
+the reconcile bucket. An entry of the switch is a `denied` entry of the list
+with no module. It has the name of the extension, the version or none,
+`decided_by`, `decided_at` and `reason`. A disable writes it in place of the
+entry of the same name and version. An enable takes each denied entry that names
+the extension at the version off the list. That is the entry of the switch, and
+the denied entry of a module with the extension. The decision of a module covers
+the whole module. `ExtensionDenials` of the job client gives each extension of
+each denied entry, at the version of the entry. Thus the agents, the routes, the
+reconcilers and the sign route follow a denied module as they follow the switch.
+Only the controller writes the bucket, and the agent role reads that key and the
+configs of the agents, and no other key of it. A change reads the list and
+writes it over the revision that it read, so two changes at the same time do not
+lose one. The list is not signed: the permissions of NATS keep each other writer
+out.
 
 An entry disables an extension at the module version of the binary that reads
 it:
@@ -341,6 +356,115 @@ without it, and put that binary on the hosts. The controller does not sign a
 build that has it at a disabled version
 ([The signature](build-signatures.md#the-signature)).
 
+## The approval of an extension
+
+The owner decided on 28 December 2026 that the controller signs a build only
+when an admin approved each of its extensions (osapi-io/osapi#1064). Admission
+admits an agent in the same way. The controller keeps one approval list, the key
+`extension-approvals` of the reconcile bucket. An entry of a module is a module
+of an extension at one version with its `go.sum` hash:
+
+```json
+{
+  "id": "3f2a9c1d0b7e4a56",
+  "state": "pending",
+  "module": "github.com/acme/osapi-backup",
+  "module_version": "v0.5.0",
+  "sum": "h1:Lr5Eq0M7Yf4rT3m6bQ2s8uV1wX9yZ0aB4cD6eF8gH1i=",
+  "parts": [
+    {
+      "name": "acme.backup",
+      "kind": "behavior",
+      "module": "github.com/acme/osapi-backup",
+      "powers": {
+        "reads_files": ["/etc/backup.conf"],
+        "runs_as_root": ["mount"],
+        "capabilities": ["CAP_SYS_ADMIN"],
+        "relaxes": ["PrivateDevices"],
+        "privileged_steps": ["snapshot"],
+        "root_equivalent": ["snapshot"],
+        "routes": ["POST /api/node/{hostname}/acme.backup/run"],
+        "permissions": ["acme.backup:execute"]
+      }
+    }
+  ],
+  "requested_by": "alice",
+  "requested_at": "2026-01-15T08:00:00Z"
+}
+```
+
+| State      | Means                                                          | Next              |
+| ---------- | -------------------------------------------------------------- | ----------------- |
+| `pending`  | A signature of a build asked for the module. Nobody decided.   | approve or deny   |
+| `approved` | An admin approved it. The controller signs a build with it.    | disable           |
+| `denied`   | An admin denied it, or a person disabled an extension with it. | enable, then sign |
+
+The ID is the start of the SHA-256 of the module, the version and the hash. Thus
+a second signature of the same module finds its entry. A new version, or a new
+hash of the version, is a new entry. The sign route makes a pending entry
+([The signature](build-signatures.md#the-signature)). It has `parts` of the
+request: each extension of the module with its declared powers.
+`osapi extension get` gives the powers of a part. These are the files that it
+reads and writes, and the programs that it runs as the agent and as root. They
+are also the capabilities of its root calls and steps. `relaxes` are the
+settings of the sandbox that the behavior, a root call or a step turns off. The
+powers are also the groups that the agent joins for it, and its privileged
+steps. `root_equivalent` are its root calls and steps that no check makes safe:
+a call by its program and a step by its name. The root calls, the steps and the
+groups include those that the part gets from the behaviors that it requires.
+These are each read step, and each step and call that it names with `UsesSteps`
+and `UsesCalls`. Such a step has the name of its owner, such as
+`managedfile/write`, the root-equivalent `write` step of `managedfile`.
+`relaxes` include the settings that a required behavior turns off for the steps
+and the calls that it grants. The root broker runs them with these settings. The
+last are the route and the permission of each method. `osapi xbuild` keeps them
+in the build information of the binary ([The command](xbuild.md#the-command)).
+
+The routes are of the extension group, in the shape of Admission:
+
+| Route                                       | CLI                                       | Permission          |
+| ------------------------------------------- | ----------------------------------------- | ------------------- |
+| `GET /api/extension/approval[?state=]`      | `osapi client extension approval list`    | `extension:read`    |
+| `GET /api/extension/approval/{id}`          | `osapi client extension approval get`     | `extension:read`    |
+| `POST /api/extension/approval/{id}/approve` | `osapi client extension approval approve` | `extension:approve` |
+| `POST /api/extension/approval/{id}/deny`    | `osapi client extension approval deny`    | `extension:approve` |
+
+`list` answers `total_items`, `state_counts` of each state of the whole list,
+and `items`: pending first, then approved, then denied, each by module and
+version. `get` prints a section for each extension, with its powers. `approve`
+and `deny` decide on a pending entry only, and answer 204. An ID with no pending
+entry is a 404 that names the command that lists the pending ones. `deny` takes
+a reason, up to 1024 characters. `extension:approve` is a permission of its own,
+apart from `extension:write` of the kill switch, as `admission:write` is apart
+from `agent:write`. Only the admin role has it.
+
+An approval covers the module at the version with the hash, and the powers that
+the request declared. It does not cover the code. On a host, the
+[policy of the agent](security-policy.md) and the root broker hold the code of a
+part to its declarations. A relaxed setting, such as `ProtectSystem`, or a
+root-equivalent call or step lets the code do more than its files and programs.
+An endpoint or a reconciler runs in the controller, where no policy of the agent
+holds it. A module with no hash has no approval, so a build of it needs
+`--allow-unsigned`. A module that a `replace` points to a directory has no hash.
+A denial puts the module on the deny list, and `osapi client extension enable`
+takes it off. The next signature then asks again. An approved module that a
+person must stop is disabled with the kill switch.
+
+The UI shows the pending entries above Fleet > Extensions, with Approve and
+Deny, and the dashboard counts them
+([The extensions of the fleet](ui.md#the-extensions-of-the-fleet)).
+
+The API audits each approve and each deny, with the body. The audit log reads
+them as `Approved extension approval <id>` and `Denied extension approval <id>`.
+The job client reads the list in the span `extension.approval.list`, with
+`osapi.extension.approval.count`. It writes the pending entries in
+`extension.approval.request`, with `osapi.extension.module`, and a decision in
+`extension.approval.decide`, with `osapi.extension.approval.id` and
+`osapi.extension.approval.state`. No span and no entry has a key.
+
+One key holds the list, so the most that NATS takes in one message limits it.
+The agents read the key, and follow its denied side.
+
 ## Put the build on the hosts
 
 [Put the build on the hosts](xbuild.md#put-the-build-on-the-hosts) tells how a
@@ -349,9 +473,11 @@ version. When such a binary runs `apply`, `apply` refuses each other platform of
 the hosts with no path.
 
 `osapi xbuild --sign` and `osapi cluster apply` ask the controller to sign each
-build, with the module of each extension. An agent installs only a release or a
-build that a key of the fleet signed
-([The builds of the fleet](build-signatures.md)).
+build. The request has the module of each extension and its declared powers. An
+agent installs only a release or a build that a key of the fleet signed
+([The builds of the fleet](build-signatures.md)). A module that no admin
+approved stops the signature with the ID of its request. After the approval, the
+person runs the same command again.
 
 The controller sends a job of an extension only to the agents that have the
 extension at its own module version
@@ -393,17 +519,18 @@ file of osapi. The tests that fail when no skill names a command group cover
 `osapi extension` too.
 
 The `osapi-operations` skill names `osapi client extension list`, `disable` and
-`enable`, with their `--json` use. The `osapi` skill says that the target of a
-behavior of an extension needs the extension on each host.
-`osapi extension spec get` is the glossary of an extension. It says that
-`privileged` means the privileges of root in gohai and in osapi, and has the
-checks of a fleet.
+`enable`, and each command of `osapi client extension approval`, with their
+`--json` use, in `references/fleet.md`. It says what an approval covers and what
+it does not. The `osapi` skill says that the target of a behavior of an
+extension needs the extension on each host. `osapi extension spec get` is the
+glossary of an extension. It says that `privileged` means the privileges of root
+in gohai and in osapi, and has the checks of a fleet.
 
 The `osapi-extension` skill has the steps of an extension, from its module to
 the fleet
 ([The skill that writes an extension](agent-skills.md#the-skill-that-writes-an-extension)).
-The guide `operate/add-a-behavior-extension.md` of the docs site has them for a
-behavior.
+The approval of the module is one of the steps. The guide
+`operate/add-a-behavior-extension.md` of the docs site has them for a behavior.
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short

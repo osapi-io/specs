@@ -52,12 +52,35 @@ The output has the path of the binary, its SHA-256, its platform and each
 the steps in `Next`. `--json` prints the same object. For a Linux build, a step
 says to put the path in `binaries` of the cluster file.
 
+The binary keeps the powers that each extension declares, in
+`-X main.parts=<base64url of JSON>` of its `-ldflags`. After the build, xbuild
+runs `osapi extension list --json` and
+`osapi extension get --name <name> --json` of the binary. Then it links the
+binary again with the flag. Thus xbuild runs the code of each extension on this
+computer, before an admin approved it. That run gets only `PATH`, a `HOME` of
+its own and `GOSUMDB=off`. `HOME` is `.home` in the work directory, and xbuild
+removes it. No other variable of the process gets to the code, such as a token
+of `controller.client`, which can have `build:sign`. The run does not limit the
+files. The code can read each file that the user can read, such as the config
+file of the CLI. `RunBare` of `xbuildcmd` runs the binary, and `Run` gives
+`go build` the environment of the user. A build for another platform does not
+run here. Then xbuild builds the same source for this computer, as
+`osapi-declared` in the work directory. It runs that binary, and removes it.
+Thus `cluster apply` reads the powers of a binary of each platform from its
+build information, as it reads its modules. A part that only a build tag of the
+other platform registers is not in the binary of this computer.
+`extensions.Parts` reads the flag, and `extensions.PartsFlag` writes it.
+
 `--sign` asks the controller of the config of the CLI to sign the build, which
-needs `build:sign`. The request has the SHA-256 and the module of each
-extension. They come from the build information of the binary. The command
-writes the answer beside the binary as `<output>.sig`, the file that
-`osapi install` checks. The output has `key`, the number of the build key, and
-`signature`, the file ([The builds of the fleet](build-signatures.md)).
+needs `build:sign`. The request has the SHA-256, the module of each extension
+and the declared powers of each part. They come from the build information of
+the binary. The command writes the answer beside the binary as `<output>.sig`,
+the file that `osapi install` checks. The output has `key`, the number of the
+build key, and `signature`, the file
+([The builds of the fleet](build-signatures.md)). A module that no admin
+approved fails `--sign` with the ID of its request. After the approval, run the
+same xbuild again: the same source builds the same binary
+([The approval of an extension](extensions.md#the-approval-of-an-extension)).
 
 ### The builder is gohai's
 
@@ -192,6 +215,8 @@ of `--sign`. It makes a root span `xbuild.build`, with each `--with` in
   and `osapi.size`.
 - The spans of the check of `apply`: `cluster.download` of `attestations.jsonl`,
   `cluster.trusted_root` and `cluster.verify`.
+- `xbuild.parts` for the read of the declared powers, with
+  `osapi.extension.count`.
 - `xbuild.sign` for `--sign`, with `osapi.sha256` and `osapi.build.key`.
 
 A span has no secret. A `--with` is a package, a version or a path.
