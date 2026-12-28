@@ -14,9 +14,9 @@ that held secrets.
 
 The unit of a call that is not `RootEquivalent()` gets an allowlist of `/etc`.
 `/etc` is an empty tmpfs (`TemporaryFileSystem=`), and the unit binds into it
-only the files that the call reads and writes (`BindReadOnlyPaths=`). The
-allowlist is the one design on each host. On an SELinux or AppArmor host, the
-policy of osapi lets systemd make the binds
+only the files that the call reads (`BindReadOnlyPaths=`) and writes
+(`BindPaths=`). The allowlist is the one design on each host. On an SELinux or
+AppArmor host, the policy of osapi lets systemd make the binds
 ([ADR 0014](0014-own-security-policy.md)).
 
 ## Rejected alternatives
