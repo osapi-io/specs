@@ -188,9 +188,9 @@ servers on one VM (osapi-io/osapi-lab#166).
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
-of the cluster. The owner decided this on 27 Nov 2026. When the jobs must
-continue after a server stops, an admin runs a NATS cluster, and the controller
-and the agents connect to it.
+of the cluster ([ADR 0005](../../adr/0005-embedded-nats-one-server.md)). When
+the jobs must continue after a server stops, an admin runs a NATS cluster, and
+the controller and the agents connect to it.
 
 | NATS                | A stop of one server                                           | Who runs NATS                                                 |
 | ------------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |

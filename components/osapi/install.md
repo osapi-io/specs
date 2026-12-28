@@ -259,7 +259,7 @@ Each component of osapi runs as its own system user. The agent gets root only
 through the broker. The NATS server and the controller need no root: each
 listens on a port above 1024, and writes only its own files. When one of them
 runs as root, or as the user of a person, a bug in it can read the keys of the
-others.
+others. [ADR 0009](../../adr/0009-component-users.md) has the reason.
 
 | Component   | User               | Its secret files                                                                                     |
 | ----------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
@@ -497,8 +497,8 @@ It prints each step that the install would change. It changes nothing.
 ## Through the controller
 
 osapi-io/osapi#2264 and osapi-io/osapi#2265 built this, for osapi-io/osapi#1954.
-The controller runs the install as a job, on a host that has an agent. The owner
-decided on 8 December 2026 that it comes before the Cluster reconciler.
+The controller runs the install as a job, on a host that has an agent
+([ADR 0017](../../adr/0017-roles-through-reconciler.md)).
 
 - `install` is a served behavior, in the area software. It has `PUT`, `GET` and
   `DELETE` at `/api/node/{hostname}/install`, and the commands
@@ -507,9 +507,8 @@ decided on 8 December 2026 that it comes before the Cluster reconciler.
 - Each method runs the chain of the install as root, in one privileged step of
   the broker. `update` runs the step `install`, `get` runs `plan`, and `delete`
   runs `uninstall`. `plan` is a read step, because a read method runs only read
-  steps. The owner chose one root-equivalent step on 12 December 2026. Each step
-  of the chain writes a file that root starts, so smaller steps add no limit
-  ([The trust](#the-trust)).
+  steps. Each step of the chain writes a file that root starts, so smaller steps
+  add no limit ([The trust](#the-trust)).
 - Each of the three steps runs each program, and has the capabilities of each
   step and root call of the behaviors of the chain. `install` and `uninstall`
   also write each path. They relax `ProtectSystem`, `ProtectKernelTunables` and
@@ -657,7 +656,7 @@ and `attestations.jsonl`. `checksums.txt` finds a damaged download. An
 attestation proves who built a file: it has the SHA-256 of the file, and the
 workflow, the tag and the commit of the build. The release workflow signs it
 with a short-lived certificate of Sigstore that names the workflow, so osapi
-keeps no signing key. The owner decided this on 19 December 2026.
+keeps no signing key ([ADR 0026](../../adr/0026-release-attestations.md)).
 
 `.github/workflows/release.yml` makes one attestation for all the files that
 `checksums.txt` lists, `install.sh` too, and one for `checksums.txt`. Its last

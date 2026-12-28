@@ -52,9 +52,10 @@ key, and nothing reported it.
 
 A host needs only a join string, and the local file that the install writes:
 what the host must know before it connects to NATS. The rest of the config of a
-component comes from the Cluster spec, in two ways. The owner decided this on 11
-December 2026 (osapi-io/osapi#1953). The Cluster reconciler does the work of the
-first way ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)).
+component comes from the Cluster spec, in two ways.
+[ADR 0019](../../adr/0019-config-from-cluster-spec.md) has the reason. The
+Cluster reconciler does the work of the first way
+([Cluster](reconcilers.md#cluster-the-first-new-reconciler)).
 [A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) tells how. The
 second way is built for the agent.
 
@@ -138,9 +139,9 @@ that no key of the controller signed stays as it is, with a warning. Each config
 that is signed again has the audit entry `agent.config.sign`, and the scan has a
 span of the same name. Neither has a value of the config or a key.
 
-The signature is the check that holds with each `auth.type` of NATS, also
-`none`. The owner decided it on 12 December 2026, as for the record of the NATS
-certificate
+The signature is the check that holds with each `auth.type` of NATS, also `none`
+([ADR 0020](../../adr/0020-controller-key-signs.md)). It is the same check as
+for the record of the NATS certificate
 ([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
 
 A write of a config is a request of the API, with its audit entry. The write is
@@ -153,16 +154,13 @@ under it. A read of a config has the span `agent.config.get`. The agent writes
 [its own span](reconcilers.md#the-audit-and-the-spans-of-the-loops).
 
 The reconciler does not change the NATS settings in the file of a component. The
-join wrote them, and the controller does not push them, by the decision of
-osapi-io/osapi#1524. The enabled list of a host comes from the spec. The
-reconciler writes it through `install`, which a host enables with
-`osapi agent privileged enable`.
+join wrote them, and the controller does not push them
+([ADR 0004](../../adr/0004-nats-settings-from-join.md)). The enabled list of a
+host comes from the spec. The reconciler writes it through `install`, which a
+host enables with `osapi agent privileged enable`.
 
-The decision replaces the rule of 6 December 2026, in the design of
-osapi-io/osapi#1946. In that rule, each component read each key from a bucket
-and watched it. A component validates its config one time, at its start, and the
-NATS server cannot read a bucket before it starts. The agent already reads a key
-that applies at once each 10 seconds.
+A component does not watch each key in a bucket. It validates its config one
+time, at its start, and the NATS server cannot read a bucket before it starts.
 
 A host in the spec gets its file from the reconciler, so an edit of the admin
 goes in the spec. A host that is not in the spec keeps the rule of

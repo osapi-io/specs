@@ -13,8 +13,8 @@ and to the build of the lab. Each workflow that builds osapi reads it from the
 same file: CI, the release and the image.
 [The flags of a release](xbuild.md#the-flags-of-a-release) tells the `GOFIPS140`
 of a build of `osapi xbuild`. A second binary out of FIPS 140-3 mode gives
-nothing that `GODEBUG=fips140=off` does not give, so osapi ships none. The owner
-decided this on 20 December 2026.
+nothing that `GODEBUG=fips140=off` does not give, so osapi ships none
+([ADR 0028](../../adr/0028-one-fips-binary.md)).
 
 The binary links the frozen Go Cryptographic Module v1.26.0, and starts in FIPS
 140-3 mode (`DefaultGODEBUG=fips140=on`). In this mode, it uses the approved

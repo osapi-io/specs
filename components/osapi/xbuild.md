@@ -5,10 +5,10 @@ is a Go module whose `init` registers it, such as a
 [gohai extension](../gohai/README.md#extensions). Go cannot load code into a
 binary that runs. Go's `plugin` package needs the same toolchain and dependency
 versions as the host binary. Thus osapi compiles extensions in, as
-`gohai xbuild` and `xcaddy` do. The owner decided this on 11 and 20 December
-2026\. Go modules are the registry, and `go.sum` and the checksum database are
-the trust. [Extensions](extensions.md) has the parts of an extension that are
-not built.
+`gohai xbuild` and `xcaddy` do.
+[ADR 0007](../../adr/0007-extensions-compiled-in.md) has the reason. Go modules
+are the registry, and `go.sum` and the checksum database are the trust.
+[Extensions](extensions.md) has the parts of an extension that are not built.
 
 ## The command
 

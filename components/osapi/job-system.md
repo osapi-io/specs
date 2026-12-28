@@ -497,9 +497,10 @@ osapi client job list --status not_found --limit 1 --json | jq '.status_counts.n
 #### Which answers are not_found
 
 A job is `not_found` when its method is a read and the error of its provider
-wraps `provider.ErrNotFound`. The owner decided this on 12 December 2026. A read
-that finds no item gives an answer. A write or an action that finds no item did
-not make the change that the caller asked for. Thus a workflow must stop on it.
+wraps `provider.ErrNotFound` ([ADR 0023](../../adr/0023-not-found-reads.md)). A
+read that finds no item gives an answer. A write or an action that finds no item
+did not make the change that the caller asked for. Thus a workflow must stop on
+it.
 
 The agent finds the method of the job in the registry of its binary, by the
 operation of the job, and reads its verb. Only the verb `read` gives

@@ -6,7 +6,8 @@ systemd make the mounts of a
 [unit of the broker](root-broker.md#the-sandbox-of-a-call). The policy of the
 agent limits what the agent reads and runs, under the sandbox of
 [its unit](install.md#the-agents-unit). One generator writes both policies from
-the declarations of the behaviors and the collectors.
+the declarations of the behaviors and the collectors
+([ADR 0014](../../adr/0014-own-security-policy.md)).
 
 ## The SELinux module
 
@@ -236,12 +237,10 @@ remove `/var/tmp/zypp.tmp`, then to run `zypper clean --all` and
 ## What this page does not cover
 
 A confined SELinux domain or AppArmor profile for each call of the broker. The
-owner decided against it on 11 December 2026 (osapi-io/osapi#2074). The sandbox
-of each unit limits a call, and the kernel enforces it. A domain for each call
-would state the limits of each call again in two policy languages. Programs such
-as `dnf` and `docker` would also need a change of domain. The decision opens
-again when an enforcing run or an audit shows a call that does more than it
-declares.
+sandbox of each unit limits a call, and the kernel enforces it.
+[ADR 0042](../../adr/0042-confined-calls.md) gives each call its own domain and
+profile, which the generator writes from the declaration of the call. It is not
+built yet.
 
 ______________________________________________________________________
 

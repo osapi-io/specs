@@ -50,19 +50,14 @@ not run.
 ## Where a command goes
 
 The location of a command tells where it runs and what it touches. Thus a reader
-who knows the rule finds a command without a search. The owner approved these
-rules on 24 November 2026 (osapi-io/osapi#1239). Before that, the CLI had no
-rule:
-
-- `token` and `init` were at the root
-- `endpoint` was under `controller`
-- the commands that write the docs were under `cli`
+who knows the rule finds a command without a search.
+[ADR 0002](../../adr/0002-cli-command-tree.md) has the reason for these rules.
 
 ### The rules
 
 1. **The root is a closed list.** Each word directly under `osapi` is in
    `command.RootGroups`, with its purpose. `TestCommandShape` fails on any other
-   word. A new word is a decision of the owner, and this page records it.
+   word. A new word needs an ADR, and this page lists it.
 
 2. **A command goes where it runs and what it touches:**
 
@@ -145,9 +140,8 @@ rule:
 | `extension`  | Generate the code of an extension module of osapi, for authors                 |
 | `client`     | Call the API of the controller                                                 |
 
-The owner decided `extension` with the design of extensions on 26 December 2026
-([The commands](extensions.md#the-commands)). It has `generate` now, and
-osapi-io/osapi#2343 adds the other verbs.
+[The commands](extensions.md#the-commands) has the design of `extension`. It has
+`generate` now, and osapi-io/osapi#2343 adds the other verbs.
 
 ### The tree
 
@@ -291,8 +285,7 @@ resource and a verb. Each command line tool has these, as `kubectl version` is.
 Only `install`, `uninstall`, `version` and `xbuild` are such commands. They are
 the leaves of `command.RootGroups`
 ([where a command goes](#where-a-command-goes)). `xbuild` builds a new binary
-from this one ([osapi xbuild](xbuild.md)). The owner decided it with the design
-of extensions.
+from this one ([osapi xbuild](xbuild.md)).
 
 The verbs cost one natural name. `user ssh-key add` became `create`, which is
 less natural than "add a key". The change was made anyway, because one verb set
@@ -602,11 +595,12 @@ It now prints the entries, and `--json > audit.json` keeps them.
 
 **The CLI and the UI show the same data.** A value that a person reads comes
 from the API. Examples are a word, a count, a merge of records and a verdict.
-The CLI prints it, and the UI shows it. Neither makes it again. A field that the
-UI shows has no `table:"-"` tag when its cell can hold it. `agent get` prints
-the missing programs and the facts, and the table of `job deadletter list`
-prints the operation of each dead letter. Where the UI still derives a value in
-the browser, the page of its subject says so, and the API has the value already.
+The CLI prints it, and the UI shows it. Neither makes it again
+([ADR 0030](../../adr/0030-api-computes-values.md)). A field that the UI shows
+has no `table:"-"` tag when its cell can hold it. `agent get` prints the missing
+programs and the facts, and the table of `job deadletter list` prints the
+operation of each dead letter. Where the UI still derives a value in the
+browser, the page of its subject says so, and the API has the value already.
 
 The DSL had a renderer, `command.Render(...).Because("...")`, for a shape that
 no output type gave. Each response that needed one changed instead, the last

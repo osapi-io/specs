@@ -641,7 +641,7 @@ A size token never has the name of a color token. Tailwind compiles
 black card, and the token of a card title is `text-card-title`.
 
 Before this scale, the text was 12px, a section heading 14px, and a detail or a
-mark 10px. The owner found the text and the headings too small.
+mark 10px. That text was too small.
 
 ### What a control looks like at rest
 
@@ -1189,12 +1189,13 @@ step on the Plans page links to the page of its job.
 
 The page of a thing has a Timeline tab: what happened to that thing, newest
 first. One word, timeline, names it on each page, and one entry of it is an
-event. `Timeline` in `components/domain/timeline.tsx` shows it, and
-`lib/timeline.ts` makes each `TimelineItem` from an event of the API. An event
-has the time in a column of its own, what happened, and who or what did it. It
-also has the result as a status word, the related thing with a link to its page,
-a note and the error. Details shows the fields of its record. Problems only
-shows the events with an error, or with a result in the red tone.
+event ([ADR 0029](../../adr/0029-timeline.md)). `Timeline` in
+`components/domain/timeline.tsx` shows it, and `lib/timeline.ts` makes each
+`TimelineItem` from an event of the API. An event has the time in a column of
+its own, what happened, and who or what did it. It also has the result as a
+status word, the related thing with a link to its page, a note and the error.
+Details shows the fields of its record. Problems only shows the events with an
+error, or with a result in the red tone.
 
 The Timeline tab of six kinds of page reads
 [the timeline of the API](timeline.md) and merges nothing. They are the pages of

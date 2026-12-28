@@ -138,8 +138,8 @@ of a network interface (ethernet, bridge, wifi, vlan or bond), or whether
 launchd has a daemon loaded. After a release of gohai, osapi uses it.
 
 The `docker` collector is an exception to this rule. The Docker daemon answers
-it, and Ohai has no plugin for it, but the owner of osapi decided that osapi
-reads containers through gohai (osapi-io/osapi#994). The reason is that a
+it, and Ohai has no plugin for it, but osapi reads containers through gohai
+([ADR 0001](../../adr/0001-containers-through-gohai.md)). The reason is that a
 container on a host is a fact for each caller of gohai, as a package is. It is
 not only state that osapi manages. One collector also gives one shape and one
 fake host for the tests, and the docker and image behaviors of osapi read it.

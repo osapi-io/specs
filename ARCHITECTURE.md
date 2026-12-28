@@ -100,9 +100,10 @@ interface that can isolate it.
 ### The command line of gohai and osapi
 
 gohai and osapi have one author, and a person or an agent that knows one binary
-knows the other. Thus the two binaries keep these rules. osapi has the rules of
-the command line and of disclosure, and gohai has the rules of an extension.
-Each binary keeps its own color palette.
+knows the other. Thus the two binaries keep these rules
+([ADR 0032](adr/0032-gohai-osapi-consistent.md)). osapi has the rules of the
+command line and of disclosure, and gohai has the rules of an extension. Each
+binary keeps its own color palette.
 
 | Subject        | The rule                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

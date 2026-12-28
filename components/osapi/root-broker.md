@@ -4,7 +4,8 @@ The root broker runs each declared call and each privileged step of a behavior
 as root, for the agent. [Privileges](privileges.md) has the rules for what a
 behavior declares, and for the behaviors that the admin enables.
 
-Nothing gets root outside the broker. The broker is
+Nothing gets root outside the broker
+([ADR 0008](../../adr/0008-root-broker.md)). The broker is
 `osapi agent privileged serve`, the same binary as the agent. systemd starts one
 instance of it for each connection on a socket. The agent connects, sends one
 request, and reads one response.
@@ -281,8 +282,9 @@ The unit gets these properties:
 The unit of a call runs as uid 0 with a small bounding set. A process with uid 0
 still reads each file that root owns and that has the read bit of its owner. It
 needs no capability. Thus the unit of a call that is not `RootEquivalent()` gets
-an allowlist of `/etc`, not a list of the secrets. `/etc` is an empty tmpfs, and
-the unit binds into it only these paths:
+an allowlist of `/etc`, not a list of the secrets
+([ADR 0013](../../adr/0013-call-unit-allowlist.md)). `/etc` is an empty tmpfs,
+and the unit binds into it only these paths:
 
 - The files that each program reads, such as `/etc/passwd`, `/etc/hosts`,
   `/etc/ld.so.cache`, `/etc/nsswitch.conf` and the certificates of the CAs. None

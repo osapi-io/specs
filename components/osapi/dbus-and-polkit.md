@@ -26,9 +26,9 @@ that `systemctl` uses for root, so the policy of the broker allows it.
 
 ## The research
 
-The owner set this condition on 6 December 2026. If most root operations of
-osapi have a D-Bus service that polkit guards, osapi uses that service for them.
-Also, polkit must be on minimal installs. The broker keeps the other operations.
+The condition is this. If most root operations of osapi have a D-Bus service
+that polkit guards, osapi uses that service for them. Also, polkit must be on
+minimal installs. The broker keeps the other operations.
 
 The lab checked the facts on 8 December 2026, on the images of the lab. Each
 check was a read: `busctl list`, `busctl introspect`, `pkaction --verbose` and
@@ -134,9 +134,9 @@ D-Bus, as the first part says.
 
 ## The decision
 
-The broker does each operation. The condition of osapi-io/osapi#1972 is not met
-for most operations, and a second path that authorizes the agent adds no
-protection.
+The broker does each operation ([ADR 0008](../../adr/0008-root-broker.md)). The
+condition of osapi-io/osapi#1972 is not met for most operations, and a second
+path that authorizes the agent adds no protection.
 
 polkit for the four operations that fit was the other option. `osapi install`
 would install polkit where it is missing and write one rule. A taken-over agent
@@ -144,8 +144,8 @@ could do the same things with either option.
 
 ## A broker on D-Bus, not on a socket
 
-The owner asked to compare the broker as a D-Bus service with the socket, for a
-time when osapi runs only on Linux.
+This part compares the broker as a D-Bus service with the socket, for a time
+when osapi runs only on Linux.
 
 A broker on D-Bus needs a bus policy file, a polkit action file, and a rule. The
 system bus starts it on demand, as the socket does now. It gets the identity of

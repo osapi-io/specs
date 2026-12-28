@@ -652,9 +652,11 @@ each host needs. The same reference tells how to remove a host with the keys
 say. For a host that never answers again, it names
 `osapi client admission delete`.
 
-### The decisions of the owner
+### The rules of the spec
 
-The owner decided these on 12 December 2026, and number 7 on 19 December 2026:
+[ADR 0022](../../adr/0022-cluster-spec.md) and
+[ADR 0025](../../adr/0025-hosts-and-roles-stay.md) have the reasons for these
+rules:
 
 1. **The store of the spec** is a new bucket, `cluster`. The spec is desired
    state, and `reconcile` holds the leases and the status of the runtime.
@@ -822,9 +824,8 @@ The computer of the person often has a different OS or CPU from the host. Thus
 command takes the binary from the map, when the file has one. Else it downloads
 the binary of the same release, and
 [verifies who built it](install.md#the-check-of-osapi-cluster-apply). A release
-thus needs no map, and a build of a branch still installs. The owner decided
-this on 11 December 2026. The same binaries go to the object store, for the
-upgrades that the reconciler makes
+thus needs no map, and a build of a branch still installs. The same binaries go
+to the object store, for the upgrades that the reconciler makes
 ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
 
 The SHA-256 of a binary on this computer is the hash of the file. The SHA-256 of
@@ -1031,6 +1032,8 @@ For each host that had an agent, `apply` does these steps:
 3. It reads the config with `GET /api/agent/config/{name}`. It writes the config
    with `PUT` only when its labels are not those of the file. The write keeps
    the maximum of jobs, the log level and the interval of the facts.
+   [ADR 0047](../../adr/0047-label-key-ownership.md) gives each label key one
+   owner, the file or `osapi client agent config update`. It is not built yet.
 
 The agent applies the config at once, with no restart, also when its build is
 the same. The read of the agent asks again up to 60 times, 2 seconds apart. It
@@ -1366,10 +1369,9 @@ entry `agent.key.forget`, of the actor `reconciler`. Its user is
 `reconciler:keycache`, and its target is the machine ID. It is in a span
 `keycache.forget`, under the span of the reconcile. The cache is empty at the
 start of a controller. Thus the first pass of the watch has nothing to drop, and
-the start does not wait for it. The owner decided this on 12 December 2026.
-`admission.Watcher.ForgetAgentKey` drops the record, and reports whether the
-cache had it. A test runs two watchers on one bucket: a removal and a rename on
-one reach the cache of the other.
+the start does not wait for it. `admission.Watcher.ForgetAgentKey` drops the
+record, and reports whether the cache had it. A test runs two watchers on one
+bucket: a removal and a rename on one reach the cache of the other.
 
 The conditions reconciler sends a notification when a condition of a component
 starts or ends, and when its heartbeat expires or comes back. Its record is
@@ -1387,8 +1389,8 @@ controllers and NATS servers (osapi-io/osapi#2223).
 ### The loops of each process
 
 Each background loop of osapi is a reconciler, so there is one way to run, see,
-log and trace a loop. The owner decided this on 19 December 2026. These loops
-have the mode `each`:
+log and trace a loop ([ADR 0027](../../adr/0027-loops-are-reconcilers.md)).
+These loops have the mode `each`:
 
 | Reconciler                | Process      | Runs                                                 | Keeps                                                                        |
 | ------------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
