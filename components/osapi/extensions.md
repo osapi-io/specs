@@ -358,9 +358,10 @@ build that has it at a disabled version
 
 ## The approval of an extension
 
-The owner decided on 28 December 2026 that the controller signs a build only
-when an admin approved each of its extensions (osapi-io/osapi#1064). Admission
-admits an agent in the same way. The controller keeps one approval list, the key
+The controller signs a build only when an admin approved each of its extensions.
+A signature shows who built a binary, but not what its extensions do
+([ADR 0043](../../adr/0043-extension-approval.md)). Admission admits an agent in
+the same way. The controller keeps one approval list, the key
 `extension-approvals` of the reconcile bucket. An entry of a module is a module
 of an extension at one version with its `go.sum` hash:
 
