@@ -431,8 +431,14 @@ imports `AGENTS.md`, unless `CLAUDE.md` already imports it. The section names
 the commands, the skills and the gate, and copies no rule. It has no version,
 because `go.mod` has it. `install --check` changes no file, lists each managed
 file that is not current, and exits 1 when there is one. The `gohai` skill
-teaches the reads, and the `write-an-extension` skill teaches an extension. Each
+teaches the reads, and the `gohai-extension` skill teaches an extension. Each
 skill sends the agent to the commands, and copies no rule.
+
+The name of each skill starts with `gohai`, because `osapi skill install` writes
+its skills into the same directory. A skill of gohai with the same name as a
+skill of osapi replaces that skill, and nothing tells the user. A row of
+`TestCatalog` in `internal/skills` fails when the name of a skill does not start
+with `gohai`.
 
 ### Start a module
 
