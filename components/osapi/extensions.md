@@ -407,12 +407,12 @@ request: each extension of the module with its declared powers.
 `osapi extension get` gives the powers of a part. These are the files that it
 reads and writes, and the programs that it runs as the agent and as root. They
 are also the capabilities of its root calls and steps. `relaxes` are the
-settings of the sandbox that the behavior, a root call or a step turns off. They
-are also the groups that the agent joins for it, and its privileged steps.
-`root_equivalent` are its root calls and steps that no check makes safe: a call
-by its program and a step by its name. The last are the route and the permission
-of each method. `osapi xbuild` keeps them in the build information of the binary
-([The command](xbuild.md#the-command)).
+settings of the sandbox that the behavior, a root call or a step turns off. The
+powers are also the groups that the agent joins for it, and its privileged
+steps. `root_equivalent` are its root calls and steps that no check makes safe:
+a call by its program and a step by its name. The last are the route and the
+permission of each method. `osapi xbuild` keeps them in the build information of
+the binary ([The command](xbuild.md#the-command)).
 
 The routes are of the extension group, in the shape of Admission:
 
