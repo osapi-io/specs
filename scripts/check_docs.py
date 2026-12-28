@@ -134,7 +134,7 @@ def adrs(problems):
             problems.append(f"{rel}: the title is not '# {n}. <the decision>'")
         dates = [l[8:] for l in lines if l.startswith("- Date: ")]
         try:
-            if len(dates) != 1:
+            if len(dates) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", dates[0]):
                 raise ValueError
             datetime.date.fromisoformat(dates[0])
         except ValueError:
