@@ -217,6 +217,7 @@ schema lists each reason, with what it means:
 | `not_installed`   | 409    | the host does not have a program that the request needs                    |
 | `conflict`        | 409    | the state of the item blocks the request                                   |
 | `unavailable`     | 503    | a part that osapi depends on is down, such as NATS                         |
+| `job_store_full`  | 503    | the job store is at its max_bytes and has no finished job to remove        |
 | `server_error`    | 500    | the controller failed; its log has the cause                               |
 
 The generated routes take the reason from the error that the method maps
