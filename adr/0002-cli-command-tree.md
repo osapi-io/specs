@@ -25,8 +25,8 @@ API. A command is `<resource> <verb>`.
 ## Consequences
 
 A reader who knows the rule finds a command with no search. A new word at the
-root is a decision, and `cli.md` records it. A move of a command changes the
-docs, the skills, the integration tests and the UI in the same change.
+root is a decision, and `cli.md` lists it. A move of a command changes the docs,
+the skills, the integration tests and the UI in the same change.
 
 ## Sources
 

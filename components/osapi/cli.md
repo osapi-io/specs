@@ -57,7 +57,7 @@ who knows the rule finds a command without a search.
 
 1. **The root is a closed list.** Each word directly under `osapi` is in
    `command.RootGroups`, with its purpose. `TestCommandShape` fails on any other
-   word. A new word needs an ADR, and this page lists it.
+   word. A new word is a decision, and this page lists it.
 
 2. **A command goes where it runs and what it touches:**
 
