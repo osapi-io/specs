@@ -347,8 +347,8 @@ too.
 ## Schedules
 
 `schedule` runs a command at the times of a calendar, with a systemd timer
-([ADR 0012](../../adr/0012-systemd-timers.md)) (osapi-io/osapi#2004). It
-operates on each Linux family, because each family has systemd.
+(osapi-io/osapi#2004, [ADR 0012](../../adr/0012-systemd-timers.md)). It operates
+on each Linux family, because each family has systemd.
 
 A schedule `backup` is two units, which `create` deploys through the `service`
 behavior:
