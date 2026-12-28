@@ -1,23 +1,22 @@
-# 0017. A host joins as an agent, and the reconciler gives it its roles
+# 0017. A later host joins as an agent, and the reconciler installs through it
 
 - Date: 2026-12-08
 - Status: accepted
 
 ## Context
 
-A cluster can put NATS and the controller on different hosts. The controller of
-such a host needs the NATS credentials. One design was a one-time handoff. The
-embedded NATS server answers one request on a bootstrap subject, with a JWT that
-expires in 10 minutes. It sends the files of the controller one time, then
-refuses.
+A cluster has more than one host. The first host has no controller. Each other
+host needs osapi with its roles and its version, and each later change of them.
+One design was a one-time handoff. The embedded NATS server answers one request
+on a bootstrap subject, with a JWT that expires in 10 minutes. It sends the
+files of the controller one time, then refuses.
 
 ## Decision
 
 The first host keeps `osapi install`. Each other host joins as an agent. The
-Cluster spec places NATS and the controller, and the Cluster reconciler runs the
-`install` behavior on the agent of that host, through the controller. The
-controller seals each secret, such as its NATS credentials, to the key of the
-target agent. The install through the controller came first, as the base.
+Cluster reconciler runs the `install` behavior on the agent of the host, as a
+job through the controller. The install through the controller came first, as
+the base of the reconciler.
 
 ## Rejected alternatives
 
@@ -26,11 +25,15 @@ target agent. The install through the controller came first, as the base.
 
 ## Consequences
 
-SSH is the path only before a host has an agent. After that, the reconciler does
-each change through the agent, and the audit log has each change.
+The reconciler cannot change a host that has no agent. A new host gets its first
+agent from `sudo osapi install --agent` with the agent join, or from
+`osapi cluster apply` over SSH. The first `osapi cluster apply` puts NATS and
+the controller on their hosts, and they do not move after that
+([ADR 0025](0025-hosts-and-roles-stay.md)).
 
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/1991#issuecomment-7508498196
 - https://github.com/osapi-io/osapi/issues/1954#issuecomment-7508500913
 - [Through the controller](../components/osapi/install.md#through-the-controller)
+- [Cluster, the first new reconciler](../components/osapi/reconcilers.md#cluster-the-first-new-reconciler)

@@ -24,6 +24,10 @@ so.
 - A host leaves when its line is gone. An error in an edit then removes a host.
 - A move of the controller or NATS after the first apply (osapi-io/specs#887,
   closed with no merge). A smaller design took its place.
+- The Cluster reconciler puts NATS and the controller on a host that joined as
+  an agent (the design of 8 December 2026). The controller seals the NATS
+  credentials to that agent. The first `apply` has SSH to the two hosts, so it
+  passes the credentials with no seal.
 
 ## Consequences
 
@@ -34,4 +38,5 @@ refused, not done in part.
 
 - https://github.com/osapi-io/osapi/issues/1991#issuecomment-7872593566
 - https://github.com/osapi-io/osapi/issues/1991#issuecomment-7880497691
+- https://github.com/osapi-io/osapi/issues/1991#issuecomment-7508498196
 - [A host that leaves the cluster](../components/osapi/reconcilers.md#a-host-that-leaves-the-cluster)
