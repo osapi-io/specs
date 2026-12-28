@@ -52,6 +52,13 @@ The output has the path of the binary, its SHA-256, its platform and each
 the steps in `Next`. `--json` prints the same object. For a Linux build, a step
 says to put the path in `binaries` of the cluster file.
 
+`--sign` asks the controller of the config of the CLI to sign the build, which
+needs `build:sign`. The request has the SHA-256 and the module of each
+extension. They come from the build information of the binary. The command
+writes the answer beside the binary as `<output>.sig`, the file that
+`osapi install` checks. The output has `key`, the number of the build key, and
+`signature`, the file ([The builds of the fleet](build-signatures.md)).
+
 ### The builder is gohai's
 
 The builder is the public package `pkg/gohai/xbuild` of gohai. Its options
@@ -78,12 +85,13 @@ read of each extension
 
 The runner sets the flags that `.goreleaser.yaml` sets for a release:
 
-| Flag                                                 | Value                                                                                                                   |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `CGO_ENABLED`                                        | `0`                                                                                                                     |
-| `GOFIPS140`                                          | The value of the environment, or else the version of the `GOFIPS140` of the build info of this osapi, such as `v1.26.0` |
-| `-ldflags`                                           | `-s -w`                                                                                                                 |
-| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with its `v`, as the release sets it                                           |
+| Flag                                                 | Value                                                                                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `CGO_ENABLED`                                        | `0`                                                                                                                        |
+| `GOFIPS140`                                          | The value of the environment, or else the version of the `GOFIPS140` of the build info of this osapi, such as `v1.26.0`    |
+| `-ldflags`                                           | `-s -w`                                                                                                                    |
+| `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with its `v`, as the release sets it                                              |
+| `-X main.with=<package>,...`                         | The package of each extension. The build information of the binary keeps it, so a signature of the build names its modules |
 
 A release records `GOFIPS140` in its build info, from the `[env]` of
 `.mise.toml`. The build info names the snapshot of the module, such as
@@ -167,13 +175,16 @@ binaries: { linux/amd64: ./dist/osapi-linux-amd64, linux/arm64: ./dist/osapi-lin
 [`osapi cluster apply`](reconcilers.md#osapi-cluster-apply) refuses a platform
 with no path when the binary that runs it has extensions. The rule
 `install_object` accepts the binary for an upgrade
-([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+([The binary of an upgrade](install.md#the-binary-of-an-upgrade)). `apply` asks
+the controller to sign each binary, and an agent installs only a signed binary
+([The builds of the fleet](build-signatures.md)).
 
 ## Audit and spans
 
 `osapi xbuild` changes no host and no store of osapi, so it writes no audit
-entry. Its definition says so with `NoAudit`. It makes a root span
-`xbuild.build`, with each `--with` in `osapi.with`. Under it:
+entry. Its definition says so with `NoAudit`. The controller audits the request
+of `--sign`. It makes a root span `xbuild.build`, with each `--with` in
+`osapi.with`. Under it:
 
 - `xbuild.go` for each run of the go command, with its subcommand in
   `osapi.subcommand`, such as `mod tidy`. The runner of osapi makes it.
@@ -181,6 +192,7 @@ entry. Its definition says so with `NoAudit`. It makes a root span
   and `osapi.size`.
 - The spans of the check of `apply`: `cluster.download` of `attestations.jsonl`,
   `cluster.trusted_root` and `cluster.verify`.
+- `xbuild.sign` for `--sign`, with `osapi.sha256` and `osapi.build.key`.
 
 A span has no secret. A `--with` is a package, a version or a path.
 

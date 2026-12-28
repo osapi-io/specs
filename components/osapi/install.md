@@ -409,11 +409,18 @@ restarts the controller. `--restart` restarts each component. Thus to upgrade a
 host, replace the binary and run the install again.
 
 The install keeps the SHA-256 of the binary of each component in
-`/var/lib/osapi/osapi.sha256`, one line for each component. The command installs
-NATS and the controller in one call and the agent in a second. Thus each call
-compares and writes only the sums of its own components. A call writes them
-last, after the last restart. A run that fails before its end does not write
-them, so the next run still sees a new binary and restarts each component.
+`/var/lib/osapi/osapi.sha256`, one line for each component. A run whose binary
+is not the binary of a component of that file is an upgrade. The binary of an
+upgrade must be a release whose attestation verifies. Or it must have the
+signature of the fleet beside it as `<binary>.sig`, which a controller key of
+the host endorsed. `--allow-unsigned` installs a development build. A host with
+no install takes the binary, because the first install trusts the binary that
+the person gives it
+([The builds of the fleet](build-signatures.md#osapi-install)). The command
+installs NATS and the controller in one call and the agent in a second. Thus
+each call compares and writes only the sums of its own components. A call writes
+them last, after the last restart. A run that fails before its end does not
+write them, so the next run still sees a new binary and restarts each component.
 
 The install writes the content of the config file of a component only when the
 file is not there. After that, the content is the admin's, and a second run does
@@ -579,7 +586,10 @@ each run. The step makes the same check on the bytes that it copies, because a
 job can come with no check of the controller.
 
 The agent compares the SHA-256 of the binary on its host first, and gets the
-object only when it differs. It
+object only when it differs. Then it checks the signature of the fleet before it
+writes the object. A build key that is not revoked must have signed the SHA-256
+and the extensions. `allow_unsigned` installs a development build with no
+signature ([An agent upgrade](build-signatures.md#an-agent-upgrade)). It
 [pulls the object](../nats-client/README.md#the-read-of-an-object) 1 MiB at a
 time, so an upgrade of many hosts does not fill the memory of NATS.
 
@@ -700,9 +710,11 @@ but it keeps a key that Sigstore removed.
 `apply` does not verify a path of `binaries`, which the person chose. It also
 does not verify the binary that runs it, because a changed binary would pass its
 own check. The result has a row for each platform, with the source of the binary
-and `verified`. For these two, the text says `not a verified release`.
-`install update` checks no attestation. It takes the SHA-256 that the admin
-gives ([The binary of an upgrade](#the-binary-of-an-upgrade)).
+and `verified`. For these two, the text says `not a verified release`. `apply`
+asks the controller to sign each binary, a release with its version, and the row
+has `key`, the build key that signed it. `install update` checks no attestation,
+because an agent reaches NATS and nothing else. It checks the signature of the
+fleet ([The binary of an upgrade](#the-binary-of-an-upgrade)).
 
 The read of the root is a span `cluster.trusted_root`, with its URL. Each check
 is a span `cluster.verify`, with the file, the release and the error of a
