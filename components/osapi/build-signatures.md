@@ -19,8 +19,9 @@ the groups that a part gets from the behaviors that it requires. An example is
 the `write` step of `managedfile`. On a host, the
 [policy of the agent](security-policy.md) holds the code of a part to them. The
 powers include the settings of the sandbox that a part turns off. They also
-include its root-equivalent calls and steps. These let the code do more than its
-files and programs.
+include the settings that a required behavior turns off for the steps and the
+calls that it grants. They also include its root-equivalent calls and steps.
+These let the code do more than its files and programs.
 
 A signature does not protect against a compromised controller. The controller
 keeps the build key, so a person who controls it can sign each build. That

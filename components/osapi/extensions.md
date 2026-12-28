@@ -414,9 +414,11 @@ a call by its program and a step by its name. The root calls, the steps and the
 groups include those that the part gets from the behaviors that it requires.
 These are each read step, and each step and call that it names with `UsesSteps`
 and `UsesCalls`. Such a step has the name of its owner, such as
-`managedfile/write`, the root-equivalent `write` step of `managedfile`. The last
-are the route and the permission of each method. `osapi xbuild` keeps them in
-the build information of the binary ([The command](xbuild.md#the-command)).
+`managedfile/write`, the root-equivalent `write` step of `managedfile`.
+`relaxes` include the settings that a required behavior turns off for the steps
+and the calls that it grants. The root broker runs them with these settings. The
+last are the route and the permission of each method. `osapi xbuild` keeps them
+in the build information of the binary ([The command](xbuild.md#the-command)).
 
 The routes are of the extension group, in the shape of Admission:
 
