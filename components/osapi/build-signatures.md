@@ -12,6 +12,11 @@ extension versions. It is separate from the provenance of a release of osapi. It
 does not vouch for the code of an extension: the module path, the checksum
 database and [the kill switch](extensions.md#the-kill-switch) do that part.
 
+A signature does not protect against a compromised controller. The controller
+keeps the build key, so a person who controls it can sign each build. That
+person can also already run each job as root on each agent, so a signature adds
+no limit there.
+
 ## The build key
 
 The build key is a hybrid signing key of [the suite](crypto.md#the-suite), as
@@ -93,6 +98,18 @@ extension, with its version and its `go.sum` hash. The signature covers the
 number of the key, the SHA-256 and the release. It also covers the subject of
 the token, the time, and each module by path, after the domain `osapi-build-v1`.
 Each text is quoted, so no text can end a line.
+
+The controller does not sign a build with the module of an extension that the
+[deny list](extensions.md#the-kill-switch) disables at the version of the
+module. After the check of its key, it reads the deny list. When the list has
+entries, it reads the extensions that the agents and the controllers report.
+They give the module of each extension, because an entry names the extension,
+not its module. A module of the build whose extension an entry disables, with no
+version or with the version of the module, is `ErrDenied`, a 409. The error
+names the module, who disabled the extension, when and why. An entry of a
+different version does not refuse the build. An entry of an extension that no
+host reports refuses no build, because the controller does not know its module.
+A list that does not read is a 500, and the controller signs nothing.
 
 The controller keeps the signature in the key `build-signature.<sha256>` of the
 reconcile bucket, in place of a signature of the same build. The answer also has
@@ -223,18 +240,23 @@ on a host with `install.sh` alone has no signature of the fleet, so it shows
 - `osapi xbuild --sign` makes the span `xbuild.sign`, and `cluster apply` makes
   `cluster.sign` for each platform, with `osapi.platform`, `osapi.sha256` and
   `osapi.build.key`.
-- A refusal changes nothing, so it writes no entry. The job of an agent upgrade
-  that fails has its error in the result of the job.
+- A signature that the deny list refuses is the 409 of the audit entry of the
+  API. The span of the request has `osapi.build.denied`, the module and its
+  version, and no key.
+- A refusal of a check of a binary changes nothing, so it writes no entry. The
+  job of an agent upgrade that fails has its error in the result of the job.
 
 ## What a user learns without the source
 
 The `osapi-operations` skill names each command with its `--json` use.
-`references/keys.md` has `osapi client build key` and
-`osapi client build signature get`. `references/binary.md` has `xbuild --sign`.
+`references/keys.md` has `osapi client build key`,
+`osapi client build signature get`, the refusal of a disabled extension, and
+what a signature does not protect. `references/binary.md` has `xbuild --sign`.
 `references/components.md` has `cluster apply --allow-unsigned` and the check of
 `osapi install`. `references/fleet.md` tells `build` of `agent get`. The `osapi`
 skill tells `install update --allow-unsigned`. The guide
-`operate/secure/verify-a-release.md` has the builds of the fleet.
+`operate/secure/verify-a-release.md` has the builds of the fleet, with the same
+two points.
 
 ## What this page does not cover
 
