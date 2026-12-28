@@ -14,8 +14,11 @@ version with its `go.sum` hash
 is separate from the provenance of a release of osapi. It does not vouch for the
 code of an extension: the module path, the checksum database and
 [the kill switch](extensions.md#the-kill-switch) do that part. An approval
-covers the declared powers of the code, and the
-[policy of the agent](security-policy.md) holds the code to them on each host.
+covers the declared powers of the code. On a host, the
+[policy of the agent](security-policy.md) holds the code of a part to them. The
+powers include the settings of the sandbox that a part turns off. They also
+include its root-equivalent calls and steps. These let the code do more than its
+files and programs.
 
 A signature does not protect against a compromised controller. The controller
 keeps the build key, so a person who controls it can sign each build. That

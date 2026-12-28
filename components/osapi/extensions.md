@@ -380,7 +380,9 @@ of an extension at one version with its `go.sum` hash:
         "reads_files": ["/etc/backup.conf"],
         "runs_as_root": ["mount"],
         "capabilities": ["CAP_SYS_ADMIN"],
+        "relaxes": ["PrivateDevices"],
         "privileged_steps": ["snapshot"],
+        "root_equivalent": ["snapshot"],
         "routes": ["POST /api/node/{hostname}/acme.backup/run"],
         "permissions": ["acme.backup:execute"]
       }
@@ -404,9 +406,13 @@ hash of the version, is a new entry. The sign route makes a pending entry
 request: each extension of the module with its declared powers.
 `osapi extension get` gives the powers of a part. These are the files that it
 reads and writes, and the programs that it runs as the agent and as root. They
-are also the capabilities of its root calls and steps, its privileged steps, and
-the route and the permission of each method. `osapi xbuild` keeps them in the
-build information of the binary ([The command](xbuild.md#the-command)).
+are also the capabilities of its root calls and steps. `relaxes` are the
+settings of the sandbox that the behavior, a root call or a step turns off. They
+are also the groups that the agent joins for it, and its privileged steps.
+`root_equivalent` are its root calls and steps that no check makes safe: a call
+by its program and a step by its name. The last are the route and the permission
+of each method. `osapi xbuild` keeps them in the build information of the binary
+([The command](xbuild.md#the-command)).
 
 The routes are of the extension group, in the shape of Admission:
 
@@ -427,9 +433,12 @@ apart from `extension:write` of the kill switch, as `admission:write` is apart
 from `agent:write`. Only the admin role has it.
 
 An approval covers the module at the version with the hash, and the powers that
-the request declared. It does not cover the code. On each host, the
-[policy of the agent](security-policy.md) and the root broker hold the code to
-its declarations. A module with no hash has no approval, so a build of it needs
+the request declared. It does not cover the code. On a host, the
+[policy of the agent](security-policy.md) and the root broker hold the code of a
+part to its declarations. A relaxed setting, such as `ProtectSystem`, or a
+root-equivalent call or step lets the code do more than its files and programs.
+An endpoint or a reconciler runs in the controller, where no policy of the agent
+holds it. A module with no hash has no approval, so a build of it needs
 `--allow-unsigned`. A module that a `replace` points to a directory has no hash.
 A denial puts the module on the deny list, and `osapi client extension enable`
 takes it off. The next signature then asks again. An approved module that a
