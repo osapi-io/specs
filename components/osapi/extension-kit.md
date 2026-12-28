@@ -136,9 +136,9 @@ acme/
   extension.go    imports greet/gen, hello/gen and tick
   hello/          the behavior acme.hello
     gen/          group.go, api.go, decode.go, cli.go, api.yaml and their tests
-  greet/          the endpoint group acmegreet
+  greet/          the endpoint group acme.greet
     gen/          api.go, decode.go, cli.go and api.yaml
-  tick/           the reconciler acme-tick
+  tick/           the reconciler acme.tick
 ```
 
 Before the first run, the gen packages do not exist. `go mod tidy -e` writes the
@@ -156,10 +156,10 @@ and the step of `osapi xbuild`, and runs no second pass.
 `just extension-generate-check` of osapi runs on the module
 `internal/cli/commands/extensioncmd/testdata/acme`. It generates the module, and
 fails unless the run wrote only the files of `hello/gen/` and `greet/gen/`. Then
-it runs `go vet` and `go test`, builds a binary with `osapi xbuild`, and
-validates the parts in the binary. The DSLs of the endpoint groups and of the
-reconcilers refuse a dot in a name. Thus the group and the reconciler of the
-sample have none (osapi-io/osapi#2343, osapi-io/osapi#2349).
+it runs `go vet` and `go test`. It writes a module of each kind of osapi with
+`osapi extension create`, and generates and tests each one. Then it builds a
+binary with the modules with `osapi xbuild`, and validates the parts in the
+binary.
 
 The run writes no audit entry, because it changes no host and no store of osapi.
 It is a root span `extension.generate`, with a span `extension.go` for each run
@@ -285,18 +285,43 @@ binary does not link the code of the tests.
 ## A name with a dot
 
 An extension names its part `<vendor>.<name>`, with one dot. A built-in name has
-no dot, so the two cannot clash. The name rule of `osapi dsl behavior validate`
-takes one dot between two words of lowercase letters and digits. The test over
-each registered built-in in `internal/behaviors/all` fails on a dot.
+no dot, so the two cannot clash. The name rule of
+`osapi dsl behavior|endpoint|reconciler validate` takes one dot between two
+words of lowercase letters and digits. The name of a reconciler can also have a
+hyphen after the dot. Each DSL refuses a vendor with the name of one of its
+built-ins. The tests over the registered built-ins in `internal/behaviors/all`,
+`internal/controller/endpoints/all` and `internal/reconcilers/all` fail on a
+dot.
 
-A Go name has no dot. `TypeName` and the variables of the CLI drop it and title
-each word: `acme.hello` is `AcmeHello`, and its command `get` is
-`acmeHelloGetCmd`. A job operation is the name of the behavior, a dot and the
-method. The agent and `osapi client job retry` cut it at the last dot, because a
-method name has no dot. `behavior.SplitOperation` is the inverse of `Operation`.
+The dot stays in each name that can hold it, because a path segment names one
+resource. The owner decided this on 27 December 2026 (osapi-io/osapi#2343). A
+dot is an unreserved character of a URI (RFC 3986), and a route `/acme/hello`
+would make a level `/acme` that no request can get:
 
-How the dot maps in the route, the permission and the other names that a name
-makes is not decided ([Not decided](extensions.md#not-decided)).
+| Name                        | For `acme.hello`                                                 |
+| --------------------------- | ---------------------------------------------------------------- |
+| Route of a behavior         | `/api/node/{hostname}/acme.hello`                                |
+| Route of a group            | `/api/acme.hello`, after the prefix of the group                 |
+| Permission                  | `acme.hello:read`, `acme.hello:write`                            |
+| Command                     | `osapi client node acme.hello get`, `osapi client acme.hello`    |
+| Setting                     | `behaviors.acme.hello.<key>`, `OSAPI_BEHAVIORS_ACME_HELLO_<KEY>` |
+| Setting of a group          | `controller.endpoints.acme.hello.<key>`                          |
+| Run name and step link      | `acme.hello.get`, `/behaviors/acme.hello#get`                    |
+| Go name                     | `AcmeHello`, `acmeHelloGetCmd`, the operation `GetAcmeHelloList` |
+| Key of the reconcile bucket | `status.acme_tick` of the reconciler `acme.tick`                 |
+
+A Go name has no dot. `TypeName`, the operation ID of a group and the variables
+of the CLI drop it and title each word. A job operation is the name of the
+behavior, a dot and the method. A method name has no dot. Thus the agent,
+`osapi client job retry` and the step link of the UI cut the operation at the
+last dot. `behavior.SplitOperation` is the inverse of `Operation`.
+
+A name that cannot hold a dot maps it to `_`, which no name has, so the map has
+an inverse. A key of the reconcile bucket of NATS cuts at a dot, so the name of
+a reconciler is one token there: `lease.acme_tick` and `status.acme_tick`. The
+bucket name of NATS takes no dot either. An endpoint group of an extension has
+no bucket of its own yet
+([What an endpoint group uses](extensions.md#what-an-endpoint-group-uses)).
 
 ## The catalog
 

@@ -236,9 +236,9 @@ collector, so a typo does not pass in silence. It also refuses to start when
 `gohai.New` refuses a registered extension, such as two with one name. An
 extension with the name of a built-in fact key stops the start too.
 
-The `osapi-operations` skill names `osapi agent extension` with its `--json`
-use. The guide `operate/add-a-gohai-extension.md` of the docs site tells how to
-add a gohai extension to osapi, and the skill links it.
+The `osapi-operations` skill names `osapi extension` with its `--json` use. The
+guide `operate/add-a-gohai-extension.md` of the docs site tells how to add a
+gohai extension to osapi, and the skill links it.
 
 ### The keys of the facts
 
@@ -258,7 +258,7 @@ An extension has `<vendor>.<name>` for the whole fact. Each field has
 `<vendor>.<name>.<field>`, with the JSON name of the field, such as
 `acme.raid.disks`. `facts.ExtensionKeys` makes them one time, with the Go type
 of each field. It reads the type of the fact that `gohai.Extensions` gives, as
-`osapi agent extension get` does.
+`osapi extension get` does.
 
 A key gives the value with its Go type. `facts.Typed` reads the field of a
 built-in key from `types.Facts`: an `int` for `cpu.count`, and a list of

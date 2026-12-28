@@ -4,13 +4,13 @@ This page is a design. osapi-io/osapi#1064 tracks it. When a part is built, its
 text moves to the page of its subject, and this page loses it.
 
 An extension is Go code from outside osapi that a custom osapi binary compiles
-in. It is one part with its own name. The part is a behavior, an endpoint group
-or a [gohai extension](../gohai/README.md#extensions). A gohai extension is a
-collector whose fact the agent keeps next to its built-in facts. One gohai
-extension is one collector in the same way. A module can hold more than one
-extension. Each part has what a built-in part has. That is a route, a command, a
-permission, an API spec, a page in the docs and an SDK method. It is also audit
-entries, spans, and a place in the UI.
+in. It is one part with its own name. The part is a behavior, an endpoint group,
+a reconciler or a [gohai extension](../gohai/README.md#extensions). A gohai
+extension is a collector whose fact the agent keeps next to its built-in facts.
+One gohai extension is one collector in the same way. A module can hold more
+than one extension. Each part has what a built-in part has. That is a route, a
+command, a permission, an API spec, a page in the docs and an SDK method. It is
+also audit entries, spans, and a place in the UI.
 
 A team that wants its behavior in osapi itself sends a pull request. The
 behavior is then a built-in. An extension is for a behavior that stays with the
@@ -94,26 +94,42 @@ before a build.
 `gohai extension` has them. `generate` is only in osapi, because a gohai
 extension generates nothing. Each command takes `--json`.
 
-| Command                                                                              | Does                                                                                              |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
-| `osapi extension list`                                                               | Each extension that the binary has: the osapi parts and the gohai collectors, each with its kind  |
-| `osapi extension get --name <name>`                                                  | One extension: its kind, its module and version, its privileges                                   |
-| `osapi extension spec get`                                                           | The rules of an extension, from one declaration                                                   |
-| `osapi extension validate`                                                           | Checks each extension in the binary against those rules                                           |
-| `osapi extension generate`                                                           | Runs the generators of osapi in the extension module                                              |
-| `osapi client extension list`                                                        | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
+| Command                                                                                          | Does                                                                                              |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|reconciler\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
+| `osapi extension list`                                                                           | Each extension that the binary has: the gohai collectors and the osapi parts, each with its kind  |
+| `osapi extension get --name <name>`                                                              | One extension: its kind, its module and version, `privileged`, and the fact of a collector        |
+| `osapi extension spec get`                                                                       | The parts of an extension, its name, the steps, the checks, and what is not built                 |
+| `osapi extension validate`                                                                       | Checks each extension in the binary with the rules of its kind                                    |
+| `osapi extension generate`                                                                       | Runs the generators of osapi in the extension module                                              |
+| `osapi client extension list`                                                                    | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
 
-`osapi extension generate` is built
-([The generators of an extension](extension-kit.md#the-generators-of-an-extension)).
-The other commands come with osapi-io/osapi#2343.
+`osapi extension` is one group for each kind. `list` gives the gohai collectors
+and the osapi parts in one list, with the item of
+[Where an extension shows](#where-an-extension-shows). A part of osapi of an
+extension is a behavior, a group or a reconciler whose name has a dot. Its
+module is the module of the package that registered it, from the build
+information of the binary. `validate` checks each part with the rules of
+`osapi dsl behavior|endpoint|reconciler validate`, and each collector with the
+rules of `gohai extension validate`.
 
-`osapi extension` is one group for the two kinds. `osapi agent extension` shows
-and checks the gohai extensions of the binary now ([The command line](cli.md)).
-It moves into `osapi extension`, so `list` gives the gohai collectors and the
-osapi parts in one list.
+`get` gives `privileged`: whether the extension needs the privileges of root. A
+behavior needs them when it reaches root, and a collector when a read needs
+root. The word has this one meaning in gohai and in osapi.
 
-`osapi version` names each osapi extension, as it names each gohai extension
+`create` writes a module with one part, which `go test ./...` passes after
+`go tool osapi extension generate`. The module requires the version of the osapi
+that runs `create`. A development build has no version that `go get` can fetch,
+so `create` takes `--osapi-path` or `--osapi-version`. For a collector,
+`gohai extension create` writes the module, which pins gohai.
+`just extension-generate-check` of osapi writes a module of each kind of osapi
+with `create`, generates and tests it, and builds it with `osapi xbuild`.
+
+`create` and `generate` write no audit entry, because they change no host and no
+store of osapi. Each is a root span, `extension.create` or `extension.generate`,
+with a span `extension.go` for each run of the go command.
+
+`osapi version` lists the same items as `osapi extension list`
 ([The version of a build](xbuild.md#the-version-of-a-build)).
 
 ## What a part gets
@@ -254,6 +270,12 @@ of each Go dependency. The person who builds the binary selects it, and `go.sum`
 and the checksum database find a changed public module. For a module of
 `GOPRIVATE`, the trust is in the git server.
 
+A behavior of an extension is on the API, as a built-in is. The owner decided
+this on 27 December 2026 (osapi-io/osapi#2343). `osapi xbuild --with` is the
+choice to have the behavior, so a second choice in the config adds nothing. A
+privileged step of the behavior still needs the list of the privileged behaviors
+that the agent enables, as a built-in does.
+
 `osapi extension validate` checks the rules of the osapi parts. A fact goes to
 the facts bucket, the API and the UI with no redaction. Thus an extension must
 not put a secret in its fact.
@@ -265,14 +287,16 @@ makes the spans of its DSL, as a built-in does.
 
 ## What a user learns without the source
 
+The `osapi` and `osapi-operations` skills name `osapi extension` and each of its
+verbs, with its `--json` use, and link the page of each. A skill never names a
+file of osapi. The tests that fail when no skill names a command group cover
+`osapi extension` too.
+
 These parts are not built:
 
 - osapi installs a `write-an-extension` skill, as gohai does, with the same
   outline (osapi-io/osapi#2345).
-- The `osapi` and `osapi-operations` skills name `osapi extension` and
-  `osapi client extension list`, each with its `--json` use. A skill never names
-  a file of osapi. The tests that fail when no skill names a command group cover
-  `osapi extension` too.
+- The skills name `osapi client extension list`, with its `--json` use.
 
 gohai `docs/extensions.md` says that osapi does not use extensions yet. After
 the osapi release that has the guide, gohai replaces that paragraph with a short
@@ -288,10 +312,10 @@ gohai releases that change first, before the guide exists.
 ## The order of the build
 
 1. The public packages, with the test kit (osapi-io/osapi#1319).
-2. `osapi extension`, the behaviors and endpoint groups of an extension, and the
-   checks of a fleet (osapi-io/osapi#2343). It also has the extensions of each
-   agent and of the controller, and the endpoint of the fleet. The agent needs
-   gohai v1.33.0, which has `_gohai` (osapi-io/gohai#891).
+2. The checks of a fleet (osapi-io/osapi#2343). They are the extensions of each
+   agent and of the controller, the endpoint of the fleet, and the jobs of an
+   extension. The agent needs gohai v1.33.0, which has `_gohai`
+   (osapi-io/gohai#891).
 3. The generic UI page of an endpoint group, the fields of a fact, Fleet >
    Extensions and the other places where an extension shows
    (osapi-io/osapi#2344).
@@ -305,21 +329,5 @@ gohai keeps the rules of
 (osapi-io/gohai#874). osapi keeps them (osapi-io/osapi#2342), with one
 difference:
 
-- The rows Extensions and Skills come with the order of the build. The
-  `extension` group has `generate` only. Its other verbs come with
-  osapi-io/osapi#2343, and the `write-an-extension` skill with
-  osapi-io/osapi#2345.
-
-## Not decided
-
-- How the dot of `<vendor>.<name>` maps in these names (osapi-io/osapi#2343). A
-  Go name and a job operation have their map
-  ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
-  - the route and the permission
-  - the settings key and its environment variable
-  - the plan run name and the step link of the UI
-  - the KV bucket of a group
-- Whether an extension behavior is on the API by default, or only when the
-  config turns it on.
-- One meaning of the word `Privileged`: gohai uses it for a read that needs
-  root, and osapi for a step that runs as root.
+- The row Skills comes with the order of the build: the `write-an-extension`
+  skill comes with osapi-io/osapi#2345.

@@ -1156,8 +1156,8 @@ A fact that gohai does not read is a change to gohai first.
 `behavior spec get` lists gohai's collectors, under "gohai collectors". It takes
 them from the `items` of `list --json` of gohai's collector command, which osapi
 mounts as `osapi agent collector`. Then it adds each gohai extension of the
-binary, from `get --json` of `osapi agent extension`. The SDK of gohai does not
-hold the description of its collectors (gohai v1.22.0).
+binary, from `get --json` of the extension command of gohai. The SDK of gohai
+does not hold the description of its collectors (gohai v1.22.0).
 
 Each entry says what the collector returns, and how a provider reads it, such as
 `dns.Key.Collect(ctx, h.Sources(), nil)`. It also gives the files and commands

@@ -69,7 +69,7 @@ so that a `go.work` or a `GOFLAGS` of the user does not change the build.
 
 xbuild does not check the rules of gohai, such as a read only through `src`. The
 test of the extension checks them with `extensiontest.Check`, and
-`osapi agent extension validate` checks them in the build.
+`osapi extension validate` checks them in the build.
 `osapi dsl behavior validate` checks that the policy of the agent can have each
 read of each extension
 ([The policy of the agent](security-policy.md#the-policy-of-the-agent)).
@@ -151,8 +151,9 @@ when the main package is not osapi.
 
 `osapi version` lists each extension of the binary, in the table and in
 `extensions` of `--json`, as `gohai version` does. An item has `name`, `kind`,
-`module` and `module_version`, the items of `osapi agent extension list --json`.
-The gohai extensions are the only kind now, `collector`.
+`module` and `module_version`, as the items of `osapi extension list --json`.
+The items are the gohai extensions, of the kind `collector`, and the behaviors,
+the endpoint groups and the reconcilers of osapi.
 
 ## Put the build on the hosts
 
