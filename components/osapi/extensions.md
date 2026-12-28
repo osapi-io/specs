@@ -312,10 +312,11 @@ gohai releases that change first, before the guide exists.
 ## The order of the build
 
 1. The public packages, with the test kit (osapi-io/osapi#1319).
-2. The checks of a fleet (osapi-io/osapi#2343). They are the extensions of each
-   agent and of the controller, the endpoint of the fleet, and the jobs of an
-   extension. The agent needs gohai v1.33.0, which has `_gohai`
-   (osapi-io/gohai#891).
+2. The checks of a fleet, and the
+   [fixed public set](#what-an-endpoint-group-uses) of an endpoint group
+   (osapi-io/osapi#2343). The checks are the extensions of each agent and of the
+   controller, the endpoint of the fleet, and the jobs of an extension. The
+   agent needs gohai v1.33.0, which has `_gohai` (osapi-io/gohai#891).
 3. The generic UI page of an endpoint group, the fields of a fact, Fleet >
    Extensions and the other places where an extension shows
    (osapi-io/osapi#2344).
