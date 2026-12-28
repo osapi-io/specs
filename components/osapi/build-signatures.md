@@ -154,9 +154,10 @@ writes. The reconciler gives it to each `install update` that has a binary.
 
 `osapi install` checks this binary when the host has an install of a different
 binary of a component of the run. The sums of `/var/lib/osapi/osapi.sha256` tell
-it ([A second run](install.md#a-second-run)). A host with no install takes the
-binary, because the first install trusts the binary that the person gives it. A
-host whose sum is this binary needs no check.
+it ([A second run](install.md#a-second-run)). A host with no sums file has no
+install, and takes the binary, because the first install trusts the binary that
+the person gives it. A sums file that does not read stops the install. A host
+whose sum is this binary needs no check.
 
 Else the install takes the binary when `<binary>.sig` beside it is a signature
 of the fleet of its SHA-256 and its modules. The controller key of the agent,
