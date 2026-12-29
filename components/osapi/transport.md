@@ -740,9 +740,11 @@ before NATS fails, and its service manager starts it again. The unit that
 `osapi install` writes has `Restart=always`. A one-time command, such as
 `osapi nats setup`, fails at once on a wrong address.
 
-**An agent runs up to `agent.max_jobs` jobs of each consumer at the same time.**
-Before nats-client v1.5.0, `MaxInFlight` did nothing. Each consumer ran one job
-at a time. There is no queue group: a JetStream pull consumer has none.
+**An agent runs up to `agent.max_jobs` jobs of each kind at the same time.** Two
+consumers share each limit
+([The consumers of an agent](job-system.md#the-consumers-of-an-agent)). Before
+nats-client v1.5.0, `MaxInFlight` did nothing. Each consumer ran one job at a
+time. There is no queue group: a JetStream pull consumer has none.
 
 ## The server that each process is on
 

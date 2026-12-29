@@ -778,11 +778,10 @@ and a chip for each status with its count. A chip sets `?status=`, and All
 clears it. The tabs come next, then one table. The first column is the status,
 as a `StatusBadge`, and the second column is the name. A row opens the page of
 its thing: a click on the row, Enter, or the name, which is a link for a new
-tab. The row has → at its end. A row with no page, such as a dead letter with no
-job, does not open and does not look clickable. A list can put its rows in
-groups, such as by process, and the heading of a group has its count. One page
-of the rows is `?offset=` in the URL. A list has no action. The actions of a
-thing are on its page.
+tab. The row has → at its end. A row with no page does not open and does not
+look clickable. A list can put its rows in groups, such as by process, and the
+heading of a group has its count. One page of the rows is `?offset=` in the URL.
+A list has no action. The actions of a thing are on its page.
 
 Each page of one thing is a `DetailPage` (`components/layout/detail-page.tsx`),
 at a URL that names the thing ([Navigation](#navigation)). The list is a link
@@ -834,7 +833,7 @@ Each page has one level of URL:
 | Agents       | `/agents`, `/agents/<hostname>`                |
 | Extensions   | `/extensions`                                  |
 | Admission    | `/admission`, `/admission/<machine ID>`        |
-| Jobs         | `/jobs`, `/jobs/<id>`                          |
+| Jobs         | `/jobs`, `/jobs/<id>`, `/deadletters/<seq>`    |
 | Plans        | `/plans`                                       |
 | Reconcilers  | `/reconcilers`, `/reconcilers/<name>`          |
 | Behaviors    | `/behaviors`, `/behaviors/<name>`              |
@@ -1223,7 +1222,12 @@ target is a `Host` with `target_host`. Done is `hosts_done` of `hosts_expected`,
 such as `2/3`. The API leaves out a count of 0, so the page shows a missing
 count as 0. A dead letter has the columns operation, target, deliveries, error
 and time. Its operation and its target are the words and the `target_host` of
-the API too.
+the API too. A row of a dead letter opens `/deadletters/<seq>`, the page of the
+dead letter, also when the job is gone. Its Overview has what
+`osapi client job deadletter get` prints. That is the operation, the target, the
+error, the job, the status of the job, the deliveries, the consumer and the
+time. The job is a link to the page of the job while the API gives `job_status`.
+Raw is last.
 
 A row opens `/jobs/<id>`, the page of the job. Overview is the job as
 `osapi client job get` prints it, with the target, Done and each host that
