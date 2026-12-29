@@ -446,7 +446,11 @@ Then it makes the consumer again and logs a warning (osapi-io/osapi#2181). Thus
 an upgraded agent gets its consumers with no person. When the `MaxWaiting` of
 the consumer is higher, the client updates the consumer with that value and does
 not remove it. In a test against a NATS server, 5000 after 10000 keeps the
-consumer, and 20000 makes it again.
+consumer, and 20000 makes it again. To measure it again, run this in osapi:
+
+```sh
+go test ./internal/job/client/ -run 'TestConnectPublicTestSuite/TestConnect'
+```
 
 A drained agent does not fetch. Thus a drain that is longer than the threshold
 removes the consumer of the agent, and the undrain makes it again.
