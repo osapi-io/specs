@@ -269,7 +269,9 @@ The shared consumer holds one pull request of each agent that waits for a job.
 NATS refuses a pull request past the `MaxWaiting` of a consumer, 512 by default,
 and it does not change `MaxWaiting` on a consumer that exists. Thus
 `agent.consumer.max_waiting`, 10000 by default, sets it on the shared consumer.
-Keep it above the number of agents.
+Keep it above the number of agents. The consumer keeps the highest value of the
+agents, so agents with different values do not remove the consumer of each
+other. To lower the value, set it on each agent, then delete the consumer.
 
 **A change of the labels changes the filters.** The change restarts the
 consumers, and the `CreateOrUpdate` of the restart sets the new filter subjects.
@@ -438,10 +440,13 @@ consumer with `ConsumerDelete` when:
 
 - its deliver policy is different, such as a consumer that an earlier build made
   with `DeliverAll`
-- its `MaxWaiting` is not the one that the agent sets
+- its `MaxWaiting` is lower than the one that the agent sets
 
 Then it makes the consumer again and logs a warning (osapi-io/osapi#2181). Thus
-an upgraded agent gets its consumers with no person.
+an upgraded agent gets its consumers with no person. When the `MaxWaiting` of
+the consumer is higher, the client updates the consumer with that value and does
+not remove it. In a test against a NATS server, 5000 after 10000 keeps the
+consumer, and 20000 makes it again.
 
 A drained agent does not fetch. Thus a drain that is longer than the threshold
 removes the consumer of the agent, and the undrain makes it again.

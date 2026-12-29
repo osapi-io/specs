@@ -78,8 +78,11 @@ jobs stream: two for each agent of a fleet of 10000, with room.
 - The shared consumer holds one pull request of each agent. NATS refuses a pull
   request past the `MaxWaiting` of the consumer, 512 by default, and it does not
   change `MaxWaiting` on a consumer that exists. Thus
-  `agent.consumer.max_waiting`, 10000 by default, sets it, and the agent makes
-  the consumer again when the value changes.
+  `agent.consumer.max_waiting`, 10000 by default, sets it. The consumer keeps
+  the highest value of the agents. An agent with a higher value makes the
+  consumer again, and an agent with a lower value uses it as it is. Thus agents
+  with different values do not remove the consumer of each other. To lower the
+  value, a person sets it on each agent, then deletes the consumer.
 - NATS delivers a job of `_any` at most `agent.consumer.max_deliver` times in
   all, to each agent that gives it back too. On a fleet where few agents can run
   the job, it can become a dead letter while one agent could run it.
