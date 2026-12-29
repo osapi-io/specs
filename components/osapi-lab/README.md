@@ -718,11 +718,15 @@ extension. `just xbuild` builds osapi with [osapi xbuild](../osapi/xbuild.md)
 and the sample extension of the lab, `extensions/acme`. Thus an extension runs
 under an enforcing SELinux and AppArmor, and in the integration suite. The
 module `example.com/acme/osapi-sample` has a part of each kind
-([Extensions](../osapi/extensions.md)): the behavior `acme.pidmax`, the gohai
-collector `acme.swaps`, the endpoint group `acme.greet` and the reconciler
-`acme.tick`. Each part only reads. The behavior and the collector read files
-that no built-in reads, `/proc/sys/kernel/pid_max` and `/proc/swaps`. Thus only
-the policy of a build with the extension lets the agent read them.
+([Extensions](../osapi/extensions.md)): the behavior `acme.grub`, the gohai
+collector `acme.hostname`, the endpoint group `acme.greet` and the reconciler
+`acme.tick`. Each part only reads. The behavior reads `/etc/default/grub`, and
+the collector reads `/etc/hostname`. Each VM has the two files. The policy of a
+go build does not let the agent read them. Its AppArmor profile does not have
+their paths, and its SELinux module does not have their types,
+`bootloader_etc_t` and `hostname_etc_t`. Thus only the policy of a build with
+the extension lets the agent read them. The denials step fails on a build whose
+policy has no rule for a read of the extension.
 
 ```bash
 just lab-session osapi-1064 "just xbuild ubuntu-1 fedora-1"
