@@ -449,8 +449,12 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - Each host has at most 5 labels, as an agent has.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
-- Each key of `config` is a key of its component, in the cluster and in a host.
-  Its first word is the component, `nats` or `telemetry`.
+- Each key of `config` is a key that the config file of its component can have,
+  in the cluster and in a host. This includes `crypto.suite`, `debug` and the
+  keys of `behaviors`
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). Not built: the
+  route refuses a key whose first word is not the component, `nats` or
+  `telemetry`.
 - The value of a key obeys the `validate` tag of the key, as a value of the type
   of the key. `osapi config validate` uses the same rules.
 - For each host and each component, the route builds the config from the
