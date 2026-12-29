@@ -47,9 +47,10 @@ When the list of the agents fails, the job client stores the definition with no
 The job list and `osapi client job get` show the target from it, not the one
 host that answered. A job stored before targets were kept has none, and the API
 gives the host that answered. A token with a target scope sees only the jobs
-whose stored target is in its scope. Thus a list for a scoped token reads the
-definition of each job before it counts and pages them. An unscoped list reads
-only its page. [Permissions](permissions.md#a-tokens-target-scope) has the rule.
+whose stored target is in its scope. The index of the jobs has the target of
+each job. Thus a list for a scoped token counts and pages the jobs with no read,
+as an unscoped list does ([The index of the jobs](#the-index-of-the-jobs)).
+[Permissions](permissions.md#a-tokens-target-scope) has the rule.
 
 The answer of `GET /api/job/{id}` has the responses and the agent states as
 lists sorted by hostname, each with its hostname. It has the operation as its
@@ -134,11 +135,10 @@ A broadcast with no `expected` takes the count of the hosts in `agent_states` as
 
 A host that the controller stopped waiting for has no final status. Thus a job
 with a `timeout` row shows `2/3`. The CLI prints the two counts as the columns
-`DONE` and `EXPECTED`. The job client counts them when it builds an item, from
-the definition and the events that it reads already. Thus the list reads nothing
-more. The Jobs page and the page of a job show them as one count, Done, such as
-`2/3` ([The Jobs page](ui.md#the-jobs-page)). The API leaves out a count of 0,
-so the UI reads a missing count as 0.
+`DONE` and `EXPECTED`. The index of the jobs counts them for the list, and a get
+counts them from the events of its job. The Jobs page and the page of a job show
+them as one count, Done, such as `2/3` ([The Jobs page](ui.md#the-jobs-page)).
+The API leaves out a count of 0, so the UI reads a missing count as 0.
 
 The target of a job is a name that the caller gave, and it can be a machine ID.
 `target_host` is then the hostname of the machine, when osapi knows it. The
@@ -155,12 +155,13 @@ the Jobs page shows the same text.
 the modify queue. `queueOf` finds the queue from the stored subject, as a retry
 does. It reads `job.JobsModifyPrefix`, which is `<namespace>.jobs.modify` when
 `nats.server.namespace` is set. Without `writes`, the list has each job. The
-filter reads the definition of each job before it counts and pages them, as the
-list of a token with a target scope does. Thus `total_items` and `status_counts`
-count only the jobs that match. The input is a boolean, so the route refuses a
-value that is not `true` or `false` with 400 and `invalid_request`. The
-`job.list` span has the attribute `job.writes`. The request is a read, so its
-audit entry is the entry of each `GET`, with no summary.
+index of the jobs has the subject of each job, so the filter reads nothing more.
+It drops a job before the list counts and pages the jobs, as the target scope
+does. Thus `total_items` and `status_counts` count only the jobs that match. The
+input is a boolean, so the route refuses a value that is not `true` or `false`
+with 400 and `invalid_request`. The `job.list` span has the attribute
+`job.writes`. The request is a read, so its audit entry is the entry of each
+`GET`, with no summary.
 
 A client that polls the pending changes of each host sends a broadcast job for
 each read. Thus such reads fill the list, and `writes=true` leaves them out. The
@@ -176,6 +177,65 @@ The test of the endpoint refuses `writes=maybe`. The CLI page of `job list`
 comes from the endpoint, with the flag and the two columns. The
 `job list --writes --json` use goes in `references/fleet.md` of the
 `osapi-operations` skill.
+
+### The index of the jobs
+
+Each controller keeps an index of the jobs in its memory. These read it:
+
+- the job list and its counts of each status
+- `osapi client health status`
+- the failed jobs of the timeline
+- the removal of the oldest jobs from a full store
+
+No request lists the keys of `job-queue`. The store has keys for each host of
+each job ([ADR 0053](../../adr/0053-job-index-in-memory.md)).
+
+Two watches of `job-queue` fill the index, one of `jobs.>` and one of
+`status.>`. Each watch gives the index each key one time, when the store writes
+it. The responses are not in the index. For each job, the index keeps:
+
+- the revision of the record, which is the order of the jobs, newest first
+- the time at which the store wrote the record
+- the created time, the target, the subject and the type of the operation, from
+  the record after its signature verifies
+- the count of the hostnames in `expected`
+- the status of each host with the highest rank in `job.StatusPriority`
+- the time of the newest event, the newest error and the newest host that
+  answered
+
+The status of a job comes from the status of each host, through `jobStatusOf`,
+as for a get. A page of the list reads the record of each of its jobs. It takes
+the status, the two counts of hosts, `updated_at`, `error` and `hostname` from
+the index. An item of the list has no `agent_states`, `timeline`, `responses` or
+`result`. Only `GET /api/job/{id}` reads the events and the responses of its one
+job, with the keys `status.<id>.>` and `responses.<id>.>`.
+
+| Read                                | What it reads of the store                      |
+| ----------------------------------- | ----------------------------------------------- |
+| a page of `job list`                | the record of each job of the page              |
+| `status_counts` and `health status` | no key; the dead letters are one `StreamInfo`   |
+| the failed jobs of the timeline     | no key                                          |
+| `job get`                           | the record, `status.<id>.>`, `responses.<id>.>` |
+
+At the start of a controller, each watch gives each key that the store has. A
+read waits until each watch gave its last key. That is the entry with no entry
+after it, whose `Delta` is 0, or one second with no entry, for a store with no
+job. The store removes a key at its TTL with no event. Thus at each read, the
+index takes out a job whose record is older than the `MaxAge` of `KV_<bucket>`.
+A record that goes, at a delete of the job, takes its job out.
+
+The agents write each event to a new key, so a broadcast to many hosts changes
+no key that two writers share.
+
+The `job-index` reconciler, in mode `each`, runs each 10 seconds. It starts the
+two watches when they do not run. After one of them ends, it starts them again
+on an empty index. A read starts them too, when no run did yet. Each run is a
+`job.index` span with `osapi.job.indexed`, the count of the jobs in the index.
+The index changes no state, so it writes no audit entry.
+
+`just scale-test` in osapi measures the reads of the store with simulated
+agents. `just scale-test 1000 100` sends 100 jobs to `_all` on 1000 agents. Then
+it reads the timeline, the job list and health status. The ADR has the results.
 
 ## Routing and targeting
 
@@ -761,14 +821,18 @@ When a write of a job's record gets `maximum bytes exceeded`, the job client
    on each host. A job that is submitted or processing stays. A finished job
    with a status event younger than the timeout of the job client stays too. Its
    status counts only the hosts that wrote an event. Thus a host of a broadcast
-   that did not acknowledge it yet can still read it. The time of an event is
-   the last token of its key, so the client reads nothing more.
+   that did not acknowledge it yet can still read it. The index of the jobs
+   gives the jobs, oldest first, and the time of the newest event of each, so
+   the client reads no key.
 3. It writes again.
 
 To remove a job, the client purges its record, its status events and its
 responses from the bucket's stream, `KV_<bucket>`. A purge writes nothing. A
 delete writes a marker, which a full bucket refuses. Thus the controller's NATS
-role may purge that stream.
+role may purge that stream. A purge also sends no event to a watch. Thus the
+controller that removes the jobs takes them out of its own index. A different
+controller counts them until the TTL of their records. Its list shows such a job
+with the error of a record that cannot be read.
 
 When no finished job is in the bucket, the write fails with `job.ErrStoreFull`.
 The API answers 503, with the reason `job_store_full`. The cause is in the log

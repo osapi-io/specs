@@ -261,11 +261,11 @@ A request with no `kind` and no thing reads the four records:
   the value of a key only when the key can be on the page. A host, an agent or a
   machine filter reads values, newest first, until the page is full. A key has
   the machine ID and not the hostname.
-- `job`: each `failed` and `partial_failure` job, as `job list --status` reads
-  them, `client.MaxPageSize` jobs at a time. The jobs come in the order that
-  they were made, not of their last change. Thus the read cannot stop at a job
-  that is older than the page. It sorts them by `updated_at`. The filter `job`
-  reads only that job, and gives each event of its timeline.
+- `job`: each `failed` and `partial_failure` job older than `after`, at the time
+  of its newest event, newest first, through `FailedJobs` of the job client. The
+  [index of the jobs](job-system.md#the-index-of-the-jobs) gives them, so the
+  read reads no key of the job store, and it stops when the page is full. The
+  filter `job` reads only that job, and gives each event of its timeline.
 - `reconciler`: the results of each reconciler, through `Manager.Results`, which
   reads each result of the `reconcile` bucket. The filter `reconciler` reads the
   timeline of that reconciler, through `Manager.Timeline`. A reconciler that the
@@ -308,10 +308,10 @@ The handler starts `timeline.list` under the span of the request, with the
 attributes `osapi.timeline.kind` and `osapi.timeline.count`. `opCounts` has the
 row `osapi.timeline.count` to `events`, so the trace tree shows the count as
 `events=12`. The reads are its children, each with the span of its method. These
-are `agent.timeline` with no machine ID, `job.list` for each status or `job.get`
-for one job, `reconciler.results` or `reconciler.timeline` for one reconciler,
-and `audit.scan`. [Observability](observability.md#the-span-tree-of-a-request)
-has the span tree.
+are `agent.timeline` with no machine ID, `job.failed` or `job.get` for one job,
+`reconciler.results` or `reconciler.timeline` for one reconciler, and
+`audit.scan`. [Observability](observability.md#the-span-tree-of-a-request) has
+the span tree.
 
 No entry, span or event has a secret. The message of a `job` event has the type
 of the operation, not its data. An `audit` entry has no key or credential
