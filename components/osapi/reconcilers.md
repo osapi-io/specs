@@ -463,6 +463,9 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   before a host gets the file. The rule `file` is of the file on the host, so
   only the install on the host checks it. `clusterspec.HostProblems` is the
   check of the route, of `osapi cluster validate` and of `osapi cluster apply`.
+- The `config` of a host has only the components that the host runs. Config of
+  NATS on a host with only the role `agent` has no effect, so the check refuses
+  it with the rule `spec`.
 - A key with a secret holds only a reference, `secret://<vault>/<key>`. Only
   `controller.client.security.bearer_token` takes one, because a component
   resolves a reference only there. The route refuses each other key with a
