@@ -1,7 +1,7 @@
 # 0022. The Cluster spec is desired state in its own bucket, by machine ID
 
 - Date: 2026-12-12
-- Status: accepted
+- Status: superseded by [0049](0049-cluster-file-takes-each-key.md)
 
 ## Context
 

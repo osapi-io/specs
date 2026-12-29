@@ -58,6 +58,20 @@ hosts:
 Hosts with different hardware need different values, and a list is a value as a
 number is. One check for the two kinds of file gives one set of rules.
 
+The other decisions of ADR 0022 stay:
+
+- The spec is in its own bucket, `cluster`. The spec is desired state. The
+  `reconcile` bucket holds the leases and the status of the runtime.
+- A host is known by its machine ID, which `osapi cluster apply` reads over SSH.
+  An address can change, and a host can have more than one.
+- `osapi cluster apply` enables `install` on each host of the file. A host in
+  the file is a host that the cluster manages.
+- The labels of a host are in its line of the spec.
+- A write names the revision that it read, and a different revision is a 409.
+- Each reconcile runs `install update`, with a new pass each hour.
+- `cluster:read` goes to each role that has `reconciler:read`, because the spec
+  has no secret.
+
 ## Rejected alternatives
 
 - One `config` for the whole cluster, as ADR 0022 has it. Two hosts with
@@ -69,9 +83,13 @@ number is. One check for the two kinds of file gives one set of rules.
 
 ## Consequences
 
-This ADR extends ADR 0019 and ADR 0022. The file on the host stays the one
-source that a component reads at its start. The set of the whole cluster stays,
-and the set of a host replaces its keys for that host.
+This ADR supersedes ADR 0022. The set of the whole cluster stays, and the set of
+a host replaces its keys for that host. ADR 0019 stays: the file on the host is
+the one source that a component reads at its start.
+
+A second writer does not replace a change in silence. One rule finds each
+difference on a host, and the audit log has an entry for each host each hour. A
+host that leaves the cluster obeys [ADR 0025](0025-hosts-and-roles-stay.md).
 
 The spec keeps typed values, so the route, the install and the SDK take a list
 and a map. The install on the host checks the file again, with the keys that the
@@ -82,6 +100,7 @@ the file and changes no state, so it writes no audit entry.
 
 ## Sources
 
+- https://github.com/osapi-io/osapi/issues/1956
 - [The Cluster spec](../components/osapi/reconcilers.md#the-cluster-spec)
 - [The route](../components/osapi/reconcilers.md#the-route)
 - [The config from the cluster](../components/osapi/configuration.md#the-config-from-the-cluster)
