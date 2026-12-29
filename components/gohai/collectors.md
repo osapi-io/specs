@@ -137,6 +137,17 @@ A fact that gohai does not have yet goes in gohai first. Examples are the kind
 of a network interface (ethernet, bridge, wifi, vlan or bond), or whether
 launchd has a daemon loaded. After a release of gohai, osapi uses it.
 
+The cgroups of a host are facts, and the `cgroup` collector reads them. They are
+the cgroup version, the controllers, the version of systemd, the pressure stall
+information, and the use of each top-level systemd slice. The resource limits of
+osapi read them before they set a limit. The kernel answers each one from
+`/sys/fs/cgroup`, `/proc/cgroups` and `/proc/pressure`. `/proc/cgroups` gives
+the controllers of a v1 or hybrid host. `systemctl --version` gives the version
+of systemd. No daemon that osapi manages answers them, and Ohai has no plugin
+for them. The use of a slice changes from one read to the next, as the load and
+the memory of a host do. The IO scheduler of each device is a fact of
+`block_device`.
+
 The `docker` collector is an exception to this rule. The Docker daemon answers
 it, and Ohai has no plugin for it, but osapi reads containers through gohai
 ([ADR 0001](../../adr/0001-containers-through-gohai.md)). The reason is that a
@@ -497,7 +508,7 @@ first tier that has a name for it.
 | ---: | ------------------------------------------- | -----: | ----: |
 |    1 | OCSF                                        |    112 |   10% |
 |    2 | OpenTelemetry resource semantic conventions |     92 |    8% |
-|    3 | gohai convention                            |    934 |   82% |
+|    3 | gohai convention                            |    959 |   82% |
 
 **Four fifths of the fields obey neither standard.** Know this number before you
 read the rules. The third tier is the usual case, and the first two are the
@@ -575,8 +586,8 @@ comes from a real host when the lab has one.
 `just fixtures-capture <host>` reads them from a host of the lab, and writes
 them to `testdata/<distro>-<version>/fs` and `exec`. The capture replaces each
 private value with a placeholder, and writes nothing when one is left. The VMs
-give Linux. The Mac hub of the lab, `lab-hub`, gives macOS. Of the 65 collector
-packages, 52 have host fixtures. This command counts them:
+give Linux. The Mac hub of the lab, `lab-hub`, gives macOS. Of the 66 collector
+packages, 53 have host fixtures. This command counts them:
 
 ```sh
 cd ~/git/osapi-io/gohai
