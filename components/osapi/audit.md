@@ -388,10 +388,12 @@ The values under the list are the defaults of the flags of
 sink takes the `tls` block of each TLS client of osapi. `osapi config validate`
 refuses two sinks with one name, and a sink with no audit stream. It also
 refuses a webhook URL that is not `https://` or that has a user, and a webhook
-secret that is not a reference. It refuses a syslog sink with no address too.
-The secret of a webhook is a reference to a vault, so the config file has no
-secret. The controller reads it for each batch, so a new value takes effect at
-the next batch.
+secret that is not a reference. It refuses a syslog sink with no address too. It
+refuses a `wait`, `timeout` or `retry_min` of 0, and a `retry_max` below
+`retry_min`. A retry with no wait sends to a failing sink with no pause. The
+secret of a webhook is a reference to a vault, so the config file has no secret.
+The controller reads it for each batch, so a new value takes effect at the next
+batch.
 
 ### The delivery
 
