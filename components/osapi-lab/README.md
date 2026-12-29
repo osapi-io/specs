@@ -725,8 +725,11 @@ the collector reads `/etc/hostname`. Each VM has the two files. The policy of a
 go build does not let the agent read them. Its AppArmor profile does not have
 their paths, and its SELinux module does not have their types,
 `bootloader_etc_t` and `hostname_etc_t`. Thus only the policy of a build with
-the extension lets the agent read them. The denials step fails on a build whose
-policy has no rule for a read of the extension.
+the extension lets the agent read them. A build whose policy has no rule for the
+read of the behavior fails the run at the call of the behavior. A denial of the
+read of the behavior or of the collector fails it at the denials step. On
+openSUSE, the denials tool finds no denial for a read that the policy refuses.
+Thus on openSUSE the run does not find a refused read of the collector.
 
 ```bash
 just lab-session osapi-1064 "just xbuild ubuntu-1 fedora-1"
@@ -747,6 +750,9 @@ just lab-session osapi-1064 "just xbuild ubuntu-1 fedora-1"
    of the module of the build, and of no other module. It uses the admin token
    of `.lab/config/osapi.yaml`, names the request, and applies again.
 3. The recipe calls each part, then runs `just int` on the VMs that it names.
+   The CLI exits 0 when a host fails. Thus the recipe reads the answer of the
+   behavior and of the reconciler with `--json`. A host whose status is not
+   `ok`, or a reconciler whose status is not `healthy`, fails the run.
 4. The `denials` tool of [the MCP server](#the-mcp-server) reads each VM since
    the start of the recipe. A denial of `osapi_agent_t` or of the profile
    `osapi-agent` fails the run, as in the `vm` jobs of Go Integration of osapi.
