@@ -328,11 +328,13 @@ with 2 GB, and the kernel stopped it (OOM)
 | `osapi-agent.service`             | `osapi.slice`      | `agent.resources.systemd`        |
 | `osapi-controller.service`        | `osapi.slice`      | `controller.resources.systemd`   |
 | `osapi-nats.service`              | `osapi.slice`      | `nats.resources.systemd`         |
+| `osapi-privileged@.service`       | `osapi-work.slice` | `agent.broker.resources.systemd` |
 | the transient units of the broker | `osapi-work.slice` | `agent.broker.resources.systemd` |
 
 The broker reads no config. Thus its map is a key of the agent, and the install
-writes it on `osapi-work.slice`. Because of the dash in its name, systemd makes
-`osapi-work.slice` a child of `osapi.slice`.
+writes it on `osapi-work.slice`. The broker runs in the slice of its calls, so
+its map caps the broker and its calls together. Because of the dash in its name,
+systemd makes `osapi-work.slice` a child of `osapi.slice`.
 
 - Each entry of a map is a resource directive of systemd and its value, such as
   `MemoryHigh` or `CPUWeight`. An allowlist has the directives. The install
