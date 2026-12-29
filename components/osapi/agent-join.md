@@ -597,6 +597,17 @@ neither sets, is in `reported_labels` of the API. The CLI shows it as
 controller does not count it. A config that does not read gives the agent no
 label, so a label that the config changed does not come back from the join.
 
+Each label key of a host of the Cluster spec has one owner
+([The labels in the signed config](reconcilers.md#the-labels-in-the-signed-config)).
+A key that the stored spec declares for the host belongs to the cluster file,
+and `osapi cluster apply` changes it. Each other key belongs to a person, and
+`osapi client agent config update --labels` changes it. That command refuses a
+key of the file. `label_owners` of the API gives the owner of each label that
+counts: `file` or `hand`. The CLI shows it as `Label owners`, and the UI shows
+the owner in the chip of each label. A spec that the controller cannot read
+leaves `label_owners` out, because the agent itself is what the request asks
+for.
+
 On the agent, a label of the join token wins over a label of `agent.labels` with
 the same key (`applyJoin` in `internal/agent/natsjoin.go`). The config wins over
 both. Thus the agent consumes the jobs of each label that selects it.

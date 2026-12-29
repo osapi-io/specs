@@ -483,10 +483,12 @@ not replace an edit, with three exceptions:
 - In a config of the agent that the host has, the install sets `agent.labels`
   and `telemetry.tracing` from the input. It removes a key when the input has
   none. Each other key stays, and a config whose labels agree stays byte for
-  byte. Thus `osapi cluster apply` gives a host with an agent the labels and the
-  tracing of the cluster file. `osapi agent privileged enable` and `disable`
-  also run the install, only for the units. That run keeps the config of the
-  agent as it is.
+  byte. Thus `osapi cluster apply` gives a host with an agent the tracing of the
+  cluster file. It gives no `--labels`, so the file of a host of the spec has no
+  labels
+  ([The labels in the signed config](reconcilers.md#the-labels-in-the-signed-config)).
+  `osapi agent privileged enable` and `disable` also run the install, only for
+  the units. That run keeps the config of the agent as it is.
 - In a config of NATS or of the controller that the host has, the install sets
   only the TLS keys of `--tls-credentials`. With NATS on the host of the
   controller, it also sets `controller.nats.urls`. A config that has each value
