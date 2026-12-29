@@ -145,9 +145,12 @@ A service that osapi deploys runs outside `osapi.slice`, with the limits that
 its own unit file gives. The caps of osapi come from measurements of osapi, and
 osapi cannot know what a workload needs
 ([ADR 0051](../../adr/0051-workloads-outside-osapi-slice.md)). Thus a unit that
-a behavior deploys never names `osapi.slice`, or a child of it, in `Slice=`. An
-install of osapi does not change such a unit, also when its name starts with
-`osapi-`
+a behavior deploys never names `osapi.slice`, or a child of it, in `Slice=`.
+`create` and `update` refuse a unit file whose `Slice=` is `osapi.slice` or a
+slice whose name starts with `osapi-`. Only a step of `install` writes such a
+`Slice=`, in a unit of osapi. Not built: `service` reads no `Slice=` of a unit
+file. An install does not change the unit of a behavior, also when its name
+starts with `osapi-`
 ([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
 A limit of a workload is input of its behavior, so its write has the audit entry
 and the spans of that behavior. A call of the broker, such as a command of
