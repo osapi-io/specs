@@ -51,9 +51,12 @@ systemd limits the resources of each component of osapi through cgroups.
   Measurements in the lab give their values. No default caps the IOPS.
 - `max_file_store` of JetStream and the caps of the journal limit the disk
   space. osapi uses no project quotas.
-- When the map sets `MemoryHigh`, the install sets `GOMEMLIMIT` to about 90
-  percent of it. Thus the garbage collector of Go frees memory before the kernel
-  slows the process.
+- When the map of the agent, the controller or NATS sets `MemoryHigh`, the
+  install sets `GOMEMLIMIT` of the service to a percent of it. Thus the garbage
+  collector of Go frees memory before the kernel slows the process. The percent
+  is the key `<component>.resources.gomemlimit_percent`, and the lab measures
+  the default of its flag. The map cannot set `GOMEMLIMIT`, because
+  `Environment=` is not a resource directive.
 - `max_pending` of NATS becomes a `nats.*` key with a flag.
 - The install runs `systemd-analyze verify` on each unit before it writes the
   unit. After the restart, it reads each value back with `systemctl show`.
