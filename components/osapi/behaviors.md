@@ -481,7 +481,7 @@ rows for each host. Thus each host cuts its own list before it answers
 
 ```go
 Match string `json:"match,omitempty" validate:"omitempty,max=255,name_pattern" doc:"Only the items whose name matches this pattern, such as nginx*"`
-Limit int    `json:"limit,omitempty" validate:"omitempty,min=1,max=1000"        doc:"The most items for each host; 100 when it is not set" default:"100"`
+Limit int    `json:"limit,omitempty" validate:"min=1,max=1000"                  doc:"The most items for each host; 100 when it is not set" default:"100"`
 ```
 
 Each is a rule of its field. Thus a bad value is a 400 that names the field, and
@@ -490,8 +490,10 @@ read, such as `[`. 1000 is also the largest `limit` of the audit export
 ([audit](audit.md#an-export-reads-one-page)). The `default` tag of `limit` is
 `behavior.DefaultLimit`: the spec, the flag of the CLI and the decoder of the
 route read it ([A method](endpoints.md#the-definition)). Thus a request to
-`_all` with no `limit` gets at most 100 rows from each host. A job that no route
-decoded, such as a job of a reconciler with no `limit`, keeps each item.
+`_all` with no `limit` gets at most 100 rows from each host. The `validate` tag
+of `limit` has no `omitempty`, so `?limit=0` is a 400, and a test of each list
+route sends it. A job that no route decoded, such as a job of a reconciler with
+no `limit`, keeps each item.
 
 `match` reads the `name` of each item. `.Match("key")` names a different string
 field of the item, as sysctl does, and `match` replaces the `prefix` of sysctl.

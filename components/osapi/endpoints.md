@@ -137,7 +137,9 @@ var Group = endpoint.Register(endpoint.Define(
   spec and the flag of the CLI have it. The decoder of the route sets it with
   `server.Defaults`, before the request sets the fields that it gives. Thus a
   handler puts no value of its own in place of a zero, such as a limit of a page
-  ([ADR 0048](../../adr/0048-defaults-in-flags.md)).
+  ([ADR 0048](../../adr/0048-defaults-in-flags.md)). A field with a `default`
+  tag has no `omitempty` in its `validate` tag. Thus a request that gives the
+  zero, such as `?limit=0`, is a 400, and the handler never gets a limit of 0.
 
 - **A key** is one `in:"path"` field, or more than one in the order of the path.
   The DSL allows path keys in order: `.Key("vault", "key")` makes

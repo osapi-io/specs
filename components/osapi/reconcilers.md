@@ -254,7 +254,7 @@ The inputs are in the query:
 | --------- | ------------------------------------------- | ------------ |
 | `key`     | `omitempty,max=1024`                        | each key     |
 | `outcome` | `omitempty,enum`, `types.ReconcilerOutcome` | each outcome |
-| `limit`   | `omitempty,min=1,max=500`                   | 100          |
+| `limit`   | `min=1,max=500`                             | 100          |
 | `after`   | `omitempty,max=19`, digits only             | the newest   |
 
 Each item is the result of one reconcile, as `reconciler get` shows it. It has
