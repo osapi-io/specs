@@ -442,9 +442,13 @@ job can end between them, and then a unit that runs looks inactive with no job.
 
 Each call to systemd takes the context of its caller, and ends after 10 seconds
 at most, the grace of the stop. Thus a systemd that does not answer does not
-hold a call of the agent. When the broker cannot read the state of a unit, the
-run fails and the broker releases the unit. Without the release, the unit stays
-until the host restarts.
+hold a call of the agent. When systemd does not answer a read of the state in 10
+seconds, the broker reads the state again on the next tick. It does this until
+the run ends. A systemd under a `daemon-reload` on a host with no free memory is
+slow, and the unit still runs. When the broker cannot read the state of a unit
+for another reason, the run fails and the broker releases the unit. Without the
+release, the unit stays until the host restarts. A release of a unit that still
+runs stops it in the middle.
 
 The broker does not start a unit when the agent cancelled the call already. A
 cancel does not stop the start call, so the stop after the cancel finds the

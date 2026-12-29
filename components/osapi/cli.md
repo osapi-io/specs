@@ -547,7 +547,11 @@ These rules have no options:
 - In a table cell, an object is its values, with a space between them, such as
   `Ubuntu 24.04`. A list of objects is the first field of each, with commas,
   such as `HighLoad, DiskPressure`.
-- The heading is the name of the group in sentence case, plural for a list.
+- The heading is the name of the group in sentence case, plural for a list. The
+  name of an extension, such as `acme.greet`, is the heading as the extension
+  gives it, with no capital and no plural: `acme.greet (1)`. One function,
+  `reference.DisplayName`, gives this name, and the catalog gives a behavior the
+  same name as its title. Thus the CLI and the UI show one name.
 - In a table cell, an object leaves out its `table:"-"` fields. The `operation`
   of a job is its `words`, such as `sysctl · update`.
 - A list's fields other than its items and its count print after the table.

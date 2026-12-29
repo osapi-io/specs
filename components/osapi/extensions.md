@@ -452,7 +452,8 @@ takes it off. The next signature then asks again. An approved module that a
 person must stop is disabled with the kill switch.
 
 The UI shows the pending entries above Fleet > Extensions, with Approve and
-Deny, and the dashboard counts them
+Deny, and the whole list, pending and decided, on its tab Approvals. The
+dashboard counts the pending entries, and its count opens the tab
 ([The extensions of the fleet](ui.md#the-extensions-of-the-fleet)).
 
 The API audits each approve and each deny, with the body. The audit log reads
