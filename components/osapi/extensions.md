@@ -384,6 +384,9 @@ of an extension at one version with its `go.sum` hash:
         "relaxes": ["PrivateDevices"],
         "privileged_steps": ["snapshot"],
         "root_equivalent": ["snapshot"],
+        "confined": [
+          "mount: osapi_call_acme_backup_mount_t, osapi-call-acme.backup-mount"
+        ],
         "routes": ["POST /api/node/{hostname}/acme.backup/run"],
         "permissions": ["acme.backup:execute"]
       }
@@ -411,15 +414,19 @@ are also the capabilities of its root calls and steps. `relaxes` are the
 settings of the sandbox that the behavior, a root call or a step turns off. The
 powers are also the groups that the agent joins for it, and its privileged
 steps. `root_equivalent` are its root calls and steps that no check makes safe:
-a call by its program and a step by its name. The root calls, the steps and the
-groups include those that the part gets from the behaviors that it requires.
-These are each read step, and each step and call that it names with `UsesSteps`
-and `UsesCalls`. Such a step has the name of its owner, such as
-`managedfile/write`, the root-equivalent `write` step of `managedfile`.
-`relaxes` include the settings that a required behavior turns off for the steps
-and the calls that it grants. The root broker runs them with these settings. The
-last are the route and the permission of each method. `osapi xbuild` keeps them
-in the build information of the binary ([The command](xbuild.md#the-command)).
+a call by its program and a step by its name. `confined` are its other root
+calls. Each has the SELinux domain and the AppArmor profile that the policy
+makes from its declarations
+([The policy of a call](security-policy.md#the-policy-of-a-call)). The root
+calls, the steps and the groups include those that the part gets from the
+behaviors that it requires. These are each read step, and each step and call
+that it names with `UsesSteps` and `UsesCalls`. Such a step has the name of its
+owner, such as `managedfile/write`, the root-equivalent `write` step of
+`managedfile`. `relaxes` include the settings that a required behavior turns off
+for the steps and the calls that it grants. The root broker runs them with these
+settings. The last are the route and the permission of each method.
+`osapi xbuild` keeps them in the build information of the binary
+([The command](xbuild.md#the-command)).
 
 The routes are of the extension group, in the shape of Admission:
 
