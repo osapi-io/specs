@@ -471,6 +471,9 @@ this order:
 `-e build_allow_stale=true` builds an old checkout. The role always builds
 darwin, which this machine runs. It builds linux only when the run gives a VM a
 build. It builds the UI first, because osapi embeds `ui/dist`.
+`-e build_extension=<dir>` builds each OS with `osapi xbuild` and the extension
+module of that directory, in place of `go build`
+([A build with an extension](#a-build-with-an-extension)).
 
 Each OS records the branch and the commit, and if the tree had changes, in
 `.lab/bin/<os>.REVISION` and `<os>.TAG`. It also records a fingerprint of the
@@ -707,6 +710,60 @@ Each mode has its own JetStream store. The first run of a mode starts with no
 job history, no audit log and an empty vault. A change of the mode deletes no
 store. A clone deletes the old machine only from the store of the mode that
 runs. In the other store it stays admitted until `controller.pki.delete_after`.
+
+### A build with an extension
+
+The `build` role compiles osapi with `go build`, so a run of the lab has no
+extension. `just xbuild` builds osapi with [osapi xbuild](../osapi/xbuild.md)
+and the sample extension of the lab, `extensions/acme`. Thus an extension runs
+under an enforcing SELinux and AppArmor, and in the integration suite. The
+module `example.com/acme/osapi-sample` has a part of each kind
+([Extensions](../osapi/extensions.md)): the behavior `acme.grub`, the gohai
+collector `acme.hostname`, the endpoint group `acme.greet` and the reconciler
+`acme.tick`. Each part only reads. The behavior reads `/etc/default/grub`, and
+the collector reads `/etc/hostname`. Each VM has the two files. The policy of a
+go build does not let the agent read them. Its AppArmor profile does not have
+their paths, and its SELinux module does not have their types,
+`bootloader_etc_t` and `hostname_etc_t`. Thus only the policy of a build with
+the extension lets the agent read them. A build whose policy has no rule for the
+read of the behavior fails the run at the call of the behavior. A denial of the
+read of the behavior or of the collector fails it at the denials step. On
+openSUSE, the denials tool finds no denial for a read that the policy refuses.
+Thus on openSUSE the run does not find a refused read of the collector.
+
+```bash
+just lab-session osapi-1064 "just xbuild ubuntu-1 fedora-1"
+```
+
+1. The recipe runs `just bump -e build_extension=extensions/acme`. The `build`
+   role gives the module a version from a hash of its files, such as
+   `v0.1.0-lab-7a17f2c50b59`. It writes the module to a module proxy in
+   `.lab/xbuild`. The osapi of the checkout runs `osapi xbuild` for darwin and
+   linux, with `--with example.com/acme/osapi-sample@<version>`,
+   `--with github.com/osapi-io/osapi=<checkout>` and the proxy first in
+   `GOPROXY`. The records of the build name the module, and the tag ends in `-x`
+   and the start of the hash.
+2. `osapi cluster apply` asks the controller to sign the linux build. The first
+   build of a version stops with a pending request
+   ([The approval of an extension](../osapi/extensions.md#the-approval-of-an-extension)).
+   The lab owns its fleet. Thus the `cluster` role approves the pending request
+   of the module of the build, and of no other module. It uses the admin token
+   of `.lab/config/osapi.yaml`, names the request, and applies again.
+3. The recipe calls each part, then runs `just int` on the VMs that it names.
+   The CLI exits 0 when a host fails. Thus the recipe reads the answer of the
+   behavior and of the reconciler with `--json`. A host whose status is not
+   `ok`, or a reconciler whose status is not `healthy`, fails the run.
+4. The `denials` tool of [the MCP server](#the-mcp-server) reads each VM since
+   the start of the recipe. A denial of `osapi_agent_t` or of the profile
+   `osapi-agent` fails the run, as in the `vm` jobs of Go Integration of osapi.
+   A VM that the tool cannot read also fails it.
+
+A module of a directory, `--with <module>=<dir>`, has the version `(devel)` and
+no `go.sum` hash. The controller signs no build with such a module, because no
+approval covers it. The proxy gives the module a version and a hash. A change to
+a file of the sample is a new version, so the next run asks for a new approval.
+The lab keeps the build until the next `just bump`, which builds with `go build`
+again.
 
 ### Checks on each VM
 
