@@ -85,16 +85,19 @@ second way is built for the agent.
   is a new config of the install. The second part is the keys that the file
   keeps: `agent.join`, and each key that
   [the spec refuses](reconcilers.md#the-route). Examples are the NATS settings
-  and a certificate of the operator. The file keeps only the keys of osapi. Thus
-  a key that a release removed goes, and the start of that release takes the
-  file. The third part is the keys of the host, each as the type of its key. A
-  host with no file keeps the NATS settings of the new config. On a host with
-  `nats` and `controller`, the URL of NATS follows `url` of the spec. It has the
-  host of that URL and the port of the file, also in each join string. The agent
-  checks the file as the start of the component does, with each default, but
-  with no environment variable. A file that fails the check stays as it was. The
-  job then fails with `ErrConfig` and each problem. Without `managed`, as for
-  `osapi install`, the install writes a config only when the host has none.
+  and a certificate of the operator. The file keeps only the keys of the release
+  that runs the install. An upgrade writes the file with the release before the
+  new one. Thus the first start of the new release can find a key that it
+  dropped. The start warns of the key and continues, and the next reconcile
+  removes the key. The third part is the keys of the host, each as the type of
+  its key. A host with no file keeps the NATS settings of the new config. On a
+  host with `nats` and `controller`, the URL of NATS follows `url` of the spec.
+  It has the host of that URL and the port of the file, also in each join
+  string. The agent checks the file as the start of the component does, with
+  each default, but with no environment variable. A file that fails the check
+  stays as it was. The job then fails with `ErrConfig` and each problem. Without
+  `managed`, as for `osapi install`, the install writes a config only when the
+  host has none.
 
   With
   [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts),
@@ -359,16 +362,17 @@ problem of the rules `value`, `setting`, `bucket`, `urls`, `vault` and
 behavior and endpoint group of the config. Thus the rule `setting` checks the
 settings of the file, not those of the process.
 
-A start and `osapi config validate` refuse a key of the file that osapi does not
-have, such as a misspelled key. The problem has the rule `key` and the name of
-the key. This applies to each file, `osapi.yaml`, `controller.yaml` and
-`nats.yaml`, and to each command that reads the config. A misspelled key does
-nothing, so osapi does not let it pass
-([ADR 0055](../../adr/0055-start-refuses-unknown-key.md)). The check reads the
+`osapi config validate` refuses a key of the file that osapi does not have, such
+as a misspelled key. The problem has the rule `key` and the name of the key.
+`osapi cluster validate` and the install refuse such a key in a config from the
+Cluster spec too (`config.UnknownData`). A misspelled key does nothing, so a
+check does not let it pass. A start of each component warns of the key, with its
+name and the fix, and continues. The install of an upgrade writes the config
+with the release before the new one. A start that refused the key would stop an
+agent that no reconcile can reach
+([ADR 0056](../../adr/0056-check-refuses-unknown-key.md)). The check reads the
 keys of the file alone, with no default and no environment. A key under a key of
-the type map, such as a label, and an empty section are keys of osapi. The
-install refuses such a key in a config from the Cluster spec too
-(`config.UnknownData`).
+the type map, such as a label, and an empty section are keys of osapi.
 
 [Behaviors](behaviors.md#types-become-json-schema) describes the same validator
 for request input. Thus a custom rule that you register for one is also
