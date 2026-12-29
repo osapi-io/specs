@@ -210,7 +210,7 @@ first run of an upgrade passes before the move.
   the count of the files that moved. It writes the local entry `signer.adopt`,
   with the files that moved. The code is 200. When the move stops, the code is
   500, and the summary has the error and the files that moved before the stop. A
-  start that moves no file writes no entry.
+  start that moves no file and does not fail writes no entry.
 - No entry, no span and no record has a key, a signature or a value. A test
   checks it with `audittest.Leaks`.
 
