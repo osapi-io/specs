@@ -129,7 +129,7 @@ the collector gives no fact, also when earlier reads worked, because the run did
 not finish.
 
 `collector.OptIn()` keeps a collector off until a caller asks for it: its
-`DefaultEnabled` is false. A default run has 21 of the 65 collectors, and the
+`DefaultEnabled` is false. A default run has 21 of the 66 collectors, and the
 `DEFAULT` column of `gohai collector list` names them. The large and privileged
 collectors are off, such as ssh host keys, the full package inventory and the
 full service list. Each cloud collector, and many hardware and Linux collectors,
@@ -585,15 +585,15 @@ item of `gohai extension list`, in its order. The list has each extension of the
 
 There are two numbers. Each one is correct for a different question.
 
-**64 implemented.** `ls -d pkg/gohai/collectors/*/ | wc -l`.
+**66 implemented.** `ls -d pkg/gohai/collectors/*/ | wc -l`.
 
-**67 in the catalog.** These are the 64 implemented rows, each with a link to a
+**69 in the catalog.** These are the 66 implemented rows, each with a link to a
 page. Three entries are deliberately not implemented: `rackspace`, `softlayer`
 and `eucalyptus`. They have no link, a tombstone marker and no package.
 
 ```sh
-grep -cE '^\| (\[|[a-z])' docs/collectors/README.md   # 67, both kinds of row
-grep -c '^| \[' docs/collectors/README.md             # 64, the linked ones
+grep -cE '^\| (\[|[a-z])' docs/collectors/README.md   # 69, both kinds of row
+grep -c '^| \[' docs/collectors/README.md             # 66, the linked ones
 ```
 
 That pair is in a code block, not in a table. A command with a regex alternation
@@ -626,8 +626,8 @@ collectors that a collector did not declare. A read of one of those works only
 when that collector finished first. Which collector finishes first can change
 from one run to the next, and nothing warns about it. Declare what you read.
 
-**A default run has 21 of the 64 collectors, and says nothing about the
-others.** `DefaultEnabled` returns false for the other 43. Examples are ssh host
+**A default run has 21 of the 66 collectors, and says nothing about the
+others.** `DefaultEnabled` returns false for the other 45. Examples are ssh host
 keys, the full package inventory, the full service list and each cloud
 collector. A consumer who expects one of those in a default run gets no value
 and no error. Those collectors did not run, so they have no status.
@@ -637,9 +637,9 @@ and no error. Those collectors did not run, so they have no status.
 
 ## Not covered here
 
-What each collector reads. There are 64, and the catalog lists what each
-returns. [Its own document](collectors.md) has the rule that all 64 obey. This
-page does not describe the 64 instances.
+What each collector reads. There are 66, and the catalog lists what each
+returns. [Its own document](collectors.md) has the rule that all 66 obey. This
+page does not describe the 66 instances.
 
 Each flag of the CLI. `docs/reference/` in gohai has a page for each command.
 
