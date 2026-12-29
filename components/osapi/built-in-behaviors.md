@@ -104,6 +104,18 @@ that its index names, the index is old. The error then says to refresh the index
 with `osapi client node package updates update`, then to try again. The output
 of apt-get stays at the end of the error.
 
+A `create` and a `delete` give `packages`: each package that the write changed.
+A package that the write installed has a `new_version` and no `old_version`. A
+package that it removed has an `old_version` and no `new_version`. A package
+that it moved to a different version has the two. The list includes each
+dependency that the package manager installed, upgraded or removed with the
+package. The provider reads the packages through gohai before and after the
+write, and compares the two lists by name, architecture and version. It does not
+read the output of apt-get, zypper or dnf, because that output changes with each
+version of each manager. A second version of a package next to the first, such
+as a kernel, is a new version of its own. The CLI table gives the names, and
+`--json` and the UI give the versions.
+
 `updates` lists and refreshes the package index:
 
 - with apt on the Debian family
@@ -130,7 +142,9 @@ about the host, so gohai does not read it. A refresh runs `apt-get update`,
 The apt module of Ansible reports a change on each update that runs, from the
 time stamp, and has `cache_valid_time` to skip one. That breaks the rule that a
 second identical call changes nothing. The `Get:` lines of `apt-get` do not tell
-either, because the CI runner prints them on each run.
+either, because the CI runner prints them on each run. No method of osapi
+upgrades each package of the host. A refresh changes no package, so its result
+has no list of packages.
 
 ## Services
 
@@ -242,6 +256,22 @@ and `unitArg` of `service` take `osapi-*.timer`.
 An action reports `changed: true` only when systemd says that the service moved.
 An `enable` of a unit with no `[Install]` section, which systemd calls static,
 runs and changes nothing.
+
+`systemctl start` returns when systemd starts the process of a `Type=simple`
+service, also when the process stops at once. Thus a `start` or a `restart` of a
+service watches the service for `behaviors.service.settle`, which is
+`--service-settle` on `agent start` and 2s by default. It reads the state of the
+unit each 250 ms. When systemd shows the service as `failed`, or as
+`auto-restart` after its process stopped, the action fails. The error has the
+state and the newest lines of the journal of the unit, from
+`journalctl --unit=<unit> --output=cat -n <lines>`.
+`behaviors.service.journal_lines` sets the number of lines, 10 by default. The
+agent reads the journal as a member of `systemd-journal`. A socket and a timer
+have no process of their own, so the action does not watch them. A service whose
+process stopped with success, such as a `oneshot` service, is `dead`, and
+passes. A failure after the settle time does not fail the action. `0s` turns off
+the watch. `install` starts and restarts the components of osapi through
+`service`, so a component that stops at once fails the install too.
 
 The behavior does not have the main process of a service, because gohai does not
 read it on Linux. The unit files come from `systemctl list-unit-files`, so a
