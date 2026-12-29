@@ -398,7 +398,7 @@ the next batch.
 Each sink has a durable pull consumer of the audit stream, `sink-<name>`, with
 the priority policy `pinned_client`. The consumer keeps the position of the
 sink. Each controller pulls from it, and NATS gives the entries to one
-controller at a time. When that controller sends no pull for two times
+controller at a time. When that controller sends no pull for three times
 `timeout`, NATS gives them to a different controller, which continues from the
 position. Thus an entry goes to a sink once, except after a failure
 ([ADR 0055](../../adr/0055-audit-sink-consumers.md)).
@@ -407,11 +407,17 @@ At most one batch is on its way (`max_ack_pending` is `batch`). The controller
 acks a batch only after the sink took it, and pulls the next batch only after
 the ack. Thus a sink gets each entry at least once, in the order of the stream.
 A delivery that fails stays with the controller. It is tried again after
-`retry_min`, then after twice as long each time, up to `retry_max`. During the
-wait, the controller marks the batch as in progress, so NATS does not give it to
-a different controller. A new sink starts at the oldest entry that the stream
-keeps. At each start, the controller deletes the consumer of each sink that the
-config no longer names.
+`retry_min`, then after twice as long each time, up to `retry_max`. At each try,
+and at least once in each `timeout` of the wait, the controller marks the batch
+as in progress and pulls once. The mark keeps the batch with the controller, and
+the pull keeps the pin, because NATS moves the pin only when no pull comes. The
+entries of that pull come after the batch and join it, up to `batch` entries.
+
+The ack wait of a batch is two times `timeout`. Thus when a controller stops,
+NATS gives its batch again before it pins the next controller. That controller
+sends the batch before the entries after it. A new sink starts at the oldest
+entry that the stream keeps. At each start, the controller deletes the consumer
+of each sink that the config no longer names.
 
 The writer of the log does not change, and it never waits for a sink. A sink
 that is down or slow only grows its backlog: the entries of the stream that its

@@ -25,6 +25,8 @@ These facts limit the design:
 - nats-server v2.15.4 has priority groups on a pull consumer. With the policy
   `pinned_client`, NATS gives the messages to one client of the group. When that
   client sends no pull for `priority_timeout`, NATS pins a different client.
+  Only a pull of the pinned client starts that time again. A mark of a message
+  as in progress does not.
 
 ## Decision
 
@@ -40,8 +42,16 @@ so a different controller continues from it.
   stream sequence.
 - A delivery that fails stays with the controller. It is tried again after
   `controller.audit.retry_min`, then after twice as long each time, up to
-  `controller.audit.retry_max`. The controller marks the batch as in progress
-  during the wait, so NATS gives it to no other controller.
+  `controller.audit.retry_max`. At each try, and at least once in each
+  `controller.audit.timeout` of the wait, the controller marks the batch as in
+  progress and pulls once. The mark keeps the batch with the controller, and the
+  pull keeps the pin. Thus NATS gives no entry to a different controller. The
+  entries of that pull come after the batch and join it, up to
+  `controller.audit.batch` entries.
+- The ack wait is two times `controller.audit.timeout`, and `priority_timeout`
+  is three times it. When the controller that holds a batch stops, NATS gives
+  the batch again before it pins a different controller. That controller sends
+  the batch first, then the entries after it.
 - A sink that is down or slow only grows its backlog. The retention of the
   stream bounds the backlog. An entry that the stream removes is lost for each
   sink that did not get it.
@@ -66,6 +76,10 @@ keeps the position of each sink, and it decides which controller sends.
 - A nak with a delay of a batch that failed. NATS gives the entries of the batch
   again one by one, in more than one pull. With the ack policy `all`, the ack of
   a later pull acks an entry that the sink did not take. A unit test found this.
+- A `priority_timeout` longer than `retry_max`, with no pull during the wait. A
+  controller that retries then sends no pull for as long as the sink is down,
+  not only for one wait. Also, a controller that stops keeps the sink for that
+  time.
 - A reconciler in mode `leader`. Its lease is a second lock beside the pin of
   the consumer, and its tick adds a wait before each delivery.
 - The retention `interest` or `work queue` on the audit stream. The stream keeps
@@ -75,7 +89,10 @@ keeps the position of each sink, and it decides which controller sends.
 ## Consequences
 
 - Each sink costs one consumer of the audit stream, and one pull from each
-  controller each `controller.audit.wait`.
+  controller each `controller.audit.wait`. The controller that retries a batch
+  also pulls once in each `controller.audit.timeout` of its wait.
+- When a controller stops, a different controller continues the delivery after
+  three times `controller.audit.timeout`, 30 seconds by default.
 - The config of the audit stream does not change.
 - A receiver gets an entry more than once after a failure, and drops it by its
   `id`. A gap in `seq` is an entry that the stream removed first.
