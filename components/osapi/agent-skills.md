@@ -406,8 +406,8 @@ go test -v -run 'TestRootTestSuite/TestSkillsKeepTheirBudget' ./cmd/
 
 ## The trigger eval
 
-`just skill-trigger-eval` in osapi measures if the description of each skill
-loads the skill when it should. It installs the skills of the build in a
+`just skill-trigger-eval` in osapi measures whether the description of each
+skill loads the skill when it should. It installs the skills of the build in a
 temporary directory, as `osapi skill install --tool claude` does. For each
 prompt of `internal/skills/eval/prompts.yaml`, it starts one `claude -p` session
 in that directory. Each skill has prompts that must load it, and prompts that
