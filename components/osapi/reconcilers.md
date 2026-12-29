@@ -44,8 +44,9 @@ with an error that names the two packages. A definition has these parts:
 - **Process.** Where it runs: `controller`, `agent` or `nats`. The default is
   `controller`. [The loops of each process](#the-loops-of-each-process) tells
   what is different in an agent and in the NATS server.
-- **Workers.** The number of keys that it reconciles at the same time. The
-  default is 1.
+- **Workers.** The number of keys that it reconciles at the same time. A
+  definition with no `Workers` gets the key `reconcilers.workers` of its
+  process, 1 by default.
 
 Reconcile is level-triggered, as in Kubernetes. It does not act on the content
 of an event. It reads the current state each time. Thus a lost event, a second
@@ -93,8 +94,9 @@ section tells how the framework runs in the controller.
 
 - **Retry.** An error requeues the key with a backoff, from 1 second to 5
   minutes. A requeue after a time requeues it at that time. A resync puts each
-  key in the queue again at an interval that the reconciler declares, such as 10
-  minutes. Thus a missed event does not stay missed.
+  key in the queue again at an interval. A definition declares it with `Resync`,
+  or gets the key `reconcilers.resync` of its process, 10 minutes by default.
+  Thus a missed event does not stay missed.
 
 - **The lease.** A reconciler in `leader` mode runs only in the controller that
   holds its lease. The lease is a key with the ID of the holder and a count. The

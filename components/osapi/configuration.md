@@ -223,6 +223,19 @@ does not show is a default that nobody can find or change
 ([ADR 0048](../../adr/0048-defaults-in-flags.md)). The default of a field of a
 request is its `default` tag ([The definition](endpoints.md#the-definition)).
 
+A default of a DSL is a key too. The value of a definition replaces the key for
+that definition:
+
+| Key                             | Default | The value of a definition |
+| ------------------------------- | ------- | ------------------------- |
+| `<process>.reconcilers.resync`  | `10m`   | `Resync(d)`               |
+| `<process>.reconcilers.workers` | `1`     | `Workers(n)`              |
+| `agent.broker.runtime`          | `5m`    | `.MaxRuntime(d)`          |
+
+`<process>` is `controller`, `agent` or `nats.server`: the process that runs the
+reconciler. The root broker reads no config, so the install gives it
+`agent.broker.runtime` in its unit ([The root broker](root-broker.md)).
+
 `just hidden-default-check` (`internal/hiddendefault`) fails a default in the
 code:
 
@@ -231,8 +244,8 @@ code:
 - a `cmp.Or` that ends in a number, a duration or a default
 
 A value that is not a setting takes `//hiddendefault:allow <reason>`. Examples
-are the default of the flag `--osapi-file`, a default of a DSL, and a fact of
-the host.
+are the default of the flag `--osapi-file`, the name of the cluster file beside
+the config file, and a fact of the host.
 
 `osapi config default get` prints the whole config at its defaults, as YAML,
 each key with its doc. A key that is a choice is commented out, with why. The

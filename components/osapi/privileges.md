@@ -171,7 +171,8 @@ behavior.Root("systemctl", "start", behavior.Arg(
 ```
 
 `Root` and `RootOnPlatform` declare a call. `.MaxRuntime(d)` sets the runtime of
-a call, which is 5 minutes when the call does not set it.
+a call. A call that does not set it gets `agent.broker.runtime`, 5 minutes by
+default.
 
 A declaration names the program, not its path. A table in osapi gives the
 absolute path of each program on each platform, such as `/usr/bin/systemctl` on
