@@ -23,8 +23,9 @@ gohai v1.34.0 reads the facts that a limit needs
 - the IO scheduler of each disk
 - the pressure stall information (PSI), and the use of each slice
 
-RHEL 8 has systemd 239 and cgroup v1 ([ADR 0018](0018-systemd-239.md)).
-`IOWeight` has an effect only with the BFQ scheduler or with `io.cost`.
+RHEL 8 has systemd 239 ([ADR 0018](0018-systemd-239.md)), and it uses cgroup v1
+by default. `IOWeight` has an effect only with the BFQ scheduler or with
+`io.cost`.
 
 ## Decision
 
