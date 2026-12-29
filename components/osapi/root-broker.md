@@ -411,11 +411,11 @@ lab, systemd failed to run them with `NoNewPrivileges=yes`
 (osapi-io/osapi#2001).
 
 Only a `RootEquivalent()` call or step may relax `NoNewPrivileges` or
-`ProtectSystem`. `behavior validate` refuses each other case. A unit cannot run
-as a different user to keep `NoNewPrivileges` off, such as with
-`DynamicUser=yes`. For the unit of a user that is not root, systemd sets
-`NoNewPrivileges=yes` when the unit has a sandbox setting, such as
-`ProtectSystem=`.
+`ProtectSystem`, and only a `RootEquivalent()` call may write each file with
+`Writes("*")`. `behavior validate` refuses each other case. A unit cannot run as
+a different user to keep `NoNewPrivileges` off, such as with `DynamicUser=yes`.
+For the unit of a user that is not root, systemd sets `NoNewPrivileges=yes` when
+the unit has a sandbox setting, such as `ProtectSystem=`.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`

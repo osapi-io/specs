@@ -252,10 +252,11 @@ behavior that declares the call and the program of the call:
 | an `rsync` call of acme.backup | `osapi_call_acme_backup_rsync_t` | `osapi-call-acme.backup-rsync` |
 
 A domain has `_` in place of each character that is not a lowercase letter or a
-digit. Two behaviors whose names give one domain, such as `acme.backup` and
-`acme_backup`, stop `go generate` and are a problem of `behavior validate`. The
-calls of one behavior that run one program share a domain and a profile, which
-have what each of the calls declares. Thus `systemctl restart chronyd` and
+digit. Two calls of different behaviors can give one domain, such as the `rsync`
+call of acme.backup and the `backup-rsync` call of acme. Such calls stop
+`go generate` and are a problem of `behavior validate`. The calls of one
+behavior that run one program share a domain and a profile, which have what each
+of the calls declares. Thus `systemctl restart chronyd` and
 `systemctl reset-failed chronyd` of ntp have one domain. The unit of each call
 still has its own bounding set and its own binds. `osapi agent policy get` gives
 the domain and the profile of each call of the binary.
