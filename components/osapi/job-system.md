@@ -299,6 +299,22 @@ for each agent and two more, whatever the labels. NATS runs about five
 goroutines for each consumer, so the number of consumers sets what a fleet costs
 NATS ([ADR 0052](../../adr/0052-shared-any-consumer.md)).
 
+Each agent has its own durable consumer, because a job to more than one agent
+must also reach an agent that was away. A core NATS subscription gets only the
+messages that come while the agent is connected. NATS deletes an ephemeral
+consumer when its agent disconnects. The durable consumer keeps the jobs of
+`_all`, of its machine ID and of its labels for its agent
+([An idle consumer goes away](#an-idle-consumer-goes-away)).
+
+One consumer of each agent could take the two kinds. Its filter subjects can
+have the subjects of the two kinds, and the agent gets the kind of a job from
+its subject. Then 1000 agents need 1002 consumers, not 2002. The agent keeps one
+consumer for each kind. Each consumer has its own limit of jobs at the same
+time: `startConsumer` gives the `Consume` of each consumer a `MaxInFlight` of
+`agent.max_jobs`. One consumer for the two kinds puts reads and changes under
+one limit. When the jobs of one kind use each place, a job of the other kind
+waits.
+
 NATS gives a stream with no limit of its own a limit of 1000 consumers, also
 when the account has no limit. Thus `nats.stream.max_consumers`, 25000 by
 default, sets the limit of the jobs stream (`Setup` in `internal/bus/setup.go`).
