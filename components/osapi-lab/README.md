@@ -41,10 +41,10 @@ hub reboots.
 `agent`. Each other VM has only the agent. The hub is only the Mac, so no VM has
 that name. [`osapi cluster apply`](../osapi/reconcilers.md#osapi-cluster-apply)
 installs and updates osapi on each VM, as an operator does
-([ADR 0016](../../adr/0016-lab-installs-with-osapi.md)). The image has no unit
-of osapi. [Each component as its own user](#each-component-as-its-own-user) has
-the users and the units. Your machine is not an agent, because the agent of
-osapi does not start on macOS.
+([ADR 0016](../../adr/0016-lab-installs-with-osapi.md)). The image has no osapi.
+[Each component as its own user](#each-component-as-its-own-user) has the users
+and the units. Your machine is not an agent, because the agent of osapi does not
+start on macOS.
 
 Each process sends its traces to Jaeger on the hub, over OTLP gRPC on 4317.
 There is one collector, because one trace goes from the controller through NATS
@@ -62,10 +62,10 @@ agent and each exporter. Plain text to any of the four is refused.
 [TLS](../osapi/configuration.md#tls) has the settings.
 
 `osapi client health status` shows the location of the UI of Jaeger. The cluster
-file has no key for it, so the drop-in of the controller sets
-`OSAPI_TELEMETRY_TRACING_URL`. [Observability](../osapi/observability.md) has
-the `url` field. The name comes from `lab_hub_addr` in `inventory.yml`, the name
-of the hub on the tailnet.
+file gives it in `tracing.url`, and the Cluster reconciler writes it in the
+config of the controller. [Observability](../osapi/observability.md) has the
+`url` field. The name comes from `lab_hub_addr` in `inventory.yml`, the name of
+the hub on the tailnet.
 
 Ansible runs on your machine, not on the hub. It gets to the hub over SSH, and
 to each VM through the hub, because a new clone is not on the tailnet yet. Thus
@@ -96,11 +96,9 @@ ansible/
     lab_images              bakes the image of each VM that needs one
     lab_vm                  clones one of the lab's VMs, mapped onto tart_vm
     vm_inventory            adds each running VM to the inventory
-    tailnet                 joins a VM to the tailnet, or logs it out
-    controller_vm           the certificate, the drop-ins and the first configs of controller-1
+    tailnet                 joins a VM to the tailnet or logs it out, and the certificate of controller-1
     cluster                 the cluster file, and osapi cluster apply
     nats_cluster            three NATS servers on controller-1, and the way back to one
-    fleet_ready             waits until each agent is Ready, and a new process after a restart
     vm_check                checks a VM for a fault that its agent does not show
     nats_consumers          checks that each running agent has its consumers
     join_test               a new VM that joins at its first boot with cloud-init
@@ -111,7 +109,7 @@ ansible/
     firewall                admits one app through the macOS firewall (generic)
     firewall_sudoers        the sudoers file that lets firewall run on this machine
     lock                    the lock of the hub                     (generic)
-packer/                     one image for each VM: the whole VM, in HCL
+packer/                     one image for each VM: the whole VM but osapi, in HCL
 .lab/ (gitignored)          builds, secrets, the VMs' SSH key, rendered configs
 ```
 
@@ -221,10 +219,9 @@ The files are its binary, its config, the certificate and its key. When Jaeger
 starts, the `launchd` role records a checksum of these files in
 `~/.osapi-lab/run/jaeger.inputs`. Each run compares the files with that record.
 
-On `controller-1`, the apply restarts NATS and the controller for a new build or
-a new config. `controller_vm` restarts them when their certificate or their
-drop-in changed. After a `stop`, a `deploy`, a `bump` and a `rebuild` start them
-again, also when there is nothing to apply.
+On `controller-1`, the apply restarts NATS and the controller for a new build, a
+new config or a new certificate. After a `stop`, a `deploy`, a `bump` and a
+`rebuild` start them again, also when the apply changes nothing.
 
 `teardown` removes the lab from the hub. It does these steps:
 
@@ -389,12 +386,11 @@ Tailscale uses a relay when it finds no direct path between two VMs.
 
 The agent, and the controller on `controller-1`, start after
 `tailscale-online.target`. A systemd drop-in of each service gives this order.
-Each image has the drop-in of the agent, and the run writes the drop-in of the
-controller. An agent that starts first resolves the name, and its connection
-goes through the Mac, which is on the tailnet too. Tailscale then takes the
-route, and the connection stops. On 19 December 2026, such an agent did not come
-back in five minutes after a reboot. With the order, the reboot scenario of
-osapi's suite passed in 75 seconds.
+Each image has the two drop-ins. An agent that starts first resolves the name,
+and its connection goes through the Mac, which is on the tailnet too. Tailscale
+then takes the route, and the connection stops. On 19 December 2026, such an
+agent did not come back in five minutes after a reboot. With the order, the
+reboot scenario of osapi's suite passed in 75 seconds.
 
 ### The certificate
 
@@ -409,25 +405,31 @@ certificate in its last 30 days. The first request of a new VM can fail with a
 404 of the CA, and the next one gets the certificate. Thus the run asks again up
 to five times.
 
-Only root can read the files. A drop-in of each unit has `LoadCredential=`,
-which gives them to the service. systemd reads them when the unit starts. Thus
-the run restarts NATS and the controller after a renewal. Let's Encrypt signs at
-most five certificates for one name in a week, so do not repeat
-`just rebuild controller-1`.
-
-osapi has no setting for Tailscale. It takes the paths of the certificate of the
-API in `config` of the cluster file:
+osapi has no setting for Tailscale. The `tailnet` role gets the certificate in
+`/etc/osapi-lab/tls` before the apply. Only root can read the files. `tls` of
+the cluster file names them for the API and for NATS, and `config` has the other
+keys of the lab:
 
 ```yaml
+tls:
+  api: { cert_file: /etc/osapi-lab/tls/tls.crt, key_file: /etc/osapi-lab/tls/tls.key }
+  nats: { cert_file: /etc/osapi-lab/tls/tls.crt, key_file: /etc/osapi-lab/tls/tls.key }
 config:
   nats:
     nats.kv.ttl: 24h
   controller:
-    controller.api.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
-    controller.api.tls.key_file: /run/credentials/osapi-controller.service/tls.key
     controller.pki.delete_after: 24h
     nats.kv.ttl: 24h
 ```
+
+`osapi cluster apply` writes a drop-in of each unit with `LoadCredential=`,
+which gives the files to the service. It names the copies in the TLS of each
+config
+([The certificates of the API and NATS](../osapi/reconcilers.md#the-certificates-of-the-api-and-nats)).
+systemd reads the files when the unit starts. Thus the apply starts a unit again
+when its certificate is not the copy that it loaded, such as after a renewal.
+Let's Encrypt signs at most five certificates for one name in a week, so do not
+repeat `just rebuild controller-1`.
 
 `nats.kv.ttl` keeps a job on the Jobs page for as long as the stream keeps it
 (osapi-io/osapi#1096).
@@ -435,22 +437,8 @@ config:
 `cluster apply` puts `config` in the Cluster spec. Without it, the Cluster
 reconciler removes these keys when it writes the configs again
 ([The config from the cluster](../osapi/configuration.md#the-config-from-the-cluster)).
-
-The certificate of NATS is not in `config`, which refuses each key of
-`nats.server.tls`
-([The config in the cluster file](../osapi/reconcilers.md#the-config-in-the-cluster-file)).
-NATS needs the certificate at its first start, before there is a spec. So for a
-new `controller-1`, the run writes `/etc/osapi/nats.yaml` and
-`/etc/osapi/controller.yaml`, and the install keeps them
-([A second run](../osapi/install.md#a-second-run)). They have what the install
-writes, the tracing and the keys of `config`. They also have
-`nats.server.tls.cert_file` and `nats.server.tls.key_file`, with the paths of
-the credentials of their unit. The controller tells from its own config if NATS
-serves a certificate of the operator. Thus its file names the certificate too.
-`controller.nats.urls` has the tailnet name, because the certificate does not
-name `localhost`. The reconciler keeps these three keys. The two files have the
-form that the reconciler writes. Thus its first run changes nothing, and does
-not restart NATS.
+The controller connects to NATS at the tailnet name of the URL, because the
+certificate does not name `localhost`.
 
 ## How a build reaches the fleet
 
@@ -490,23 +478,21 @@ removes the copy.
   only as [How to run it](#how-to-run-it) says.
 
 - **`lab_images`** bakes an image for each VM of the run, with the name
-  `img-<vm>-<tag>`. The image has the linux build, the hostname, the package of
-  Tailscale and each package that a behavior runs, such as Docker and chrony. It
-  has no config of osapi and no secret. The tag is the short commit of the linux
-  build. It ends with `-dirty` when the checkout had uncommitted changes.
-
-  The fingerprint of an image has two parts: the fingerprint of the build, and a
-  hash of `packer/`. The hub keeps the fingerprint, and builds an image again
-  when the image is missing or the fingerprint is different.
+  `img-<vm>-<tag>`. The image has the hostname, the package of Tailscale and
+  each package that a behavior runs, such as Docker and chrony. It has no osapi
+  and no secret. The tag, `lab_image_tag`, is a hash of `packer/` with
+  `packer/bases`. Thus a new build of osapi bakes no image. The hub keeps the
+  tag of each image as its fingerprint. It builds an image again when the image
+  is missing or the fingerprint is different.
 
   Each image gets its bake and its two records in turn (`tasks/bake.yml`). Thus
   a bake that fails leaves each image before it baked and recorded, and each
-  image after it as it was. A run on each VM deletes the images from other
-  builds (`tasks/prune.yml`). It keeps the image that each VM on the hub was
-  cloned from. `~/.osapi-lab/vms/<vm>.source` names that image. A deploy back to
-  that build clones the VM from it again. On 20 December 2026 a deploy of a
+  image after it as it was. A run on each VM deletes the images of other tags
+  (`tasks/prune.yml`). It keeps the image that each VM on the hub was cloned
+  from. `~/.osapi-lab/vms/<vm>.source` names that image. A deploy back to that
+  `packer/` clones the VM from it again. On 20 December 2026 a deploy of a
   different build deleted the six images that the VMs ran. The deploy back baked
-  four of them again. It also keeps an image that a build recorded in the last
+  four of them again. It also keeps an image that a bake recorded in the last
   hour. After the deletes, it lists the images again, and fails when an image
   that a VM uses is gone. A run on some VMs deletes none, because the other VMs
   run from theirs. It does not bake an image for a VM that upgrades in place
@@ -520,22 +506,19 @@ removes the copy.
   the run acts on.
 
 - **`tailnet`** joins each VM that is not on [the tailnet](#the-tailnet) under
-  its name.
+  its name. On `controller-1` it gets [the certificate](#the-certificate).
 
-- **`controller_vm`** puts [the certificate](#the-certificate), the drop-ins
-  and, for a new `controller-1`, the first configs of NATS and the controller on
-  `controller-1`.
-
-- **`cluster`** writes the cluster file, and runs `osapi cluster apply` when
-  there is something to apply. [The apply](#the-apply) has the steps.
-  **`nats_cluster`** then runs [the NATS cluster](#the-nats-cluster), in a run
-  that asks for it.
+- **`cluster`** writes the cluster file, and runs `osapi cluster apply --wait`
+  in each run. [The apply](#the-apply) has the steps. **`nats_cluster`** then
+  runs [the NATS cluster](#the-nats-cluster), in a run that asks for it.
 
 - **`client`** writes the configs on your machine.
 
-- **`fleet_ready`** waits until the controller reports each agent of the run as
-  `Ready`. For an agent that the run restarted, it waits for a process with a
-  new `started_at`. If an agent does not come back in 3 minutes, the run fails.
+- The run waits until the controller reports each agent of the run as `Ready`.
+  The apply waited already. The lab also restarts agents itself: in a `restart`,
+  in a `start`, and when an agent joins the NATS of the other mode. An agent
+  that stops deletes its registration, so the list has no old process. If an
+  agent does not come back in 3 minutes, the run fails.
 
 - **`vm_check`** checks each VM of the run for a fault that a `Ready` agent does
   not show, as [Checks on each VM](#checks-on-each-vm) tells.
@@ -546,24 +529,26 @@ removes the copy.
   user, which can list consumers but not delete them.
 
 Each VM, except `controller-1` and `debian-lts`, is then a clone of its image
-with osapi installed on it. When the source or `packer/` changed, this takes
-some minutes. Most of the time is Packer, which boots one VM for each image.
-When nothing changed, a deploy changes nothing. `just rebuild` bakes each image
-again and replaces each VM but `controller-1`, also with no change.
+with osapi installed on it. When `packer/` changed, this takes some minutes.
+Most of the time is Packer, which boots one VM for each image. When only the
+source changed, a deploy bakes no image and clones no VM, and the apply puts the
+build on each VM. When nothing changed, a deploy changes nothing. `just rebuild`
+bakes each image again and replaces each VM but `controller-1`, also with no
+change.
 
 `bump` is the fast path for a change to the osapi binary. It builds, puts the
 binary on each VM with the apply, and waits for each new agent process to be
 Ready. It bakes no image and clones no VM, the two that take most of the time of
 a deploy (osapi-io/osapi-lab#70).
 
-A VM then runs a build that is not in its image, until the next deploy. Thus a
-`bump` refuses to run when `packer/` changed since the image of a VM of the bump
-was baked. `lab_images` records the checksum of `packer/` for each VM, in
-`~/.osapi-lab/images/<vm>.packer.sum`, when it bakes the VM's image or finds the
-image current. A run that bakes some VMs records only theirs, so the other VMs
-keep the record of their own image. A change of `packer/`, such as a new
-package, needs `deploy` of the VMs that the refusal names. A VM that upgrades in
-place is not checked, because only `rebuild` bakes it again.
+A `bump` bakes no image. Thus it refuses to run when `packer/` changed since the
+image of a VM of the bump was baked. `lab_images` records the checksum of
+`packer/` for each VM, in `~/.osapi-lab/images/<vm>.packer.sum`, when it bakes
+the VM's image or finds the image current. A run that bakes some VMs records
+only theirs, so the other VMs keep the record of their own image. A change of
+`packer/`, such as a new package, needs `deploy` of the VMs that the refusal
+names. A VM that upgrades in place is not checked, because only `rebuild` bakes
+it again.
 
 Only one run at a time changes the images and the VMs. `lab.yml`, `build.yml`
 and `teardown.yml` take a lock on the hub, `~/.osapi-lab/lock`, with one
@@ -576,8 +561,8 @@ The wait is one shell loop, because Ansible prints each try of an `until` loop
 as `FAILED - RETRYING`. That text reads as an error while the lab is only busy.
 A playbook that a run imports takes the lock that the run holds, and the
 outermost playbook gives it back. On 22 November 2026, two runs at once deleted
-the images of each other. The reason is that each run deletes the images that
-its own build does not clone (osapi-io/osapi-lab#38).
+the images of each other. The reason is that each run deletes the images that it
+does not clone (osapi-io/osapi-lab#38).
 
 A run that stops before its end keeps the lock. The next run on the same machine
 finds that the process is gone, and breaks the lock. It breaks it only if the
@@ -640,7 +625,11 @@ The run writes `.lab/config/osapi-cluster.yaml` from `lab_vms`:
 ```yaml
 url: https://osapi-lab-controller-1.example.ts.net:8080
 ssh: { user: admin, key: <the SSH key of the VMs> }
-tracing: { otlp_endpoint: hub.example.ts.net:4317, tls: { enabled: true } }
+tracing:
+  otlp_endpoint: hub.example.ts.net:4317
+  url: https://hub.example.ts.net:16686/
+  tls: { enabled: true }
+tls: {...}      # as above
 binaries: { linux/arm64: <the linux build> }
 config: {...}   # as above
 hosts:
@@ -654,18 +643,17 @@ hosts:
    hub.
 2. The command writes the URL, the pin of the certificate and an admin token to
    `.lab/config/osapi.yaml`, with mode 0600. The run does not print the token.
-3. The run waits until the Cluster reconciler did each host, because the
-   reconciler can restart NATS and the controller.
+3. With `--wait`, the command returns when the Cluster reconciler did each host,
+   and the agent of each host is `Ready`
+   ([The wait for the hosts](../osapi/reconcilers.md#the-wait-for-the-hosts)).
+   The reconciler can restart NATS and the controller.
 
-The run skips the apply when all of these are true:
-
-- The agent of each VM, and NATS and the controller of `controller-1`, have the
-  build.
-- The cluster file is the same as at the last apply, and that apply succeeded.
-- The token is good for two weeks or more.
-- The certificate is the same, because `osapi.yaml` pins it.
-
-Thus a second `just deploy` changes nothing.
+Each `deploy`, `bump` and `rebuild` applies. A second apply of the same file and
+build gives `unchanged` for each host, and writes no new revision of the spec
+([osapi cluster apply](../osapi/reconcilers.md#osapi-cluster-apply)). It keeps
+the admin token of `osapi.yaml` while the token lives for 30 days more. The task
+of the apply reports `changed` only when a host is not `unchanged`. Thus a
+second `just deploy` changes nothing.
 
 The file has each VM, because the spec has each host. Thus each `deploy`, `bump`
 and `rebuild` puts the build on each VM. A target, such as
@@ -682,8 +670,9 @@ result.
 The `nats_cluster` role does what osapi asks of
 [an admin with a cluster](../osapi/transport.md#a-nats-cluster-that-an-admin-runs):
 
-1. `osapi-nats` stops on `controller-1`. A condition in its drop-in holds it
-   back, because the unit of the controller wants it.
+1. The role writes a drop-in of `osapi-nats` on `controller-1`, with a condition
+   that holds it back, because the unit of the controller wants it. Then
+   `osapi-nats` stops.
 2. Three `nats-server` processes start on `controller-1`, at the version that
    `go.mod` of osapi pins. They have the `resolver.conf` of osapi and the
    certificate of `controller-1`. The clients use the ports 4222, 4232 and 4242.
@@ -702,9 +691,9 @@ route reads all subjects.
 The three servers are on one VM. Thus the lab shows that osapi moves to a
 different server, and not that a cluster survives the loss of a host.
 
-`cluster apply` knows only the NATS of osapi. Thus a run that must apply goes
+`cluster apply` knows only the NATS of osapi. Thus each run that applies goes
 back to one server first, and then to the cluster again. The way back removes
-the three units, and puts the config of the controller back.
+the three units and the drop-in, and puts the config of the controller back.
 
 Each mode has its own JetStream store. The first run of a mode starts with no
 job history, no audit log and an empty vault. A change of the mode deletes no
@@ -923,11 +912,10 @@ root owns the binaries and the units.
 
 ### On each VM
 
-The image has the osapi binary, and no unit and no config of osapi.
-`osapi cluster apply` connects to the VM over SSH, and runs
-`osapi install --agent` there. An agent that is new to the cluster gets a join
-token of one use. The cluster file enables each behavior that
-`osapi dsl behavior list` of the build names. The install makes:
+The image has no osapi. `osapi cluster apply` connects to the VM over SSH,
+copies the build, and runs `osapi install --agent` there. An agent that is new
+to the cluster gets a join token of one use. The cluster file enables each
+behavior that `osapi dsl behavior list` of the build names. The install makes:
 
 - the `osapi` user and the `osapi-admin` group
 - the state directory and the key directory
@@ -936,10 +924,6 @@ token of one use. The cluster file enables each behavior that
   ([The root broker](../osapi/root-broker.md))
 - the enabled list and the units of the rescue of a pending change
   (osapi-io/osapi#1707)
-
-The last step of the install writes `/var/lib/osapi/osapi.sha256`, with the
-checksum of the binary of each component. The run reads this file to find the
-VMs that do not have the build.
 
 The broker starts from the binary on disk at each connection, so it has the
 declarations of the new build at once. The `osapi` user has no sudo rule. The
@@ -970,14 +954,14 @@ VM:
 ### On controller-1
 
 `controller-1` has `upgrade_in_place: true`, because it holds the NATS operator,
-the keys and the JetStream store. `controller_vm` writes a drop-in for each of
-its two units. It has what the install does not know:
+the keys and the JetStream store. Its two units have these drop-ins beside the
+units of the install:
 
-- the credentials of [the certificate](#the-certificate), in both
-- the order after `tailscale-online.target` and the location of the UI of
-  Jaeger, for the controller
+- `osapi-cluster.conf` of `osapi cluster apply`, with the credentials of
+  [the certificate](#the-certificate), in both
+- the order after `tailscale-online.target`, from the image, for the controller
 - the condition that holds `osapi-nats` back while the lab runs
-  [a NATS cluster](#the-nats-cluster)
+  [a NATS cluster](#the-nats-cluster), from the `nats_cluster` role
 
 `just logs`, `restart`, `stop` and `start` of `nats` and `controller` use
 `journalctl` and `systemctl` on `controller-1`.
@@ -1082,13 +1066,13 @@ times, and keeps the VMs in an inventory. The cost is a Python toolchain, and
 `uv` reduces that to one lock file. PyTorch runs Ansible through `uv` from a
 justfile for the runner fleet of its `ci-infra`.
 
-**The image is the whole VM, but for the config of osapi.** The image has the
-build, the hostname and each package. Ansible installs no package on a VM that
-runs. After its boot, a VM gets its place on the tailnet and what
-`osapi cluster apply` installs. `controller-1` also gets the files of
-`controller_vm`. The cost is one image for each VM, not one for each
-distribution. The images are local Tart images on the hub and never leave it
-(osapi-io/osapi-lab#29).
+**The image is the whole VM, but for osapi.** The image has the hostname and
+each package. Ansible installs no package on a VM that runs. After its boot, a
+VM gets its place on the tailnet and what `osapi cluster apply` installs, as a
+host of an operator does. `controller-1` also gets its certificate. Thus a new
+build of osapi bakes no image. The cost is one image for each VM, not one for
+each distribution. The images are local Tart images on the hub and never leave
+it (osapi-io/osapi-lab#29).
 
 **The image is written in HCL.** `packer/lab.pkr.hcl` uses only the provisioners
 of Packer: `file` copies each file in, and `shell` runs short `inline` steps. A
@@ -1117,10 +1101,9 @@ session of the user has it. `KeepAlive` restarts a VM that stops.
 **Build where you edit.** The checkout that changes is on your machine. Thus the
 build occurs there, and only binaries move.
 
-**An image tells what it is.** Packer writes the name of the image and the
-description of the build to `/etc/osapi-lab/image`. `list.yml` reads it from
-each VM, with `osapi version`. Thus you can read what a VM runs. You do not
-guess.
+**An image tells what it is.** Packer writes the name of the image and the time
+of the bake to `/etc/osapi-lab/image`. `list.yml` reads it from each VM, with
+`osapi version`. Thus you can read what a VM runs. You do not guess.
 
 **`debian-lts` upgrades in place, on purpose.** Each VM that is only its image
 is a new clone after each change. It has a new machine ID, a new disk and no
@@ -1145,8 +1128,8 @@ not get to it. The units of osapi do, because the apply runs the install of each
 new build. When a build cannot use the state of the one before it, the install
 can refuse, and only `just rebuild debian-lts` helps (osapi-io/osapi-lab#144).
 `just rebuild debian-lts` bakes its image again and replaces it, so a person can
-reset it. `fleet_ready` and `nats_consumers` check it as they check the other
-VMs (osapi-io/osapi-lab#49).
+reset it. `osapi cluster apply --wait` and `nats_consumers` check it as they
+check the other VMs (osapi-io/osapi-lab#49).
 
 **Each clone gets its own machine ID.** osapi identifies an agent by
 `/etc/machine-id`. The image ships that file empty. Thus systemd writes a new
@@ -1184,11 +1167,9 @@ machine. They are the SSH key of the VMs and the auth key of the tailnet. On
 sign an admin token and a join token. Thus your machine and the other VMs hold
 no key that can sign an admin token.
 
-Your machine has one admin token, in `.lab/config/osapi.yaml`. An apply makes a
-new token each time. Thus a run with nothing to apply does not apply, and keeps
-the token. The run applies when the token expires in less than
-`cluster_token_renew_days`, 14 by default. The CLI and `.lab/config/mcp.json`
-use this token.
+Your machine has one admin token, in `.lab/config/osapi.yaml`. An apply keeps it
+while it lives for 30 days more, and makes a new one after that. The CLI and
+`.lab/config/mcp.json` use this token.
 
 ## NATS in operator mode, and the join
 
@@ -1253,8 +1234,8 @@ on the hub. Run it in a lab session after a deploy:
 just lab-session join-test "just join-test"
 ```
 
-The role first checks for `img-ubuntu-1-<tag>`, the image of `ubuntu-1` of the
-last build, and for a running `controller-1`. When one is missing, it stops and
+The role first checks for `img-ubuntu-1-<tag>`, the image of `ubuntu-1` of
+`packer/`, and for a running `controller-1`. When one is missing, it stops and
 tells you to deploy. It also stops when `.lab/bin` has no `install.sh`, and
 tells you to run `just build` from the osapi checkout of the build of the lab.
 Then it does these steps:
