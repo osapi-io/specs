@@ -657,7 +657,7 @@ With `--json`, an error is one JSON document on stderr, from
 
 | `reason`                                   | When                                                                                                          |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `usage_error`                              | an unknown command or flag, or a missing required flag                                                        |
+| `usage_error`                              | an unknown command, flag or help topic, or a missing required flag                                            |
 | `fatal`                                    | the command could not start, such as a config that will not load, with `details`                              |
 | a reason of the API, such as `not_managed` | the API's answer: the reason that the API gave, or the reason of its status when it gave none, or `api_error` |
 | `error`                                    | anything the CLI cannot name more precisely                                                                   |
@@ -679,6 +679,11 @@ failed" without stderr.
 osapi help client node sysctl get --json
 osapi client node sysctl get --help --json
 ```
+
+A topic that names no command is a usage error, as an unknown command is.
+`osapi help token generate --json` exits 2 with the error document. Cobra's own
+help command prints the usage of the root as text and exits 0, so osapi has its
+own help command, `helpCommand` in `internal/cli/help.go`.
 
 The document has the path, usage, description and example of the command. It has
 each flag with its type, its default, if it is required and if it is inherited.
