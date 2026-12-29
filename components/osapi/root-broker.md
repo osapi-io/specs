@@ -422,7 +422,7 @@ on `github.com/godbus/dbus/v5`.
 
 | Step    | Method or property of systemd                                                                                                                   |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| start   | `StartTransientUnit`, mode `fail`, with `RemainAfterExit=yes`, `CollectMode=inactive-or-failed` and `SuccessExitStatus=1 2 … 255`               |
+| start   | `StartTransientUnit`, mode `fail`, with `RemainAfterExit=yes`                                                                                   |
 | wait    | one `GetAll` of the unit every 100 ms, until it has no `Job`, and its `ActiveState` is inactive, failed, or active with the `SubState` `exited` |
 | exit    | one `GetAll` of the service: `ExecMainCode`, `ExecMainStatus` and `Result`                                                                      |
 | release | `ResetFailedUnit`, then `StopUnit`, then systemd removes the unit                                                                               |
@@ -437,17 +437,6 @@ bus. systemd refuses `AddRef` on the private socket. The exit is
 `ExecMainStatus` when the process exited. Else it is 255, as `systemd-run`
 gives, and the standard error names the `Result`, such as `signal`.
 
-`CollectMode=inactive-or-failed` makes systemd remove a unit when it ends, also
-when it failed. Thus no unit stays when no release comes. systemd removes a
-failed unit at once, before the broker can read its exit. Thus
-`SuccessExitStatus` makes each exit code from 1 to 255 a success to systemd. A
-unit that exits with such a code stays, by `RemainAfterExit`, until the broker
-reads its exit and releases it. Only a unit that a signal or its
-`RuntimeMaxSec=` ended fails, and systemd removes it at once. The wait then ends
-the run with exit 255, which is the exit of such a unit. The job result and the
-audit entry keep the outcome. Both settings are of systemd 236, older than the
-239 of RHEL 8.
-
 The wait reads the state of the unit in one `GetAll`. With two reads, a start
 job can end between them, and then a unit that runs looks inactive with no job.
 
@@ -457,8 +446,9 @@ hold a call of the agent. When systemd does not answer a read of the state in 10
 seconds, the broker reads the state again on the next tick. It does this until
 the run ends. A systemd under a `daemon-reload` on a host with no free memory is
 slow, and the unit still runs. When the broker cannot read the state of a unit
-for another reason, the run fails and the broker releases the unit. A release of
-a unit that still runs stops it in the middle.
+for another reason, the run fails and the broker releases the unit. Without the
+release, the unit stays until the host restarts. A release of a unit that still
+runs stops it in the middle.
 
 The broker does not start a unit when the agent cancelled the call already. A
 cancel does not stop the start call, so the stop after the cancel finds the
