@@ -250,11 +250,11 @@ give. The swamp project measured that its skill made an agent spend 1.7 to 1.9
 times the cost of the commands. Most of the difference was discovery that the
 skill required. A short path of two commands removed it. The flags in the table
 are the flags of the build, because the binary that writes the skill also runs
-the command. The [cost check](#the-cost-check) fails a command or a flag of a
-task that the binary does not have. `SkillTasksSuite` in the integration suite
-runs each read of the paths of the cost check against a deployment, and checks
-that it answers with JSON. For each task that the table does not name, the agent
-asks the binary first.
+the command. The [cost check](#the-cost-check) fails a row of the table whose
+command or flag the binary does not have. `SkillTasksSuite` in the integration
+suite runs each read of the paths of the cost check against a deployment, and
+checks that it answers with JSON. For each task that the table does not name,
+the agent asks the binary first.
 
 `SKILL.md` of `osapi` has six rules:
 
@@ -380,14 +380,18 @@ A step is one of three kinds:
 
 The steps of a task are the number of steps of its path. Its bytes are the sum
 of the bytes of its steps. The check fails a `run` or an `ask` whose command or
-flag the binary does not have.
+flag the binary does not have. It also fails each row of the table of common
+tasks of a `SKILL.md` with the same check, also a row that no path has. A secret
+flag in a row or a step gets `-` or a reference. The binary refuses a value in
+the flag.
 
 A path uses only what the agent already has. A `read` names a file that an
 earlier step links, other than `SKILL.md`. An `ask` or a `run` names a command
-that an earlier file or an earlier output names. Thus a path cannot skip a step
-that the agent needs to find its command. The check does not read the rules of a
-skill. Thus the review of a change to a path checks that the path has each step
-that the rules ask for.
+that an earlier file or an earlier output names. The command of an ask of `help`
+is its topic, because the agent asks for the page of a command that it knows.
+Thus a path cannot skip a step that the agent needs to find its command. The
+check does not read the rules of a skill. Thus the review of a change to a path
+checks that the path has each step that the rules ask for.
 
 The test fails when a part costs more than its budget. The failure gives the
 measured number and the budget. A skill that `osapi skill install` writes and
