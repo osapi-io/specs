@@ -187,13 +187,14 @@ subscribe to one class of work, and not filter out the other.
 makes the two from a base that a deployment can change. Thus do not hardcode
 `jobs.query`.
 
-A target resolves in four ways.
+A target resolves in five ways.
 
 | Target           | Means                                      |
 | ---------------- | ------------------------------------------ |
 | a hostname       | that one host                              |
 | a machine ID     | that one machine, whatever it calls itself |
-| `_all`, `_any`   | a broadcast                                |
+| `_all`           | a broadcast to each host                   |
+| `_any`           | one host, the first agent that can run it  |
 | a label selector | every host matching                        |
 
 `job.ExpectedAgentHostnames` decides which agents must answer a broadcast. Thus
@@ -203,10 +204,11 @@ without a signal.
 `GET /api/agent?target=` and `osapi client agent list --target` list the agents
 that a job to the target reaches, by `job.Recipients`. A label such as
 `group:web` takes the agents with `group=web.dev` too. A drained or a cordoned
-agent is in the list, because its consumers stay and it gets the job after its
-undrain. A pending agent is not. The Plans page asks this list for the hosts of
-each target of its steps, except `_any`, and matches no label itself
-([Plans](ui.md#plans)). Thus it finds `group=web.dev` for `group:web`.
+agent is in the list, because its consumer stays and it gets the job after its
+undrain. A job to `_any` goes to a different agent. A pending agent is not in
+the list. The Plans page asks this list for the hosts of each target of its
+steps, except `_any`, and matches no label itself ([Plans](ui.md#plans)). Thus
+it finds `group=web.dev` for `group:web`.
 
 The target of each method of a behavior of an extension has the rule
 `has_extension=<vendor>.<name>`. The behavior generator writes it for a name
@@ -220,6 +222,91 @@ controller that does not have the extension refuses its job too. The lookup is
 the span `validate.has_extension`, and the registration of each agent signs the
 version of each extension
 ([Where an extension shows](extensions.md#where-an-extension-shows)).
+
+### The consumers of an agent
+
+Each agent pulls its jobs from two durable consumers of the jobs stream for each
+kind, `query` and `modify` (`jobConsumers` in `internal/agent/consumer.go`):
+
+| Consumer                     | Filter subjects                                                                    | Pulled by  |
+| ---------------------------- | ---------------------------------------------------------------------------------- | ---------- |
+| `<name>_<kind>_any`          | `jobs.<kind>._any`                                                                 | each agent |
+| `<name>_<kind>_<machine id>` | `jobs.<kind>._all`, `jobs.<kind>.host.<machine id>`, and each prefix of each label | its agent  |
+
+`<name>` is `agent.consumer.name`, `jobs-agent` by default. A label prefix is a
+subject such as `jobs.<kind>.label.group.web`. Thus the stream has two consumers
+for each agent and two more, whatever the labels. NATS runs about five
+goroutines for each consumer, so the number of consumers sets what a fleet costs
+NATS ([ADR 0052](../../adr/0052-shared-any-consumer.md)).
+
+NATS gives a stream with no limit of its own a limit of 1000 consumers, also
+when the account has no limit. Thus `nats.stream.max_consumers`, 25000 by
+default, sets the limit of the jobs stream (`Setup` in `internal/bus/setup.go`).
+A stream with 1000 consumers takes 499 agents, and the next agent reports
+`ConsumersUnavailable`.
+
+**A job to `_any` runs on one agent.** NATS gives each message of the shared
+consumer to one of the agents that pull from it. An agent that cannot run the
+job gives it back at once with a Nak. NATS then gives it to the next agent, up
+to `agent.consumer.max_deliver` times. Such an agent:
+
+- is drained or cordoned
+- has no processor for the category of the job
+- has a binary without the behavior or the method of the job
+- has no provider of the behavior on its platform, or the method runs only on a
+  different platform
+
+`Takes` of `ProviderRegistry` and of `BehaviorProviders` makes the check. A
+provider that failed to build takes the job, and the job fails with its error. A
+job that the agent gives back writes no status event. Its `job.process` span has
+the event `job.given_back` with `job.reason`, and no error status. A job that no
+agent takes is a dead letter. The wait of the controller then ends with a
+`timeout` row, as for a job that no agent consumes. In the lab,
+`osapi client node hostname get --target _any` ran on one of six agents. Its job
+has `hosts_expected` 1, `hosts_done` 1, one response and three timeline events.
+
+The shared consumer holds one pull request of each agent that waits for a job.
+NATS refuses a pull request past the `MaxWaiting` of a consumer, 512 by default,
+and it does not change `MaxWaiting` on a consumer that exists. Thus
+`agent.consumer.max_waiting`, 10000 by default, sets it on the shared consumer.
+Keep it above the number of agents.
+
+**A change of the labels changes the filters.** The change restarts the
+consumers, and the `CreateOrUpdate` of the restart sets the new filter subjects.
+NATS keeps the position of the consumer. Thus a label that an agent gets while
+it runs takes only the jobs that come after the change. `Start` applies the
+controller's config of the agent before it starts the consumers, so the first
+filters have the labels of that config. Without this step, the first filters
+have only the labels of the file. The consumer then passes the jobs of the other
+labels that came while the agent was away. A label that changed while the agent
+was away takes the jobs of that label that came after the last fetch of the
+agent.
+
+**A broadcast still costs one result for each host.** One consumer does not
+change the work of a job to `_all` or to a label. Each agent that it reaches
+writes its status events and its response, and the controller collects one row
+for each host.
+
+The scale test of osapi measures what the consumers cost. It runs simulated
+agents with three labels against one NATS server, with the consumer code of the
+agent:
+
+```sh
+cd ~/git/osapi-io/osapi
+just scale-test 1000
+```
+
+For 1000 agents, with a pause of 15 seconds before each job, on 29 December
+2026:
+
+| Measure                   | Value               |
+| ------------------------- | ------------------- |
+| consumers of the stream   | 2002, made in 2.2 s |
+| heap of NATS              | about 46 MiB        |
+| goroutines of NATS        | 10008               |
+| a job to one host, p50    | 8 ms                |
+| a job to `_any`, p50      | 12 ms, on one host  |
+| a job to `_all`, p50, max | 620 ms, 8.2 s       |
 
 ## Delivery is at-least-once, and the agent owes idempotency
 
@@ -275,6 +362,9 @@ deliver the message again. `internal/agent/handler.go` makes that decision.
 `MaxDeliver` is 5 and `AckWait` is 2m. `agent start` declares them as the
 defaults of `agent.consumer.max_deliver` and `agent.consumer.ack_wait`, in
 `internal/cli/commands/agentcmd/defaults.go`. A deployment can change the two.
+The `MaxWaiting` of the shared consumer of `_any` is 10000, the default of
+`agent.consumer.max_waiting`
+([The consumers of an agent](#the-consumers-of-an-agent)).
 
 An operation that runs longer than `AckWait` is **not** delivered again during
 the work, because the agent extends the deadline while the work runs. The
@@ -311,18 +401,13 @@ read reads each dead letter. A completed job has no dead letter, and reads none.
 
 ### An idle consumer goes away
 
-Each consumer of an agent is durable, and its name has the machine ID of the
-agent: `query_direct_<id>`, `modify_label_group_web_<hash>_<id>`. An agent has
-six or more. The name of a label consumer has the label subject, such as
-`group.web`. Each character that is not a letter or a digit becomes `_`.
-`<hash>` is the first 8 hex digits of the SHA-256 of the subject.
-
-Thus two labels that give the same text, such as `group: web.dev` and
-`group: web-dev`, get different consumers. With one name, the `CreateOrUpdate`
-of one label replaces the filter of the other.
-`agent.consumer.inactive_threshold` sets the `InactiveThreshold` of each, 24h by
-default. NATS removes a consumer that has no fetch for that time. An agent that
-starts again in that time continues with the same consumers.
+The consumer of an agent is durable, and its name has the machine ID of the
+agent, such as `jobs-agent_query_<id>`. Each character of the ID that is not a
+letter or a digit becomes `_`. The name of the shared consumer of `_any` has no
+machine ID. `agent.consumer.inactive_threshold` sets the `InactiveThreshold` of
+each, 24h by default. NATS removes a consumer that has no fetch for that time.
+An agent that starts again in that time continues with the same consumer. The
+shared consumer stays while one agent pulls from it.
 
 Without a threshold, a host that gets a new machine ID, such as a rebuilt VM,
 keeps its old consumers in `osapi-JOBS` with no end. They can reach a consumer
@@ -335,28 +420,31 @@ consumer whose agent does not start again has no threshold. It stays until a
 person removes it.
 
 **A new consumer gets only the jobs that come after it.** The agent makes each
-consumer with `DeliverNew`. Thus a new host, a new machine ID or a new label
-does not run the jobs from before the consumer existed. The stream kept those
-jobs. A durable consumer keeps its position. Thus an agent that starts again
-with the same consumers gets the jobs that came while it was away. A start time
-on the agent cannot do that, so the deliver policy is the start point
-(osapi-io/osapi#1169).
+consumer with `DeliverNew`. Thus a new host or a new machine ID does not run the
+jobs from before the consumer existed. The stream kept those jobs. A durable
+consumer keeps its position. Thus an agent that starts again with the same
+consumers gets the jobs that came while it was away. A start time on the agent
+cannot do that, so the deliver policy is the start point (osapi-io/osapi#1169).
 
 **Keep the threshold at or above `nats.stream.max_age`.** Then the consumer of
 an agent that is away stays while the stream keeps a job for it. A consumer that
 NATS removed is made again with `DeliverNew`, and the agent does not get the
 jobs that came while it was away.
 
-NATS does not change the deliver policy of a consumer that exists. When
-`CreateOrUpdateConsumer` fails, the job client looks at the consumer that
-exists, with `ConsumerInfo` of nats-client. If its deliver policy is different,
-such as a consumer that an earlier build made with `DeliverAll`, the client
-removes the consumer with `ConsumerDelete`. Then it makes the consumer again and
-logs a warning (osapi-io/osapi#2181). Thus an upgraded agent gets its consumers
-with no person.
+NATS does not change the deliver policy or the `MaxWaiting` of a consumer that
+exists. When `CreateOrUpdateConsumer` fails, the job client looks at the
+consumer that exists, with `ConsumerInfo` of nats-client. The client removes the
+consumer with `ConsumerDelete` when:
+
+- its deliver policy is different, such as a consumer that an earlier build made
+  with `DeliverAll`
+- its `MaxWaiting` is not the one that the agent sets
+
+Then it makes the consumer again and logs a warning (osapi-io/osapi#2181). Thus
+an upgraded agent gets its consumers with no person.
 
 A drained agent does not fetch. Thus a drain that is longer than the threshold
-removes the consumers of the agent, and the undrain makes them again.
+removes the consumer of the agent, and the undrain makes it again.
 
 ### An agent without its consumers
 
