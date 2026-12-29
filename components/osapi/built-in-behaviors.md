@@ -141,6 +141,19 @@ uploaded object, or the `content` of the input, as
 `managedfile` behaviors. A deploy of `content` reads no object
 ([A host with no cluster](behaviors.md#a-host-with-no-cluster)).
 
+A service that osapi deploys runs outside `osapi.slice`, with the limits that
+its own unit file gives. The caps of osapi come from measurements of osapi, and
+osapi cannot know what a workload needs
+([ADR 0051](../../adr/0051-workloads-outside-osapi-slice.md)). Thus a unit that
+a behavior deploys never names `osapi.slice`, or a child of it, in `Slice=`. An
+install of osapi does not change such a unit, also when its name starts with
+`osapi-`
+([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
+A limit of a workload is input of its behavior, so its write has the audit entry
+and the spans of that behavior. A call of the broker, such as a command of
+`command exec`, is not a workload. It ends with its job, and runs in
+`osapi-work.slice` with the caps of osapi.
+
 A name that ends in `@`, such as `app@`, is a template unit,
 `osapi-app@.service`. systemd starts a template only as an instance. Thus osapi
 only deploys it.
@@ -404,6 +417,11 @@ WantedBy=timers.target
   agent and `--vars key=value`. A var with a line break is refused, because it
   can add a line to the unit.
 - `Persistent=true` runs a missed time when the host starts again.
+- `resources.systemd` is the same map as the map of a component
+  ([The resource limits of the units](install.md#the-resource-limits-of-the-units)),
+  with the same allowlist. `schedule` writes its directives in the service unit,
+  not in the timer ([Services](#services)). Not built: a schedule has no
+  `resources.systemd`.
 
 `create` writes the service unit, then the timer unit, and `service` reloads
 systemd after each unit that changed. Then `create` enables and starts the
@@ -684,6 +702,11 @@ because a provider runs each command through `h.Exec`.
   ([Docker exec](#docker-exec)). `RunPrivilegedCmdFull` in the `exec` step gives
   `exec` the standard output, the standard error and the exit code. An exit code
   that is not 0 is a result, not a failure.
+- `create` takes `resources.systemd`, the map of a schedule. `docker` maps each
+  directive to a resource field of the `HostConfig` of Docker, which a flag of
+  `docker create` sets, such as `MemoryMax` to `--memory`. It refuses a
+  directive that has no field there. The container runs outside `osapi.slice`
+  ([Services](#services)). Not built: `create` takes no `resources.systemd`.
 - `exec` has `.PermitAs(types.VerbExec)`, so its permission is `docker:exec`,
   which only the admin role gets. `start` and `stop` keep `docker:execute`, and
   the `pull` of image has `image:execute`. The operator role gets both

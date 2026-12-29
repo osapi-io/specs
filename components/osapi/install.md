@@ -316,6 +316,51 @@ directories has the user and the group of the unit.
 Thus the controller sets the mode of a key that `osapi-admin` reads after it
 writes the key.
 
+### The resource limits of the units
+
+systemd limits the resources of each component through cgroups. The settings of
+NATS do not cap its Go heap. In the lab, NATS with no limit held 850 MB on a VM
+with 2 GB, and the kernel stopped it (OOM)
+([ADR 0050](../../adr/0050-component-resource-limits.md)).
+
+| Unit                              | Slice              | Its map                          |
+| --------------------------------- | ------------------ | -------------------------------- |
+| `osapi-agent.service`             | `osapi.slice`      | `agent.resources.systemd`        |
+| `osapi-controller.service`        | `osapi.slice`      | `controller.resources.systemd`   |
+| `osapi-nats.service`              | `osapi.slice`      | `nats.resources.systemd`         |
+| the transient units of the broker | `osapi-work.slice` | `agent.broker.resources.systemd` |
+
+The broker reads no config. Thus its map is a key of the agent, and the install
+writes it on `osapi-work.slice`. Because of the dash in its name, systemd makes
+`osapi-work.slice` a child of `osapi.slice`.
+
+- Each entry of a map is a resource directive of systemd and its value, such as
+  `MemoryHigh` or `CPUWeight`. An allowlist has the directives. The install
+  refuses each other directive, such as `ExecStart` or `User`. It also refuses a
+  value that is not of the type of its directive, and a value with a line break.
+- The default of each map is the default of its flag: weights for CPU and IO,
+  and caps for memory and tasks. The lab measures each value. No default caps
+  the IOPS. The cluster file changes a map for the cluster and for a host.
+- When the map of the agent, the controller or NATS sets `MemoryHigh`, the
+  install sets `GOMEMLIMIT` of the service to
+  `<component>.resources.gomemlimit_percent` of it. Thus the garbage collector
+  of Go frees memory before the kernel slows the process.
+- The install runs `systemd-analyze verify` on each unit before it writes it.
+  After the restart, it reads each value back with `systemctl show`.
+- osapi shows each directive that has no effect on a host, from the facts of
+  gohai. Examples are a directive of cgroup v2 on cgroup v1, and `IOWeight` on a
+  disk with no BFQ and no `io.cost`.
+- `max_file_store` of JetStream and the caps of the journal limit the disk
+  space. `max_pending` of NATS is a `nats.*` key.
+
+The install changes only the units of osapi: the units of the components and the
+two slices. A unit that a behavior deployed keeps its own limits, also when its
+name starts with `osapi-` ([Services](built-in-behaviors.md#services)). Each
+write is a step of `install`, with the audit entry and the spans of the install.
+
+Not built: the units have no resource directive, and osapi has no `resources`
+key and no `max_pending` key.
+
 ### The files of each component
 
 | Path                                    | Owner and group                     | Mode | What it is                                               |
