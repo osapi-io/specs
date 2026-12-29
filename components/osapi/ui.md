@@ -425,9 +425,10 @@ levels look different:
   calls, and a mark for each method. A behavior of an extension has the tag of
   its source after its name. The name keeps its width in the cell of 17rem. The
   title and the tag shrink, and the tag cuts its module, which its tooltip has
-  whole. The mark is `R` for a read, `W` for a write and `A` for an action. A
-  behavior with a parent is after its parent, with an arrow, so "User SSH key"
-  is after "User".
+  whole. An extension with no title has its name as its title. Such a row shows
+  the name one time, in full, in the place of the title. The mark is `R` for a
+  read, `W` for a write and `A` for an action. A behavior with a parent is after
+  its parent, with an arrow, so "User SSH key" is after "User".
 - A method is on the page of its behavior only.
 
 The marks use colors of the logo, not the status colors. A read is gray, a write
@@ -442,9 +443,10 @@ behavior. Thus `dns update` and `dns.update` both find DNS. The internal
 behaviors are last, in their own section, because a plan cannot run them.
 
 `/behaviors/<name>` is the page of a behavior, as `osapi dsl behavior get` and
-`osapi dsl chain get` print it. It shows the tag of its source. It shows the
-area, the parent, the platforms, the behaviors that the behavior calls and that
-call it, and each method in a card. The card of a method has:
+`osapi dsl chain get` print it. Its heading is the title, then the name, or the
+name one time when the title is the name. It shows the tag of its source. It
+shows the area, the parent, the platforms, the behaviors that the behavior calls
+and that call it, and each method in a card. The card of a method has:
 
 - its kind
 - its doc
@@ -1088,8 +1090,10 @@ A card or a row opens `/agents/<hostname>`, the page of the agent, a
 The Overview has the fields that only the CLI showed before. They are the OS
 family, the time that the agent was last seen, the controller key, the next
 controller key, and the next NATS certificate. The version has `build` beside
-it, and `Gohai version` follows it. Under the fields, Extensions is one table of
-the gohai collectors and the osapi parts of the binary, `ExtensionTable` in
+it, and `Gohai version` follows it. Each chip of Labels has the owner of its
+label from `label_owners` of the API, such as `group:web · file`. A chip of
+Reported labels has a dashed border. Under the fields, Extensions is one table
+of the gohai collectors and the osapi parts of the binary, `ExtensionTable` in
 `components/domain/extension-table.tsx`. A row has the name, the kind, the
 module, the module version and the sum status. It also has `differs` of the API
 in amber, and the entry on the deny list. Its heading has `extension_count`.

@@ -439,6 +439,14 @@ a reason, up to 1024 characters. `extension:approve` is a permission of its own,
 apart from `extension:write` of the kill switch, as `admission:write` is apart
 from `agent:write`. Only the admin role has it.
 
+With `controller.extensions.separate_approver` on, the controller refuses an
+approval by the subject in `requested_by` of the entry. The rule
+`separate_approver` of the ID of `approve` gives a 400 that names the requester
+and the setting. A deny by the requester is not refused, because it signs
+nothing. An entry with no `requested_by` is not refused. The setting is off by
+default, because a fleet with one admin cannot then sign a build with an
+extension ([ADR 0054](../../adr/0054-separate-approver-opt-in.md)).
+
 An approval covers the module at the version with the hash, and the powers that
 the request declared. It does not cover the code. On a host, the
 [policy of the agent](security-policy.md) and the root broker hold the code of a
@@ -458,11 +466,13 @@ dashboard counts the pending entries, and its count opens the tab
 
 The API audits each approve and each deny, with the body. The audit log reads
 them as `Approved extension approval <id>` and `Denied extension approval <id>`.
-The job client reads the list in the span `extension.approval.list`, with
-`osapi.extension.approval.count`. It writes the pending entries in
-`extension.approval.request`, with `osapi.extension.module`, and a decision in
-`extension.approval.decide`, with `osapi.extension.approval.id` and
-`osapi.extension.approval.state`. No span and no entry has a key.
+A refused approval is an entry with the status 400, and the check of the setting
+is the span `validate.separate_approver`. The job client reads the list in the
+span `extension.approval.list`, with `osapi.extension.approval.count`. It writes
+the pending entries in `extension.approval.request`, with
+`osapi.extension.module`, and a decision in `extension.approval.decide`, with
+`osapi.extension.approval.id` and `osapi.extension.approval.state`. No span and
+no entry has a key.
 
 One key holds the list, so the most that NATS takes in one message limits it.
 The agents read the key, and follow its denied side.

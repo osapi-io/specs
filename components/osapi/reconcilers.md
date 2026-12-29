@@ -540,14 +540,15 @@ A reconcile of a key does these steps:
    no admitted agent requeues after one minute, because `osapi cluster apply`
    installs it.
 3. It calls `reconciler.Fix` with `install update` on the agent of the host. The
-   input has the roles, the binary path `/usr/local/bin/osapi`, the labels, the
-   URL for the controller, and the enabled list. The reconciler adds `install`
-   to that list, because a list without it refuses the next reconcile. The input
-   also has the binary of the agent's platform, as its object and its SHA-256,
-   and `allow_unsigned` of the spec. A host with only one of `nats` and
-   `controller` gets [no binary](#nats-and-the-controller-on-two-hosts). The
-   input also has `managed`, and the keys of the config of each component of the
-   host
+   input has the roles, the binary path `/usr/local/bin/osapi`, the URL for the
+   controller, and the enabled list. It has no labels
+   ([The labels in the signed config](#the-labels-in-the-signed-config)). The
+   reconciler adds `install` to that list, because a list without it refuses the
+   next reconcile. The input also has the binary of the agent's platform, as its
+   object and its SHA-256, and `allow_unsigned` of the spec. A host with only
+   one of `nats` and `controller` gets
+   [no binary](#nats-and-the-controller-on-two-hosts). The input also has
+   `managed`, and the keys of the config of each component of the host
    ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
 4. It ends the key as `Fix` sorts the result. `osapi cluster apply` enables
    `install` on each host, and each reconcile keeps it in the enabled list. A
@@ -771,21 +772,22 @@ The command runs on the computer of a person, in this order:
    [NATS and the controller on two hosts](#nats-and-the-controller-on-two-hosts).
    Then, on the host with `controller`, it makes an admin token, unless
    [the config of the CLI](#the-config-of-the-cli) has one that it can keep. It
-   also makes a join token with one use for each other host that has no agent.
+   also makes a join token with one use for each other host that has no agent,
+   with the `labels` of that host.
 
 5. On each other host, it runs `sudo osapi install --agent --join -`. The join
    string goes on the standard input of the session. It never goes in a file, an
    argument or a log.
 
-   Each install of steps 4 and 5 gets the `labels` of its host as `--labels`. A
-   host with `privileged` behaviors gets `--privileged` with `install` first,
-   then those behaviors, as the enabled list of the spec has them. Thus a second
-   run gives the same list. This includes the install on the host of the
-   controller. Each install also gets the `tracing` of the file: `otlp_endpoint`
-   as `--tracing`, and the `tls` settings as `--tracing-tls`,
-   `--tracing-server-name` and `--tracing-ca-file`. Thus NATS, the controller
-   and each agent send their traces to that endpoint. With `tls` in the file,
-   the install of NATS and of the controller also gets `--tls-credentials`
+   No install gets `--labels`. A host with `privileged` behaviors gets
+   `--privileged` with `install` first, then those behaviors, as the enabled
+   list of the spec has them. Thus a second run gives the same list. This
+   includes the install on the host of the controller. Each install also gets
+   the `tracing` of the file: `otlp_endpoint` as `--tracing`, and the `tls`
+   settings as `--tracing-tls`, `--tracing-server-name` and `--tracing-ca-file`.
+   Thus NATS, the controller and each agent send their traces to that endpoint.
+   With `tls` in the file, the install of NATS and of the controller also gets
+   `--tls-credentials`
    ([The certificates of the API and NATS](#the-certificates-of-the-api-and-nats)).
    Each install runs with `--json`, and `apply` reads `changed` from its result.
 
@@ -888,18 +890,17 @@ A second run updates a host that has the config of an agent, over SSH. It copies
 the build of this run when the host has a different build. Then it runs
 `osapi install` again with no join token. On a host with `nats` and
 `controller`, that is `osapi install --url`. On each other host it is
-`osapi install --agent`, with the labels of the file. With two hosts, NATS and
-the controller get
+`osapi install --agent`. With two hosts, NATS and the controller get
 [the installs of the first run](#nats-and-the-controller-on-two-hosts). The
 install restarts each component whose binary or config changed. It sets the
-labels and the tracing in the config file of the agent
+tracing in the config file of the agent
 ([A second run](install.md#a-second-run)). The command reads the config of the
 agent over SSH. An admission record has the hostname of an agent, not the
 address of the file, so the controller cannot tell it. The second run writes a
 spec that differs, and the reconciler upgrades and fixes each host through its
-agent. A run also writes the labels in the config that the controller signs
-([The labels in the signed config](#the-labels-in-the-signed-config)). On a new
-build, NATS signs its permissions again
+agent. After the spec, a run writes the labels in the config that the controller
+signs ([The labels in the signed config](#the-labels-in-the-signed-config)). On
+a new build, NATS signs its permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
 The output gives the state of each host, the same in the CLI and in `--json`:
@@ -1057,13 +1058,34 @@ the next one.
 
 #### The labels in the signed config
 
-The labels that an agent applies at once come from the config that the
-controller keeps for it and signs
-([The config from the cluster](configuration.md#the-config-from-the-cluster)).
-Thus `apply` writes the labels there too. A new host gets them on its join
-token, with `--labels`, and its agent takes them at the join.
+The controller keeps a config for each agent and signs it. The labels of an
+agent that count come from that config
+([The config from the cluster](configuration.md#the-config-from-the-cluster)),
+over the labels of its join token. Each label key of a host has one owner, and
+the stored spec is the record of the owner
+([ADR 0047](../../adr/0047-label-key-ownership.md)):
 
-For each host that had an agent, `apply` does these steps:
+| Key                                                            | Owner            | Changes it                                  |
+| -------------------------------------------------------------- | ---------------- | ------------------------------------------- |
+| a key of `labels` of the host in the stored spec               | the cluster file | `osapi cluster apply`                       |
+| each other key, and each key of a host that is not in the spec | a person         | `osapi client agent config update --labels` |
+
+`PUT /api/agent/config/{hostname}` takes only the labels of a person. The
+controller finds the host of the agent in the stored spec by its machine ID. It
+writes the labels of that host in the spec, and the labels of the request. It
+also writes `removed_labels`: each key of the join token in the admission record
+that neither the spec nor the request has. Such a key does not count, and the
+agent removes it from its labels and its job consumers. Thus a write by a person
+keeps each key of the file. It removes each other key that the request does not
+have, also a key of the join token. The rule `hand_labels` of the request
+refuses a key that the stored spec declares for the host. The 400 names the key
+and the cluster file, and the API audits the request with its status. Its check
+is the span `validate.hand_labels`. `label_owners` of `GET /api/agent` and
+`GET /api/agent/{hostname}` gives the owner of each label, `file` or `hand`
+([The labels that count](agent-join.md#the-labels-that-count)).
+
+`apply` writes the spec first, then the labels. For each host that had an agent,
+it does these steps:
 
 1. It reads the name of the agent over SSH, with `hostname`. Two hosts with one
    name stop the run.
@@ -1071,11 +1093,26 @@ For each host that had an agent, `apply` does these steps:
    or an address of its host. The name of the host is the hostname or the FQDN
    of the agent. Else an address of the host, or of its name, is an address of
    an interface of the agent.
-3. It reads the config with `GET /api/agent/config/{name}`. It writes the config
-   with `PUT` only when its labels are not those of the file. The write keeps
-   the maximum of jobs, the log level and the interval of the facts.
-   [ADR 0047](../../adr/0047-label-key-ownership.md) gives each label key one
-   owner, the file or `osapi client agent config update`. It is not built yet.
+3. It reads the config with `GET /api/agent/config/{name}`. It takes the labels
+   that count, from step 2, and the labels of the config. It removes from them
+   each key of the host in the earlier spec and in the new spec. The rest are
+   the labels of a person, from the join token or from the config. `apply`
+   writes them with `PUT` only when the labels that count are not these labels
+   and the labels of the new spec. The controller then removes each other key of
+   the join token. Thus a key that only the earlier spec declared goes away,
+   also on a host that joined with it. A key that a person set stays. The write
+   keeps the maximum of jobs, the log level and the interval of the facts.
+
+A new host gets its labels on its join token, and its agent takes them at the
+join. The host of the controller has no join token. Thus its agent gets the
+labels at the next run, as each host that had an agent.
+
+No install and no reconcile writes `agent.labels` in the config file of the
+agent. A label of the file counts only as reported, but the agent applies it,
+and filters its job consumer on it. Thus a label of the file that the spec no
+longer has would get the jobs of a label that the controller does not count. The
+signed config is the one place of the labels of a host of the spec. A change of
+a label applies with no restart.
 
 The agent applies the config at once, with no restart, also when its build is
 the same. The read of the agent asks again up to 60 times, 2 seconds apart. It
