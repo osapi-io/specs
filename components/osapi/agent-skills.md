@@ -262,7 +262,7 @@ the agent asks the binary first.
    `osapi help <command> --json` before a command. Run
    `osapi dsl behavior method get --name <behavior> --method <method> --json`
    before a request. Do not use memory.
-2. Give `--json` to each command, and match a failure on its `code`. Exit 2
+2. Give `--json` to each command, and match a failure on its `reason`. Exit 2
    means that the call was incorrect, and a second try does not help.
 3. Read the target with `get` or `list` before an update or a delete.
 4. Check the `status` of each host in a result. A command against many hosts
