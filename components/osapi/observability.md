@@ -370,6 +370,38 @@ No metric measures the queue depth: the jobs that the API queued and that no
 agent has taken. If you need it now, read it from the job status events in
 `job-queue`. Know about this gap before you plan a dashboard.
 
+### Profiles of the NATS process
+
+`nats.server.pprof.enabled`, or `osapi nats start --nats-server-pprof-enabled`,
+serves the Go profiles of the NATS process at `/debug/pprof/`, on
+`127.0.0.1:<nats.server.pprof.port>` only, 6060 by default. It is off by
+default. The `ProfPort` of nats-server binds to `nats.server.host`, which is
+`0.0.0.0` when NATS serves other hosts, so osapi does not use it. Each user of
+the host can read the profiles. The listener changes nothing, so it writes no
+audit entry. It makes no span, as the metrics server makes none.
+
+```bash
+curl -s http://127.0.0.1:6060/debug/pprof/heap > heap.pb.gz
+go tool pprof -top heap.pb.gz
+```
+
+A heap profile of the NATS of `controller-1` in the lab, under `just int` on
+five VMs, on 29 December 2026:
+
+| When                    | Live heap | `heap_alloc` | RSS     | Copies of messages for consumers | Block buffers | Direct gets |
+| ----------------------- | --------- | ------------ | ------- | -------------------------------- | ------------- | ----------- |
+| idle, after a restart   | 278 MB    | 323 MB       | 624 MB  | 71 MB                            | 102 MB        | 16 MB       |
+| 27 minutes of the suite | 768 MB    | 1518 MB      | 1741 MB | 410 MB                           | 193 MB        | 28 MB       |
+| after a GC in the suite | 250 MB    | 455 MB       | 657 MB  | 50 MB                            | 93 MB         | 16 MB       |
+
+The heap is the buffers of nats-server that the last three columns name. A GC
+frees them, so the heap does not leak. With no `GOMEMLIMIT`, the GC lets the
+heap grow to two times the live heap first. The consumers of `job-queue` use
+most of the CPU of NATS: 61% of a CPU profile of 20 seconds in the suite.
+`job-queue` had 136441 keys of 106 MB. The timeline, `health status` and
+`job list` read a full list of its keys. Such a list delivers each key, and
+nats-server copies each value to deliver its headers.
+
 ## A sub-component has an address and a URL
 
 The health response lists the sub-components of each component under its

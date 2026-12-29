@@ -316,7 +316,9 @@ the controller ([Endpoints](endpoints.md#the-inventory)). The catalog has:
 Each behavior has:
 
 - its name, its title from its definition, such as "Package updates", its area,
-  its doc and its parent, such as `user` for `sshkey`.
+  its doc and its parent, such as `user` for `sshkey`. A behavior of an
+  extension has its name as its title, such as `acme.grub`, unless its
+  definition gives one.
 - for a behavior of an extension, its `source`: the vendor and the
   `module@version`, such as `acme github.com/acme/osapi-backup@v0.4.0`
   ([Where an extension shows](extensions.md#where-an-extension-shows)).
@@ -421,9 +423,11 @@ levels look different:
 - An area is a section heading.
 - A behavior is a row: its title, its name, its doc, the behaviors that it
   calls, and a mark for each method. A behavior of an extension has the tag of
-  its source after its name. The mark is `R` for a read, `W` for a write and `A`
-  for an action. A behavior with a parent is after its parent, with an arrow, so
-  "User SSH key" is after "User".
+  its source after its name. The name keeps its width in the cell of 17rem. The
+  title and the tag shrink, and the tag cuts its module, which its tooltip has
+  whole. The mark is `R` for a read, `W` for a write and `A` for an action. A
+  behavior with a parent is after its parent, with an arrow, so "User SSH key"
+  is after "User".
 - A method is on the page of its behavior only.
 
 The marks use colors of the logo, not the status colors. A read is gray, a write
@@ -951,7 +955,7 @@ attention, with the color of the worst. Then come three sections:
   when a count is above 0. Pending admission is `pending` of `state_counts` of
   `GET /api/admission`. The side bar shows the same count. Pending approval is
   `pending` of `state_counts` of `GET /api/extension/approval`, from
-  `usePendingApprovals`, and opens `/extensions`.
+  `usePendingApprovals`, and opens the approvals, `/extensions?view=approvals`.
 
 - **Health** has one thin row for each part of the system: the controller, NATS,
   the agents, the reconcilers, the certificates and FIPS. Each row has a dot,
@@ -1146,9 +1150,8 @@ nothing, because it undoes a disable. A refusal of the controller shows in the
 dialog or on the page. The API audits each disable and each enable
 ([The kill switch](extensions.md#the-kill-switch)).
 
-Above the table, under the header, **Waiting for approval** has a card for each
-entry of `GET /api/extension/approval?state=pending`, under
-`canCall("ListExtensionApprovals")`
+Above the table, **Waiting for approval** has a card for each pending entry of
+`GET /api/extension/approval`, under `canCall("ListExtensionApprovals")`
 ([The approval of an extension](extensions.md#the-approval-of-an-extension)).
 `ExtensionApprovalCard` (`components/domain/extension-approval-card.tsx`) has
 the module at its version, who asked and when, and the ID of the request. It has
@@ -1161,6 +1164,26 @@ card, and the button is off until the field has text. After a decision, the page
 reads the approval list and the extensions again. A refusal of the controller
 shows in the card. The section shows only when an entry waits.
 
+For a role that can list the approvals, the page has two tabs, Extensions and
+Approvals. Approvals, `?view=approvals`, is the whole approval list of
+`GET /api/extension/approval`, pending and decided, as
+`osapi client extension approval list` prints it. The cards of the pending
+entries are above it. The page reads the list one time for both. A chip for each
+state, with its count of `state_counts`, sets `?status=`. Each entry is a row
+that is not a link:
+
+| Column       | Value                                        |
+| ------------ | -------------------------------------------- |
+| Status       | `state`, with `reason` as its tooltip        |
+| Module       | `module`, with `sum` as its tooltip          |
+| Version      | `module_version`                             |
+| Extensions   | the `name` of each of `parts`                |
+| Requested by | `requested_by`                               |
+| Requested    | `requested_at`                               |
+| Decided by   | `decided_by`                                 |
+| Decided      | `decided_at`                                 |
+| Reason       | `reason`, why an admin denied or disabled it |
+
 `/endpoints/<name>` is the one page of each endpoint group of an extension,
 `EndpointPage`. It reads only `endpoints` of the catalog. It shows the title,
 the doc, the name, the area and the tag of the source. Each method is a card. A
@@ -1170,7 +1193,8 @@ the input with the place, the kind and the options of each, and the fields of
 the output. Raw has the spec.
 
 The tag of a source is `SourceTag` (`components/domain/source-tag.tsx`): the
-vendor, then the `module@version` in monospace. A built-in has no tag.
+vendor, then the `module@version` in monospace. A built-in has no tag. A tag in
+a narrow cell shrinks and cuts its module, and its tooltip has the source whole.
 
 ## The Jobs page
 
