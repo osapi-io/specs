@@ -69,7 +69,9 @@ The broker trusts nothing that the `osapi` user can change:
   input of the step, and checks the patterns and the refusals of the step again.
 - It runs the call or the step in a transient unit of its own. The sandbox of
   that unit has only what the call or the step declares.
-  [The sandbox of a call](#the-sandbox-of-a-call) has the properties.
+  [The sandbox of a call](#the-sandbox-of-a-call) has the properties. The unit
+  of a declared call also runs in an SELinux domain and an AppArmor profile of
+  its own.
 - It writes one entry for each request to the journal, as root, with the
   identifier `osapi-privileged`.
   [The record of the broker](#the-record-of-the-broker) has its fields.
@@ -279,6 +281,7 @@ The unit gets these properties:
 | `BindReadOnlyPaths=`                                      | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |
 | `BindPaths=`                                              | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
 | `InaccessiblePaths=`                                      | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
+| `SELinuxContext=`, `AppArmorProfile=`                     | for a call that the policy confines: `-` and its domain, and `-` and its profile ([The policy of a call](security-policy.md#the-policy-of-a-call))                                    |
 
 The unit of a call runs as uid 0 with a small bounding set. A process with uid 0
 still reads each file that root owns and that has the read bit of its owner. It
@@ -358,7 +361,12 @@ A declared call names the files that its program writes itself, and the
 capabilities that it needs, with `.Writes(...)` and `.Needs(...)`. An example is
 `/run/systemd/network/*` and `CAP_CHOWN` for `netplan generate`. A program that
 asks a daemon to write, as `systemctl` and `hostnamectl` do, writes nothing
-itself. `ReadWritePaths=` takes a directory, not a glob. A step enforces the
+itself, and its call declares `.WritesNothing()`. Each call declares
+`.Writes(...)`, `.WritesNothing()` or `Relaxes(ProtectSystem)`, and
+`behavior validate` refuses a call with none of them. The reason is that the
+domain and the profile of the call let it write only what it declares. A write
+step declares the same. A call of `Method.Root` has only its shape, so it writes
+nothing. `ReadWritePaths=` takes a directory, not a glob. A step enforces the
 glob of its `Writes` itself. The `-` before the path makes systemd skip a
 directory that the host does not have, such as `/etc/chrony/sources.d` on a host
 without chrony.
@@ -403,11 +411,11 @@ lab, systemd failed to run them with `NoNewPrivileges=yes`
 (osapi-io/osapi#2001).
 
 Only a `RootEquivalent()` call or step may relax `NoNewPrivileges` or
-`ProtectSystem`. `behavior validate` refuses each other case. A unit cannot run
-as a different user to keep `NoNewPrivileges` off, such as with
-`DynamicUser=yes`. For the unit of a user that is not root, systemd sets
-`NoNewPrivileges=yes` when the unit has a sandbox setting, such as
-`ProtectSystem=`.
+`ProtectSystem`, and only a `RootEquivalent()` call may write each file with
+`Writes("*")`. `behavior validate` refuses each other case. A unit cannot run as
+a different user to keep `NoNewPrivileges` off, such as with `DynamicUser=yes`.
+For the unit of a user that is not root, systemd sets `NoNewPrivileges=yes` when
+the unit has a sandbox setting, such as `ProtectSystem=`.
 
 `behavior validate` refuses a setting of `Relaxes(...)` that is not in the
 table, and `Relaxes(ProtectSystem)` on a behavior with no `RootEquivalent()`
@@ -510,7 +518,8 @@ on the host, and the chain is the record in the controller.
 the enabled list. [D-Bus and polkit](dbus-and-polkit.md) tells why the broker
 talks to systemd over D-Bus.
 [The security policy of the agent](security-policy.md) has the SELinux module
-that lets systemd make the mounts of a unit. [The audit trail](audit.md) and
+that lets systemd make the mounts of a unit. It also has the domain and the
+profile of each confined call. [The audit trail](audit.md) and
 [Observability](observability.md) have the records of the controller that the
 journal entry and the spans join.
 
@@ -518,4 +527,4 @@ ______________________________________________________________________
 
 Written from `internal/privileged/` and `internal/initsys/initsys.go`, and the
 output of `osapi dsl behavior privileges get` for each behavior on each
-platform, at osapi 1391c04203.
+platform, at osapi 8d36835ac5.
