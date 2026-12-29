@@ -30,18 +30,23 @@ RHEL 8 has systemd 239 and cgroup v1 ([ADR 0018](0018-systemd-239.md)).
 
 systemd limits the resources of each component of osapi through cgroups.
 
-- The agent, the broker, the controller and NATS each have one map key,
+- The agent, the controller and NATS each have one map key,
   `<component>.resources.systemd`. Each entry of the map is a directive of
   systemd and its value, such as `MemoryHigh` or `CPUWeight`.
+- The broker reads no config
+  ([The root broker](../components/osapi/root-broker.md)). Thus its map is a key
+  of the agent, `agent.broker.resources.systemd`, and the install of the agent
+  writes it on `osapi-work.slice`. Each call and each step of the broker runs in
+  that slice.
 - The map takes only the resource directives of systemd, from an allowlist. It
   refuses each other directive, such as `ExecStart` or `User`, because that
   directive changes what the unit runs or its sandbox.
 - The default of the map is the default of its flag
   ([ADR 0048](0048-defaults-in-flags.md)). The cluster file changes it for each
   role and for each host ([ADR 0049](0049-cluster-file-takes-each-key.md)).
-- The components run in `osapi.slice`. The transient units of the broker run in
-  `osapi-work.slice` ([ADR 0008](0008-root-broker.md)). Because of the dash in
-  its name, systemd makes `osapi-work.slice` a child of `osapi.slice`.
+- The components run in `osapi.slice`. The transient units of the broker
+  ([ADR 0008](0008-root-broker.md)) run in `osapi-work.slice`. Because of the
+  dash in its name, systemd makes `osapi-work.slice` a child of `osapi.slice`.
 - The defaults are weights for CPU and IO, and caps for memory and tasks.
   Measurements in the lab give their values. No default caps the IOPS.
 - `max_file_store` of JetStream and the caps of the journal limit the disk
