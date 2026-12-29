@@ -2,7 +2,8 @@
 
 The osapi binary has the skills that an agent needs to operate osapi.
 `osapi skill install` writes them into a repository. The skills are short on
-purpose. They tell the agent to ask the binary, through `osapi help --json` and
+purpose. For a common task, a skill gives the command. For each other task, it
+tells the agent to ask the binary, through `osapi help --json` and
 `osapi dsl behavior get --json`. They do not have a copy of the docs, because a
 copy is incorrect after the next release.
 
@@ -28,18 +29,26 @@ not load the sysctl guide, and the opposite is also true.
 
 ```
 internal/skills/resources/skills/osapi/
-  SKILL.md                  rules and a routing table
+  SKILL.md                  common tasks, rules and a routing table
   references/behaviors.md   reading behavior get --json and building a request
+  references/endpoints.md   the controller's own operations: agents, jobs, audit
   references/targets.md     --target: a host, _any, _all, a label
   references/errors.md      the error codes and what to do about each
   references/pages.md       the docs page of each command that the skill names
 
 internal/skills/resources/skills/osapi-operations/
-  SKILL.md                  rules and a routing table
+  SKILL.md                  common tasks, rules and a routing table
   references/components.md  the NATS server, controller and agent, together or apart
   references/config.md      config list, get and validate; precedence; required keys
   references/tokens.md      generating and checking tokens; unauthorized versus forbidden
+  references/certificates.md  a certificate, its expiry, a rotation
+  references/keys.md        a key, its fingerprint, a build key, a signature
   references/health.md      health, agent list, a missing host, a stuck job
+  references/join.md        joining a host, its service, removing a host
+  references/setup.md       setting up NATS, the controller, a config
+  references/fleet.md       agents, timeline, jobs, audit, files, secrets, traces
+  references/mcp.md         connecting an MCP client to the controller
+  references/binary.md      the build, the code of an extension, its skills
   references/pages.md       the docs page of each command that the skill names
 
 internal/skills/resources/skills/osapi-sdk/
@@ -225,9 +234,32 @@ only for the part that it uses.
 
 ## What the skill tells an agent
 
-`SKILL.md` has five rules:
+`SKILL.md` of `osapi` and of `osapi-operations` starts with its common tasks. It
+is a table of tasks, each with its command and `--json`:
 
-1. Run `osapi help <command> --json` before a command, and
+```markdown
+| Task                       | Command                                                                   |
+| -------------------------- | ------------------------------------------------------------------------- |
+| Read a kernel parameter    | `osapi client node sysctl get --target web-01 --key vm.swappiness --json` |
+```
+
+For a task in the table, the agent runs the command. It does not run
+`behavior list`, `behavior get` or `help` before it. Discovery before a task
+that the skill names costs steps. It finds only the command that the skill can
+give. The swamp project measured that its skill made an agent spend 1.7 to 1.9
+times the cost of the commands. Most of the difference was discovery that the
+skill required. A short path of two commands removed it. The flags in the table
+are the flags of the build, because the binary that writes the skill also runs
+the command. The [cost check](#the-cost-check) fails a command or a flag of a
+task that the binary does not have. `SkillTasksSuite` in the integration suite
+runs each read of the paths of the cost check against a deployment, and checks
+that it answers with JSON. For each task that the table does not name, the agent
+asks the binary first.
+
+`SKILL.md` of `osapi` has six rules:
+
+1. Run the command of a common task. For each other task, ask the binary: run
+   `osapi help <command> --json` before a command. Run
    `osapi dsl behavior method get --name <behavior> --method <method> --json`
    before a request. Do not use memory.
 2. Give `--json` to each command, and match a failure on its `code`. Exit 2
@@ -241,10 +273,13 @@ only for the part that it uses.
    in a flag, a plan or a file stays in the shell history or on the disk. Each
    secret field marks its two forms in `method get`
    ([Secrets](secrets.md#what-an-ai-agent-learns)).
+6. Call the tool of the operation, such as `PostNodeSysctl`, in place of the
+   command, when the client is connected to the [MCP server](mcp.md).
 
 `osapi-operations` has its own five rules:
 
-1. Ask the binary (`help --json`, `config list --json`).
+1. Run the command of a common task. For each other task, ask the binary
+   (`help --json`, `config list --json`).
 2. Run `config validate` before you start a component.
 3. Read the config in effect, not the file, because the environment has
    precedence.
@@ -308,6 +343,106 @@ a test with the same name.
 `skill install` needs no config file and no controller. The installer is
 `internal/skills`. It writes through the same filesystem abstraction as the rest
 of the CLI, so its tests run in memory.
+
+## The cost check
+
+`TestSkillsKeepTheirBudget` in `cmd` of osapi measures what each skill that
+`osapi skill install` writes costs an agent. It reads the skills of the build,
+and CI runs it with the unit tests. It measures these things:
+
+- the bytes of `SKILL.md` and of each reference
+- for each common task, the steps and the bytes of the path that the skill gives
+  an agent
+
+`internal/skills/eval/budget.yaml` has the budget of each skill and the path of
+each task:
+
+```yaml
+osapi:
+  skill: 7000         # the most bytes of SKILL.md
+  references: 17800   # the most bytes of all the references together
+  tasks:
+    - task: read a kernel parameter
+      steps: 2
+      bytes: 7000
+      path:
+        - read: SKILL.md
+        - run: osapi client node sysctl get --target web-01 --key vm.swappiness --json
+```
+
+A step is one of three kinds:
+
+| Step   | What the agent does                                                   | What the check counts                                                                                                                 |
+| ------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `read` | It reads a file of the skill.                                         | The bytes of the file.                                                                                                                |
+| `ask`  | It runs a command that describes the binary, such as `help` or `dsl`. | The bytes of the output. The check runs the command in the test.                                                                      |
+| `run`  | It runs the command of the task.                                      | No bytes, because the output is the answer of the task. The check does not run it, because it can need a controller or change a host. |
+
+The steps of a task are the number of steps of its path. Its bytes are the sum
+of the bytes of its steps. The check fails a `run` or an `ask` whose command or
+flag the binary does not have.
+
+A path uses only what the agent already has. A `read` names a file that an
+earlier step links, other than `SKILL.md`. An `ask` or a `run` names a command
+that an earlier file or an earlier output names. Thus a path cannot skip a step
+that the agent needs to find its command. The check does not read the rules of a
+skill. Thus the review of a change to a path checks that the path has each step
+that the rules ask for.
+
+The test fails when a part costs more than its budget. The failure gives the
+measured number and the budget. A skill that `osapi skill install` writes and
+that has no budget also fails, and a budget of a skill that does not exist
+fails. A change that makes a skill larger changes its budget in the same pull
+request, and the description tells why. This command prints the numbers of each
+skill and each task:
+
+```sh
+go test -v -run 'TestRootTestSuite/TestSkillsKeepTheirBudget' ./cmd/
+```
+
+## The trigger eval
+
+`just skill-trigger-eval` in osapi measures if the description of each skill
+loads the skill when it should. It installs the skills of the build in a
+temporary directory, as `osapi skill install --tool claude` does. For each
+prompt of `internal/skills/eval/prompts.yaml`, it starts one `claude -p` session
+in that directory. Each skill has prompts that must load it, and prompts that
+must not load it. A prompt that two skills name runs one time.
+
+```yaml
+osapi:
+  load:
+    - What is vm.swappiness set to on web-01?
+  skip:
+    - Start the osapi controller on this machine.
+```
+
+The session has only the Skill tool. It reads no settings file of the user
+(`--setting-sources project`) and no MCP server (`--strict-mcp-config`). It also
+has the skills that come with `claude`, and a prompt can load one of them. The
+recipe reads the `stream-json` output of each session, and finds each skill that
+the session loaded. It reports each prompt with the skills that loaded and its
+result, and the pass rate of each skill. A prompt of `load` passes when the
+session loads the skill. A prompt of `skip` passes when the session does not
+load it.
+
+The eval runs only on the machine of a person, never in CI. Each prompt is a
+session of a model that the person pays for, and the result can change between
+two runs of the same build. A check whose result changes with no change to the
+code cannot be a gate. CI runs the unit tests of `internal/skills/eval`, which
+parse recorded output and count the pass rate. No test runs `claude`.
+
+`-budget` sets the most that one session can cost, in US dollars, through
+`--max-budget-usd`. Thus a run costs at most the number of different prompts
+times the budget. The report ends with the sum of the cost that the sessions
+report. `-model` sets the model of the sessions. A description can load a skill
+with one model and not with a different model. Thus run the eval with the model
+that the agents use:
+
+```sh
+just skill-trigger-eval                            # each prompt, with the defaults of the flags
+just skill-trigger-eval -model opus -budget 0.50
+```
 
 ## What will surprise somebody
 
