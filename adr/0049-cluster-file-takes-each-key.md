@@ -97,7 +97,10 @@ and a map. The install on the host checks the file again, with the keys that the
 host keeps. The output of `cluster validate` has the shape of
 `osapi config validate` ([ADR 0032](0032-gohai-osapi-consistent.md)), and a
 reference of the skill names it with its `--json`. `cluster validate` reads only
-the file and changes no state, so it writes no audit entry.
+the file and changes no state, so it writes no audit entry. It makes the root
+span `cluster.validate`, and in `apply` the check is a child span of
+`cluster.apply` with the same name. The span has the count of problems, and no
+value of a key.
 
 ## Sources
 
