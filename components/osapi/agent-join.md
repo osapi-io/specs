@@ -565,6 +565,7 @@ The controller holds each agent's config in the `reconcile` bucket, at
 tells the signature and the version. The config has:
 
 - the labels
+- `removed_labels`, the keys of the join token that do not count
 - the maximum number of jobs
 - the log level
 - the interval of the facts
@@ -581,8 +582,8 @@ newest one.
 The job client takes the labels of an agent from the controller, not from the
 registration of the agent (`withLabels` in `internal/job/client`). They are the
 labels of the join token in the admission record, then the labels of this config
-over them. Only a registration that the admitted key of the agent signed has
-them. These labels select:
+over them, less each key of `removed_labels`. Only a registration that the
+admitted key of the agent signed has them. These labels select:
 
 - the hosts of a label target
 - the agents that the job client seals the job key of a secret to
@@ -595,22 +596,27 @@ only the agent reports, such as a label of `agent.labels` with a key that
 neither sets, is in `reported_labels` of the API. The CLI shows it as
 `Reported labels`, and the UI shows it in chips with a dashed border. The
 controller does not count it. A config that does not read gives the agent no
-label, so a label that the config changed does not come back from the join.
+label. Thus a label that the config changed or removed does not come back from
+the join.
 
 Each label key of a host of the Cluster spec has one owner
 ([The labels in the signed config](reconcilers.md#the-labels-in-the-signed-config)).
 A key that the stored spec declares for the host belongs to the cluster file,
 and `osapi cluster apply` changes it. Each other key belongs to a person, and
 `osapi client agent config update --labels` changes it. That command refuses a
-key of the file. `label_owners` of the API gives the owner of each label that
-counts: `file` or `hand`. The CLI shows it as `Label owners`, and the UI shows
-the owner in the chip of each label. A spec that the controller cannot read
-leaves `label_owners` out, because the agent itself is what the request asks
-for.
+key of the file. For a host of the spec, the config removes each key of the join
+token that neither the spec nor a person sets. Thus a key that the spec no
+longer declares stops counting, also on a host that joined with it. A person can
+also remove a key of the join token. `label_owners` of the API gives the owner
+of each label that counts: `file` or `hand`. The CLI shows it as `Label owners`,
+and the UI shows the owner in the chip of each label. A spec that the controller
+cannot read leaves `label_owners` out, because the agent itself is what the
+request asks for.
 
 On the agent, a label of the join token wins over a label of `agent.labels` with
 the same key (`applyJoin` in `internal/agent/natsjoin.go`). The config wins over
-both. Thus the agent consumes the jobs of each label that selects it.
+both, and the agent removes each key of `removed_labels`. Thus the agent
+consumes the jobs of each label that selects it.
 
 The config has no NATS settings. A NATS join gives the agent its NATS server,
 its TLS and its user, and the renewal gives it new credentials. The agent reads

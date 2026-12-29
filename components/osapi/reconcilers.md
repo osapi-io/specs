@@ -1072,12 +1072,15 @@ the stored spec is the record of the owner
 
 `PUT /api/agent/config/{hostname}` takes only the labels of a person. The
 controller finds the host of the agent in the stored spec by its machine ID. It
-writes the labels of that host in the spec, and the labels of the request. Thus
-a write by a person keeps each key of the file, and removes each other key that
-the request does not have. The rule `hand_labels` of the request refuses a key
-that the stored spec declares for the host. The 400 names the key and the
-cluster file, and the API audits the request with its status. Its check is the
-span `validate.hand_labels`. `label_owners` of `GET /api/agent` and
+writes the labels of that host in the spec, and the labels of the request. It
+also writes `removed_labels`: each key of the join token in the admission record
+that neither the spec nor the request has. Such a key does not count, and the
+agent removes it from its labels and its job consumers. Thus a write by a person
+keeps each key of the file. It removes each other key that the request does not
+have, also a key of the join token. The rule `hand_labels` of the request
+refuses a key that the stored spec declares for the host. The 400 names the key
+and the cluster file, and the API audits the request with its status. Its check
+is the span `validate.hand_labels`. `label_owners` of `GET /api/agent` and
 `GET /api/agent/{hostname}` gives the owner of each label, `file` or `hand`
 ([The labels that count](agent-join.md#the-labels-that-count)).
 
@@ -1090,13 +1093,15 @@ it does these steps:
    or an address of its host. The name of the host is the hostname or the FQDN
    of the agent. Else an address of the host, or of its name, is an address of
    an interface of the agent.
-3. It reads the config with `GET /api/agent/config/{name}`. It removes from the
-   labels of the config each key of the host in the earlier spec and in the new
-   spec. The rest are the labels of a person. Thus a key that only the earlier
-   spec declared goes away, and a key that a person set stays. `apply` writes
-   the labels of a person with `PUT` only when the config does not have them and
-   the labels of the new spec. The write keeps the maximum of jobs, the log
-   level and the interval of the facts.
+3. It reads the config with `GET /api/agent/config/{name}`. It takes the labels
+   that count, from step 2, and the labels of the config. It removes from them
+   each key of the host in the earlier spec and in the new spec. The rest are
+   the labels of a person, from the join token or from the config. `apply`
+   writes them with `PUT` only when the labels that count are not these labels
+   and the labels of the new spec. The controller then removes each other key of
+   the join token. Thus a key that only the earlier spec declared goes away,
+   also on a host that joined with it. A key that a person set stays. The write
+   keeps the maximum of jobs, the log level and the interval of the facts.
 
 A new host gets its labels on its join token, and its agent takes them at the
 join. The host of the controller has no join token. Thus its agent gets the
