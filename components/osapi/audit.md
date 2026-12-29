@@ -355,6 +355,154 @@ The command reads each page, with the `next` of a page as the `after` of the
 page that follows. It prints each page when it reads it. With `--json`, each
 page is one JSON document. The UI reads each page into one file.
 
+## Sinks push the log out
+
+A sink gets each entry from the controller, with no request. It is a webhook or
+a syslog server, such as the collector of a SIEM. The sinks are in
+`controller.audit.sinks`:
+
+```yaml
+controller:
+  audit:
+    sinks:
+      - name: siem
+        type: webhook
+        url: https://siem.example.com/osapi
+        secret: secret://default/audit-webhook
+      - name: logs
+        type: syslog
+        address: syslog.example.com:6514
+        tls:
+          enabled: true
+          ca_file: /etc/osapi/syslog-ca.pem
+    batch: 100 # the most entries in one delivery
+    wait: 1s # the wait of one pull for a new entry
+    timeout: 10s # the longest time of one delivery
+    retry_min: 1s # the wait after the first failure
+    retry_max: 5m # the longest wait after a failure
+    behind: 1000 # the backlog that sets AuditSinkBehind
+```
+
+The values under the list are the defaults of the flags of
+`osapi controller start` ([ADR 0048](../../adr/0048-defaults-in-flags.md)). A
+sink takes the `tls` block of each TLS client of osapi. `osapi config validate`
+refuses two sinks with one name, and a sink with no audit stream. It also
+refuses a webhook URL that is not `https://` or that has a user, and a webhook
+secret that is not a reference. It refuses a syslog sink with no address too.
+The secret of a webhook is a reference to a vault, so the config file has no
+secret. The controller reads it for each batch, so a new value takes effect at
+the next batch.
+
+### The delivery
+
+Each sink has a durable pull consumer of the audit stream, `sink-<name>`, with
+the priority policy `pinned_client`. The consumer keeps the position of the
+sink. Each controller pulls from it, and NATS gives the entries to one
+controller at a time. When that controller sends no pull for two times
+`timeout`, NATS gives them to a different controller, which continues from the
+position. Thus an entry goes to a sink once, except after a failure
+([ADR 0055](../../adr/0055-audit-sink-consumers.md)).
+
+At most one batch is on its way (`max_ack_pending` is `batch`). The controller
+acks a batch only after the sink took it, and pulls the next batch only after
+the ack. Thus a sink gets each entry at least once, in the order of the stream.
+A delivery that fails stays with the controller. It is tried again after
+`retry_min`, then after twice as long each time, up to `retry_max`. During the
+wait, the controller marks the batch as in progress, so NATS does not give it to
+a different controller. A new sink starts at the oldest entry that the stream
+keeps. At each start, the controller deletes the consumer of each sink that the
+config no longer names.
+
+The writer of the log does not change, and it never waits for a sink. A sink
+that is down or slow only grows its backlog: the entries of the stream that its
+consumer did not ack. The limits of the stream, `nats.audit.max_age` and
+`nats.audit.max_bytes`, bound the backlog. An entry that the stream removes is
+lost for each sink that did not get it.
+
+### A sink that falls behind
+
+The controller sets the condition `AuditSinkBehind` on its registration while a
+sink has `behind` entries or more in its backlog. The reason names each such
+sink, such as `siem has 1500 entries to send, over 1000`. Two metrics measure
+the sinks, each with the label `osapi_audit_sink`:
+
+| Metric                            | Is                                         |
+| --------------------------------- | ------------------------------------------ |
+| `osapi_audit_sink_backlog`        | the entries that the sink did not take yet |
+| `osapi_audit_sink_failures_total` | each try of a delivery that failed         |
+
+### What a sink gets
+
+Each entry is the entry that the stream keeps, with `seq`, its sequence in the
+stream. A gap in `seq` is an entry that the stream removed before the sink got
+it. A receiver drops an entry that it got again by its `id`.
+
+A webhook posts each batch as one JSON document, oldest first:
+
+```json
+{
+  "entries": [
+    {
+      "id": "0b6f4a54-3c1d-4b7e-9d8a-2f1e6c5b4a39",
+      "timestamp": "2026-12-29T10:00:00Z",
+      "user": "ops@example.com",
+      "method": "POST",
+      "path": "/api/node/hostname",
+      "response_code": 200,
+      "seq": 1287
+    }
+  ]
+}
+```
+
+The header `X-Osapi-Signature` is `sha256=`, then the HMAC-SHA256 of the body
+with the secret, in hex. An answer of 2xx takes the batch. Each other answer
+fails the delivery. The webhook does not follow a redirect, because the body and
+its signature would go to a different URL.
+
+A syslog sink sends each entry as one RFC 5424 message over TCP, or over TLS
+with `tls.enabled`. Each message has its length before it (octet counting, RFC
+6587). The facility is `log audit` (13) and the severity is `informational` (6).
+The time is the time of the entry, and the host is the host of the controller.
+The app is `osapi`, the message ID is `audit` and the message is the entry:
+
+```text
+<110>1 2026-12-29T10:00:00.000000Z controller-01 osapi - audit - {"id":"0b6f4a54-...","seq":1287}
+```
+
+Syslog has no answer. Thus a batch that the TCP connection takes is delivered.
+
+### The status of each sink
+
+`GET /api/audit/sinks` and `osapi client audit sink list` give each sink with
+these fields. The audit page of the UI shows the same fields.
+
+| Field          | Is                                                                                |
+| -------------- | --------------------------------------------------------------------------------- |
+| `name`, `type` | the sink                                                                          |
+| `destination`  | the URL of a webhook with no user and no query, or the address of a syslog server |
+| `position`     | the `seq` of the last entry that the sink took                                    |
+| `backlog`      | the entries that the sink did not take yet                                        |
+| `delivered_at` | the time of the last delivery that the sink took                                  |
+| `error`        | the error of the last delivery that failed                                        |
+| `error_at`     | the time of that error                                                            |
+
+The position and the backlog come from the consumer. The controller that
+delivers writes the other three to `audit_sink.<name>` in the state bucket. Thus
+each controller answers the same status. `audit:read` is the permission, as for
+each other read of the log.
+
+### Audit and spans
+
+Each try of a delivery is a span, `audit.sink.deliver`. It has the sink, its
+type, the number of entries, the first and the last `seq` and the try. A
+delivery writes no audit entry, because each one would be a new entry to
+deliver. The make of the consumer of a sink writes `audit_sink.create`, and its
+delete writes `audit_sink.delete`. Each has the actor `system`, the user
+`controller` and the name of the sink as its target. The summary has the type
+and the destination. No span, log, status or entry has the secret or the query
+of a URL, and a test checks it.
+
 ## The write outlives the request
 
 The middleware puts each entry in a queue of 1024 entries. One writer takes the
@@ -435,7 +583,10 @@ status events.
 
 [Behaviors](behaviors.md#chains) has the step tree that `steps` records.
 
+[Observability](observability.md#conditions-are-a-yes-or-no-not-a-number) has
+the conditions, `AuditSinkBehind` among them.
+
 ______________________________________________________________________
 
-Written from `internal/audit/` and
+Written from `internal/audit/`, `internal/audit/sink/` and
 `internal/controller/api/middleware_audit.go`.

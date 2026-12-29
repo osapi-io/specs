@@ -362,6 +362,10 @@ Four metrics count jobs:
 | `osapi_jobs_active`          | agent       | the jobs that the agent runs now                       |
 | `osapi_job_duration_seconds` | agent       | how long each job ran on the agent, as a histogram     |
 
+Two metrics of the controller measure the sinks of the audit log,
+`osapi_audit_sink_backlog` and `osapi_audit_sink_failures_total`
+([A sink that falls behind](audit.md#a-sink-that-falls-behind)).
+
 Each component also records `osapi_nats_client_operation_duration_seconds`, from
 nats-client, for each call to NATS: by operation and by bucket or stream, with
 `error_type` on a failure. A key or a subject is never a label. Each connection
@@ -730,9 +734,12 @@ degraded, so that an operator does not have to read a graph.
 | `ConditionMemoryPressure` | memory used % over the threshold          | `memory_pressure_threshold: 90` |
 | `ConditionDiskPressure`   | **any** mount over the threshold          | `disk_pressure_threshold: 90`   |
 
-The three are under `agent.conditions` in `osapi.yaml`. Other conditions of the
-agent have no threshold, such as `FactsIncomplete`. It names each gohai
-extension whose fact the last facts do not have in full
+The three are under `agent.conditions` in `osapi.yaml`. The controller sets
+`AuditSinkBehind` on its own registration. It is true while a sink of the audit
+log has `controller.audit.behind` entries or more to send
+([A sink that falls behind](audit.md#a-sink-that-falls-behind)). Other
+conditions of the agent have no threshold, such as `FactsIncomplete`. It names
+each gohai extension whose fact the last facts do not have in full
 ([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
 Two details can surprise you:
 
