@@ -19,8 +19,9 @@ osapi `main`, the config has 208 keys:
 
 A host cannot have a value of its own. The route checks each key alone, with the
 `validate` tag of the key. Thus `apply` does not run the checks of
-`config.Validate` that compare two keys, such as the check that no two keys name
-one bucket. Only the install on the host runs them.
+`config.Validate` that compare two keys, such as the check that
+`controller.api.tls.cert_file` and `controller.api.tls.key_file` are set
+together. Only the install on the host runs them.
 
 ## Decision
 
