@@ -40,7 +40,10 @@ systemd limits the resources of each component of osapi through cgroups.
   that slice.
 - The map takes only the resource directives of systemd, from an allowlist. It
   refuses each other directive, such as `ExecStart` or `User`, because that
-  directive changes what the unit runs or its sandbox.
+  directive changes what the unit runs or its sandbox. It checks each value
+  against the type of its directive, such as a size, a weight or a count. It
+  refuses a value with a line break, because a line break adds a line to the
+  unit.
 - The default of the map is the default of its flag
   ([ADR 0048](0048-defaults-in-flags.md)). The cluster file changes it for each
   role and for each host ([ADR 0049](0049-cluster-file-takes-each-key.md)).
