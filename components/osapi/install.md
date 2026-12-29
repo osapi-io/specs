@@ -344,7 +344,10 @@ writes it on `osapi-work.slice`. Because of the dash in its name, systemd makes
 - When the map of the agent, the controller or NATS sets `MemoryHigh`, the
   install sets `GOMEMLIMIT` of the service to
   `<component>.resources.gomemlimit_percent` of it. Thus the garbage collector
-  of Go frees memory before the kernel slows the process.
+  of Go frees memory before the kernel slows the process. A `MemoryHigh` in
+  percent is a percent of the physical memory, as in systemd. The install gets
+  the bytes from `memory.total` of gohai. With `infinity`, the install sets no
+  `GOMEMLIMIT`.
 - The install runs `systemd-analyze verify` on each unit before it writes it.
   After the restart, it reads each value back with `systemctl show`.
 - osapi shows each directive that has no effect on a host, from the facts of
