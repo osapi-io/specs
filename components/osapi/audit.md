@@ -497,8 +497,10 @@ these fields. The audit page of the UI shows the same fields.
 
 The position and the backlog come from the consumer. The controller that
 delivers writes the other three to `audit_sink.<name>` in the state bucket. Thus
-each controller answers the same status. `audit:read` is the permission, as for
-each other read of the log.
+each controller answers the same status. When the state bucket does not read,
+the list fails, and a delivery writes no status, so the last delivery and the
+last error stay. `audit:read` is the permission, as for each other read of the
+log.
 
 ### Audit and spans
 
