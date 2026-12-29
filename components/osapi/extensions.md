@@ -5,13 +5,15 @@ text moves to the page of its subject, and this page loses it.
 
 An extension is Go code from outside osapi that a custom osapi binary compiles
 in. It is one part with its own name. The part is a behavior, an endpoint group,
-a reconciler or a [gohai extension](../gohai/README.md#extensions)
-([ADR 0035](../../adr/0035-extension-parts.md)). A gohai extension is a
-collector whose fact the agent keeps next to its built-in facts. One gohai
-extension is one collector in the same way. A module can hold more than one
-extension. Each part has what a built-in part has. That is a route, a command, a
-permission, an API spec, a page in the docs and an SDK method. It is also audit
-entries, spans, and a place in the UI.
+a reconciler, a sink type of the audit log or a
+[gohai extension](../gohai/README.md#extensions)
+([ADR 0035](../../adr/0035-extension-parts.md),
+[ADR 0056](../../adr/0056-audit-sinks.md)). A gohai extension is a collector
+whose fact the agent keeps next to its built-in facts. One gohai extension is
+one collector in the same way. A module can hold more than one extension. Each
+part has what a built-in part has. That is a route, a command, a permission, an
+API spec, a page in the docs and an SDK method. It is also audit entries, spans,
+and a place in the UI.
 
 A team that wants its behavior in osapi itself sends a pull request. The
 behavior is then a built-in. An extension is for a behavior that stays with the
@@ -65,8 +67,9 @@ kit. Thus an extension requires and calls one with its types
   ([A name with a dot](extension-kit.md#a-name-with-a-dot)). Each name that a
   name makes keeps the vendor: the route, the command, the permission and the Go
   names. The area is one of the areas of osapi.
-- A behavior, an endpoint group or a reconciler, on the kit, as a built-in is
-  written. A behavior can require a behavior of a different extension
+- A behavior, an endpoint group, a reconciler or a sink type, on the kit, as a
+  built-in is written. A behavior can require a behavior of a different
+  extension
   ([A behavior that a behavior requires](extension-kit.md#a-behavior-that-a-behavior-requires)).
   A behavior requires and calls a behavior of the kit with its types
   ([The behaviors of the kit](extension-kit.md#the-behaviors-of-the-kit)).
@@ -95,30 +98,33 @@ before a build.
 `gohai extension` has them. `generate` is only in osapi, because a gohai
 extension generates nothing. Each command takes `--json`.
 
-| Command                                                                                          | Does                                                                                              |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|reconciler\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
-| `osapi extension list`                                                                           | Each extension that the binary has: the gohai collectors and the osapi parts, each with its kind  |
-| `osapi extension get --name <name>`                                                              | One extension: its kind, its module and version, `privileged`, and the fact of a collector        |
-| `osapi extension spec get`                                                                       | The parts of an extension, its name, the steps, the checks, and what is not built                 |
-| `osapi extension validate`                                                                       | Checks each extension in the binary with the rules of its kind                                    |
-| `osapi extension generate`                                                                       | Runs the generators of osapi in the extension module                                              |
-| `osapi client extension list`                                                                    | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
-| `osapi client extension disable --name <vendor>.<name> --reason <text>`                          | Puts the extension on the deny list of the fleet ([The kill switch](#the-kill-switch))            |
-| `osapi client extension enable --name <vendor>.<name>`                                           | Takes the entry of the extension off the deny list                                                |
-| `osapi client extension approval list [--state pending]`                                         | The approval list ([The approval of an extension](#the-approval-of-an-extension))                 |
-| `osapi client extension approval get --id <id>`                                                  | One entry, with the declared powers of each extension of its module                               |
-| `osapi client extension approval approve --id <id>`                                              | Approves a pending module: the controller signs a build with it                                   |
-| `osapi client extension approval deny --id <id> --reason <text>`                                 | Denies a pending module: the fleet disables its extensions at the version                         |
+| Command                                                                                                | Does                                                                                              |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|reconciler\|sink\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
+| `osapi extension list`                                                                                 | Each extension that the binary has: the gohai collectors and the osapi parts, each with its kind  |
+| `osapi extension get --name <name>`                                                                    | One extension: its kind, its module and version, `privileged`, and the fact of a collector        |
+| `osapi extension spec get`                                                                             | The parts of an extension, its name, the steps, the checks, and what is not built                 |
+| `osapi extension validate`                                                                             | Checks each extension in the binary with the rules of its kind                                    |
+| `osapi extension generate`                                                                             | Runs the generators of osapi in the extension module                                              |
+| `osapi client extension list`                                                                          | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
+| `osapi client extension disable --name <vendor>.<name> --reason <text>`                                | Puts the extension on the deny list of the fleet ([The kill switch](#the-kill-switch))            |
+| `osapi client extension enable --name <vendor>.<name>`                                                 | Takes the entry of the extension off the deny list                                                |
+| `osapi client extension approval list [--state pending]`                                               | The approval list ([The approval of an extension](#the-approval-of-an-extension))                 |
+| `osapi client extension approval get --id <id>`                                                        | One entry, with the declared powers of each extension of its module                               |
+| `osapi client extension approval approve --id <id>`                                                    | Approves a pending module: the controller signs a build with it                                   |
+| `osapi client extension approval deny --id <id> --reason <text>`                                       | Denies a pending module: the fleet disables its extensions at the version                         |
 
 `osapi extension` is one group for each kind. `list` gives the gohai collectors
 and the osapi parts in one list, with the item of
 [Where an extension shows](#where-an-extension-shows). A part of osapi of an
-extension is a behavior, a group or a reconciler whose name has a dot. Its
-module is the module of the package that registered it, from the build
+extension is a behavior, a group, a reconciler or a sink type whose name has a
+dot. Its module is the module of the package that registered it, from the build
 information of the binary. `validate` checks each part with the rules of
 `osapi dsl behavior|endpoint|reconciler validate`, and each collector with the
-rules of `gohai extension validate`.
+rules of `gohai extension validate`. A sink type has its own rules. It has a
+name with a dot, a sentence of what it does and a function that opens it. Each
+field of its config struct has a `mapstructure` name and a `doc` tag
+([A sink type is an extension part](audit.md#a-sink-type-is-an-extension-part)).
 
 `get` gives `privileged`: whether the extension needs the privileges of root. A
 behavior needs them when it reaches root, and a collector when a read needs
@@ -168,7 +174,7 @@ An extension group gets no connection to NATS and no access to the PKI.
 Each place uses one item type, `types.Extension` of `pkg/sdk/types`
 ([ADR 0036](../../adr/0036-extension-module-identity.md)). Its first four fields
 are the item of `gohai extension list`. The kind is `collector` for a gohai
-extension, and `behavior`, `endpoint` or `reconciler` for an osapi part:
+extension, and `behavior`, `endpoint`, `reconciler` or `sink` for an osapi part:
 
 ```json
 {
@@ -183,9 +189,9 @@ extension, and `behavior`, `endpoint` or `reconciler` for an osapi part:
 
 `internal/extensions.List` makes the items of a binary. First it gives the gohai
 collectors from `gohai.ExtensionModules`. Then it gives each behavior, endpoint
-group and reconciler of the registries whose name has a dot. `sum` is the
-`go.sum` hash of the module from the build information of the binary. A module
-that a `replace` points to a directory has no hash.
+group, reconciler and sink type of the registries whose name has a dot. `sum` is
+the `go.sum` hash of the module from the build information of the binary. A
+module that a `replace` points to a directory has no hash.
 
 `sum_status` says what the Go checksum database says of the hash. The API
 computes it, and `osapi extension list` and `osapi version` compute it in the
@@ -528,7 +534,9 @@ not put a secret in its fact.
 ## Audit and spans
 
 A behavior or an endpoint group of an extension writes the audit entries and
-makes the spans of its DSL, as a built-in does.
+makes the spans of its DSL, as a built-in does. A sink type of an extension gets
+the spans and the metrics of each delivery, as a built-in type does
+([The telemetry of a sink](audit.md#the-telemetry-of-a-sink)).
 
 ## What a user learns without the source
 

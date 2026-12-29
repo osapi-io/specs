@@ -362,9 +362,9 @@ Four metrics count jobs:
 | `osapi_jobs_active`          | agent       | the jobs that the agent runs now                       |
 | `osapi_job_duration_seconds` | agent       | how long each job ran on the agent, as a histogram     |
 
-Two metrics of the controller measure the sinks of the audit log,
-`osapi_audit_sink_backlog` and `osapi_audit_sink_failures_total`
-([A sink that falls behind](audit.md#a-sink-that-falls-behind)).
+Eight metrics of the controller measure what each sink of the audit log sends,
+by sink and by type. They start with `osapi_audit_sink_`
+([The telemetry of a sink](audit.md#the-telemetry-of-a-sink)).
 
 Each component also records `osapi_nats_client_operation_duration_seconds`, from
 nats-client, for each call to NATS: by operation and by bucket or stream, with

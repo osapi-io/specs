@@ -357,9 +357,19 @@ page is one JSON document. The UI reads each page into one file.
 
 ## Sinks push the log out
 
-A sink gets each entry from the controller, with no request. It is a webhook or
-a syslog server, such as the collector of a SIEM. The sinks are in
-`controller.audit.sinks`:
+A sink gets each entry from the controller, with no request. Its type sends the
+entries to a receiver, such as the collector of a SIEM. osapi has three types.
+An extension can add more
+([A sink type is an extension part](#a-sink-type-is-an-extension-part)):
+
+| Type      | Sends                                                                         |
+| --------- | ----------------------------------------------------------------------------- |
+| `webhook` | each batch as one JSON document, in a `POST` to an HTTPS URL, with its HMAC   |
+| `syslog`  | each entry as one RFC 5424 message, over TCP or TLS                           |
+| `otlp`    | each entry as one OTLP log record, over HTTP or gRPC, to an OTLP log receiver |
+
+The sinks are in `controller.audit.sinks`. Each sink has a name, a type, where
+it starts, an optional filter, and the config block of its type:
 
 ```yaml
 controller:
@@ -367,14 +377,27 @@ controller:
     sinks:
       - name: siem
         type: webhook
-        url: https://siem.example.com/osapi
-        secret: secret://default/audit-webhook
+        start: new
+        config:
+          url: https://siem.example.com/osapi
+          secret: secret://default/audit-webhook
       - name: logs
         type: syslog
-        address: syslog.example.com:6514
-        tls:
-          enabled: true
-          ca_file: /etc/osapi/syslog-ca.pem
+        start: all
+        actions: [agent., jointoken., PutNode]
+        config:
+          address: syslog.example.com:6514
+          tls:
+            enabled: true
+            ca_file: /etc/osapi/syslog-ca.pem
+      - name: otel
+        type: otlp
+        start: new
+        config:
+          url: https://otel.example.com:4318/v1/logs
+          protocol: http
+          headers:
+            authorization: secret://default/otlp-token
     batch: 100 # the most entries in one delivery
     wait: 1s # the wait of one pull for a new entry
     timeout: 10s # the longest time of one delivery
@@ -385,15 +408,46 @@ controller:
 
 The values under the list are the defaults of the flags of
 `osapi controller start` ([ADR 0048](../../adr/0048-defaults-in-flags.md)). A
-sink takes the `tls` block of each TLS client of osapi. `osapi config validate`
-refuses two sinks with one name, and a sink with no audit stream. It also
-refuses a webhook URL that is not `https://` or that has a user, and a webhook
-secret that is not a reference. It refuses a syslog sink with no address too. It
-refuses a `wait`, `timeout` or `retry_min` of 0, and a `retry_max` below
-`retry_min`. A retry with no wait sends to a failing sink with no pause. The
-secret of a webhook is a reference to a vault, so the config file has no secret.
-The controller reads it for each batch, so a new value takes effect at the next
-batch.
+sink is an item of a list, which has no flag. Thus `start` has no default, and a
+person chooses it.
+
+`osapi config validate` and `osapi cluster validate` check each sink:
+
+- Its name is unique, and is lower case letters, digits and hyphens. The name
+  also names the consumer and the reconciler of the sink.
+- The audit stream, `nats.audit.stream`, is set.
+- The type is a type of the build. The message names the types that there are.
+- `start` is `new` or `all`.
+- Each item of `actions` is a prefix of letters, digits, `.`, `_` and `-`, once.
+- The config block has only the keys of the struct of the type. It passes the
+  rules of each key and the check of the type.
+- Each reference in the config block, `secret://<vault>/<key>`, names a vault of
+  `controller.secrets.vaults`.
+
+They also refuse a `wait`, `timeout` or `retry_min` of 0, and a `retry_max`
+below `retry_min`. A retry with no wait sends to a failing sink with no pause.
+
+A secret of a sink, such as the key of a webhook or a header of OTLP, is a
+reference to a vault. The check refuses a value that is not a reference, so the
+config file has no secret. The controller reads the value through the signer,
+which holds the keys of the vaults ([The signer](signer.md)), for each batch.
+Thus a new value takes effect at the next batch.
+
+### Where a sink starts, and what it gets
+
+`start: new` gives the entries that come after the controller makes the consumer
+of the sink. `start: all` gives each entry that the audit stream still keeps,
+from the oldest. The consumer keeps the start that it was made with. Thus a
+change of `start` changes nothing for a sink that has a consumer. To start a
+sink again, rename it: the controller deletes the old consumer and makes a new
+one.
+
+`actions` is a list of prefixes. A sink with a list gets only an entry whose
+action starts with one of them. The action of an entry is its `action`, such as
+`agent.admit`, or for a request through the API its `operation_id`, such as
+`PutNodeHostname`. A sink with no list gets each entry. The controller acks an
+entry that the filter leaves out with its batch, so the position of the sink
+moves past it.
 
 ### The delivery
 
@@ -403,7 +457,7 @@ sink. Each controller pulls from it, and NATS gives the entries to one
 controller at a time. When that controller sends no pull for three times
 `timeout`, NATS gives them to a different controller, which continues from the
 position. Thus an entry goes to a sink once, except after a failure
-([ADR 0055](../../adr/0055-audit-sink-consumers.md)).
+([ADR 0056](../../adr/0056-audit-sinks.md)).
 
 At most one batch is on its way (`max_ack_pending` is `batch`). The controller
 acks a batch only after the sink took it, and pulls the next batch only after
@@ -417,9 +471,9 @@ entries of that pull come after the batch and join it, up to `batch` entries.
 
 The ack wait of a batch is two times `timeout`. Thus when a controller stops,
 NATS gives its batch again before it pins the next controller. That controller
-sends the batch before the entries after it. A new sink starts at the oldest
-entry that the stream keeps. At each start, the controller deletes the consumer
-of each sink that the config no longer names.
+sends the batch before the entries after it. At each start, the controller makes
+or updates the consumer of each sink. It deletes the consumer of each sink that
+the config no longer names.
 
 The writer of the log does not change, and it never waits for a sink. A sink
 that is down or slow only grows its backlog: the entries of the stream that its
@@ -427,23 +481,38 @@ consumer did not ack. The limits of the stream, `nats.audit.max_age` and
 `nats.audit.max_bytes`, bound the backlog. An entry that the stream removes is
 lost for each sink that did not get it.
 
+### Each sink is a reconciler
+
+Each sink is a reconciler of the controller, `audit-sink-<name>`, in the mode
+`each` ([The loops of each process](reconcilers.md#the-loops-of-each-process)).
+The runner of the sinks makes it from the sink when the controller starts. Each
+10 seconds, it does these steps:
+
+1. It reads the consumer of the sink. When the consumer is gone, it makes it
+   again, with the entry `audit_sink.create`.
+2. It starts the delivery of the sink in this controller, one time.
+3. It reports the error of the last try of a delivery in this controller, or no
+   error. The error names the entries and the count of tries.
+
+Thus `osapi client reconciler get --name audit-sink-siem` shows each sink with
+its last run, its last error and its retries. The Reconcilers page shows the
+same, as for each other loop. A pause of the reconciler has no meaning, because
+the delivery continues, so the reconciler has `NoPause()`. Only the controller
+that holds the pin delivers, so only that controller reports an error of a
+delivery.
+
 ### A sink that falls behind
 
 The controller sets the condition `AuditSinkBehind` on its registration while a
 sink has `behind` entries or more in its backlog. The reason names each such
-sink, such as `siem has 1500 entries to send, over 1000`. Two metrics measure
-the sinks, each with the label `osapi_audit_sink`:
+sink, such as `siem has 1500 entries to send, over 1000`.
 
-| Metric                            | Is                                         |
-| --------------------------------- | ------------------------------------------ |
-| `osapi_audit_sink_backlog`        | the entries that the sink did not take yet |
-| `osapi_audit_sink_failures_total` | each try of a delivery that failed         |
-
-### What a sink gets
+### What a sink type gets
 
 Each entry is the entry that the stream keeps, with `seq`, its sequence in the
 stream. A gap in `seq` is an entry that the stream removed before the sink got
-it. A receiver drops an entry that it got again by its `id`.
+it, or an entry that the filter left out. A receiver drops an entry that it got
+again by its `id`.
 
 A webhook posts each batch as one JSON document, oldest first:
 
@@ -466,7 +535,8 @@ A webhook posts each batch as one JSON document, oldest first:
 The header `X-Osapi-Signature` is `sha256=`, then the HMAC-SHA256 of the body
 with the secret, in hex. An answer of 2xx takes the batch. Each other answer
 fails the delivery. The webhook does not follow a redirect, because the body and
-its signature would go to a different URL.
+its signature would go to a different URL. Its config block has `url`, `secret`
+and `tls`. The URL is `https://`, with no user.
 
 A syslog sink sends each entry as one RFC 5424 message over TCP, or over TLS
 with `tls.enabled`. Each message has its length before it (octet counting, RFC
@@ -479,39 +549,114 @@ The app is `osapi`, the message ID is `audit` and the message is the entry:
 ```
 
 Syslog has no answer. Thus a batch that the TCP connection takes is delivered.
+Its config block has `address`, `host:port`, and `tls`.
+
+An OTLP sink sends each batch as one `ExportLogsServiceRequest`. ELK, Loki,
+Splunk and Datadog take it at their OTLP intake, or through an OpenTelemetry
+Collector. Its config block has these keys:
+
+| Key        | Is                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| `url`      | the `https://` URL of the receiver: the path of the logs for `http`, and no path for `grpc` |
+| `protocol` | `http`, protobuf in a `POST`, or `grpc`, the `Export` call of the logs service              |
+| `headers`  | the headers of each request, each value a reference to a vault                              |
+| `tls`      | the TLS of the connection, as of each TLS client of osapi                                   |
+
+Each entry is one log record. The body is the entry as JSON, the time is the
+time of the entry, and the severity is `INFO`. The attributes are
+`osapi.audit.seq` and `osapi.audit.action`, the action of the filter. The
+resource has `service.name` `osapi-controller` and `host.name`, the host of the
+controller. An answer of 2xx, or a gRPC `OK`, takes the batch. A partial success
+takes the batch too, because the receiver rejects the same records again on each
+try.
+
+### A sink type is an extension part
+
+A sink type is a part of the [extension kit](extension-kit.md), as a behavior or
+a reconciler is. `pkg/sdk/extension/sink` has it:
+
+```go
+var Sink = sink.Register(sink.Define(
+	"acme.relay", "Posts each batch to the relay of Acme",
+	check, // func(cfg Config) error, or nil
+	open,  // func(cfg Config, env sink.Env) (sink.Sender, error)
+))
+```
+
+`Config` is the struct of the config block of the type. Each field has a
+`mapstructure` name, a `doc` tag and its `validate` rules. The check gives each
+problem that the struct rules cannot give, joined with `errors.Join`. `open`
+makes the sender of one sink, from its config block, and does not connect. Its
+`Env` has the name of the sink, the host of the controller, and `Secret`, which
+reads a reference for each batch. The `Sender` has the destination of the sink,
+which the status shows, and `Send(ctx, batch)`. `Send` returns an error when the
+receiver did not take the batch, and the controller tries the batch again.
+
+The name of a built-in type has no dot. The name of the type of an extension is
+`<vendor>.<name>` ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
+`osapi extension create --kind sink` writes a module with a sink type and its
+test. The registry and the internal DSL are in `internal/audit/sink`, and the
+built-in types are in `internal/sinks/`.
 
 ### The status of each sink
 
 `GET /api/audit/sinks` and `osapi client audit sink list` give each sink with
-these fields. The audit page of the UI shows the same fields.
+these fields. The audit page of the UI shows the same fields, and links the
+reconciler of each sink to its page.
 
-| Field          | Is                                                                                |
-| -------------- | --------------------------------------------------------------------------------- |
-| `name`, `type` | the sink                                                                          |
-| `destination`  | the URL of a webhook with no user and no query, or the address of a syslog server |
-| `position`     | the `seq` of the last entry that the sink took                                    |
-| `backlog`      | the entries that the sink did not take yet                                        |
-| `delivered_at` | the time of the last delivery that the sink took                                  |
-| `error`        | the error of the last delivery that failed                                        |
-| `error_at`     | the time of that error                                                            |
+| Field          | Is                                                               |
+| -------------- | ---------------------------------------------------------------- |
+| `name`, `type` | the sink                                                         |
+| `destination`  | where the sink sends, from its type, with no secret and no query |
+| `reconciler`   | the reconciler of the sink, `audit-sink-<name>`                  |
+| `position`     | the `seq` of the last entry that the sink took                   |
+| `backlog`      | the entries that the sink did not take yet                       |
+| `delivered_at` | the time of the last delivery that the sink took                 |
+| `error`        | the error of the last delivery that failed                       |
+| `error_at`     | the time of that error                                           |
 
 The position and the backlog come from the consumer. The controller that
-delivers writes the other three to `audit_sink.<name>` in the state bucket. Thus
+delivers writes the last three to `audit_sink.<name>` in the state bucket. Thus
 each controller answers the same status. When the state bucket does not read,
 the list fails, and a delivery writes no status, so the last delivery and the
 last error stay. `audit:read` is the permission, as for each other read of the
 log.
 
+### The telemetry of a sink
+
+Each try of a delivery is a root span, `audit.sink.deliver`, with these
+attributes: `osapi.audit.sink`, `osapi.audit.sink.type`, `osapi.audit.entries`,
+`osapi.audit.first_seq`, `osapi.audit.last_seq`, `osapi.audit.attempt` and
+`osapi.audit.sink.result`, `delivered` or `failed`. A batch that the filter
+leaves empty sends nothing and has no span.
+
+The metrics of the controller have the labels `osapi_audit_sink` and
+`osapi_audit_sink_type`:
+
+| Metric                                             | Is                                                                |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| `osapi_audit_sink_entries_total`                   | the entries that the sink took                                    |
+| `osapi_audit_sink_bytes_total`                     | the bytes of those entries, as JSON                               |
+| `osapi_audit_sink_batches_total`                   | the batches that the sink took                                    |
+| `osapi_audit_sink_failures_total`                  | each try of a delivery that failed                                |
+| `osapi_audit_sink_retries_total`                   | each try of a batch after its first try                           |
+| `osapi_audit_sink_delivery_seconds`                | the time of each try, as a histogram                              |
+| `osapi_audit_sink_backlog`                         | the entries that the sink did not take yet                        |
+| `osapi_audit_sink_last_delivery_timestamp_seconds` | the time of the last delivery that the sink took, in Unix seconds |
+
+The bytes are of the entries as the sink type gets them, so the count is the
+same for each type. A span attribute and a metric label have no secret and no
+content of an entry, and a test checks it.
+
 ### Audit and spans
 
-Each try of a delivery is a span, `audit.sink.deliver`. It has the sink, its
-type, the number of entries, the first and the last `seq` and the try. A
-delivery writes no audit entry, because each one would be a new entry to
-deliver. The make of the consumer of a sink writes `audit_sink.create`, and its
-delete writes `audit_sink.delete`. Each has the actor `system`, the user
-`controller` and the name of the sink as its target. The summary has the type
-and the destination. No span, log, status or entry has the secret or the query
-of a URL, and a test checks it.
+A delivery writes no audit entry. It changes no state of osapi, and each entry
+of a delivery would be a new entry for the sink to send. The make of the
+consumer of a sink writes `audit_sink.create`, and its delete writes
+`audit_sink.delete`. Each has the actor `system`, the user `controller` and the
+name of the sink as its target. The summary has the type and the destination.
+Each run of the reconciler of a sink is a span `reconciler.reconcile`. No span,
+log, status or entry has a secret or the query of a URL, and a test checks it.
 
 ## The write outlives the request
 

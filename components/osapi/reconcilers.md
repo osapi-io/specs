@@ -1507,6 +1507,7 @@ These loops have the mode `each`:
 | `job-index`               | `controller` | each 10 seconds                                      | the watches of the job store that fill the index of the jobs                 |
 | `dead-letters`            | `controller` | each 10 seconds                                      | the record of the job of each dead letter                                    |
 | `controller-heartbeat`    | `controller` | each 10 seconds                                      | the registration of the controller                                           |
+| `audit-sink-<name>`       | `controller` | each 10 seconds, one for each audit sink             | the consumer of the sink, and its delivery in this controller                |
 | `nats-heartbeat`          | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
 | `nats-follow`             | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
 | `controller-key-requests` | `nats`       | each 10 seconds                                      | the subscription to the key that a controller on a different host sends      |
@@ -1517,6 +1518,12 @@ These loops have the mode `each`:
 | `agent-facts`             | `agent`      | at the interval of the facts                         | the facts of the host                                                        |
 | `agent-pending`           | `agent`      | each 5 seconds                                       | the report of each pending change and each rescue                            |
 | `agent-renew`             | `agent`      | each minute, when the user has a JWT                 | the JWT of the NATS user of the agent                                        |
+
+The runner of the audit sinks makes `audit-sink-<name>` from each sink of
+`controller.audit.sinks`, with the internal DSL, when the controller starts. It
+is not in the registry. Thus `osapi dsl reconciler list` does not show it, but
+`osapi client reconciler list` does
+([Each sink is a reconciler](audit.md#each-sink-is-a-reconciler)).
 
 `agent-follow`, `agent-config` and `agent-enroll` are not part of the heartbeat,
 so a slow read of NATS in one of them does not hold the registration. A loop
@@ -1594,11 +1601,11 @@ wait for other work of the framework:
 
 - **A different loop.** Each reconciler has its own queue and its own worker.
 - **A lease.** Mode `each` has none.
-- **A pause.** The heartbeats, the request handlers and `controller-key` have
-  `reconciler.NoPause()`, and the route answers 400 to a pause. A controller
-  that starts while `controller-key` is paused would not load the record of its
-  key. A handler that is paused would continue to answer, so a pause of it has
-  no meaning.
+- **A pause.** The heartbeats, the request handlers, `controller-key` and each
+  `audit-sink-<name>` have `reconciler.NoPause()`, and the route answers 400 to
+  a pause. A controller that starts while `controller-key` is paused would not
+  load the record of its key. A handler that is paused would continue to answer,
+  so a pause of it has no meaning.
 - **The backoff.** The source puts the key in the queue each 10 seconds, also
   when the key waits for its backoff. With a registry TTL of 30 seconds, one
   write that fails does not remove the registration.
