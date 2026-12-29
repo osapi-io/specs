@@ -23,28 +23,32 @@ include the settings that a required behavior turns off for the steps and the
 calls that it grants. They also include its root-equivalent calls and steps.
 These let the code do more than its files and programs.
 
-A signature does not protect against a compromised controller. The controller
-keeps the build key, so a person who controls it can sign each build. That
-person can also already run each job as root on each agent, so a signature adds
-no limit there.
+A signature does not protect against a compromised controller. The signer of the
+controller keeps the build key, and signs each build that the controller asks
+for. Thus a person who controls the controller can sign each build. That person
+can also already run each job as root on each agent, so a signature adds no
+limit there. The code of an extension in the controller cannot read the key
+([The signer of the controller](signer.md)).
 
 ## The build key
 
 The build key is a hybrid signing key of [the suite](crypto.md#the-suite), as
-the controller key is. Each controller keeps the key in its key directory,
-beside the controller key. The private key is in `build.skey`, with mode 0600.
-The public key is in `build.pub`, with mode 0640. The private key does not leave
-the controller. `internal/buildkey` has the key, the list of the keys, and the
-bytes that a signature covers.
+the controller key is. The signer of each controller keeps the key in
+`signer.key_dir`, beside the controller key. The private key is in `build.skey`,
+and the public key is in `build.pub`, each with mode 0640 and the group
+`osapi-admin`. The private key does not leave the signer. `internal/buildkey`
+has the key, the list of the keys, and the bytes that a signature covers. In the
+controller, the key is a `pki.Manager` whose holder is the signer, and
+`Key.Sign` asks the signer.
 
-A controller makes its build key at its first start, when its key directory has
-none. `osapi install` starts the controller, so the install of a controller
-makes the first key. A make writes the audit entry `key.create` of the actor
-`system`, with the span `pki.key.create`, at once.
+A controller makes its build key at its first start, when the signer has none.
+`osapi install` starts the controller, so the install of a controller makes the
+first key. The request that makes it writes the audit entry `key.create` of the
+actor `system`, with the span `signer.load`, at once.
 
-A rotation writes the new key as `build.next.skey` and `build.next.pub`. Then it
-moves the two files in place of the old key. The controller key rotates in the
-same way
+A rotation asks the signer for the new key as `build.next.skey` and
+`build.next.pub`. Then the signer moves the two files in place of the old key.
+The controller key rotates in the same way
 ([The rotation of the controller's key](agent-identity.md#the-rotation-of-the-controllers-key)).
 A rotation that stops before the moves keeps the old key. At the next start, the
 controller finishes the moves of a rotation that stopped between them, and
@@ -270,9 +274,11 @@ host with `install.sh` alone has no signature of the fleet, so it shows
 - Each request of the build group writes the audit entry of the API, with the
   subject of the token. These are the three writes of a key and each signature.
   The body of a signature has the SHA-256 and the modules, and no key.
-- Each key that a controller makes writes `key.create` and the span
-  `pki.key.create`, with the path and no key. The path of a rotation is
-  `build.next.skey`.
+- Each key that the signer makes for a controller writes `key.create` and the
+  span `signer.load`, with no key. The target is `build`, or `build.next` for a
+  rotation. Each signature and each endorsement is a request of the signer, with
+  the entry `signer.sign` and its span
+  ([Audit and spans](signer.md#audit-and-spans)).
 - The job client writes the spans `build.key.list`, `build.key.update`,
   `build.signature.get` and `build.signature.put`. The last has `osapi.sha256`
   and `osapi.build.key`, and no key and no signature.

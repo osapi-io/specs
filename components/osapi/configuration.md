@@ -430,10 +430,9 @@ vault. A reference to a vault in one of them is a loop:
   `NATSAuth.Password` and `NATSServerUser.Password` have the tag `noref`. The
   tag covers `controller.nats.auth.password`, `agent.nats.auth.password` and
   `nats.server.auth.users[].password`. The agent never resolves a reference.
-- **The vault key.** The rule `vault` refuses a reference in `key_file`. The
-  `nats` type refuses a line of the key that is a reference, from the file or
-  from the variable that `key_env` names. Thus the controller does not start
-  with it.
+- **The vault key.** No config value names it: the signer keeps it in
+  `signer.key_dir` ([The signer of the controller](signer.md#the-keys)). The
+  `nats` type refuses a line of the key file that is a reference.
 
 A vault of a type that does not use NATS can hold a NATS password later. Now
 osapi ships only the `nats` type. Thus the tag refuses each NATS password.

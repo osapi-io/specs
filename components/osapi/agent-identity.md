@@ -371,10 +371,12 @@ admission of the agents. The state bucket holds a record of the rotation at
 `pki.controller`, and the `agent-follow` loop of each agent reads it each 10
 seconds:
 
-1. `osapi client pki key rotate`, or `osapi pki key rotate --name controller` on
-   the controller's host, makes the next key as `controller.next.skey` and
-   `controller.next.pub`. It writes a record with the current key and the next
-   key, which the current key signs.
+1. `osapi client pki key rotate` asks the controller, which asks its signer for
+   the next key as `controller.next.skey` and `controller.next.pub` in
+   `signer.key_dir`. It writes a record with the current key and the next key,
+   which the signer signs with the current key. The signer holds the key, so
+   `osapi pki key rotate --name controller` on the host refuses it
+   ([The signer of the controller](signer.md#the-admin-on-the-host)).
 
 2. An agent takes a record only when a controller key that it has signed it.
    With the next key in the record, the agent keeps it as
@@ -429,7 +431,7 @@ The record goes in the state bucket, which each agent already reads, so the
 rotation needs no new NATS subject or permission. An agent can also write that
 bucket. Thus the controller takes a record only when its own key signed it. An
 agent cannot start a rotation or cause a switch, but it can remove the record.
-Only the controller that has the key files rotates the key.
+Only the controller whose signer has the key files rotates the key.
 
 ## Failure is never silent
 
@@ -453,14 +455,14 @@ enrolls at its first start and verifies each job. An agent takes no job until
 the controller admits it. `controller.pki.auto_admit` stays, `false` by default,
 for a test fleet such as the lab and the integration suite.
 
-The default key directories differ: `/var/lib/osapi/controller/pki` for the
-controller and `/var/lib/osapi/agent/pki` for the agent. The agent runs as
-`osapi` and writes its key there at run time
+The default key directories differ: `/var/lib/osapi/signer` for the key of the
+controller, which its signer holds, and `/var/lib/osapi/agent/pki` for the
+agent. The agent runs as `osapi` and writes its key there at run time
 ([A user for each component](install.md#a-user-for-each-component)). The agent
 keeps the public key of the controller as `enrolled-controller.pub` in its
-directory. The controller keeps its own public key as `controller.pub` in its
-directory. Thus one directory for the two does not make the agent read the key
-of the controller as its own enrollment.
+directory. The signer keeps the public key of the controller as `controller.pub`
+in its directory. Thus one directory for the two does not make the agent read
+the key of the controller as its own enrollment.
 
 `GET /agent` reports `key_stored` and `verified` for each agent. An agent with
 no `enrolled-controller.pub` is not enrolled. At its start it joins with its

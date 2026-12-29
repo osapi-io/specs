@@ -277,8 +277,9 @@ The Plans page of the UI has a picker of the references ([The UI](ui.md#plans)).
   one key, each with its own `kid`, and signs with the first. Thus a new key
   goes in first, and the old one goes after the last token that it signed
   expires. [Permissions](permissions.md#the-keys-that-sign-a-token) has it.
-- **The vault key.** `osapi controller secret key rotate --vault default`, on
-  the controller host, as in [Vaults](vaults.md#the-vault-key).
+- **The vault key.** `osapi pki key rotate --name vault:default`, as root on the
+  controller host, as in [Vaults](vaults.md#the-vault-key). The signer of the
+  controller holds the key.
 - **The PKI keys.** As now, with the grace period of
   [Agent identity](agent-identity.md#rotation-without-an-outage).
 - **NATS credentials.** Out of scope here. The embedded server reads them from

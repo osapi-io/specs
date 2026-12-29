@@ -295,10 +295,15 @@ key.
 
 When a process makes a key at its start, it writes the audit entry `key.create`
 of the actor `system`. The entry has the name and the algorithm of the key, and
-the span is `pki.key.create`. The entry and the span do not have the key. A
-signature and a seal change no state, so they have no audit entry and no span of
-their own. `osapi pki key list` names the algorithms of the suite with
-`approved`. The report also gives `only_mode` and the module version.
+the span is `pki.key.create`. The signer makes the keys of the controller: the
+request of the controller that makes one is `key.create`, with the span
+`signer.load`. The entry and the span do not have the key. A signature and a
+seal of the agent change no state, so they have no audit entry and no span of
+their own. Each signature and each seal of the controller is a request of its
+signer, with its entry and its span
+([Audit and spans](signer.md#audit-and-spans)). `osapi pki key list` names the
+algorithms of the suite with `approved`. The report also gives `only_mode` and
+the module version.
 
 In `internal/controller/endpoints/agent/types.go`, the validators
 `suite_signing_key`, `suite_encryption_key` and `suite_signature` check

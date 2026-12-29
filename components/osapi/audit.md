@@ -154,6 +154,12 @@ writes its record, and an entry that does not write is logged: the switch stays
 done. The request that starts the rotation has its own entry, so the start
 writes none (osapi-io/osapi#2224).
 
+Each request of the controller to its signer writes `signer.<op>`, such as
+`signer.sign`, of the actor `system` and the user `controller`. Its target is
+the key, and its code is the result. A request that makes a key writes
+`key.create`. A move of the keys at an upgrade writes the local entry
+`signer.adopt` ([Audit and spans](signer.md#audit-and-spans)).
+
 After a switch or a start, the controller signs the stored configs of the agents
 again with its current key
 ([The config from the cluster](configuration.md#the-config-from-the-cluster)).
