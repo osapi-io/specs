@@ -128,6 +128,8 @@ A request that sends no job has one of these spans instead of `job.publish`:
 | `job.list`                                                              | the job client                  | the count, `jobs=2`                       |
 | `job.get`, `job.retry`, `job.delete`                                    | the job client                  | the job ID                                |
 | `job.summary`                                                           | the job client                  |                                           |
+| `job.failed`                                                            | the job client                  |                                           |
+| `job.index`                                                             | the job client                  | the count, `osapi.job.indexed`            |
 | `agent.list`, `agent.get`, `agent.timeline`                             | the job client                  | the count, or the agent                   |
 | `loop.list`, `component.list`                                           | the job client                  | the count, `loops=4`                      |
 | `admission.list`, `.get`, `.admit`, `.reject`, `.revoke`, `.delete`     | `internal/controller/admission` | the count, or the machine                 |
