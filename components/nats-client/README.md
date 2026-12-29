@@ -34,10 +34,10 @@ library. It adds these things:
   then the name of the bucket or the stream. A consumer keeps no JetStream
   handle. `Client` keeps one handle for each bucket and each stream, and for
   each consumer that `ConsumerFetch` pulls from. It asks the server for the
-  handle one time only, and again when the server says that it is gone. The
-  handle of a consumer keeps the pin of a `pinned_client` priority group. Thus
-  each fetch of the client keeps the pin, and two callers of one client share
-  it.
+  handle one time only, and again after `ConsumerDelete` or when the server says
+  that it is gone. The handle of a consumer keeps the pin of a `pinned_client`
+  priority group. Thus each fetch of the client keeps the pin, and two callers
+  of one client share it.
 - Each of these methods can make a span and records a metric. Thus a consumer
   that calls NATS only through `Client` gets all of its NATS calls in its traces
   and its metrics.
