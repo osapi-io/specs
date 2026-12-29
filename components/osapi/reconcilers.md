@@ -386,8 +386,7 @@ config:
   keys of the cluster for that host
   ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
-  tells how a file gets them. Not built: each value is text, and a host has no
-  `config`. A key that holds a list or a map is not in the spec.
+  tells how a file gets them.
 
 The types are in `internal/clusterspec`, with the check of each rule and the
 store of the spec.
@@ -451,18 +450,17 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   `osapi agent privileged enable`.
 - Each key of `config` is a key that the config file of its component can have,
   in the cluster and in a host. This includes `crypto.suite`, `debug` and the
-  keys of `behaviors`
-  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). Not built: the
-  route refuses a key whose first word is not the component, `nats` or
-  `telemetry`.
-- The value of a key obeys the `validate` tag of the key, as a value of the type
-  of the key. `osapi config validate` uses the same rules.
-- For each host and each component, the route builds the config from the
-  defaults, then `config` of the cluster, then `config` of the host. Then it
-  runs `config.Validate`. Thus a rule that compares two keys, such as
-  `controller.api.tls.cert_file` with `controller.api.tls.key_file`, fails
-  before a host gets the file. Not built: the route checks each key alone, and
-  refuses a key that holds a list or a map.
+  keys of `behaviors` for the agent
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
+- The value of a key has the type of the key, and obeys the `validate` tag of
+  the key. `osapi config validate` uses the same rules.
+- For each component of each host that stays, the route builds the config. It
+  starts from the defaults, then `config` of the cluster, then `config` of the
+  host. Then it runs `config.Validate`. Thus a rule that compares two keys, such
+  as `controller.api.tls.cert_file` with `controller.api.tls.key_file`, fails
+  before a host gets the file. The rule `file` is of the file on the host, so
+  only the install on the host checks it. `clusterspec.HostProblems` is the
+  check of the route, of `osapi cluster validate` and of `osapi cluster apply`.
 - A key with a secret holds only a reference, `secret://<vault>/<key>`. Only
   `controller.client.security.bearer_token` takes one, because a component
   resolves a reference only there. The route refuses each other key with a
@@ -670,8 +668,7 @@ each host needs. The same reference tells how to remove a host with the keys
 `remove` and `machine_id`, and what the notes `pending removal` and `removed`
 say. For a host that never answers again, it names
 `osapi client admission delete`. It names `osapi cluster validate --file`, with
-its `--json` use. Not built: `osapi cluster validate` does not exist, so the
-reference does not name it.
+its `--json` use.
 
 ### The rules of the spec
 
@@ -687,7 +684,7 @@ rules:
    host of the file. A host in the file is a host that the cluster manages.
 4. **The scope of `config`** is one set of keys for each component in the whole
    cluster. The `config` of a host replaces keys of it for that host. The labels
-   of a host are already in the spec.
+   of a host are already in the spec. Each value has the type of its key.
 5. **A write names the revision that it read**, and a different revision is 409.
    Thus a second writer does not replace a change in silence.
 6. **Each reconcile runs `install update`**, with a resync each hour. One rule
@@ -1294,6 +1291,14 @@ config:
     nats.server.metrics.enabled: false
   controller:
     controller.pki.delete_after: 24h
+  agent:
+    agent.facts.disabled: [docker]
+hosts:
+  - address: 192.0.2.11
+    roles: [agent]
+    config:
+      agent:
+        agent.max_jobs: 16
 ```
 
 `apply` runs the check of the route first, before it connects to a host
@@ -1301,9 +1306,12 @@ config:
 host. `osapi cluster validate --file <file>` runs the same check and changes
 nothing. Each problem has its host, its component, its rule, its key, its
 message and its fix. The output is text or `--json`, in the shape of
-`osapi config validate`. Not built: `apply` checks each key alone with
-`clusterspec.KeyProblems`, and `osapi cluster validate` does not exist. Each run
-writes the spec from the file. Thus a key that only
+`osapi config validate`, and the command exits 1 on a problem. A file that is
+not a cluster file is one problem of the rule `cluster`. The check is the span
+`cluster.validate`: the root span of `validate`, and a child of `cluster.apply`
+in `apply`. It has the count of the problems, and no value of a key. `validate`
+reads only the file and changes no state, so it writes no audit entry. Each run
+of `apply` writes the spec from the file. Thus a key that only
 `osapi client cluster update` set goes at the next `apply`.
 
 The `tracing` of the file goes in `config` of the spec too, as the

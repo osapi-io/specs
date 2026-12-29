@@ -133,6 +133,11 @@ var Group = endpoint.Register(endpoint.Define(
   field tagged `in:"body"` is the whole body. `endpoint validate` fails any
   other value of `in`, under the rule `in`, because such a field went into the
   body with no error. The path is `/api/<group>[/<sub>][/{key}...][/<action>]`.
+  The `default` tag of a field, but a key, is the one default of the field. The
+  spec and the flag of the CLI have it. The decoder of the route sets it with
+  `server.Defaults`, before the request sets the fields that it gives. Thus a
+  handler puts no value of its own in place of a zero, such as a limit of a page
+  ([ADR 0048](../../adr/0048-defaults-in-flags.md)).
 
 - **A key** is one `in:"path"` field, or more than one in the order of the path.
   The DSL allows path keys in order: `.Key("vault", "key")` makes
