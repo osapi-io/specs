@@ -309,11 +309,22 @@ consumer when its agent disconnects. The durable consumer keeps the jobs of
 One consumer of each agent could take the two kinds. Its filter subjects can
 have the subjects of the two kinds, and the agent gets the kind of a job from
 its subject. Then 1000 agents need 1002 consumers, not 2002. The agent keeps one
-consumer for each kind. Each consumer has its own limit of jobs at the same
-time: `startConsumer` gives the `Consume` of each consumer a `MaxInFlight` of
-`agent.max_jobs`. One consumer for the two kinds puts reads and changes under
-one limit. When the jobs of one kind use each place, a job of the other kind
-waits.
+consumer for each kind, because each kind has its own limit. One consumer for
+the two kinds puts reads and changes under one limit. When the jobs of one kind
+use each place, a job of the other kind waits.
+
+**`agent.max_jobs` is the limit of each kind.** The agent runs at most
+`agent.max_jobs` reads and at most `agent.max_jobs` changes at the same time.
+The two consumers of a kind share its places: its own consumer and the shared
+one of `_any`. `startConsumer` gives the `Consume` of each one the same `Slots`
+of nats-client. A `Consume` takes a place before each fetch. Thus an agent with
+no free place of the kind pulls no job of `_any`, and a different agent gets it.
+A `Consume` with shared places fetches one job at a time, and a fetch waits 5
+seconds for a job, not 30. Thus a fetch that waits holds one place for a short
+time, and the other consumer can take the rest. When no place is free, the
+consumers that wait get the places in turn. With `agent.max_jobs` 1, a job can
+wait 5 seconds for the fetch of the other consumer to end. An idle agent then
+sends four fetches each 5 seconds, not each 30 seconds.
 
 NATS gives a stream with no limit of its own a limit of 1000 consumers, also
 when the account has no limit. Thus `nats.stream.max_consumers`, 25000 by
@@ -322,15 +333,41 @@ A stream with 1000 consumers takes 499 agents, and the next agent reports
 `ConsumersUnavailable`.
 
 **A job to `_any` runs on one agent.** NATS gives each message of the shared
-consumer to one of the agents that pull from it. An agent that cannot run the
-job gives it back at once with a Nak. NATS then gives it to the next agent, up
-to `agent.consumer.max_deliver` times. Such an agent:
+consumer to one of the agents that pull from it.
+
+**The controller refuses a job to `_any` that no ready agent can run.** First,
+the rule `valid_target` of the target reads the registry. A ready agent is not
+drained, not cordoned and not pending. It can run the method when the behavior
+has a provider on its platform, `os_info.family` of its registration, and the
+method runs there. An agent whose platform is not known can run it. The rule
+`has_extension` checks the extension of a behavior of an extension. When no
+ready agent can run the method, the request is a 400 on the target. The error
+names the method and the reasons, with a count of the agents for each reason:
+
+```text
+hostname: no ready agent runs install · get: 1 agent is draining; 9 agents are on darwin, where the method does not run (rule valid_target)
+```
+
+The check is the span `validate.any_agent`. A registry that cannot be read is a
+refusal too, so that no job goes out without the check. The check is a rule of
+the request of each method of a behavior, not a step of the dispatch. Thus the
+CLI, the SDK and the Plans page get the same 400.
+
+A ready agent can still give the job back. An agent can be drained after the
+check, or have a binary without the behavior, which its registration does not
+show. An agent that cannot run the job gives it back at once with a Nak. NATS
+then gives it to the next agent, up to `agent.consumer.max_deliver` times. Such
+an agent:
 
 - is drained or cordoned
 - has no processor for the category of the job
 - has a binary without the behavior or the method of the job
 - has no provider of the behavior on its platform, or the method runs only on a
   different platform
+
+On a fleet where few agents can run the job, each delivery can go to an agent
+that gives it back. When one agent in ten can run it, the five deliveries all
+miss about 59% of the time (0.9⁵). Target such a job at a label or at a host.
 
 `Takes` of `ProviderRegistry` and of `BehaviorProviders` makes the check. A
 provider that failed to build takes the job, and the job fails with its error. A
@@ -432,8 +469,13 @@ notification. When one is different, it stops the message, and the operation
 does not run. The `job.process` span of a job that the agent refuses has the job
 ID, the host and the reason as its error.
 
-A failure to read the job data can be temporary. Thus the agent lets the bus
-deliver the message again. `internal/agent/handler.go` makes that decision.
+A job whose record is gone stops at once. The store removes a record at
+`nats.kv.ttl`, and `job delete` removes one. The agent terminates the message
+with the reason `job record is gone`, and writes no status event. Thus the
+message does not come again, and it does not become a dead letter. Each other
+failure to read the job data can be temporary, such as a NATS that does not
+answer. Thus the agent lets the bus deliver the message again.
+`internal/agent/handler.go` makes that decision.
 
 ### Consumer defaults
 
@@ -458,12 +500,50 @@ background. The agent logs it (osapi-io/osapi#1790).
 
 A job that the bus delivered `MaxDeliver` times with no acknowledgement is a
 dead letter. JetStream writes an advisory for it to the dead letter stream,
-`<stream>-DLQ`. `GET /api/job/deadletter` and `osapi client job deadletter list`
-list the dead letters, newest first. The permission is `job:read`. The input is
-`limit`, 1 to 100 and 20 by default, and `offset`, as the job list has them. The
-answer has `total_items`, the count of the dead letters that the list can
-return, and `items`. Each item has the operation of its job, its target,
-`target_host` and its error. The CLI prints the operation too.
+`<stream>-DLQ`. The advisory has the consumer and the count of the deliveries.
+It also has the sequence of the message of the job in the jobs stream, and
+nothing more. The message and the job go at `nats.kv.ttl`, one hour by default.
+The advisory stays for `nats.dlq.max_age`, seven days by default. Thus the
+controller keeps a record of the job of each dead letter while the job is in the
+store ([ADR 0055](../../adr/0055-dead-letter-record.md)).
+
+The `dead-letters` reconciler runs each 10 seconds in each controller, in mode
+`each`. It reads the advisories of the dead letter stream after the last one
+that it read. For an advisory with no record, it reads the job ID in the message
+of the jobs stream, then the job. It writes the record to the reconcile bucket
+under `deadletters.<seq>`, with a create, so two controllers write one record:
+
+```json
+{
+  "job_id": "550e8400-e29b-41d4-a716-446655440000",
+  "target": "_any",
+  "operation": "behavior.hostname.update",
+  "error": ""
+}
+```
+
+The record has the type of the operation and not its data, so it has no secret.
+The reconciler removes the record of an advisory that the stream does not have
+any more. Each run is the span `job.deadletter.record`, with the count of the
+records that it wrote. The reconciler changes no state that a person or an agent
+set, and it copies what the job store has. Thus it writes no audit entry. A dead
+letter whose job went before a controller read it has no record, as when no
+controller ran for `nats.kv.ttl`.
+
+`GET /api/job/deadletter` and `osapi client job deadletter list` list the dead
+letters, newest first. The permission is `job:read`. The input is `limit`, 1 to
+100 and 20 by default, and `offset`, as the job list has them. The answer has
+`total_items`, the count of the dead letters that the list can return, and
+`items`. Each item has the job ID, the operation, the target, `target_host` and
+the error. They come from its record, or from its job when it has no record yet.
+`job_status` is the status of the job while the store has it. The CLI prints the
+operation too.
+
+`GET /api/job/deadletter/{seq}` and
+`osapi client job deadletter get --seq <seq>` read one dead letter, with the
+same fields. The permission is `job:read`. A sequence that the stream does not
+have is a 404. A dead letter whose target is not in the scope of the token is a
+404 too.
 
 The job client reads the stream from its last message back. It skips the newest
 `offset` dead letters without reading their jobs. An advisory that does not
@@ -471,7 +551,8 @@ unmarshal, and a sequence that the stream does not have any more, are not in the
 offset. A token with a target scope sees only the dead letters of the jobs whose
 target is in its scope. The controller reads them all from the newest, and the
 scope filter takes its page. Thus the total and the pages of such a token count
-only its own dead letters.
+only its own dead letters. A dead letter with no record and no job has no
+target, so such a token does not see it.
 
 `GET /api/job/{id}` answers `dead_letter: true` when a dead letter carries the
 job. `job retry` runs such a job again. The stream has no key by job, so the
@@ -504,10 +585,10 @@ consumer keeps its position. Thus an agent that starts again with the same
 consumers gets the jobs that came while it was away. A start time on the agent
 cannot do that, so the deliver policy is the start point (osapi-io/osapi#1169).
 
-**Keep the threshold at or above `nats.stream.max_age`.** Then the consumer of
-an agent that is away stays while the stream keeps a job for it. A consumer that
-NATS removed is made again with `DeliverNew`, and the agent does not get the
-jobs that came while it was away.
+**Keep the threshold at or above `nats.kv.ttl`.** Then the consumer of an agent
+that is away stays while the stream keeps a job for it. A consumer that NATS
+removed is made again with `DeliverNew`, and the agent does not get the jobs
+that came while it was away.
 
 NATS does not change the deliver policy or the `MaxWaiting` of a consumer that
 exists. When `CreateOrUpdateConsumer` fails, the job client looks at the
@@ -798,10 +879,15 @@ span and the metric of a read and of a write with the cause `not_found`.
 
 ## Bucket lifetimes
 
-One setting, `nats.kv.ttl`, goes to `job-queue` and to `job-responses`. Thus the
-definition, the status events and the response of a job expire together. Only a
-setting for each bucket can make them different, and there is none. `bus.JobKV`
-and `bus.ResponseKV` in `internal/bus/bus.go` read the same field.
+One setting, `nats.kv.ttl`, goes to `job-queue`, to `job-responses` and to the
+`max_age` of the jobs stream. Thus the definition, the status events, the
+response and the message of a job expire together. The jobs stream has no
+`max_age` of its own. A stream that keeps a message longer than its record gives
+a message whose record is gone to an agent that comes back late. `bus.JobKV` and
+`bus.ResponseKV` in `internal/bus/bus.go` read the same field, and `Setup` in
+`internal/bus/setup.go` gives it to the stream. The stream also has
+`nats.stream.max_msgs`, 10000 by default, and discards its oldest message at
+that count.
 
 `osapi nats setup`, or the server that osapi runs, sets the TTL of the buckets
 from the config of the server. A connection of the agent or the controller does

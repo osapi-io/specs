@@ -1486,6 +1486,7 @@ These loops have the mode `each`:
 | `auth-callout`            | `controller` | each 10 seconds, when the config has the callout     | the connection and the subscription of the auth callout                      |
 | `health-metrics`          | `controller` | each 15 seconds                                      | the cache of the metrics that the health endpoint reads                      |
 | `job-index`               | `controller` | each 10 seconds                                      | the watches of the job store that fill the index of the jobs                 |
+| `dead-letters`            | `controller` | each 10 seconds                                      | the record of the job of each dead letter                                    |
 | `controller-heartbeat`    | `controller` | each 10 seconds                                      | the registration of the controller                                           |
 | `nats-heartbeat`          | `nats`       | each 10 seconds                                      | the registration of the NATS server                                          |
 | `nats-follow`             | `nats`       | at a change of the controller's key, each 10 seconds | the key of the controller that NATS trusts, and the certificate of NATS      |
