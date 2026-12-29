@@ -27,6 +27,9 @@ A workload that osapi deploys runs outside `osapi.slice`, with its own limits.
 - An install changes only the units of osapi: the units of the components and
   the two slices. It does not change a unit that a behavior deployed, also when
   its name starts with `osapi-`.
+- A call or a step of the broker is not a workload, also when it runs a command
+  of `osapi client node command exec`. It is work of osapi that ends with its
+  job, so it runs in `osapi-work.slice` with the caps of osapi.
 
 The caps of osapi come from measurements of osapi, and osapi cannot know what a
 workload needs.
