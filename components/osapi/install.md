@@ -38,9 +38,10 @@ The install makes each component in this order. Each step is a call of a
 behavior through `behavior.Call`. Thus the chain record has each step, and each
 step has the checks and the tests of its behavior.
 
-01. `group create`: `osapi`, `osapi-admin`, `osapi-nats` and `osapi-controller`.
-02. `user create`: `osapi`, `osapi-nats` and `osapi-controller`, each a system
-    user with no home and no login shell.
+01. `group create`: `osapi`, `osapi-admin`, `osapi-nats`, `osapi-controller` and
+    `osapi-signer`.
+02. `user create`: `osapi`, `osapi-nats`, `osapi-controller` and `osapi-signer`,
+    each a system user with no home and no login shell.
 03. `directory update`: the state directories of
     [The files of each component](#the-files-of-each-component), with their
     owner, their group and their mode, such as 2750 for
@@ -59,7 +60,9 @@ step has the checks and the tests of its behavior.
     other restarts are at the end.
 06. `file update`: the copy of the NATS files that the controller uses
     ([What the controller takes from NATS](transport.md#what-the-controller-takes-from-nats)).
-07. `service create` and `service start`: the controller.
+07. `service create`: the signer and the controller. Then `service start` on the
+    controller, which wants the signer, so systemd starts the signer first
+    ([The signer of the controller](signer.md)).
 08. The join string of the agent. The command makes a join token with 1 use that
     expires in 10 minutes, with the code of `osapi controller join token create`
     and `/etc/osapi/controller.yaml`. It tries again for up to a minute, until
@@ -265,36 +268,43 @@ listens on a port above 1024, and writes only its own files. When one of them
 runs as root, or as the user of a person, a bug in it can read the keys of the
 others. [ADR 0009](../../adr/0009-component-users.md) has the reason.
 
-| Component   | User               | Its secret files                                                                                     |
-| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------- |
-| NATS server | `osapi-nats`       | `/etc/osapi/nats.yaml`, the JetStream store, the operator files in `nats-auth`, its TLS key          |
-| Controller  | `osapi-controller` | `/etc/osapi/controller.yaml`, its keys, the vault key, its copy of the NATS credentials that it uses |
-| Agent       | `osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`       |
+| Component   | User               | Its secret files                                                                                   |
+| ----------- | ------------------ | -------------------------------------------------------------------------------------------------- |
+| NATS server | `osapi-nats`       | `/etc/osapi/nats.yaml`, the JetStream store, the operator files in `nats-auth`, its TLS key        |
+| Controller  | `osapi-controller` | `/etc/osapi/controller.yaml`, its token signing key, its copy of the NATS credentials that it uses |
+| Signer      | `osapi-signer`     | the controller key, the build key and each vault key, in `/var/lib/osapi/signer`                   |
+| Agent       | `osapi`            | `/etc/osapi/osapi.yaml`, and `/var/lib/osapi/agent` with its key in `/var/lib/osapi/agent/pki`     |
 
 The names have the prefix `osapi-` because a distribution's package of the NATS
 server can make a user named `nats`. Two programs with one user can read the
 files of each other.
 
-A host with the three components runs three services under three users.
+A host with the three components runs four services under four users: the
+controller has its signer.
 
 ### The units of NATS and the controller
 
-Each of the three uses one sandbox function of `internal/initsys`, with these
-lines for each component:
+Each of them uses one sandbox function of `internal/initsys`, with these lines
+for each component:
 
-| Line                   | NATS                                       | Controller                                             |
-| ---------------------- | ------------------------------------------ | ------------------------------------------------------ |
-| `Type=`                | `notify`                                   | none                                                   |
-| `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                     |
-| `StateDirectory=`      | `osapi/nats`, mode 0711                    | none                                                   |
-| `SupplementaryGroups=` | none                                       | none                                                   |
-| `ReadWritePaths=`      | none                                       | `/var/lib/osapi/controller`                            |
-| `ExecStart=`           | `osapi -f /etc/osapi/nats.yaml nats start` | `osapi -f /etc/osapi/controller.yaml controller start` |
+| Line                   | NATS                                       | Controller                                             | Signer                                                    |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------- |
+| `Type=`                | `notify`                                   | none                                                   | `notify`                                                  |
+| `User=`, `Group=`      | `osapi-nats`                               | `osapi-controller`                                     | `osapi-signer`                                            |
+| `StateDirectory=`      | `osapi/nats`, mode 0711                    | none                                                   | none                                                      |
+| `SupplementaryGroups=` | none                                       | `osapi-signer`                                         | none                                                      |
+| `ReadWritePaths=`      | none                                       | `/var/lib/osapi/controller`                            | `/var/lib/osapi/signer`                                   |
+| `ExecStart=`           | `osapi -f /etc/osapi/nats.yaml nats start` | `osapi -f /etc/osapi/controller.yaml controller start` | `osapi -f /etc/osapi/signer.yaml controller signer start` |
 
 Each other line is the same as in the agent's unit: `NoNewPrivileges=yes`, an
 empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
 `ConfigurationDirectory=osapi` and `UMask=0077`. `initsys.ControllerSandbox`
-takes no directory of NATS.
+takes no directory of NATS and no directory of the signer: the group
+`osapi-signer` lets it reach only the socket. The unit of the signer also has
+`RuntimeDirectory=osapi-signer`, `PrivateNetwork=yes` and `PartOf=` the
+controller. Before each start, root moves the keys of an older install
+([The unit](signer.md#the-unit)). The install writes no `signer.yaml`: with
+none, the signer runs on the defaults.
 
 `osapi cluster apply` can add the drop-in `osapi-cluster.conf` to the unit of
 NATS and of the controller. The drop-in has a `LoadCredential=` line for each
@@ -372,19 +382,19 @@ key and no `max_pending` key.
 
 ### The files of each component
 
-| Path                                    | Owner and group                     | Mode | What it is                                               |
-| --------------------------------------- | ----------------------------------- | ---- | -------------------------------------------------------- |
-| `/etc/osapi/nats.yaml`                  | `osapi-nats:osapi-nats`             | 0600 | the config of NATS                                       |
-| `/etc/osapi/controller.yaml`            | `osapi-controller:osapi-controller` | 0600 | the config of the controller                             |
-| `/var/lib/osapi/nats`                   | `osapi-nats:osapi-nats`             | 0711 | `nats.server.store_dir`; the store is in `jetstream`     |
-| `/var/lib/osapi/nats/pki`               | `osapi-nats:osapi-nats`             | 0711 | `nats.server.key_dir`                                    |
-| `/var/lib/osapi/nats/pki/nats-auth`     | `osapi-nats:osapi-nats`             | 0700 | the operator, the account and the credentials            |
-| `/var/lib/osapi/nats/pki/tls`           | `osapi-nats:osapi-nats`             | 0711 | the certificate of NATS, which NATS rotates              |
-| `/var/lib/osapi/nats/pki/jetstream`     | `osapi-nats:osapi-admin`            | 2750 | the key of the JetStream store, which NATS makes         |
-| `/var/lib/osapi/controller`             | `osapi-controller:osapi-admin`      | 2711 | the state of the controller; the admin passes through it |
-| `/var/lib/osapi/controller/pki`         | `osapi-controller:osapi-admin`      | 2750 | `controller.pki.key_dir`                                 |
-| `/var/lib/osapi/controller/secrets.key` | `osapi-controller:osapi-admin`      | 0640 | the key of the `default` vault                           |
-| `/var/lib/osapi/controller/nats-auth`   | `osapi-controller:osapi-admin`      | 2750 | the copy of the NATS files that the controller uses      |
+| Path                                  | Owner and group                     | Mode | What it is                                                             |
+| ------------------------------------- | ----------------------------------- | ---- | ---------------------------------------------------------------------- |
+| `/etc/osapi/nats.yaml`                | `osapi-nats:osapi-nats`             | 0600 | the config of NATS                                                     |
+| `/etc/osapi/controller.yaml`          | `osapi-controller:osapi-controller` | 0600 | the config of the controller                                           |
+| `/var/lib/osapi/nats`                 | `osapi-nats:osapi-nats`             | 0711 | `nats.server.store_dir`; the store is in `jetstream`                   |
+| `/var/lib/osapi/nats/pki`             | `osapi-nats:osapi-nats`             | 0711 | `nats.server.key_dir`                                                  |
+| `/var/lib/osapi/nats/pki/nats-auth`   | `osapi-nats:osapi-nats`             | 0700 | the operator, the account and the credentials                          |
+| `/var/lib/osapi/nats/pki/tls`         | `osapi-nats:osapi-nats`             | 0711 | the certificate of NATS, which NATS rotates                            |
+| `/var/lib/osapi/nats/pki/jetstream`   | `osapi-nats:osapi-admin`            | 2750 | the key of the JetStream store, which NATS makes                       |
+| `/var/lib/osapi/controller`           | `osapi-controller:osapi-admin`      | 2711 | the state of the controller; the admin passes through it               |
+| `/var/lib/osapi/controller/pki`       | `osapi-controller:osapi-admin`      | 2750 | `controller.pki.key_dir`                                               |
+| `/var/lib/osapi/signer`               | `osapi-signer:osapi-admin`          | 2750 | `signer.key_dir`: the controller key, the build key and each vault key |
+| `/var/lib/osapi/controller/nats-auth` | `osapi-controller:osapi-admin`      | 2750 | the copy of the NATS files that the controller uses                    |
 
 These are the defaults of the config, not only the values of the install. Thus a
 command of the admin on the host, as root, finds each file with no config.
@@ -401,12 +411,14 @@ command of the admin on the host, as root, finds each file with no config.
 - A key that an admin command reads has mode 0640, with the group `osapi-admin`.
   The admin user of the host is a member, and no component user is. The
   set-group-ID bit of the directories of the controller gives each new file the
-  group. The controller writes its private key, also on a rotation, its token
-  signing key and each vault key with mode 0640. Thus `osapi pki key get`,
-  `osapi controller token generate` and `osapi controller join token create` run
-  as the admin, without `sudo -u` (osapi-io/osapi#1985). A session that started
-  before the admin joined the group does not have the group. The admin logs in
-  again. `sg osapi-admin -c "<command>"` also works.
+  group. The signer writes the controller key, also on a rotation, the build key
+  and each vault key with mode 0640. The controller writes its token signing key
+  with mode 0640. The controller is not in `osapi-admin`, so it reads no key of
+  the signer. Thus `osapi pki key get`, `osapi controller token generate` and
+  `osapi controller join token create` run as the admin, without `sudo -u`
+  (osapi-io/osapi#1985). A session that started before the admin joined the
+  group does not have the group. The admin logs in again.
+  `sg osapi-admin -c "<command>"` also works.
 - The keys of NATS in its `nats-auth`, such as `operator.nk` and `account.nk`,
   stay 0600 with `osapi-nats`, because no admin command reads them. NATS makes
   the JetStream key at its first start, with mode 0640, in `jetstream`. The

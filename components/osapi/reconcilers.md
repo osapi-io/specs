@@ -1167,17 +1167,18 @@ has SSH to the two hosts, so it carries between them what each one needs:
    `/var/lib/osapi/controller/nats-auth`, and the certificate as `nats-ca.pem`
    in `controller.pki.key_dir`. Then it installs the agent of that host.
 4. When the `controller.pub` of NATS is not there, or differs from that of the
-   controller, `apply` copies the file from the host of the controller. NATS
-   reads the file every 10 seconds, also when it has a key, and takes a new key
-   with no restart. Thus a NATS that missed a rotation of the key gets the key
-   again.
+   controller, `apply` copies the file from the host of the controller. It reads
+   the file in `signer.key_dir` as `osapi-signer`. NATS reads the file every 10
+   seconds, also when it has a key, and takes a new key with no restart. Thus a
+   NATS that missed a rotation of the key gets the key again.
 
 The agent of the host with `nats` then joins as each other agent does. At the
 end, the host of NATS has `nats-auth`, the key of its certificate, the JetStream
 key and `controller.pub`. The host of the controller has the copies of step 3.
-The controller makes its other keys there at its first start: its key pair, the
-vault key and the key of the API tokens. The controller trusts only
-`nats-ca.pem`, its `ca_file`. NATS trusts the key in `controller.pub`
+The other keys come at the first start of the controller. Its signer makes the
+key pair of the controller, the build key and the vault key. The controller
+makes the key of the API tokens. The controller trusts only `nats-ca.pem`, its
+`ca_file`. NATS trusts the key in `controller.pub`
 ([Who trusts whom](agent-join.md#who-trusts-whom)).
 
 A second run does the same steps, and also continues a run that stopped in the
@@ -1200,14 +1201,17 @@ The route refuses the change, and `apply` refuses it before it changes a host:
 - Before it connects, it compares the addresses of the two roles with the stored
   spec, which it reads with [the config of the CLI](#the-config-of-the-cli).
   When it cannot read the spec, such as at the first run, it continues.
-- After it connects, it looks for the keys of the two roles: those of NATS in
-  `nats.server.key_dir`, and that of the controller in `controller.pki.key_dir`.
-  First it refuses a host with a key file from before
-  [the suite](crypto.md#the-suite): `controller.key`, `agent.key` or
-  `agent.ekey`. It refuses a key on a host that does not have the role in the
-  file. It also refuses when only the controller has its key, or when NATS has a
-  `controller.pub` and the controller has no key. `osapi uninstall` with no
-  `--purge` keeps the keys, so the next `apply` starts the same cluster again.
+- After it connects, it looks for the keys of the two roles. The keys of NATS
+  are in `nats.server.key_dir`. The key of the controller is in `signer.key_dir`
+  or `controller.pki.key_dir`. An older install kept the key in
+  `controller.pki.key_dir`, until the signer takes it
+  ([The move at an upgrade](signer.md#the-move-at-an-upgrade)). First it refuses
+  a host with a key file from before [the suite](crypto.md#the-suite):
+  `controller.key`, `agent.key` or `agent.ekey`. It refuses a key on a host that
+  does not have the role in the file. It also refuses when only the controller
+  has its key, or when NATS has a `controller.pub` and the controller has no
+  key. `osapi uninstall` with no `--purge` keeps the keys, so the next `apply`
+  starts the same cluster again.
 
 The error names the host that has the role. It says that a different host needs
 a new cluster: `osapi cluster reset` with the old file, then

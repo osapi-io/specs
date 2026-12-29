@@ -81,8 +81,19 @@ The struct does the same work as each other config block of osapi:
   It puts the type in front of the doc of each setting of a type.
 
 `vault.Env` is what the controller gives each constructor: the NATS client, the
-secrets bucket with its namespace, the file system and `os.LookupEnv`. A type
-that does not use NATS ignores the client.
+secrets bucket with its namespace, and the `vault.Sealer` of the vault keys. A
+type that does not use NATS ignores the client. The controller gives the client
+of its signer as the sealer
+([The signer of the controller](signer.md#the-keys)). A command of the admin
+that resolves a reference gives `natsvault.Keys`, which reads the key files in
+`signer.key_dir` itself.
+
+```go
+type Sealer interface {
+    Seal(ctx context.Context, vault string, value, aad []byte) (keyID string, data []byte, err error)
+    Open(ctx context.Context, vault, keyID string, data, aad []byte) ([]byte, error)
+}
+```
 
 A type of an extension registers in the same way, after extensions exist
 ([osapi #1064](https://github.com/osapi-io/osapi/issues/1064)). A reference
@@ -97,7 +108,6 @@ controller:
     vaults:
       - name: default
         type: nats
-        key_file: /var/lib/osapi/controller/secrets.key
       - name: prod
         type: vault # from an extension
         targets: [group:prod]
@@ -110,42 +120,39 @@ nats:
 ```
 
 A config with no `controller.secrets.vaults` has one vault, `default`, of type
-`nats`, with the key file `/var/lib/osapi/controller/secrets.key`
-(`config.DefaultVaultKeyFile`). It is a default of `config.Defaults`, so
-`config list` shows it, and a list in the file or the environment replaces it.
-Thus `secret://default/<key>` works on a new install with no config
-(osapi-io/osapi#1308). The key is in the state directory of the controller,
-because `ProtectSystem=strict` keeps `/etc/osapi` read-only for its unit
-([A user for each component](install.md#a-user-for-each-component)).
+`nats`. It is a default of `config.Defaults`, so `config list` shows it, and a
+list in the file or the environment replaces it. Thus `secret://default/<key>`
+works on a new install with no config (osapi-io/osapi#1308). The signer keeps
+the key of each `nats` vault as `vault-<name>.key` in `signer.key_dir`
+(`natsvault.KeyFile`). No config value names the key. The controller runs the
+code of each extension in its process. Thus it cannot read the key, or point the
+signer at a different file ([ADR 0044](../../adr/0044-key-signer.md)).
 
 Each item of `controller.secrets.vaults` is a `vault.Spec`:
 
-| Field      | What it is                                                        |
-| ---------- | ----------------------------------------------------------------- |
-| `name`     | the name in a reference. Letters, digits, `-` and `_`, 64 at most |
-| `type`     | a registered type, such as `nats`                                 |
-| `targets`  | the targets that its secrets can go to. Empty is each host        |
-| `key_file` | the file of the key, for a type that encrypts, such as `nats`     |
-| `key_env`  | the environment variable of the key, in place of `key_file`       |
-| `config`   | the settings of the type, which the struct of the type gives      |
+| Field     | What it is                                                        |
+| --------- | ----------------------------------------------------------------- |
+| `name`    | the name in a reference. Letters, digits, `-` and `_`, 64 at most |
+| `type`    | a registered type, such as `nats`                                 |
+| `targets` | the targets that its secrets can go to. Empty is each host        |
+| `config`  | the settings of the type, which the struct of the type gives      |
 
-The rule `vault` also refuses two vaults with one name, and two vaults with one
-`key_file`. A rotation of a shared file would drop the key of the other vault,
-and each value of that vault would then not decrypt.
+The rule `vault` also refuses two vaults with one name. Each vault has its own
+key file, by its name.
 
 The route enforces `targets` when it resolves a reference
 ([How a route resolves a reference](#how-a-route-resolves-a-reference)).
 
 The controller opens each vault at startup, in `internal/controller/vaults.go`,
-after it connects to NATS. Before that, it makes the `key_file` of each `nats`
-vault when the file is not there. It uses the mode 0600, as
-`controller secret key create` does. It logs `vault key created` with the name,
-the file and the key ID.
+after it connects to NATS. Before that, it asks the signer for the key of each
+`nats` vault, with `vault_key`. The signer makes the key when its file is not
+there, with mode 0640 and the group `osapi-admin`. The controller logs
+`vault key created` with the name and the key ID.
 
-It never replaces a file that is there, because each value under the old key
-would then not decrypt. A vault with `key_env` gets no file. Only the controller
-makes a key: a command that resolves a reference of the config reads the key,
-and does not write it.
+The signer never replaces a file that is there, also one that it cannot read.
+Each value under the old key would then not decrypt. Only the signer makes a
+key: a command that resolves a reference of the config reads the key, and does
+not write it.
 
 Each of these stops the controller, with the name of the vault:
 
@@ -153,12 +160,12 @@ Each of these stops the controller, with the name of the vault:
 - a block that does not decode
 - a check that fails
 - a bucket that is not there
-- a key that the controller cannot make
-- a key that does not load
+- a key that the signer cannot make or read
+- a signer that does not answer
 
 ```
-start the controller: vault "default": make its key: make the directory of
-/var/lib/osapi/controller/secrets.key: mkdir /var/lib/osapi/controller: permission denied
+start the controller: vault "default": make its key: the signer refused the request:
+vault_key default: failed: read the key of vault "default": ...
 ```
 
 The controller does not start with a vault that it cannot use, because each
@@ -198,8 +205,7 @@ Each KV value is a JSON record:
   reads the metadata with no key, and the metadata of an earlier version stays
   readable after a rotation.
 - **The key ID.** It is the first 16 hex digits of the SHA-256 of the key. The
-  record tells which key encrypts it, and the key never leaves the controller
-  host.
+  record tells which key encrypts it, and the key never leaves the signer.
 
 A `Put` writes with the revision that it read: `KVCreate` for a new key, and
 `KVUpdate` at the revision for a key that is there. Thus a `Put` at the same
@@ -207,31 +213,28 @@ time as a different `Put` fails, and does not overwrite it. A `Delete` writes a
 delete marker, and the bucket keeps the earlier versions as its history allows.
 A `Put` after a `Delete` starts again at version 1.
 
-The vault reads its key at each call, not one time at startup. The cost is a
+The signer reads the key at each call, not one time at startup. The cost is a
 read of a small file. The advantage is that a rotation applies to a controller
-that runs, with no restart.
+that runs, with no restart. The vault seals a value before it reads the record
+of its key, so a vault whose key the signer does not have reads nothing.
 
 ## The vault key
 
 The key file has one key on each line, as 64 hex digits. The first key is the
 current key, which encrypts. Each key decrypts. A blank line and a line that
-starts with `#` are not keys. `key_env` holds the same text in an environment
-variable.
+starts with `#` are not keys.
 
-The two commands run on the controller host, under `osapi controller`, because
-the key is a file there. The API does not give it or change it. They read the
-config of the controller:
+The signer makes the key at the first start of the controller, so
+`osapi pki key create --name vault:<name>` refuses it. The rotation runs as root
+on the host of the controller, because the key file is there. The API does not
+give the key or change it:
 
-| Command                                            | What it does                                                      |
-| -------------------------------------------------- | ----------------------------------------------------------------- |
-| `osapi controller vault key create --name default` | writes a new key to `key_file`, with the mode 0600                |
-| `osapi controller vault key rotate --name default` | adds a new key, encrypts each value again, then drops the old one |
+```bash
+sudo osapi pki key rotate --name vault:default --json
+```
 
-Each prints the name of the vault, the file and the ID of the new key, not the
-key. `rotate` also prints how many values it encrypted again.
-
-`create` does not replace a key that is there. Each value under the old key
-would then not decrypt. Use `rotate` for that.
+It prints the name of the vault, the file and the ID of the new key, not the
+key. It also prints how many values it encrypted again.
 
 `rotate` follows the model of `JetStreamOldKey` in NATS:
 
@@ -242,19 +245,16 @@ would then not decrypt. Use `rotate` for that.
    up to three times.
 3. It writes the file with only the new key.
 
-A controller that runs puts each new value under the new key after step 1,
-because it reads the file at each call. If the rotation stops in step 2, the
-file keeps the old keys, so each value still decrypts, and a second rotation
-completes it.
+Each write replaces the file in place, so the file keeps its owner,
+`osapi-signer`. The signer reads the file at each call, so a controller that
+runs puts each new value under the new key after step 1. If the rotation stops
+in step 2, the file keeps the old keys, so each value still decrypts, and a
+second rotation completes it.
 
 A rotation does not encrypt the earlier versions in the history of the bucket
 again. The KV cannot change an earlier version. Thus an earlier version stays
 under the old key, and does not decrypt after step 3. Its metadata stays
 readable.
-
-`create` and `rotate` refuse a vault whose key is in `key_env`, because they
-write `key_file`. A key in an environment variable is rotated outside osapi.
-They also refuse a vault of a type that is not `nats`.
 
 ## How a route resolves a reference
 
@@ -374,8 +374,8 @@ osapi client secret list --vault default
 
 The commands are under `osapi client`, because they go through the API. They
 work from each host. Each call has a permission check and an audit entry. The
-vault key is a file on the controller host, which the API does not give or
-change. Thus its two commands are under `osapi controller`.
+vault key is a file of the signer on the controller host, which the API does not
+give or change. Thus its rotation is `osapi pki key rotate` on that host.
 
 The endpoint DSL got two refinements for the group. `.Key("vault", "key")` names
 the path fields of a key in order, for `/api/secret/{vault}/{key}`.
