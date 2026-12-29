@@ -206,7 +206,11 @@ first run of an upgrade passes before the move.
 - The signer writes one record of each request to the journal. It has the
   operation, the key, the user ID of the peer, the code, the trace ID and the
   reason. A refusal is a warning.
-- A move at an upgrade writes the local entry `signer.adopt`, with the files.
+- A move at an upgrade has the span `signer.adopt`, with `osapi.signer.moved`,
+  the count of the files that moved. It writes the local entry `signer.adopt`,
+  with the files that moved. The code is 200. When the move stops, the code is
+  500, and the summary has the error and the files that moved before the stop. A
+  start that moves no file writes no entry.
 - No entry, no span and no record has a key, a signature or a value. A test
   checks it with `audittest.Leaks`.
 
