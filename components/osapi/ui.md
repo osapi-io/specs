@@ -259,9 +259,11 @@ or of the role switch, in the roles of the catalog. A role that the catalog does
 not have gets the last role, which has the least. The role switch and the Roles
 page show the roles of the catalog.
 
-The `Permission` type of the UI is the `Permission` enum of the spec. Thus
-TypeScript fails the build on a permission that the controller does not have. A
-hand copy came before the generated list, and it was out of date. It had
+The `Permission` type of the UI is a string, from the `Permission` schema of the
+spec. The schema also takes the permission of an extension, such as
+`acme.hello:read` ([Permissions](permissions.md)), and TypeScript has no type
+for a pattern. Thus the permissions come from the catalog at run time, and no
+list is in the source of the UI. A hand copy of the list was out of date. It had
 `cron:*`, `hostname:*` and `group:*`, which no token has. It did not have
 `schedule:*` (osapi-io/osapi#749). The published site also tells what each role
 permits for an *operator*, because a person who configures a role looks there.
@@ -269,9 +271,11 @@ permits for an *operator*, because a person who configures a role looks there.
 A page, its link in the side bar and each control that writes check the API
 operation that they call, not a permission. `useAuth().canCall("GetAdmissions")`
 reads the permission of the operation from the operations of the catalog. The
-type of the argument is the `OperationID` enum of the spec. Thus TypeScript
-fails the build on an operation that the API does not have. An operation that
-the catalog does not have is refused. Thus a link and its page cannot disagree.
+type of the argument is `OperationID`, a string, because the catalog of a build
+with an extension has the operations of the extension too.
+`ui/src/lib/operations.test.ts` fails on an operation that the UI names and the
+spec does not have. An operation that the catalog does not have is refused. Thus
+a link and its page cannot disagree.
 
 Before, the Admin menu showed each link to a role with `audit:read`, and each
 page typed its own permission. An auditor saw Admission, and the page refused it
@@ -355,10 +359,12 @@ Each method has:
   `[redacted]`.
 
 The spec has the types of the catalog, so `orval` generates them, and
-`ui/src/lib/catalog.ts` uses them. The `Permission` and the `OperationID` types
-are enums of the spec, from the `Values()` of each type
-([Endpoints](endpoints.md#the-definition)). `types.Permission` has the generated
-list of the permissions, and `OperationID` reads the registries.
+`ui/src/lib/catalog.ts` uses them. The `Permission` and the `OperationID`
+schemas take the values of `Values()` of each type
+([Endpoints](endpoints.md#the-definition)). They also take a value that matches
+its `Pattern()`, the form of the value of an extension. `types.Permission` has
+the generated list of the permissions, and `OperationID` reads the registries.
+TypeScript has no type for a pattern, so `orval` makes each of the two a string.
 
 `CatalogProvider` (`ui/src/lib/catalog-provider.tsx`) loads the catalog one time
 after sign-in. Until it has the catalog, it shows the top bar with the logo and

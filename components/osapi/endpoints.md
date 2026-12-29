@@ -57,7 +57,7 @@ command is the current list.
 | admission | list, get, admit, reject, revoke, delete                      | a key in the path (`{machine_id}`); actions on the key (`/admission/{machine_id}/admit`); a query filter of the state; 409                                                                                                                                                                                                                               |
 | agent     | facts, list, get, join, drain, getconfig, setconfig, undrain  | a fixed sub-path beside the key (`/agent/facts`), so the order of the routes is important; a key in the path (`{hostname}`); actions on the key (`/agent/{hostname}/drain`); a public method with no command, which a join token authorizes (`join`); a word in the path and in the command, `.Sub("config")` (`/agent/config/{hostname}`, `config get`) |
 | audit     | list, get, export                                             | pagination (`limit`, `offset`) and a total; an export by a cursor, `.Pages("after", "next")`                                                                                                                                                                                                                                                             |
-| catalog   | get                                                           | one document, not a list; an enum of the spec from a registry (`Permission`, `OperationID`); the permission `catalog:read`, which each built-in role has                                                                                                                                                                                                 |
+| catalog   | get                                                           | one document, not a list; an enum of the spec from a registry, with the pattern of an extension (`Permission`, `OperationID`); the permission `catalog:read`, which each built-in role has                                                                                                                                                               |
 | file      | list, stale, get, upload, update, delete                      | a multipart upload; 201 with `Location`; 200 for a file that exists; 409; 404 for an update of a file that is not there; 503 when no Object Store is set; 507 when the Object Store is full                                                                                                                                                              |
 | health    | liveness, ready, status                                       | no auth for liveness and ready, which probes call; 503; the permission `health:read`                                                                                                                                                                                                                                                                     |
 | job       | list, deadletters, get, delete, retry                         | a filter (`status`); a limit from 1 to 100 and an offset (`deadletters`); 204 with no body; a JSON body; 201                                                                                                                                                                                                                                             |
@@ -272,9 +272,13 @@ var Group = endpoint.Register(endpoint.Define(
   catalog's `OperationID` gives the operationId of each operation that needs a
   permission. The permissions of `types.Permission` are generated from
   `authtoken.AllPermissions`. `orval` makes a union type of the values, and the
-  SDK a string type. `oneof` on a type with `Values()` fails the spec. Use
-  `validate:"oneof=..."` only on a field with no such type. The catalog and the
-  help of a CLI flag read the values that the spec has.
+  SDK a string type. A set that an extension adds to also has `Pattern()`, the
+  form of a value of an extension, such as `types.Permission` and `OperationID`.
+  Its schema is an `anyOf` of the enum and a string with the pattern. The SDK
+  keeps a constant for each value, and `orval` makes it a string. `oneof` on a
+  type with `Values()` fails the spec. Use `validate:"oneof=..."` only on a
+  field with no such type. The catalog and the help of a CLI flag read the
+  values that the spec has.
 
 - **`Doc[T]("...")`** describes a named type, and **`example:"..."`** gives a
   field an example. The generator fails when two groups define one schema in

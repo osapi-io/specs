@@ -333,10 +333,16 @@ roles imports the groups and the behaviors, as the binary does.
 one `Role` constant for each built-in role. It also writes `Values()` and
 `Valid()` of `Permission`, so the spec has the permissions as an enum.
 `authtoken/gen` runs before the generator of the spec, so that the spec has the
-list that the same run wrote. A test fails when the file is stale. A permission
-constant is `Perm`, then the resource and the verb with capitals, such as
-`PermDiskRead` for `disk:read`. The UI reads the permissions and the roles from
-the catalog endpoint, at run time ([the UI](ui.md#the-catalog)).
+list that the same run wrote. The extensions of a build are not known when osapi
+is built, so the enum does not have their permissions. `Pattern()` of
+`Permission` gives the form of the permission of an extension,
+`<vendor>.<name>:<verb>`, such as `acme.hello:read`
+([ADR 0038](../../adr/0038-dotted-names.md)). Thus the schema of `Permission` is
+an `anyOf` of the enum and the pattern. The catalog of a controller with an
+extension then agrees with the spec. A test fails when the file is stale. A
+permission constant is `Perm`, then the resource and the verb with capitals,
+such as `PermDiskRead` for `disk:read`. The UI reads the permissions and the
+roles from the catalog endpoint, at run time ([the UI](ui.md#the-catalog)).
 `just cli-docs-generate` writes the role table of the configuration page of the
 docs site from `RolePermissions`.
 
