@@ -669,7 +669,8 @@ each host needs. The same reference tells how to remove a host with the keys
 `remove` and `machine_id`, and what the notes `pending removal` and `removed`
 say. For a host that never answers again, it names
 `osapi client admission delete`. It names `osapi cluster validate --file`, with
-its `--json` use.
+its `--json` use. Not built: `osapi cluster validate` does not exist, so the
+reference does not name it.
 
 ### The rules of the spec
 
