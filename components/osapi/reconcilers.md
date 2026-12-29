@@ -355,13 +355,17 @@ hosts:
     roles: [agent]
     labels: { group: web }
     enabled: [package, service]
+    config:
+      agent:
+        agent.max_jobs: 16
   - address: 192.0.2.12
     machine_id: 6e0bd0b1c7a04d0e9b7f3c2a5d8e1f46
     roles: [agent]
     remove: true
 config:
   agent:
-    agent.max_jobs: "8"
+    agent.max_jobs: 8
+    agent.facts.disabled: [docker]
   controller:
     controller.api.job_timeout: 5m
 ```
@@ -377,10 +381,13 @@ config:
   enabled list. The machine ID connects the host to its agent.
 - `remove` takes a host out of the cluster
   ([A host that leaves the cluster](#a-host-that-leaves-the-cluster)).
-- `config` has the keys of each component that apply at a start, each with its
-  value as text. A key that holds a list or a map is not in the spec.
+- `config` has the keys of each component that apply at a start, each with the
+  type of its key, a list or a map too. The `config` of a host replaces the same
+  keys of the cluster for that host
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
-  tells how a file gets them.
+  tells how a file gets them. Not built: each value is text, and a host has no
+  `config`. A key that holds a list or a map is not in the spec.
 
 The types are in `internal/clusterspec`, with the check of each rule and the
 store of the spec.
@@ -442,18 +449,29 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
 - Each host has at most 5 labels, as an agent has.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
-- Each key of `config` is a key of its component: its first word is the
-  component, `nats` or `telemetry`. A key that holds a list or a map is refused.
+- Each key of `config` is a key that the config file of its component can have,
+  in the cluster and in a host. This includes `crypto.suite`, `debug` and the
+  keys of `behaviors`
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). Not built: the
+  route refuses a key whose first word is not the component, `nats` or
+  `telemetry`.
 - The value of a key obeys the `validate` tag of the key, as a value of the type
   of the key. `osapi config validate` uses the same rules.
+- For each host and each component, the route builds the config from the
+  defaults, then `config` of the cluster, then `config` of the host. Then it
+  runs `config.Validate`. Thus a rule that compares two keys, such as
+  `controller.api.tls.cert_file` with `controller.api.tls.key_file`, fails
+  before a host gets the file. Not built: the route checks each key alone, and
+  refuses a key that holds a list or a map.
 - A key with a secret holds only a reference, `secret://<vault>/<key>`. Only
   `controller.client.security.bearer_token` takes one, because a component
   resolves a reference only there. The route refuses each other key with a
   secret.
 - `config` has no key whose new value cuts a host from the cluster, because no
-  later job could correct that host. `hostKeys` of `internal/clusterspec` has
-  the one list, and the refusal gives the reason of the key. The install keeps
-  the value in the file of the host. The keys are:
+  later job could correct that host. The `config` of a host has the same rule.
+  `hostKeys` of `internal/clusterspec` has the one list, and the refusal gives
+  the reason of the key. The install keeps the value in the file of the host.
+  The keys are:
   - the NATS connection of a component, which the join wrote: `agent.nats`,
     `controller.nats`, `nats.server.auth`, and the key files and `scoped` of
     `controller.join` (osapi-io/osapi#1524)
@@ -650,11 +668,13 @@ of the reconciler. The `osapi-operations` skill names the commands in
 each host needs. The same reference tells how to remove a host with the keys
 `remove` and `machine_id`, and what the notes `pending removal` and `removed`
 say. For a host that never answers again, it names
-`osapi client admission delete`.
+`osapi client admission delete`. It names `osapi cluster validate --file`, with
+its `--json` use. Not built: `osapi cluster validate` does not exist, so the
+reference does not name it.
 
 ### The rules of the spec
 
-[ADR 0022](../../adr/0022-cluster-spec.md) and
+[ADR 0049](../../adr/0049-cluster-file-takes-each-key.md) and
 [ADR 0025](../../adr/0025-hosts-and-roles-stay.md) have the reasons for these
 rules:
 
@@ -665,7 +685,8 @@ rules:
 3. **The trust of `install`**: `osapi cluster apply` enables `install` on each
    host of the file. A host in the file is a host that the cluster manages.
 4. **The scope of `config`** is one set of keys for each component in the whole
-   cluster. The labels of a host are already in the spec.
+   cluster. The `config` of a host replaces keys of it for that host. The labels
+   of a host are already in the spec.
 5. **A write names the revision that it read**, and a different revision is 409.
    Thus a second writer does not replace a change in silence.
 6. **Each reconcile runs `install update`**, with a resync each hour. One rule
@@ -930,9 +951,12 @@ writes the entry of its new permissions, `natsauth.update`, at its start
 [two more entries](#nats-and-the-controller-on-two-hosts).
 
 The command makes a root span `cluster.apply`, and `reset` makes
-`cluster.reset`. Each signature of a binary is a child span `cluster.sign`, with
-`osapi.platform`, `osapi.sha256` and `osapi.build.key`, and the controller
-audits its request. Each removal of a binary is a child span
+`cluster.reset`. The check of the file is the child span `cluster.validate`, and
+`osapi cluster validate` makes it as its root span. It has the count of
+problems, and no value of a key. `cluster validate` changes no state, so it
+writes no audit entry. Each signature of a binary is a child span
+`cluster.sign`, with `osapi.platform`, `osapi.sha256` and `osapi.build.key`, and
+the controller audits its request. Each removal of a binary is a child span
 `cluster.binary.delete`, with its name in `osapi.object`. The SSH connection to
 each host is a child span `cluster.dial`. It has `osapi.host` and
 `osapi.jump_hosts`, the addresses of the jump hosts. It also has
@@ -1231,9 +1255,15 @@ config:
     controller.pki.delete_after: 24h
 ```
 
-`apply` checks the keys with `clusterspec.KeyProblems`, as the route does,
-before it connects to a host. Each run writes the spec from the file. Thus a key
-that only `osapi client cluster update` set goes at the next `apply`.
+`apply` runs the check of the route first, before it connects to a host
+([The route](#the-route)). When the check finds a problem, `apply` changes no
+host. `osapi cluster validate --file <file>` runs the same check and changes
+nothing. Each problem has its host, its component, its rule, its key, its
+message and its fix. The output is text or `--json`, in the shape of
+`osapi config validate`. Not built: `apply` checks each key alone with
+`clusterspec.KeyProblems`, and `osapi cluster validate` does not exist. Each run
+writes the spec from the file. Thus a key that only
+`osapi client cluster update` set goes at the next `apply`.
 
 The `tracing` of the file goes in `config` of the spec too, as the
 `telemetry.tracing` keys of each component. The values are those that the

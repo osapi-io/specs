@@ -68,22 +68,29 @@ second way is built for the agent.
   ([Validation](#validation-happens-before-the-process-starts)).
 
   The spec has the keys of each component in `config`, with the names of
-  `osapi config` and each value as text
-  ([The Cluster spec](reconcilers.md#the-cluster-spec)). The request of
-  `install update` has `managed`, and the keys of each component of the host:
-  `nats_keys`, `controller_keys` and `agent_keys`. With `managed`, the agent
-  writes the file of each component from three parts. The first part is a new
-  config of the install. The second part is the keys that the file keeps:
-  `agent.join`, and each key that [the spec refuses](reconcilers.md#the-route).
-  Examples are the NATS settings and a certificate of the operator. The third
-  part is the keys of the spec, each as the type of its key. A host with no file
-  keeps the NATS settings of the new config. On a host with `nats` and
-  `controller`, the URL of NATS follows `url` of the spec. It has the host of
-  that URL and the port of the file, also in each join string. The agent checks
-  the file as the start of the component does, with each default, but with no
-  environment variable. A file that fails the check stays as it was. The job
-  then fails with `ErrConfig` and each problem. Without `managed`, as for
-  `osapi install`, the install writes a config only when the host has none.
+  `osapi config` ([The Cluster spec](reconcilers.md#the-cluster-spec)). Each
+  value has the type of its key: a number, a boolean, a text, a list or a map.
+  `config` at the top of the spec is for the whole cluster. A host can have its
+  own `config`, and a key of the host replaces the same key of the cluster for
+  that host. Hosts with different hardware need different values
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). Not built: the
+  spec takes each value as text, with no list, no map and no `config` of a host.
+
+  The request of `install update` has `managed`, and the keys of each component
+  for the host: `nats_keys`, `controller_keys` and `agent_keys`. With `managed`,
+  the agent writes the file of each component from three parts. The first part
+  is a new config of the install. The second part is the keys that the file
+  keeps: `agent.join`, and each key that
+  [the spec refuses](reconcilers.md#the-route). Examples are the NATS settings
+  and a certificate of the operator. The third part is the keys of the spec,
+  each as the type of its key. A host with no file keeps the NATS settings of
+  the new config. On a host with `nats` and `controller`, the URL of NATS
+  follows `url` of the spec. It has the host of that URL and the port of the
+  file, also in each join string. The agent checks the file as the start of the
+  component does, with each default, but with no environment variable. A file
+  that fails the check stays as it was. The job then fails with `ErrConfig` and
+  each problem. Without `managed`, as for `osapi install`, the install writes a
+  config only when the host has none.
 
   With
   [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts),
@@ -198,6 +205,15 @@ Each key has a default, or the tag `choice:"<why>"`. The tag says why the
 operator picks the value, such as a URL, a token, a certificate or the labels of
 a host. A test fails on a key that has neither. Thus an empty config file runs a
 controller, an agent and a NATS server on one host.
+
+When the config gives no value, osapi uses the default of the key, from its
+flag. Examples are a timeout, an interval, a count and a limit. The code has no
+other default and no fallback, and it does not put a value in place of a zero or
+an empty value. A check in CI fails a change that adds one. A default that the
+help does not show is a default that nobody can find or change
+([ADR 0048](../../adr/0048-defaults-in-flags.md)). Not built: the code still has
+defaults of its own, such as `exec.DefaultCommandTimeout` and
+`reconciler.DefaultResync`, and CI has no such check.
 
 `osapi config default get` prints the whole config at its defaults, as YAML,
 each key with its doc. A key that is a choice is commented out, with why. The
