@@ -54,9 +54,11 @@ each profile from what the call or the step declares.
   - the config of the broker
   - the policy module of osapi
 - The steps `install` and `uninstall` of the `install` behavior get a domain and
-  a profile of their own, the trust domain. That domain is the only domain of
-  osapi that can write the files of the trust. The install puts them on the
-  host, and the uninstall removes them.
+  a profile of their own, the trust domain. That domain is the only domain of a
+  call or a step that can write the files of the trust. The install puts them on
+  the host, and the uninstall removes them. The agent writes its own keys in
+  `agent.pki.key_dir` in its own domain, `osapi_agent_t`, when it joins over
+  NATS and when it renews them.
   - An upgrade of the agent through the controller runs the step `install`. The
     step loads the policy module with `semodule`, writes and loads the AppArmor
     profile, and writes the config and the keys of each component.
@@ -87,8 +89,8 @@ call do what root does. The kernel does not stop the steps `install` and
 trust domain can also load a policy that removes the deny list of each other
 domain. The limits of the two steps are the enabled list of the broker and
 `AdminOnly` on `update` and `delete` of `install`. In the policy, the two steps
-are the only writers of the files of the trust. Thus a review reads one rule for
-them.
+are the only calls or steps that write the files of the trust. The agent writes
+only its own keys. Thus a review reads one rule for the two steps.
 
 ## Rejected alternatives
 
