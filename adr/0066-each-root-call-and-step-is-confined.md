@@ -46,18 +46,27 @@ of `managedfile`. The agent itself already runs in `osapi_agent_t`
 ([ADR 0014](0014-own-security-policy.md)). The generator writes each domain and
 each profile from what the call or the step declares.
 
-- A call or a step that is equal to root by design gets a broad domain. The
-  domain still denies the files of the trust of osapi:
+- A call or a step that is equal to root by design gets a broad domain, except
+  the two steps of the trust domain below. The broad domain still denies the
+  files of the trust of osapi:
   - the keys of the signer, of the controller and of the agent
   - the audit log
   - the config of the broker
   - the policy module of osapi
-- The `install` step gets a domain and a profile of its own. That domain is the
-  only domain of osapi that can write the files of the trust, because the
-  install puts them on the host. An upgrade of the agent through the controller
-  runs the step. The step loads the policy module with `semodule`, writes and
-  loads the AppArmor profile, and writes the config and the keys of each
-  component.
+- The steps `install` and `uninstall` of the `install` behavior get a domain and
+  a profile of their own, the trust domain. That domain is the only domain of
+  osapi that can write the files of the trust. The install puts them on the
+  host, and the uninstall removes them.
+  - An upgrade of the agent through the controller runs the step `install`. The
+    step loads the policy module with `semodule`, writes and loads the AppArmor
+    profile, and writes the config and the keys of each component.
+  - A `delete` of `install` runs the step `uninstall`. The step removes the
+    policy module with `semodule -r` and the AppArmor profile with
+    `apparmor_parser -R`. With `purge`, it also removes the config of the agent,
+    the config of the broker, and the directories of the keys of each component.
+  - When the agent removes itself, the transient unit `osapi-uninstall` of
+    `systemd-run` runs the step `uninstall` later, outside the broker. That unit
+    also runs in the trust domain.
 - A program that has its own domain, such as `rpm` and `dnf`, `dpkg` and `apt`,
   or `docker`, runs through a transition to that domain. The deny list of osapi
   does not apply in that domain. `rpm_t`, a scriptlet in `rpm_script_t`, or a
@@ -73,10 +82,11 @@ each profile from what the call or the step declares.
 
 A call that is equal to root can change the trust of osapi. Only the kernel can
 stop that, because the sandbox of the unit and the checks of the broker let the
-call do what root does. The kernel does not stop `install`, because the step
-loads the policy. Its limits are the enabled list of the broker and `AdminOnly`
-on `update` and `delete` of `install`. Its domain makes it the one writer of the
-files of the trust in the policy, and a review reads one rule for it.
+call do what root does. The kernel does not stop the steps `install` and
+`uninstall`, because the trust domain loads and removes the policy. The limits
+of the two steps are the enabled list of the broker and `AdminOnly` on `update`
+and `delete` of `install`. In the policy, the two steps are the only writers of
+the files of the trust. Thus a review reads one rule for them.
 
 ## Rejected alternatives
 
@@ -84,8 +94,9 @@ files of the trust in the policy, and a review reads one rule for it.
   that is equal to root, because a domain gives it no new limit. That is not
   correct. A broad domain still denies the files of the trust of osapi. Each
   denial also has the label of the call.
-- A broad domain for `install` that denies the files of the trust. The upgrade
-  of the agent writes these files, so the upgrade fails.
+- A broad domain for the steps of `install` that denies the files of the trust.
+  The upgrade of the agent writes these files and the `delete` removes them, so
+  the upgrade and the `delete` fail.
 - `install` with no domain, as the one exception. The check that fails a call
   with no domain then needs a list of exceptions. `Confines()` is such a list,
   and it made the exception of ADR 0042 wider.
@@ -101,9 +112,10 @@ writes, the programs that it runs, its capabilities, and the services of D-Bus
 and the sockets that it uses. `Confines()` and the list of units with no domain
 go away. A check fails a behavior when the policy does not confine one of its
 calls or steps. A new program with its own domain needs a transition in the
-generator before a behavior can run it. The `install` step declares the files of
-the trust that it writes, in place of `Writes("*")` in
-`internal/behaviors/install/steps.go`.
+generator before a behavior can run it. The steps `install` and `uninstall`
+declare the files of the trust that they write and remove, in place of the two
+`Writes("*")` in `internal/behaviors/install/steps.go`. The agent starts the
+unit `osapi-uninstall` in the trust domain and its profile.
 
 The lab shows each behavior in enforcing mode, with SELinux on Fedora and
 openSUSE, and with AppArmor on Ubuntu and Debian. Until this is built, the code
@@ -118,6 +130,7 @@ keeps the exception, and the pages that tell the exception link this ADR.
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/securitypolicy/securitypolicy.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/steps.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/linux.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/plan.go
 - [ADR 0008](0008-root-broker.md), [ADR 0013](0013-call-unit-allowlist.md),
   [ADR 0014](0014-own-security-policy.md),
   [ADR 0039](0039-privileged-means-root.md), [ADR 0042](0042-confined-calls.md),
