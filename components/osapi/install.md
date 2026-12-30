@@ -477,7 +477,8 @@ data ([ADR 0030](../../adr/0030-api-computes-values.md)):
 - `directives` come from the registration of each component on the host. The
   agent gives its unit, and `osapi-work.slice` as the component `broker`. Each
   controller and NATS server with the machine ID of the host gives its unit. The
-  read of their registrations is the span `component.list`.
+  read of their registrations is the span `component.list`. A read that fails is
+  an error of the request, not a short list of the directives of the agent.
 
 - `differs` is the readback of the install. `no_effect` is why a directive has
   no effect on the host: systemd takes it, and the kernel does nothing with it.
