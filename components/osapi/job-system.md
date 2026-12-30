@@ -216,6 +216,7 @@ job, with the keys `status.<id>.>` and `responses.<id>.>`.
 | `status_counts` and `health status` | no key; the dead letters are one `StreamInfo`   |
 | the failed jobs of the timeline     | no key                                          |
 | `job get`                           | the record, `status.<id>.>`, `responses.<id>.>` |
+| the removal from a full store       | the newest entry of `jobs.>` and of `status.>`  |
 
 At the start of a controller, each watch gives each key that the store has. A
 read waits until each watch gave its last key. That is the entry with no entry
@@ -924,8 +925,14 @@ When a write of a job's record gets `maximum bytes exceeded`, the job client
    with a status event younger than the timeout of the job client stays too. Its
    status counts only the hosts that wrote an event. Thus a host of a broadcast
    that did not acknowledge it yet can still read it. The index of the jobs
-   gives the jobs, oldest first, and the time of the newest event of each, so
-   the client reads no key.
+   gives the jobs, oldest first, and the time of the newest event of each.
+   Before it reads the index, the client reads the newest record and the newest
+   status event of `KV_<bucket>`. These are the last messages of
+   `$KV.<bucket>.jobs.>` and of `$KV.<bucket>.status.>`. The client waits until
+   the index has the two, for at most the timeout of the job client. A watch
+   gives an entry some time after the store writes it. Thus without the wait,
+   the index can have no finished job when the bucket has one, and the write
+   fails.
 3. It writes again.
 
 To remove a job, the client purges its record, its status events and its
