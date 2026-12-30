@@ -2,10 +2,10 @@
 
 osapi records each request to an authenticated endpoint. It records who made the
 request, what the request asked for, what came back, and which job it made. It
-also records each change that no request makes, such as a first start.
-`audit:read` is an admin-only [permission](permissions.md). Only `admin` and
-`auditor` have it. Thus these two roles can see these records, and the other
-roles cannot.
+also records each change that no request makes, such as a first start, and each
+install and removal of a cluster. `audit:read` is an admin-only
+[permission](permissions.md). Only `admin` and `auditor` have it. Thus these two
+roles can see these records, and the other roles cannot.
 
 ## What an entry holds
 
@@ -173,6 +173,97 @@ actor `system` and the user `delete_after` for a machine that
 [a host that leaves the cluster](reconcilers.md#a-host-that-leaves-the-cluster).
 A delete that fails writes the entry too, with the code 500 and the error,
 because it can have removed the key already.
+
+### An install and a removal
+
+`osapi cluster apply` and `osapi cluster reset` run on the computer of a person,
+not on a host of the cluster. At the start of a first apply, no controller runs.
+Thus a run keeps its own entry, of the actor `local`. It keeps it in
+`osapi-cluster.audit`, in the directory of the config file of the CLI, with the
+mode 0600:
+
+| Action          | The run keeps it                                                                               | Summary                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `cluster.apply` | at the end of each run, with the code 200 or 500                                               | the machine, the version, the hosts, and the error of a failure |
+| `cluster.reset` | before it removes a host, with the code 200, and again with 500 when the reset of a host fails | the machine, the version, the hosts, and the error of a failure |
+
+The target is the URL of the cluster. The user is the user of the operating
+system that ran the command, from `audit.LocalUser`. When the controller
+answers, the run gives it each kept entry of its URL with
+`POST /api/audit/local`. Then it removes the entry from the file. It does this
+at the end of an apply, before a reset removes a host, and after the reset of a
+host fails. The reset removes the agents before the host of the controller, so
+the controller answers after the reset of an agent fails. An entry that the
+controller does not take stays in the file, and the next run that reaches the
+controller gives it
+([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)). A run has the
+root span `cluster.apply` or `cluster.reset`, with a `cluster.ssh` span for each
+command. The file has a `file.write` span for each write and a `file.remove`
+span when it is removed. `POST /api/audit/local` has the span of its request.
+
+`POST /api/audit/local` writes the entry as the run gives it, with its ID. An ID
+that the log has is not written again, so a second send of an entry writes
+nothing. The method is admin-only, `audit:write`, and has no command. It takes
+only the actions `cluster.apply` and `cluster.reset`. The middleware writes the
+entry of the request too, with the subject of the token, such as
+`osapi-cluster-apply`. The two entries have one trace.
+
+`osapi uninstall` writes `osapi.uninstall`, of the actor `local`, before it
+stops a unit. It writes the entry with the config of the controller of the host,
+as `osapi install` writes `natsauth.copy`. The target is the hostname, and the
+summary has `purge`. When the removal fails, it writes a second
+`osapi.uninstall` with the code 500 and the error. The entry goes before the
+change, because a change that succeeds removes the log. On a host with no
+controller, the entry is a warning in the log, because the host has no audit
+log. `--purge` removes the store of NATS, and the audit log with it. Thus a sink
+gets the entry of an uninstall only when it sends it before NATS stops.
+
+## Each change declares its entry
+
+Each part of osapi that changes state declares the entry that it writes, and a
+check fails a part that declares none:
+
+- A route: the middleware writes the entry of each request, but `/api/health`,
+  `/metrics` and `/mcp`.
+- A local command: `.Audits(actions...)` or `.NoAudit(reason)`
+  ([The command DSL](commands.md)). `osapi dsl command validate` refuses a
+  method that changes something and declares neither.
+- A reconciler: `Audits(actions...)` names the actions that its reconciles
+  write. `NoAudit(reason)` tells why it writes none, such as a heartbeat that
+  only reports a state. Each reconciler declares one of the two.
+  `osapi dsl reconciler validate` and `osapi extension validate` refuse a
+  reconciler that declares neither, that declares both, or that names an empty
+  action. A reconciler with `Allows` runs `Fix`, so it declares `Audits`. The
+  kit `pkg/sdk/extension/reconciler` has the two options, so a reconciler of an
+  extension declares its entries too. A reconciler can write through its deps,
+  and a check of the calls of `Fix` does not see that write
+  ([ADR 0060](../../adr/0060-a-reconciler-declares-its-audit-actions.md)).
+
+`Fix` writes the action `<behavior>.<method>`, such as `install.update`. It
+refuses an action that `Audits` of its reconciler does not name, as it refuses a
+permission that `Allows` does not have. A reconciler that writes its entries
+without `Fix`, such as `stale-machine` with `agent.delete`, names them in
+`Audits` too. Thus `osapi dsl reconciler get` shows what each reconciler writes.
+
+Three tests find a change with no entry:
+
+- `TestEachWriteIsAudited` in `internal/controller` sends a request to each
+  route of the API spec with a method that is not `GET` or `HEAD`. The request
+  goes through the handlers of the controller and the audit middleware. It has
+  an admin token and a body with a secret, and the store is in memory. Each
+  request must give one entry, with the subject of the token, the method, the
+  path and a result, and with no secret.
+- `TestAuditsTested` in `internal/cli/commands/all` holds each action of
+  `.Audits` of a command to a test in the package of its handler that expects
+  the entry.
+- `TestAuditsTested` in `internal/reconcilers/all` holds each action of `Audits`
+  of a reconciler to a test of the repository that names it. The reconcilers
+  name the work of a process on its own, such as the enrollment, the controller
+  key and the join.
+
+Thus `just test` fails on a new route with no entry. It also fails on a new
+command or reconciler with no declaration, or with an action that no test
+expects.
 
 ## A read is recorded and not summarised
 
@@ -695,23 +786,55 @@ log, status or entry has a secret or the query of a URL, and a test checks it.
 
 ## The write outlives the request
 
-The middleware puts each entry in a queue of 1024 entries. One writer takes the
-entries from the queue and writes them to the store. The writer uses
-`context.Background()` with a limit of 5 seconds for each write, not the context
-of the request.
+Each write of an entry to the store uses `context.Background()`, not the context
+of the request, with a limit of `controller.audit.store_timeout`, 5 seconds by
+default. Without it, a client that disconnects during a request cancels its own
+audit entry, and so does a request that times out. **A request that fails is the
+one that you most need a record of.**
 
-This is deliberate. Without it, a client that disconnects during a request
-cancels its own audit entry, and so does a request that times out. **A request
-that fails is the one that you most need a record of.** osapi logs a write
-failure and does not return it. Thus an audit failure never makes a successful
-request fail.
+A write is a request with a method that is not `GET` or `HEAD`. A call of an MCP
+tool is a request of the API through the same middleware, so a tool that changes
+something is a write. The middleware writes the entry of a write itself, after
+the handler, and waits for the store. Thus the client gets its answer after the
+store took the entry.
 
-When the queue is full, a request waits 1 second for space. After that, osapi
-drops the entry and logs the drop as an error. Thus a store that does not answer
-cannot stop the API, and the number of goroutines does not increase.
+When the store does not take the entry of a write in
+`controller.audit.store_timeout`, the controller keeps the entry in memory. It
+tries the entry again after each `controller.audit.store_timeout`, until the
+store takes it. While an entry of a write waits, the controller refuses each
+write. It answers 503 before the handler runs:
+`the audit log is not available: the controller makes no change until it stores the entries that wait`.
+Thus the controller makes no new change that has no entry. The handler of the
+first write that failed made its change, so its client gets the answer of the
+handler ([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)).
 
-`Stop` of the API server writes the entries in the queue until its context ends.
-A request that ends while the server drains writes its own entry.
+A write that the controller refuses changes nothing, and has no entry. The auth
+of its route did not run, so the request has no subject.
+`osapi_audit_refused_total` counts it. The entry of a read goes through a queue
+of 1024 entries. One writer takes the entries from the queue and writes them to
+the store. A write that fails is a warning in the log. When the queue is full, a
+request waits 1 second for space. After that, osapi drops the entry and logs the
+drop as an error. Thus a store that does not answer cannot stop the reads, and
+the number of goroutines does not increase.
+
+`Stop` of the API server writes the entries in the queue and the entries of
+writes that wait, until its context ends. It logs each entry of a write that the
+store did not take, with its ID, its user, its method and its path. A request
+that ends while the server drains writes its own entry.
+
+The controller sets the condition `AuditBehind` on its registration while an
+entry of a write waits for the store. It also sets it while the last write to
+the store failed. Its reason has the count of the entries that wait, and the
+error. The Health page and `osapi client health` show it. The metrics of the
+controller:
+
+| Metric                      | Is                                                                      |
+| --------------------------- | ----------------------------------------------------------------------- |
+| `osapi_audit_writes_total`  | each write to the store, with `osapi_audit_result` `stored` or `failed` |
+| `osapi_audit_write_seconds` | the time of each write to the store, as a histogram                     |
+| `osapi_audit_dropped_total` | each entry that a full queue dropped                                    |
+| `osapi_audit_refused_total` | each write that the controller refused with 503                         |
+| `osapi_audit_waiting`       | the entries of writes that wait for the store                           |
 
 The entry has the status that the client gets. A handler that returns an error
 has not written its response yet, because the error handler of Echo runs after
@@ -774,9 +897,13 @@ status events.
 [Behaviors](behaviors.md#chains) has the step tree that `steps` records.
 
 [Observability](observability.md#conditions-are-a-yes-or-no-not-a-number) has
-the conditions, `AuditSinkBehind` among them.
+the conditions, `AuditBehind` and `AuditSinkBehind` among them.
+
+[Reconcilers](reconcilers.md) has the reconciler DSL, with `Audits` and
+`NoAudit`.
 
 ______________________________________________________________________
 
-Written from `internal/audit/`, `internal/audit/sink/`, `internal/sinks/` and
-`internal/controller/api/middleware_audit.go`.
+Written from `internal/audit/`, `internal/audit/sink/`, `internal/sinks/`,
+`internal/controller/api/middleware_audit.go`, `internal/reconciler/` and
+`internal/cli/commands/cluster/`.

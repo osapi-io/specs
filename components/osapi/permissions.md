@@ -132,16 +132,16 @@ and cannot restart it.
 A permission is admin only when its verb is `shell` or `exec`, or when a method
 that needs it is marked `AdminOnly()`:
 
-| Admin only                                     | Why                                                                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `command:shell`                                | a shell                                                                               |
-| `command:execute`                              | `AdminOnly()` on command exec: any command on the host                                |
-| `docker:exec`                                  | its verb: docker exec runs any command in a container                                 |
-| `docker:write`                                 | `AdminOnly()` on docker create and delete: a container with a bind mount reaches root |
-| `user:write`                                   | an account or an SSH key reaches root                                                 |
-| `schedule:write`                               | a schedule runs a command as any user                                                 |
-| `admission:write`, `agent:write`, `audit:read` | `AdminOnly()` on the endpoint groups                                                  |
-| `secret:reveal`                                | `AdminOnly()` on secret reveal: the value of a secret                                 |
+| Admin only                                                    | Why                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `command:shell`                                               | a shell                                                                               |
+| `command:execute`                                             | `AdminOnly()` on command exec: any command on the host                                |
+| `docker:exec`                                                 | its verb: docker exec runs any command in a container                                 |
+| `docker:write`                                                | `AdminOnly()` on docker create and delete: a container with a bind mount reaches root |
+| `user:write`                                                  | an account or an SSH key reaches root                                                 |
+| `schedule:write`                                              | a schedule runs a command as any user                                                 |
+| `admission:write`, `agent:write`, `audit:read`, `audit:write` | `AdminOnly()` on the endpoint groups                                                  |
+| `secret:reveal`                                               | `AdminOnly()` on secret reveal: the value of a secret                                 |
 
 A write that can reach root, or that makes a trust decision for the host, is
 `.AdminOnly()`. Such a write is one of these:

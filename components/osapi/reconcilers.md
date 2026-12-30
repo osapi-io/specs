@@ -47,6 +47,11 @@ with an error that names the two packages. A definition has these parts:
 - **Workers.** The number of keys that it reconciles at the same time. A
   definition with no `Workers` gets the key `reconcilers.workers` of its
   process, 1 by default.
+- **Audits or NoAudit.** `Audits` names the actions that its reconciles write to
+  the audit log, such as `install.update`. `NoAudit` tells why it writes none,
+  such as a heartbeat that only reports a state. Each definition has one of the
+  two
+  ([Each change declares its entry](audit.md#each-change-declares-its-entry)).
 
 Reconcile is level-triggered, as in Kubernetes. It does not act on the content
 of an event. It reads the current state each time. Thus a lost event, a second
@@ -66,7 +71,9 @@ three steps itself:
   it needs, the key runs again with the backoff.
 - It checks the permission of the reconciler. Each reconciler has its own
   service principal, `reconciler:<name>`, with only the permissions that its
-  definition declares.
+  definition declares. It also refuses a method whose action,
+  `<behavior>.<method>`, the `Audits` of the definition does not name. A refusal
+  ends the key, with the error in its status.
 - It writes an audit entry with that principal, the target and the result, as
   the middleware does for a person.
 

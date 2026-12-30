@@ -741,9 +741,11 @@ degraded, so that an operator does not have to read a graph.
 The three are under `agent.conditions` in `osapi.yaml`. The controller sets
 `AuditSinkBehind` on its own registration. It is true while a sink of the audit
 log has `controller.audit.behind` entries or more to send
-([A sink that falls behind](audit.md#a-sink-that-falls-behind)). Other
-conditions of the agent have no threshold, such as `FactsIncomplete`. It names
-each gohai extension whose fact the last facts do not have in full
+([A sink that falls behind](audit.md#a-sink-that-falls-behind)). It also sets
+`AuditBehind` while an entry of a write waits for the audit log
+([The write outlives the request](audit.md#the-write-outlives-the-request)).
+Other conditions of the agent have no threshold, such as `FactsIncomplete`. It
+names each gohai extension whose fact the last facts do not have in full
 ([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
 Two details can surprise you:
 
