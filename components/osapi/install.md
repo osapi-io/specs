@@ -467,7 +467,7 @@ The version of systemd comes from gohai. On the host,
 
 `LogRateLimitIntervalSec` and `LogRateLimitBurst` of a map cap the rate of the
 logs of a component. `max_file_store` of JetStream and the caps of the namespace
-limit the disk space; osapi uses no project quotas.
+limit the disk space. osapi uses no project quotas.
 [The caps of the embedded server](transport.md#the-caps-of-the-embedded-server)
 has the keys of NATS.
 
