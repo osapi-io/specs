@@ -743,5 +743,5 @@ the conditions, `AuditSinkBehind` among them.
 
 ______________________________________________________________________
 
-Written from `internal/audit/`, `internal/audit/sink/` and
+Written from `internal/audit/`, `internal/audit/sink/`, `internal/sinks/` and
 `internal/controller/api/middleware_audit.go`.
