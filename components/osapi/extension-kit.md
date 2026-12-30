@@ -186,7 +186,9 @@ and `Answer`.
 
 `reconciler` has each name that a built-in reconciler uses. `Watch` and
 `WatchKeys` watch a bucket of osapi. `Fix` runs a method of a behavior as the
-API runs it, with the permissions that `Allows` gives. `Ended` ends a key.
+API runs it, with the permissions that `Allows` gives. `Audits` names the audit
+actions that a reconciler writes, and `NoAudit` tells why it writes none.
+`Ended` ends a key.
 
 `sink` has each name that a built-in sink type uses. These are `Define` and
 `Register`, and the `Entry` of a batch. They are also the `Env` that opens a
