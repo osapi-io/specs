@@ -394,6 +394,8 @@ file relaxes `ProtectSystem`. It writes the path that its caller names, so its
 `Writes` is `*`, and no `ReadWritePaths=` can hold it to a directory. Thus file
 is equal to root by design. Its limits are the enabled list and `AdminOnly` on
 each of its writes.
+[ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) holds `file`
+to a write allowlist in its domain, and the code does not do that yet.
 
 A step can relax a setting for its own unit only, with `.Relaxes(...)` on the
 step. The `reload` step of sysctl relaxes `PrivateDevices`. That setting removes

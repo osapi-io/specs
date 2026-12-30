@@ -241,7 +241,8 @@ remove `/var/tmp/zypp.tmp`, then to run `zypper clean --all` and
 ## The policy of a call
 
 The unit of each declared call of the root broker gets its own SELinux domain
-and AppArmor profile ([ADR 0042](../../adr/0042-confined-calls.md)). Thus the
+and AppArmor profile
+([ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md)). Thus the
 kernel limits the call a second time, under the
 [sandbox of its unit](root-broker.md#the-sandbox-of-a-call). A name has the
 behavior that declares the call and the program of the call:
@@ -351,6 +352,8 @@ These units stay as they are. On SELinux, the unit of a call runs in `init_t`,
 and the unit of a step in `unconfined_service_t`. The transitions of `dnf`,
 `zypper` and `docker` in the module stay. On AppArmor, they have no profile. The
 sandbox of the unit and the checks of the broker limit them.
+[ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) gives each of
+these units a domain and a profile, and the code does not do that yet.
 
 ## What this page does not cover
 
