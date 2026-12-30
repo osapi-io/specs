@@ -307,13 +307,16 @@ service that its program calls. The profile of the agent lets only the read
 methods of `busMethods`.
 
 The broker starts the unit of a confined call with
-`SELinuxContext=-system_u:system_r:<domain>:s0` and `AppArmorProfile=-<profile>`
+`SELinuxContext=system_u:system_r:<domain>:s0` and `AppArmorProfile=-<profile>`
 ([The sandbox of a call](root-broker.md#the-sandbox-of-a-call)). The `-` lets
-the unit start on a host that did not load the policy. The domains are in
-`osapi.cil`, and the profiles are in the file of the profile of the agent,
-`/etc/apparmor.d/osapi-agent`. Thus `osapi install` loads them with the policy
-of the agent, and `osapi uninstall` removes them with it. The span
-`privileged.call` has `osapi.privileged.domain`, the domain of the call.
+the unit start on a host whose AppArmor did not load the profile. For a
+transient unit, systemd takes the SELinux context as a string, with no `-`. A
+host with no SELinux does not use the context, and the install loads the domain
+on a host with SELinux. The domains are in `osapi.cil`, and the profiles are in
+the file of the profile of the agent, `/etc/apparmor.d/osapi-agent`. Thus
+`osapi install` loads them with the policy of the agent, and `osapi uninstall`
+removes them with it. The span `privileged.call` has `osapi.privileged.domain`,
+the domain of the call.
 
 Each renderer gives the list of the rules of the model that it wrote. A test
 makes the model of each unit of `behavior.All()`, and fails when the list of a
