@@ -158,10 +158,13 @@ fake host for the tests, and the docker and image behaviors of osapi read it.
 The collector runs `docker version`, `docker ps -a --no-trunc`, one
 `docker inspect` for all the containers, and `docker images`. It returns the
 names of the environment variables of a container, never their values, because
-the values often hold secrets (osapi-io/gohai#327). A host without the `docker`
-command has no docker facts, with the status `absent`. A host where the daemon
-is stopped, or where `docker version` fails for a different reason, has no
-docker facts, with the status `failed`. When `docker version` works and
+the values often hold secrets (osapi-io/gohai#327). It also returns the resource
+limits of each container, from its `HostConfig`. It returns whether the kernel
+stopped the container for memory (an OOM kill) the last time that it stopped.
+The `docker` behavior of osapi shows both with the container. A host without the
+`docker` command has no docker facts, with the status `absent`. A host where the
+daemon is stopped, or where `docker version` fails for a different reason, has
+no docker facts, with the status `failed`. When `docker version` works and
 `docker ps` or `docker images` fails, the collector keeps the version and the
 other list, with the status `partial`.
 
