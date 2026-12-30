@@ -179,8 +179,11 @@ because it can have removed the key already.
 `osapi cluster apply` and `osapi cluster reset` run on the computer of a person,
 not on a host of the cluster. At the start of a first apply, no controller runs.
 Thus a run keeps its own entry, of the actor `local`. It keeps it in
-`osapi-cluster.audit`, in the directory of the config file of the CLI, with the
-mode 0600:
+`osapi-cluster.audit` in the directory of the cluster file, with the mode 0600.
+That is the directory of
+[the config of the CLI](reconcilers.md#the-config-of-the-cli), which `apply`
+writes. Thus a user that is not root can write the file, also when the osapi
+config file is in `/etc/osapi`:
 
 | Action          | The run keeps it                                                                               | Summary                                                         |
 | --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |

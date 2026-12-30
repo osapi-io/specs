@@ -163,14 +163,16 @@ The collector runs `docker version`, `docker ps -a --no-trunc`, one
 `docker inspect` for all the containers, and `docker images`. It returns the
 names of the environment variables of a container, never their values, because
 the values often hold secrets (osapi-io/gohai#327). It also returns the resource
-limits of each container, from its `HostConfig`. It returns whether the kernel
-stopped the container for memory (an OOM kill) the last time that it stopped.
-The `docker` behavior of osapi shows both with the container. A host without the
-`docker` command has no docker facts, with the status `absent`. A host where the
-daemon is stopped, or where `docker version` fails for a different reason, has
-no docker facts, with the status `failed`. When `docker version` works and
-`docker ps` or `docker images` fails, the collector keeps the version and the
-other list, with the status `partial`.
+limits of each container, from its `HostConfig`. It returns `OOMKilled` from the
+`State` of the container: whether docker recorded an OOM kill in the container
+since its last start. When the kernel stops the main process of the container
+for memory, docker does not always record the kill. The `docker` behavior of
+osapi shows both with the container. A host without the `docker` command has no
+docker facts, with the status `absent`. A host where the daemon is stopped, or
+where `docker version` fails for a different reason, has no docker facts, with
+the status `failed`. When `docker version` works and `docker ps` or
+`docker images` fails, the collector keeps the version and the other list, with
+the status `partial`.
 
 ## What each collector is, from the binary
 

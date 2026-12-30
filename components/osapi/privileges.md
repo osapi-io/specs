@@ -159,7 +159,10 @@ line against it. The Least privilege page of the docs and
 ```go
 behavior.RootOnPlatform(behavior.PlatformDebian, "netplan", "apply").Named("apply").
 	Writes("/run/systemd/network/*", "/run/NetworkManager/*",
-		"/run/udev/rules.d/*", "/run/netplan/*").
+		"/run/udev/rules.d/*", "/run/netplan/*", "/run/udev/data/*",
+		"/run/systemd/system/netplan-*",
+		"/run/systemd/system/systemd-networkd.service.wants",
+		"/run/systemd/system/systemd-networkd-wait-online.service.d").
 	Needs("CAP_CHOWN", "CAP_NET_ADMIN"),
 behavior.Root("systemctl", "start", behavior.Arg(
 	behavior.Lit("osapi-rescue@"), behavior.Class("[0-9a-f]", 8),

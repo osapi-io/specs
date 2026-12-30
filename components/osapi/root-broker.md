@@ -284,7 +284,7 @@ The unit gets these properties:
 | `BindReadOnlyPaths=`                                      | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |
 | `BindPaths=`                                              | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
 | `InaccessiblePaths=`                                      | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
-| `SELinuxContext=`, `AppArmorProfile=`                     | for a call that the policy confines: `-` and its domain, and `-` and its profile ([The policy of a call](security-policy.md#the-policy-of-a-call))                                    |
+| `SELinuxContext=`, `AppArmorProfile=`                     | for a call that the policy confines: its domain, and `-` and its profile ([The policy of a call](security-policy.md#the-policy-of-a-call))                                            |
 
 The unit of a call runs as uid 0 with a small bounding set. A process with uid 0
 still reads each file that root owns and that has the read bit of its owner. It
