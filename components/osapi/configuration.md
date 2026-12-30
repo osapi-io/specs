@@ -375,6 +375,15 @@ agent that no reconcile can reach
 keys of the file alone, with no default and no environment. A key under a key of
 the type map, such as a label, and an empty section are keys of osapi.
 
+A map of resources, such as `nats.resources.systemd`, is of the type
+`initsys.Directives`, with the rule `no_problem`. Its `Problem` refuses each
+directive that is not in the allowlist of the resource directives of systemd. It
+also refuses a value that is not of the kind of its directive, and a value with
+a line break. Thus a value cannot add a line to a unit. The problem names each
+directive. The check of a key of the Cluster spec gives the same problem in the
+line of the key
+([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
+
 [Behaviors](behaviors.md#types-become-json-schema) describes the same validator
 for request input. Thus a custom rule that you register for one is also
 available to the other.

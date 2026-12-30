@@ -689,6 +689,27 @@ the stop of NATS and the free space. The reference `keys.md` of the
 `osapi-operations` skill names the command with `--json`. The NATS page of the
 docs gives the rotation.
 
+## The caps of the embedded server
+
+The settings of JetStream do not cap the Go heap of NATS. `max_memory_store`
+caps only the streams with memory storage, and the streams of osapi use file
+storage. Thus the cap of the memory of NATS is `MemoryHigh` of
+`nats.resources.systemd`, with `GOMEMLIMIT`
+([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
+Two keys of NATS cap the rest. Each is a flag of `osapi nats start`, with its
+default:
+
+| Key                                    | Default | What it caps                                                               |
+| -------------------------------------- | ------- | -------------------------------------------------------------------------- |
+| `nats.server.max_pending`              | 64 MiB  | the memory that the server keeps for each connection that reads too slowly |
+| `nats.server.jetstream.max_file_store` | 0       | the bytes of the store in `store_dir` on the disk                          |
+
+64 MiB and 0 are the values of NATS: 0 is 75 percent of the free disk of
+`store_dir` at the start. The lab measures each value. JetStream refuses a
+stream or a bucket whose `max_bytes` the store has no room for. Thus
+`max_file_store` is more than the sum of the `max_bytes` of the buckets of
+osapi. A NATS that an admin runs has the caps of its own config.
+
 ## Nothing on the bus is trusted because it arrived
 
 A job and a response both go as a `SignedEnvelope`, in `internal/job/types.go`.
