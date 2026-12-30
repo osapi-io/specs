@@ -44,40 +44,38 @@ sentence that names its backend, a typed config, a check of the config, and
 built-in `nats` type is written on the same API. Thus a new backend is a vault
 type of an extension, and osapi does not change.
 
-- **Config.** Each vault of `controller.secrets.vaults` names a type and has the
-  config block of the type. `open` gets that block as the struct of the type,
-  the name of the vault, and nothing more. The `Env` has the store of osapi, the
-  NATS connection, the bucket of `nats.secrets` and the signer, only for a
-  built-in type. A type of an extension gets no store: it keeps each secret in
-  its own backend. This is the limit of `Env.Secret` of a sink.
-- **Open.** `open` makes the vault from its block, and does not wait for the
-  backend. Thus a backend that is down at the start does not stop the
-  controller. The health condition shows it.
-- **Health.** At each heartbeat, the controller reads the metadata of
-  `osapi-probe` in each vault, all at the same time, for at most
-  `controller.secrets.timeout`. A vault answers when the read gives a value or
-  `ErrNotFound`. The condition `VaultUnreachable` of the controller is true
-  while a vault does not answer, and its reason names each such vault. The
-  Health page and `osapi client health status` show the reason with the
-  condition.
-- **Audit.** The API middleware writes the entry of each read and each write of
-  a secret, and of each request that uses a reference. It makes the summary of
-  the request before the route reads the vault, and it does not read the type.
-  Thus a vault of an extension has the same entries, with no value in them.
-- **Spans.** osapi wraps each vault that it opens. The wrapper makes the span of
-  each operation, `vault.get`, `vault.meta`, `vault.put`, `vault.delete` and
+- Each vault of `controller.secrets.vaults` names a type and has the config
+  block of the type. `open` gets that block as the struct of the type, the name
+  of the vault, and nothing more. The `Env` has the store of osapi, the NATS
+  connection, the bucket of `nats.secrets` and the signer, only for a built-in
+  type. A type of an extension gets no store: it keeps each secret in its own
+  backend. This is the limit of `Env.Secret` of a sink.
+- `open` makes the vault from its block, and does not wait for the backend. Thus
+  a backend that is down at the start does not stop the controller. The health
+  condition shows it.
+- At each heartbeat, the controller reads the metadata of `osapi-probe` in each
+  vault, all at the same time, for at most `controller.secrets.timeout`. A vault
+  answers when the read gives a value or `ErrNotFound`. The condition
+  `VaultUnreachable` of the controller is true while a vault does not answer,
+  and its reason names each such vault. The Health page and
+  `osapi client health status` show the reason with the condition.
+- The API middleware writes the entry of each read and each write of a secret,
+  and of each request that uses a reference. It makes the summary of the request
+  before the route reads the vault, and it does not read the type. Thus a vault
+  of an extension has the same entries, with no value in them.
+- osapi wraps each vault that it opens. The wrapper makes the span of each
+  operation, `vault.get`, `vault.meta`, `vault.put`, `vault.delete` and
   `vault.list`, with the name of the vault, its type and the key. A value is
   never an attribute. An error of a type can have the value of the call. The
   wrapper then gives a different error, which names only the vault, the key and
   the type.
-- **Approval.** A vault of the type stores and reads the secrets of the fleet in
-  a backend outside osapi. Thus `osapi extension get` of the type gives the
-  power `stores_secrets`, with the name of the type and its sentence. The
-  approval of its module shows it.
-- **DSL.** `osapi dsl vault list`, `get`, `spec get` and `validate` teach a type
-  from the binary, as `osapi dsl sink` does.
-  `osapi extension create --kind vault` writes a module with a type and its
-  test.
+- A vault of the type stores and reads the secrets of the fleet in a backend
+  outside osapi. Thus `osapi extension get` of the type gives the power
+  `stores_secrets`, with the name of the type and its sentence. The approval of
+  its module shows it.
+- `osapi dsl vault list`, `get`, `spec get` and `validate` teach a type from the
+  binary, as `osapi dsl sink` does. `osapi extension create --kind vault` writes
+  a module with a type and its test.
 
 ## Rejected alternatives
 
