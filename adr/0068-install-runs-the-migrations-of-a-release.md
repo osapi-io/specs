@@ -61,6 +61,9 @@ that reads the state.
   old file. `atomicfile.Write` does the first three steps.
 - When the old file and the new file have the same content, the migration
   removes the old file. Thus the next run completes a move that stopped.
+- When the two files have different content, the migration stops the install
+  with an error and changes neither file. Thus the install never removes the
+  only copy of a key.
 - Each migration has the span `install.migrate`, with its name. It writes one
   audit entry `install.migrate`, of the actor `local`, with its name as the
   target.
