@@ -96,7 +96,9 @@ section tells how the framework runs in the controller.
   minutes. A requeue after a time requeues it at that time. A resync puts each
   key in the queue again at an interval. A definition declares it with `Resync`,
   or gets the key `reconcilers.resync` of its process, 10 minutes by default.
-  Thus a missed event does not stay missed.
+  Thus a missed event does not stay missed. `Resync` is zero, for no resync, or
+  one minute or more. The key is one minute or more, and the config check
+  refuses a shorter value with the rule `min_duration=1m`.
 
 - **The lease.** A reconciler in `leader` mode runs only in the controller that
   holds its lease. The lease is a key with the ID of the holder and a count. The
