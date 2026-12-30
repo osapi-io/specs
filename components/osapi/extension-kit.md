@@ -1,15 +1,16 @@
 # The extension kit
 
 `pkg/sdk/extension` is the part of the SDK that the parts of osapi are written
-on. A built-in behavior, endpoint group or reconciler uses it, and the same part
-of an extension uses it in the same way. Thus one path serves each built-in and
-each extension (osapi-io/osapi#1319).
+on. A built-in behavior, endpoint group, reconciler or sink type uses it, and
+the same part of an extension uses it in the same way. Thus one path serves each
+built-in and each extension (osapi-io/osapi#1319).
 
 ```
 pkg/sdk/extension/
   behavior/       the DSL of a behavior, and the Host of its provider
   endpoint/       the DSL of an endpoint group
   reconciler/     the DSL of a reconciler
+  sink/           the DSL of a sink type of the audit log
   extensiontest/  the test kit: Check and Problems
   behaviors/      the behaviors that others require: managedfile, object and
                   netconfig
@@ -186,6 +187,13 @@ and `Answer`.
 `reconciler` has each name that a built-in reconciler uses. `Watch` and
 `WatchKeys` watch a bucket of osapi. `Fix` runs a method of a behavior as the
 API runs it, with the permissions that `Allows` gives. `Ended` ends a key.
+
+`sink` has each name that a built-in sink type uses. These are `Define` and
+`Register`, and the `Entry` of a batch. They are also the `Env` that opens a
+sink, and its `Sender`
+([A sink type is an extension part](audit.md#a-sink-type-is-an-extension-part)).
+`Define` forwards to `internal/audit/sink`, which keeps the registry of the
+types.
 
 The binary prints each name of its build, with its declaration and its doc:
 
@@ -488,7 +496,9 @@ spec of a built-in do not change when it moves: `behavior-gen-check`,
 
 Each built-in behavior, endpoint group and reconciler is written on the kit, and
 each scaffold of `osapi dsl behavior|endpoint|reconciler create` writes on it.
-The code of osapi finds each part of the kit by its name
+The built-in sink types, `webhook`, `syslog` and `otlp` in `internal/sinks/`,
+are written on `sink` of the kit. `osapi extension create --kind sink` writes on
+it too. The code of osapi finds each part of the kit by its name
 ([Registration](#registration)).
 
 The catalog group reads the internal registry of each group, and the install
