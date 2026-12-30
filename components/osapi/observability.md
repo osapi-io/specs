@@ -672,7 +672,7 @@ inputs are in the query:
 | ----------- | --------------------------------------- | ---------- |
 | `component` | `omitempty,enum`, `types.ComponentType` | each type  |
 | `host`      | `omitempty,min=1,max=255`               | each host  |
-| `limit`     | `omitempty,min=1,max=500`               | 100        |
+| `limit`     | `min=1,max=500`                         | 100        |
 | `after`     | `omitempty,max=19`, digits              | the newest |
 
 Each item has `time`, `component`, `host`, `event` and `message`. The events of

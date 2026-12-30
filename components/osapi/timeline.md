@@ -188,7 +188,7 @@ from it.
 | `certificate` | `omitempty,min=1,max=255`                                    | no thing         |
 | `component`   | `omitempty,enum`, of `types.ComponentType`                   | no thing         |
 | `secret`      | `omitempty,max=193`, with `pattern:"^([^/]+/[^/]+)?$"`       | no thing         |
-| `limit`       | `omitempty,min=1,max=500`                                    | 100              |
+| `limit`       | `min=1,max=500`                                              | 100              |
 | `after`       | `omitempty,max=41`, with `pattern:"^([0-9]+([.][0-9]+)?)?$"` | the newest event |
 
 Each input is in the query. `kind` is a `types.EventKind`, and `enum` is the

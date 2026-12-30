@@ -24,7 +24,7 @@ TriggerLimitBurst=200
 
 # /etc/systemd/system/osapi-privileged@.service
 [Service]
-ExecStart=/usr/local/bin/osapi agent privileged serve
+ExecStart=/usr/local/bin/osapi agent privileged serve --runtime 5m
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -48,6 +48,9 @@ The broker trusts nothing that the `osapi` user can change:
   the UID of the `osapi` user. The mode of the socket lets only the group
   `osapi` connect, and the check of the UID refuses each other member.
 - It reads no config file and no `OSAPI_*` variable. It is in `skipConfigCmds`.
+  The one setting that it gets is `--runtime`, which its unit gives it. The
+  install writes `agent.broker.runtime` of the config of the agent into the
+  unit. The broker refuses a value that is not a duration above zero.
 - It reads one request in at most 5 seconds: one line of at most 80 KiB, with
   the newline. That is the 64 KiB of the input of a step, and 16 KiB for the
   rest of the request. It decodes the line as one JSON value with
@@ -265,7 +268,7 @@ The unit gets these properties:
 
 | Property                                                  | Value                                                                                                                                                                                 |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RuntimeMaxSec=`                                          | the runtime of the call or the step: `.MaxRuntime(d)`, or 5 minutes                                                                                                                   |
+| `RuntimeMaxSec=`                                          | the runtime of the call or the step: `.MaxRuntime(d)`, or `--runtime`                                                                                                                 |
 | `ProtectSystem=`                                          | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
 | `ReadWritePaths=-<dir>`                                   | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
 | `CapabilityBoundingSet=`                                  | only the capabilities in the `Needs` of the call or the step, else empty. Never `CAP_SYS_TIME` or `CAP_WAKE_ALARM`, unless the behavior, the call or the step relaxes `ProtectClock`  |

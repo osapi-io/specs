@@ -73,8 +73,11 @@ second way is built for the agent.
   `config` at the top of the spec is for the whole cluster. A host can have its
   own `config`, and a key of the host replaces the same key of the cluster for
   that host. Hosts with different hardware need different values
-  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). Not built: the
-  spec takes each value as text, with no list, no map and no `config` of a host.
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). `KeysOf` of
+  `internal/clusterspec` gives the keys of a host: the keys of the spec, with
+  the keys of the host over them. `config.Key.Decode` checks a value against the
+  Go type of its key, with no conversion of one type into another. Thus the text
+  `"8"` is not an int, and a whole number of JSON, such as `8.0`, is.
 
   The request of `install update` has `managed`, and the keys of each component
   for the host: `nats_keys`, `controller_keys` and `agent_keys`. With `managed`,
@@ -82,15 +85,19 @@ second way is built for the agent.
   is a new config of the install. The second part is the keys that the file
   keeps: `agent.join`, and each key that
   [the spec refuses](reconcilers.md#the-route). Examples are the NATS settings
-  and a certificate of the operator. The third part is the keys of the spec,
-  each as the type of its key. A host with no file keeps the NATS settings of
-  the new config. On a host with `nats` and `controller`, the URL of NATS
-  follows `url` of the spec. It has the host of that URL and the port of the
-  file, also in each join string. The agent checks the file as the start of the
-  component does, with each default, but with no environment variable. A file
-  that fails the check stays as it was. The job then fails with `ErrConfig` and
-  each problem. Without `managed`, as for `osapi install`, the install writes a
-  config only when the host has none.
+  and a certificate of the operator. The file keeps only the keys of the release
+  that runs the install. An upgrade writes the file with the release before the
+  new one. Thus the first start of the new release can find a key that it
+  dropped. The start warns of the key and continues, and the next reconcile
+  removes the key. The third part is the keys of the host, each as the type of
+  its key. A host with no file keeps the NATS settings of the new config. On a
+  host with `nats` and `controller`, the URL of NATS follows `url` of the spec.
+  It has the host of that URL and the port of the file, also in each join
+  string. The agent checks the file as the start of the component does, with
+  each default, but with no environment variable. A file that fails the check
+  stays as it was. The job then fails with `ErrConfig` and each problem. Without
+  `managed`, as for `osapi install`, the install writes a config only when the
+  host has none.
 
   With
   [NATS and the controller on two hosts](reconcilers.md#nats-and-the-controller-on-two-hosts),
@@ -100,13 +107,14 @@ second way is built for the agent.
   `ErrConfig`. The next `osapi cluster apply` writes the file.
 
   With `managed`, an edit of the file goes away at the next reconcile. Thus an
-  edit goes in the spec. The keys obey the rules of a key of the spec, because
-  `clusterspec.KeyProblems` is the one check of the route and of the install. A
-  key that breaks a rule is `ErrConfig` before the agent builds the file. Thus a
-  key never replaces a kept setting. Through the broker, `ErrConfig` is a 400 of
+  edit goes in the spec. The install checks each key with
+  `clusterspec.KeyProblems`, and the file with `config.CheckData`, as the route
+  and `osapi cluster validate` do. A key that breaks a rule is `ErrConfig`
+  before the agent builds the file. Thus a key never replaces a kept setting.
+  Through the broker, `ErrConfig` is a 400 of
   `PUT /api/node/{hostname}/install`, and an ended key of the reconciler. The
-  privileged step of `install` takes `managed` and the keys as `key=value`, as
-  it takes the labels.
+  privileged step of `install` takes `managed`, each label as `key=value`, and
+  each key as `key=<the value as JSON>`.
 
 - **A key that applies at once.** The controller keeps such a key in the
   `reconcile` bucket, at `agent-config.<machine-id>`, and signs it
@@ -186,7 +194,7 @@ its definition, with `command.Config`:
 | `controller start` | `controller` | `internal/cli/commands/controllercmd/defaults.go` |
 | `agent start`      | `agent`      | `internal/cli/commands/agentcmd/defaults.go`      |
 | `nats start`       | `nats`       | `internal/cli/commands/natsserver/defaults.go`    |
-| `start`            | `telemetry`  | `internal/cli/commands/startcmd/start.go`         |
+| `pki key`          | `crypto`     | `internal/cli/commands/pkikey/defaults.go`        |
 
 A behavior declares the defaults of its settings with `behavior.Config`. The
 value is a struct of the section's type, so a key that does not exist does not
@@ -206,14 +214,42 @@ operator picks the value, such as a URL, a token, a certificate or the labels of
 a host. A test fails on a key that has neither. Thus an empty config file runs a
 controller, an agent and a NATS server on one host.
 
-When the config gives no value, osapi uses the default of the key, from its
-flag. Examples are a timeout, an interval, a count and a limit. The code has no
-other default and no fallback, and it does not put a value in place of a zero or
-an empty value. A check in CI fails a change that adds one. A default that the
-help does not show is a default that nobody can find or change
-([ADR 0048](../../adr/0048-defaults-in-flags.md)). Not built: the code still has
-defaults of its own, such as `exec.DefaultCommandTimeout` and
-`reconciler.DefaultResync`, and CI has no such check.
+No group owns `telemetry`: each of its keys is a choice of the operator.
+
+When the config gives no value, osapi uses the default of the key, from the
+owner of its section. Examples are a timeout, an interval, a count and a limit,
+such as `agent.exec.timeout`, `controller.client.timeout` and `crypto.suite`.
+The code has no other default and no fallback, and it does not put a value in
+place of a zero or an empty value. A duration that the code waits on has the
+rule `positive_duration`, or a bound above zero, such as `min_duration=1m` of
+`<process>.reconcilers.resync`. Thus zero is not a value of it. A default that
+the help does not show is a default that nobody can find or change
+([ADR 0048](../../adr/0048-defaults-in-flags.md)). The default of a field of a
+request is its `default` tag ([The definition](endpoints.md#the-definition)).
+
+A default of a DSL is a key too. The value of a definition replaces the key for
+that definition:
+
+| Key                             | Default | The value of a definition |
+| ------------------------------- | ------- | ------------------------- |
+| `<process>.reconcilers.resync`  | `10m`   | `Resync(d)`               |
+| `<process>.reconcilers.workers` | `1`     | `Workers(n)`              |
+| `agent.broker.runtime`          | `5m`    | `.MaxRuntime(d)`          |
+
+`<process>` is `controller`, `agent` or `nats.server`: the process that runs the
+reconciler. The root broker reads no config, so the install gives it
+`agent.broker.runtime` in its unit ([The root broker](root-broker.md)).
+
+`just hidden-default-check` (`internal/hiddendefault`) fails a default in the
+code:
+
+- a constant or a variable named `default` or `fallback`, with a value
+- an `if` that puts a constant in place of a zero number
+- a `cmp.Or` that ends in a number, a duration or a default
+
+A value that is not a setting takes `//hiddendefault:allow <reason>`. Examples
+are the default of the flag `--osapi-file`, the name of the cluster file beside
+the config file, and a fact of the host.
 
 `osapi config default get` prints the whole config at its defaults, as YAML,
 each key with its doc. A key that is a choice is commented out, with why. The
@@ -266,11 +302,11 @@ tag `mask:"password"` prints as `********`.
 
 `validate` runs the checks of `start`, which are the table `Checks` in
 `internal/config/checks.go`: `file`, `parse`, `value`, `setting`, `bucket`,
-`vault` and `reference`. `validate` lists each problem, not only the first, with
-its rule, its key and the fix of the rule, in text and in `--json`. It prints
-its report, then exits 1 when the config is not valid. The method returns its
-output with `command.Fail()`. Thus a script or CI fails on it. That is the shape
-of `behavior validate`.
+`urls`, `vault`, `reference` and `key`. `validate` lists each problem, not only
+the first, with its rule, its key and the fix of the rule, in text and in
+`--json`. It prints its report, then exits 1 when the config is not valid. The
+method returns its output with `command.Fail()`. Thus a script or CI fails on
+it. That is the shape of `behavior validate`.
 
 `validate --help` lists each rule with its fix. A value that breaks its
 `validate` tag is named by its config key, such as
@@ -319,16 +355,25 @@ its bucket. An empty bucket turns its role off, and the check skips it. The
 Object Store buckets are compared only with each other, because NATS keeps them
 in different streams from the KV buckets.
 
-`osapi config validate` also refuses a key of the file that osapi does not have,
-such as a misspelled key, with the rule `key` (osapi-io/osapi#2243). It reads
-the keys of the file alone, with no default and no environment. A key under a
-key of the type map, such as a label, and an empty section are keys of osapi.
-Only `validate` refuses such a key. `agent start`, `controller start` and
-`nats server start` log a warning for each one, with its name and the fix, and
-continue. `validate` and a start use the same function of `internal/config`. A
-start does not stop. After an upgrade to a release that drops a key, each agent
-that has the key in its file would stay down. Then osapi could not reach the
-agent to correct the file.
+`config.Validate` is the one check of a config. A start,
+`osapi config validate`, the install of a config from the Cluster spec and
+[the check of the Cluster spec](reconcilers.md#the-route) run it. It finds each
+problem of the rules `value`, `setting`, `bucket`, `urls`, `vault` and
+`reference`. `config.Read` and `config.Decode` keep the settings of each
+behavior and endpoint group of the config. Thus the rule `setting` checks the
+settings of the file, not those of the process.
+
+`osapi config validate` refuses a key of the file that osapi does not have, such
+as a misspelled key. The problem has the rule `key` and the name of the key.
+`osapi cluster validate` and the install refuse such a key in a config from the
+Cluster spec too (`config.UnknownData`). A misspelled key does nothing, so a
+check does not let it pass. A start of each component warns of the key, with its
+name and the fix, and continues. The install of an upgrade writes the config
+with the release before the new one. A start that refused the key would stop an
+agent that no reconcile can reach
+([ADR 0056](../../adr/0056-check-refuses-unknown-key.md)). The check reads the
+keys of the file alone, with no default and no environment. A key under a key of
+the type map, such as a label, and an empty section are keys of osapi.
 
 [Behaviors](behaviors.md#types-become-json-schema) describes the same validator
 for request input. Thus a custom rule that you register for one is also

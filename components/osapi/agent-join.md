@@ -553,6 +553,11 @@ certificate works. A certificate that renews, such as a Let's Encrypt
 certificate every 90 days, makes the join strings made before it not match. A
 join token is short-lived, so this is a small cost.
 
+The join waits at most `agent.pki.join_timeout` for the controller, 1 minute by
+default. A join is one short request. When the join fails or the time ends, the
+agent asks to be admitted over NATS. Thus a controller that completes the TLS
+handshake and does not answer does not stop the start of the agent.
+
 An `osapi://` join admits the agent, and gives it no NATS settings. `joinNATS`
 leaves the config of such an agent as it is. Thus the agent has its NATS server,
 its TLS and its auth in its own config.
