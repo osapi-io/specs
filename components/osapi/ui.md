@@ -1033,9 +1033,13 @@ the system of an agent, in
 `/agents` lists the agents, as `osapi client agent list` prints them, in a
 [ListPage](#listpage-and-detailpage). The list is a table, which scales to many
 hosts, or a card for each agent. The browser keeps the choice. A chip for each
-state, with its count, sets `?status=`, and a label sets `?label=`. The registry
-of agents gives the agents in no fixed order. Thus `use-agents.ts` sorts them by
-hostname. Without the sort, two cards changed places on each poll
+state, with its count, sets `?status=`, and a label sets `?label=`. The Limits
+chip, with its count, sets `?limits=1`: it lists each host with `LimitsDiffer`
+or `LimitsNear` in the conditions of `GET /api/agent`. Thus the fleet view of
+the limits reads the conditions that the components set. The page works out no
+limit itself ([The limits of a host](install.md#the-limits-of-a-host)). The
+registry of agents gives the agents in no fixed order. Thus `use-agents.ts`
+sorts them by hostname. Without the sort, two cards changed places on each poll
 (osapi-io/osapi#823). The Dashboard shows the same cards.
 
 The table has a Version column: the short version, then `build` of the API, such
@@ -1080,12 +1084,12 @@ A card or a row opens `/agents/<hostname>`, the page of the agent, a
 `GET /api/agent/{hostname}` (`osapi client agent get`) each 10 seconds, under
 `canCall("GetAgentDetails")`. Its tabs:
 
-| Tab        | Shows                                                                                      |
-| ---------- | ------------------------------------------------------------------------------------------ |
-| Overview   | the fields of `agent get`, in its order, then the TLS listeners, the network and the facts |
-| Timeline   | the [timeline](#the-timeline) of the agent, and the actions of people                      |
-| Conditions | a table of the conditions: the type, the reason, and the last change as an age             |
-| Raw        | the JSON of the answer                                                                     |
+| Tab        | Shows                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| Overview   | the fields of `agent get`, in its order, then the limits, the TLS listeners, the network and the facts |
+| Timeline   | the [timeline](#the-timeline) of the agent, and the actions of people                                  |
+| Conditions | a table of the conditions: the type, the reason, and the last change as an age                         |
+| Raw        | the JSON of the answer                                                                                 |
 
 The Overview has the fields that only the CLI showed before. They are the OS
 family, the time that the agent was last seen, the controller key, the next
@@ -1097,7 +1101,13 @@ of the gohai collectors and the osapi parts of the binary, `ExtensionTable` in
 `components/domain/extension-table.tsx`. A row has the name, the kind, the
 module, the module version and the sum status. It also has `differs` of the API
 in amber, and the entry on the deny list. Its heading has `extension_count`.
-Then TLS listeners has the `crypto.listeners` of the agent.
+
+Limits has `limits` of the agent. It has the cgroup version and the version of
+systemd, then a table of the directives of each component. A row has the value
+set, the value that systemd read, `differs`, and `no_effect` in amber. Under it
+are the use of `osapi.slice` and the pressure of the host. A host where
+`applies` is false shows the `reason` of the API in place of the table, such as
+on macOS. Then TLS listeners has the `crypto.listeners` of the agent.
 
 Facts is one table of the fact of each gohai extension, from `facts` of the
 agent. When `collectors` of the catalog has the fields of the extension, each

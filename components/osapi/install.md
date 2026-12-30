@@ -430,10 +430,105 @@ The heartbeat of each component reads it at each write:
 - Each limit that is a number is a point of the gauge `osapi_resource_limit`,
   with the labels `unit` and `directive`, on the metrics of the component.
 
-Not built: the API, the agent page and the CLI do not show the limits of a
-component. They also do not show the use of each slice, or the directives that
-have no effect on a host. These come from the facts of gohai, and the API
-computes them ([ADR 0030](../../adr/0030-api-computes-values.md)).
+#### The limits of a host
+
+`GET /api/agent/{hostname}` has `limits`: each directive of each component on
+the host, the use of `osapi.slice`, and the pressure of the host.
+`osapi client agent get` prints it, and the page of the agent has it in its
+Limits section. The API computes each value, so the CLI and the UI show the same
+data ([ADR 0030](../../adr/0030-api-computes-values.md)):
+
+```json
+"limits": {
+  "applies": true,
+  "cgroup_version": "v2",
+  "systemd_version": 255,
+  "directives": [
+    {
+      "component": "nats",
+      "unit": "osapi-nats.service",
+      "directive": "MemoryHigh",
+      "set": "1G",
+      "read": "1073741824"
+    },
+    {
+      "component": "agent",
+      "unit": "osapi-agent.service",
+      "directive": "IOWeight",
+      "set": "200",
+      "read": "200",
+      "no_effect": "vda has the scheduler mq-deadline: IOWeight needs BFQ or io.cost"
+    }
+  ],
+  "slice": {
+    "name": "osapi.slice",
+    "memory_current": 734003200,
+    "memory_peak": 1073741824,
+    "cpu_seconds": 5120.5,
+    "io_read_bytes": 10485760,
+    "io_write_bytes": 524288000
+  },
+  "pressure": [
+    { "resource": "memory", "some_avg10": 0.5, "some_avg60": 0.2, "full_avg60": 0.1 }
+  ]
+}
+```
+
+- `directives` come from the registration of each component on the host. The
+  agent gives its unit, and `osapi-work.slice` as the component `broker`. Each
+  controller and NATS server with the machine ID of the host gives its unit. The
+  read of their registrations is the span `component.list`.
+
+- `differs` is the readback of the install. `no_effect` is why a directive has
+  no effect on the host: systemd takes it, and the kernel does nothing with it.
+  The API gets it from the cgroup facts of the host:
+
+  | Directives                                              | No effect when                                                  |
+  | ------------------------------------------------------- | --------------------------------------------------------------- |
+  | `MemoryMin`, `MemoryLow`, `MemoryHigh`, `MemorySwapMax` | the host has cgroup v1 or hybrid: they need cgroup v2           |
+  | `IOWeight`, `StartupIOWeight`                           | a disk has a scheduler that is not `bfq`: the reason names each |
+
+  On cgroup v1, systemd applies `MemoryMax`, `CPUWeight` and `IOWeight` as
+  `MemoryLimit`, `CPUShares` and `BlockIOWeight`. Thus they have an effect
+  there. A directive that differs has no `no_effect`, because `differs` tells
+  why already. A loop device, a RAM disk and a device mapper have no scheduler
+  of their own. Thus the rule of the IO examines only the other disks. gohai
+  does not read `io.cost`. Thus a disk with `io.cost` and with no BFQ shows
+  `IOWeight` with no effect.
+
+- `slice` is the use of `osapi.slice`, from the `cgroup` facts of gohai. It has
+  the memory now and at its peak, and the CPU time. It also has the bytes that
+  it read and wrote on all disks. gohai reads only the slices under the root of
+  the cgroups. Thus the use counts each component and `osapi-work.slice`
+  together. gohai reads no count of tasks, so the API shows none.
+
+- `pressure` is the pressure stall information (PSI) of the host, for the CPU,
+  the memory and the IO. It is the percent of the time that a task stalled in
+  the last 10 and 60 seconds. A kernel with no PSI has none.
+
+- A host with no cgroups, such as macOS, has `"applies": false` and `reason`,
+  such as `the host has no cgroups: its service manager is launchd`. The CLI and
+  the page of the agent show the reason, not an empty table.
+
+The agent collects the `cgroup` and `block_device` collectors of gohai with its
+other facts, each `agent.facts.interval`, 60s by default. Thus the use and the
+pressure can be up to that old. Its registration has these facts, and its facts
+have the keys `cgroup.version` and `systemd.version`
+([The keys of the facts](providers.md#the-keys-of-the-facts)). A read of the
+limits changes nothing, so it writes no audit entry.
+
+A component near a cap is the condition `LimitsNear`
+([Conditions are a yes or no, not a number](observability.md#conditions-are-a-yes-or-no-not-a-number)).
+The agent records the use of each slice and the pressure as metrics of the host
+([Metrics run on their own port](observability.md#metrics-run-on-their-own-port)).
+The Agents page of the UI lists the hosts with a condition of the limits
+([Agents and the page of an agent](ui.md#agents-and-the-page-of-an-agent)).
+
+A gohai collector extension adds a fact of its own, such as the `io.cost` of
+each disk. The page of the agent shows it under Facts, next to the limits. Each
+field of it is a fact key
+([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
+The rules of `no_effect` are in osapi, so they read no fact of an extension.
 
 #### Other init systems
 

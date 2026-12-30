@@ -179,13 +179,16 @@ nil.
 ## Facts
 
 **gohai collects the facts, not the providers.** `writeFacts` in
-`internal/agent/facts.go` makes one gohai call with the kernel, hostname, cpu,
-init, package_mgr, network and virtualization collectors. The call also has each
-gohai extension of the binary. It changes the result into `types.Facts` and
-writes it to the facts bucket. A new fact is a new gohai collector, or a new
-field of one. It is never a method of a provider (osapi-io/osapi#962). When
-gohai does not have a read, the change goes into gohai first, as the process
-shares did (osapi-io/osapi#960).
+`internal/agent/facts.go` makes one gohai call. It names the kernel, hostname,
+cpu, init, package_mgr, network, virtualization, cgroup and block_device
+collectors. The call also has each gohai extension of the binary. It changes the
+result into `types.Facts` and writes it to the facts bucket. The limits of the
+host also need the cgroups and the IO scheduler of each disk. Thus they go into
+the registration of the agent too
+([The limits of a host](install.md#the-limits-of-a-host)). A new fact is a new
+gohai collector, or a new field of one. It is never a method of a provider
+(osapi-io/osapi#962). When gohai does not have a read, the change goes into
+gohai first, as the process shares did (osapi-io/osapi#960).
 
 **A behavior's provider reads the facts from its host, as `h.Facts`.** It
 returns the typed `*types.Facts` of `pkg/sdk/types`, never a map decoded from
@@ -253,6 +256,14 @@ qualifier of the noun after a dot. Thus `arch` names `architecture`,
 `cpu_count`. `facts.BuiltInKeys` gives each key with the JSON name of its field,
 its Go type and its description. A test fails when a field of `types.Facts` has
 no key, so a new fact gets a key in the same change.
+
+The cgroup facts have two keys, each of one value: `cgroup.version`, `v1`, `v2`
+or `hybrid`, and `systemd.version`, such as `255`. A host with no cgroups, such
+as macOS, has neither. The controllers, the IO scheduler of each disk, the use
+of each slice and the pressure are not keys. They are in the registration of the
+agent for the limits of the host
+([The limits of a host](install.md#the-limits-of-a-host)). The use and the
+pressure change at each read, as the load of the host does.
 
 An extension has `<vendor>.<name>` for the whole fact. Each field has
 `<vendor>.<name>.<field>`, with the JSON name of the field, such as

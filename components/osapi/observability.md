@@ -372,6 +372,22 @@ nats-client, for each call to NATS: by operation and by bucket or stream, with
 gets the meter provider of its component, so each metrics server shows the calls
 of its own component.
 
+The agent records the use of each systemd slice under the root of the cgroups,
+such as `system.slice` and `osapi.slice`. It also records the pressure of the
+host. Each is a gauge from the last facts of the agent. Thus a dashboard shows
+the use next to the limits
+([The limits of a host](install.md#the-limits-of-a-host)):
+
+| Metric                      | Labels                                                                  | Is                                         |
+| --------------------------- | ----------------------------------------------------------------------- | ------------------------------------------ |
+| `osapi_slice_memory_bytes`  | `slice`, `kind`: `current` or `peak`                                    | the memory of the slice                    |
+| `osapi_slice_cpu_seconds`   | `slice`                                                                 | the CPU time of the slice since it started |
+| `osapi_slice_io_bytes`      | `slice`, `direction`: `read` or `write`                                 | the bytes of the slice on all disks        |
+| `osapi_host_pressure_ratio` | `resource`: `cpu`, `memory` or `io`; `kind`: `some` or `full`; `window` | the PSI of the host, from 0 to 1           |
+
+`window` is `avg10`, `avg60` or `avg300`. gohai reads no count of the tasks of a
+slice, so no metric has it. A host with no cgroups has none of these points.
+
 The controller records `osapi_cluster_rollout_hosts`, a gauge of the hosts of
 the rollout of the Cluster spec. Its label `state` is `waiting`, `running`,
 `done`, `failed` or `held` ([The rollout](reconcilers.md#the-rollout)).
@@ -738,9 +754,24 @@ degraded, so that an operator does not have to read a graph.
 | `ConditionMemoryPressure` | memory used % over the threshold          | `memory_pressure_threshold: 90` |
 | `ConditionDiskPressure`   | **any** mount over the threshold          | `disk_pressure_threshold: 90`   |
 
-The three are under `agent.conditions` in `osapi.yaml`. The controller sets
-`AuditSinkBehind` on its own registration. It is true while a sink of the audit
-log has `controller.audit.behind` entries or more to send
+The three are under `agent.conditions` in `osapi.yaml`.
+
+Each component sets `LimitsNear` while it is near a cap of its unit
+([The limits of a host](install.md#the-limits-of-a-host)). The reason names each
+cap and each pressure, with its numbers:
+
+| True when                                                                                                       | Key, and its default                      |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| the RSS of the process is at the percent or more of `MemoryHigh` or `MemoryMax` of its unit, as systemd reads   | `<component>.resources.near_percent: 90`  |
+| for the agent, the PSI `some` of the last 60 seconds of the CPU, the memory or the IO is at the percent or more | `agent.conditions.pressure_threshold: 20` |
+
+A value of 0 turns the check off. The check uses the RSS, not `memory.current`
+of the unit. `memory.current` counts the page cache, which the kernel takes back
+first. Thus NATS with its file store is near `MemoryHigh` at most times. The PSI
+is of the host, because gohai reads no PSI of a unit. `LimitsDiffer` is the
+other condition of the limits. Health and the page of the agent show the two.
+The controller sets `AuditSinkBehind` on its own registration. It is true while
+a sink of the audit log has `controller.audit.behind` entries or more to send
 ([A sink that falls behind](audit.md#a-sink-that-falls-behind)). It also sets
 `AuditBehind` while an entry of a write waits for the audit log
 ([The write outlives the request](audit.md#the-write-outlives-the-request)).
