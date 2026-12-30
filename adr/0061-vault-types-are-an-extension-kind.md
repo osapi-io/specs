@@ -49,7 +49,9 @@ type of an extension, and osapi does not change.
   of the vault, and nothing more. The `Env` has the store of osapi, the NATS
   connection, the bucket of `nats.secrets` and the signer, only for a built-in
   type. A type of an extension gets no store: it keeps each secret in its own
-  backend. This is the limit of `Env.Secret` of a sink.
+  backend. This is the limit of `Env.Secret` of a sink. A built-in type is a
+  type with no dot in its name, and the registry refuses such a name from a
+  package outside osapi.
 - `open` makes the vault from its block, and does not wait for the backend. Thus
   a backend that is down at the start does not stop the controller. The health
   condition shows it.

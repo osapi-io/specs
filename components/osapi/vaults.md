@@ -71,7 +71,9 @@ The name of a built-in type has no dot. The name of the type of an extension is
 `<vendor>.<name>` ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
 `Register` forwards to the registry of `internal/secret/vault`, with the package
 that registered the type. A second type with a name that is registered stops the
-start, with an error that names the two packages, as a second behavior does.
+start, with an error that names the two packages, as a second behavior does. A
+name with no dot from a package outside `github.com/osapi-io/osapi/` also stops
+the start, because only a built-in type gets `Store`.
 `osapi extension create --kind vault` writes a module with a type that keeps
 each secret as a file, and its test.
 
