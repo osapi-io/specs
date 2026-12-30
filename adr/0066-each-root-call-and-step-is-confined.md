@@ -52,6 +52,12 @@ each profile from what the call or the step declares.
   - the audit log
   - the config of the broker
   - the policy module of osapi
+- The `install` step gets a domain and a profile of its own. That domain is the
+  only domain of osapi that can write the files of the trust, because the
+  install puts them on the host. An upgrade of the agent through the controller
+  runs the step. The step loads the policy module with `semodule`, writes and
+  loads the AppArmor profile, and writes the config and the keys of each
+  component.
 - A program that has its own domain, such as `rpm` and `dnf`, `dpkg` and `apt`,
   or `docker`, runs through a transition to that domain.
 - `file` and `directory` write only the paths of a write allowlist. The
@@ -63,7 +69,10 @@ each profile from what the call or the step declares.
 
 A call that is equal to root can change the trust of osapi. Only the kernel can
 stop that, because the sandbox of the unit and the checks of the broker let the
-call do what root does.
+call do what root does. The kernel does not stop `install`, because the step
+loads the policy. Its limits are the enabled list of the broker and `AdminOnly`
+on `update` and `delete` of `install`. Its domain makes it the one writer of the
+files of the trust in the policy, and a review reads one rule for it.
 
 ## Rejected alternatives
 
@@ -71,6 +80,11 @@ call do what root does.
   that is equal to root, because a domain gives it no new limit. That is not
   correct. A broad domain still denies the files of the trust of osapi. Each
   denial also has the label of the call.
+- A broad domain for `install` that denies the files of the trust. The upgrade
+  of the agent writes these files, so the upgrade fails.
+- `install` with no domain, as the one exception. The check that fails a call
+  with no domain then needs a list of exceptions. `Confines()` is such a list,
+  and it made the exception of ADR 0042 wider.
 - The sandbox of the unit as the only limit of a call
   ([ADR 0013](0013-call-unit-allowlist.md)). ADR 0042 rejected it, because a
   domain is a second limit that the kernel enforces under the sandbox.
@@ -82,7 +96,9 @@ writes, the programs that it runs, its capabilities, and the services of D-Bus
 and the sockets that it uses. `Confines()` and the list of units with no domain
 go away. A check fails a behavior when the policy does not confine one of its
 calls or steps. A new program with its own domain needs a transition in the
-generator before a behavior can run it.
+generator before a behavior can run it. The `install` step declares the files of
+the trust that it writes, in place of `Writes("*")` in
+`internal/behaviors/install/steps.go`.
 
 The lab shows each behavior in enforcing mode, with SELinux on Fedora and
 openSUSE, and with AppArmor on Ubuntu and Debian. Until this is built, the code
@@ -94,6 +110,8 @@ keeps the exception, and the pages that tell the exception link this ADR.
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behavior/confine.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/securitypolicy/confine.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/securitypolicy/securitypolicy.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/steps.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/linux.go
 - [ADR 0008](0008-root-broker.md), [ADR 0013](0013-call-unit-allowlist.md),
   [ADR 0014](0014-own-security-policy.md),
   [ADR 0039](0039-privileged-means-root.md), [ADR 0042](0042-confined-calls.md),
