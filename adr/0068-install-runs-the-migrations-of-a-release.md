@@ -79,7 +79,7 @@ that reads the state.
   only copy of a key.
 - Each migration has the span `install.migrate`, with its name. It writes one
   audit entry `install.migrate`, of the actor `local`, with its name as the
-  target.
+  target. Through the controller, the entry has the actor of the job.
 - When NATS is not up, the install keeps the entry in a local audit file. It
   sends the entry when the audit log takes it, as `osapi cluster apply` does
   ([ADR 0059](0059-a-write-waits-for-its-audit-entry.md)).
