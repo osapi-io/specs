@@ -201,16 +201,20 @@ behavior. The span of the method has each field that the input gives, such as
 `osapi.behavior.input.limits.memory`. A limit is not a secret.
 
 An OOM kill of a workload is an `oom_killed` event in the timeline of its host
-([The timeline](timeline.md)). At each facts report, the agent reads the
-containers of docker and the units of systemd through gohai. A container with
+([The timeline](timeline.md)). At each facts report, the agent reads the units
+of systemd through gohai. The agent is in no group that reaches the socket of
+docker. Thus it reads the containers as root, through the read step `containers`
+of the docker behavior, as `docker list` does. A container with
 `oom_killed: true` is an event when the read before did not have it. So is a
 unit whose last run ended with `Result=oom-kill`, such as the unit of a service
 or a schedule. The message names the workload, such as `container web` or
 `unit osapi-app.service`. The first read after a start is where the comparison
-starts. A read that failed, or that gave a part of the workloads, is no
-comparison, so a kill is one event. A workload that starts again before the next
-facts report has no event, because docker and systemd clear the kill when it
-starts. The read of a schedule or a service does not show an OOM kill.
+starts. The agent compares each runtime on its own. A read that failed, or that
+gave a part of the workloads, is no comparison for its runtime, so a kill is one
+event. A failed read of docker does not stop the events of the units. A workload
+that starts again before the next facts report has no event, because docker and
+systemd clear the kill when it starts. The read of a schedule or a service does
+not show an OOM kill.
 
 An `update` of a schedule with no `limits` keeps the limits that the schedule
 has. Thus only a `delete` and a `create` remove all of its limits. The reads do

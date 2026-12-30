@@ -58,13 +58,15 @@ bytes with K, M, G or T. It has no percent of the memory, because docker takes
 no percent. The weights of docker are of cgroup v1, so a weight converts as
 systemd converts it on cgroup v1. The read of each workload shows its limits. A
 schedule reads them from its record, a service from its unit file, and a
-container from `docker inspect`, through gohai. An OOM kill of a container, a
-service or a schedule is an `oom_killed` event in the timeline of its host. The
-agent reads `State.OOMKilled` of a container and `Result=oom-kill` of a unit
-through gohai. A write of limits has the audit entry and the span of its
-behavior. Each field that it gives is an attribute of the span. A component
-keeps the map of [ADR 0050](0050-component-resource-limits.md), because a
-component is a unit of osapi on systemd, with directives that the lab measures.
+container from `docker inspect`, through gohai. An OOM kill of a container, or
+of a unit such as a service, is an `oom_killed` event in the timeline of its
+host. The agent reads `Result=oom-kill` of a unit through gohai. It reads
+`State.OOMKilled` of a container as root, through the read step `containers` of
+docker. It compares each runtime on its own. A write of limits has the audit
+entry and the span of its behavior. Each field that it gives is an attribute of
+the span. A component keeps the map of
+[ADR 0050](0050-component-resource-limits.md), because a component is a unit of
+osapi on systemd, with directives that the lab measures.
 
 ## Sources
 
