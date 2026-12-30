@@ -351,6 +351,8 @@ These units stay as they are. On SELinux, the unit of a call runs in `init_t`,
 and the unit of a step in `unconfined_service_t`. The transitions of `dnf`,
 `zypper` and `docker` in the module stay. On AppArmor, they have no profile. The
 sandbox of the unit and the checks of the broker limit them.
+[ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) gives each of
+these units a domain and a profile, and the code does not do that yet.
 
 ## What this page does not cover
 

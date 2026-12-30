@@ -370,6 +370,8 @@ File deploy is the `file` behavior (osapi-io/osapi#1109). Deploy is `update`
 undeploy are writes, not actions, so that their permission is `file:write`. A
 deploy writes each path as root. Thus `file:write` goes to `automation`, not to
 `operator` (osapi-io/osapi#999).
+[ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) holds `file`
+and `directory` to a write allowlist, and the code does not do that yet.
 
 On each Linux host, a deploy reads the object through the `object` behavior. A
 deploy can give the `content` of the file in the input in place of an object.
@@ -378,7 +380,9 @@ Then it reads no object, and its record has no object
 template with the facts of the agent, `.Vars` and `.Hostname`, and writes the
 file through `managedfile`. Thus `managedfile` runs on each Linux host, not only
 on the Debian family. Its record keeps the object and the content type, and the
-stale list of the controller reads the object from that record.
+stale list of the controller reads the object from that record. The `write` step
+of `managedfile` refuses a file of more than 48 KiB until
+[ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md) is built.
 
 The record has the machine ID of the host in its key. For each stale deploy,
 `file stale list` shows the hostname that the agent registry has for that

@@ -377,10 +377,16 @@ declares its own `write` and `remove` steps, with `Writes` of `*`, and they are
 
 - The content is a data field of the input, at most 48 KiB. The step writes it.
   It never copies a file that the agent names.
+  [ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md) sends a
+  larger file through a staged copy of a file that the agent writes, and the
+  code does not do that yet.
 - The record of the file stays in the file-state bucket, which the agent writes.
   Root writes only the file.
 - The `write` steps of file and service are `RootEquivalent()`. A file at each
   path, and a unit that a job names, are root.
+  [ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) holds the
+  `write` step of `file` to a write allowlist, and the code does not do that
+  yet.
 
 The write of a step goes through a guard: a filesystem that refuses each path
 outside the globs of `Writes`. The guard walks each path from `/`, one component
