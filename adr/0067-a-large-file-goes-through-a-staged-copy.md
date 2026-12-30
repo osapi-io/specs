@@ -10,9 +10,17 @@ On osapi `main` at `307cab84b2`, the limits of a file are different on each hop:
 - The input of `file` takes `content` of at most 1 MiB, in
   `internal/behaviors/file/types.go`. In place of the content, it takes an
   object of the object store.
-- The SDK reads a file to upload into memory. `Upload` and `Update` in
-  `pkg/sdk/client/file_upload.go` call `io.ReadAll(file)`, hash the bytes to
-  find an unchanged file, and make the form in memory. The CLI uses the SDK.
+- The CLI reads a file to upload into memory. `osapi client file upload` and
+  `file update` read it with `command.ReadFile` in
+  `internal/cli/command/command.go`. They make the form in memory, send it as
+  one body from `internal/controller/endpoint/command/command.go`, and do not
+  hash the file.
+- The SDK reads a file to upload into memory too. `Upload` and `Update` in
+  `pkg/sdk/client/file_upload.go` call `io.ReadAll(file)`. `Upload` hashes the
+  bytes to find an unchanged file, and `Update` does not. `cluster apply` uses
+  the SDK. `GetChanged` reads a whole file to hash it.
+- The UI is a third client. Its generated client sends the parts of the form in
+  the order of its schema: `content_type`, `file` and `name`.
 - The upload form of the controller takes at most 1 GiB, as `maxFormBody` in
   `internal/controller/endpoint/server/decode.go`. The controller reads each
   file of the form into memory with `io.ReadAll(file)`. The file endpoint then
@@ -67,20 +75,32 @@ The other hops stream too. The agent streams an object from NATS, and the object
 reader of nats.go checks the digest at the end. The agent renders a template to
 a writer that has a size limit.
 
-An upload streams on each hop from the client to the object store. The SDK, and
-thus the CLI, hashes a file that it can seek in one pass. Then it goes back to
-the start and streams the form. For a reader that it cannot seek, the SDK does
-not look for an unchanged file, and streams the form. The controller streams the
-part of the form into the object store, which hashes it as it writes. The
-controller removes the new object when its sha256 is not the sha256 that the
-client sent. The object store replaces an object only when its write is
-complete, so a failed upload keeps the object that was there before.
+An upload streams on each hop from the client to the object store. The request
+carries the file as its body. The path names the object, and the query gives the
+content type and the sha256. Thus the controller has them before the first byte
+of the file. The CLI, the SDK and the UI each send this request. A client hashes
+a file that it can seek in one pass, then goes back to the start and streams it.
+A client that cannot seek sends no sha256.
+
+A create refuses a name that exists before it reads the body. When the sha256 is
+the sha256 of that object, the create answers that the file is unchanged. The
+controller gives the body to the object store through a reader that counts and
+hashes the bytes. At the end of the body, the reader gives an error in place of
+the end of the file in these cases:
+
+- the sha256 of the body is not the sha256 of the query
+- the body is empty
+- the body is longer than the limit
+
+Thus `Put` stops before it writes the metadata of the new object, and the object
+that was there before stays. A template is at most 1 MiB, the limit of inline
+content, because its check reads the whole template.
 
 Each of these settings is the default of a cobra flag that is bound to viper
 ([ADR 0048](0048-defaults-in-flags.md)):
 
 - the maximum size of a file
-- the maximum size of an upload form
+- the maximum size of an upload
 - the staging directory
 - the maximum runtime of the step
 - the free disk that a copy must keep
@@ -103,6 +123,12 @@ reads the staging directory and writes the paths of the allowlist.
 - A staged copy of a secret, with its sha256 as a `Secret()` field of the input,
   out of the audit entry and the span. The staged file then keeps the secret on
   the disk of the agent until the agent removes it, also after a crash.
+- A multipart form with the name and the sha256 before the file part. The
+  generated client of the UI sends the parts in the order of its schema, and
+  nothing checks the order. Thus the rule of order is a rule that no tool keeps.
+- A check of the sha256 after `Put`, which removes a new object that does not
+  match. On an update, `Put` already removed the old object, so the object store
+  then has no object of that name.
 
 ## Consequences
 
@@ -131,6 +157,9 @@ such a secret, a new ADR decides how.
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/controller/endpoint/server/decode.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/pkg/sdk/client/file_upload.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/controller/endpoints/file/methods.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/cli/command/command.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/controller/endpoint/command/command.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/ui/src/sdk/gen/file-management-api-file-operations/file-management-api-file-operations.ts
 - [ADR 0008](0008-root-broker.md), [ADR 0048](0048-defaults-in-flags.md),
   [ADR 0066](0066-each-root-call-and-step-is-confined.md)
 - [Steps that write a file](../components/osapi/privileges.md#steps-that-write-a-file)
