@@ -72,6 +72,8 @@ that reads the state.
 - When NATS is not up, the install keeps the entry in a local audit file. It
   sends the entry when the audit log takes it, as `osapi cluster apply` does
   ([ADR 0059](0059-a-write-waits-for-its-audit-entry.md)).
+  `POST /api/audit/local` takes `install.migrate`, together with `cluster.apply`
+  and `cluster.reset`.
 - A migration stays in the code for two minor releases: the one that adds it,
   and the next. The upgrade scenario tests it in the first. The second lets a
   host that is one minor release behind upgrade in one step. Then a change
