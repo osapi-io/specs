@@ -927,7 +927,7 @@ When a write of a job's record gets `maximum bytes exceeded`, the job client
    that did not acknowledge it yet can still read it. The index of the jobs
    gives the jobs, oldest first, and the time of the newest event of each.
    Before it reads the index, the client reads the newest record and the newest
-   status event of `KV_<bucket>`. These are the last message of
+   status event of `KV_<bucket>`. These are the last messages of
    `$KV.<bucket>.jobs.>` and of `$KV.<bucket>.status.>`. The client waits until
    the index has the two, for at most the timeout of the job client. A watch
    gives an entry some time after the store writes it. Thus without the wait,
