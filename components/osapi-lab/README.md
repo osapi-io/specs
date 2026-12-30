@@ -77,7 +77,7 @@ ansible/
   ansible.cfg               inventory = inventory.yml, roles_path = roles
   inventory.example.yml     committed: the shape of an inventory
   inventory.yml             gitignored: the hub, its tailnet name, the checkout
-  group_vars/all.yml        committed: the VMs, a name and a base image each
+  group_vars/all.yml        committed: the VMs, a name, a base image and a memory each
   playbooks/
     lab.yml                 each workflow: a mode, the VMs and the parts of the run
     list, logs, teardown    read the lab, or remove it from the hub
@@ -482,8 +482,13 @@ removes the copy.
   each package that a behavior runs, such as Docker and chrony. It has no osapi
   and no secret. The tag, `lab_image_tag`, is a hash of `packer/` with
   `packer/bases`. Thus a new build of osapi bakes no image. The hub keeps the
-  tag of each image as its fingerprint. It builds an image again when the image
-  is missing or the fingerprint is different.
+  tag of each image and the memory of its VM as its fingerprint. It builds an
+  image again when the image is missing or the fingerprint is different.
+
+  The image has the memory of its VM, `memory_gb` of `lab_vms`, and a clone of
+  the image has the same memory. `controller-1` has 4 GB, because NATS used
+  close to 2 GB under `just int` on five VMs. Each other VM has 2 GB. A VM that
+  upgrades in place gets a new `memory_gb` only from a rebuild.
 
   Each image gets its bake and its two records in turn (`tasks/bake.yml`). Thus
   a bake that fails leaves each image before it baked and recorded, and each
@@ -840,6 +845,12 @@ Two base images ship such a file, and the bake repairs each one:
 
 This repairs the images of the lab only. A host that a person installs from the
 same openSUSE image still has the directory.
+
+The role also fails when the memory of the VM is not `memory_gb` of `lab_vms`.
+`MemTotal` in `/proc/meminfo` is a little less than the memory of the VM,
+because the kernel keeps a part for itself. Thus the check permits up to 1 GB
+less. A VM that was cloned from an image of a different memory fails it. The
+output tells you to run `just rebuild` with the name of the VM.
 
 ## The MCP server
 
