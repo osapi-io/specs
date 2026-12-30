@@ -158,7 +158,10 @@ Each request of the controller to its signer writes `signer.<op>`, such as
 `signer.sign`, of the actor `system` and the user `controller`. Its target is
 the key, and its code is the result. A request that makes a key writes
 `key.create`. A move of the keys at an upgrade writes the local entry
-`signer.adopt` ([Audit and spans](signer.md#audit-and-spans)).
+`signer.adopt` ([Audit and spans](signer.md#audit-and-spans)). Not built: the
+install drops that move, and each migration of a release writes
+`install.migrate`
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)).
 
 After a switch or a start, the controller signs the stored configs of the agents
 again with its current key

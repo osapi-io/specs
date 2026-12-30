@@ -186,7 +186,9 @@ controller. It moves each key file of `controller.pki.key_dir` and
 `/var/lib/osapi/controller/secrets.key` to `signer.key_dir`, as
 `vault-default.key`, and gives it the owner `osapi-signer` and the group
 `osapi-admin`. Thus an upgrade keeps the keys, and no agent needs a new
-admission.
+admission. Not built: the install drops this move and the `ExecStartPre=` of the
+unit, because no release has this state
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)).
 
 A file that is in both places stops the move and the start: the controller can
 read the copy in its own state. A stop between a move and its owner leaves the
