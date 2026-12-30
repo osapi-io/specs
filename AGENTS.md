@@ -44,9 +44,10 @@ to see that a read or a write operates on Linux.
 - `just ssh <vm>` opens a shell on a VM. Remove each file that you copy to a VM
   when you finish.
 - `just int` in osapi-lab runs osapi's integration tests against the lab, with
-  the same write tests that CI runs, on `ubuntu-1` by name. Run it in your
-  session after `just bump`, for each change that a real host can show. The only
-  difference from CI is the target: CI uses `_any` on its runner.
+  the run `deployment` that CI runs on its VMs, on `ubuntu-1` by name. Run it in
+  your session after `just bump`, for each change that a real host can show.
+  [What CI and the lab do differently](components/osapi/integration-tests.md#what-ci-and-the-lab-do-differently)
+  has the differences.
 
 A test in the lab includes the UI. The controller on `controller-1` serves it,
 at the URL that `.lab/config/osapi.yaml` of osapi-lab names. For each flow that
