@@ -85,6 +85,9 @@ reads the staging directory and writes the paths of the allowlist.
   which is memory, and the broker cannot pass a descriptor.
 - The content in chunks. That is a new protocol of the broker, and each hop has
   the same limits.
+- A staged copy of a secret, with its sha256 as a `Secret()` field of the input,
+  out of the audit entry and the span. The staged file then keeps the secret on
+  the disk of the agent until the agent removes it, also after a crash.
 
 ## Consequences
 
@@ -100,7 +103,9 @@ The step copies a file that the agent writes, as the `install` step of an agent
 upgrade already does
 ([The binary of an upgrade](../components/osapi/install.md#the-binary-of-an-upgrade)).
 Until this is built, a file of more than 48 KiB fails on the host. The pages
-that tell the limit link this ADR.
+that tell the limit link this ADR. A secret of more than 48 KiB still fails on
+the host after the build, because a secret stays inline. When osapi must write
+such a secret, a new ADR decides how.
 
 ## Sources
 
