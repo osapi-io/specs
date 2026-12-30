@@ -172,7 +172,8 @@ new input:
 | `io_weight`          | 1 to 10000                   | `IOWeight=`  | `--blkio-weight`, weight × 5, 10 to 1000 |
 
 - `limit_size` takes a count of bytes with K, M, G or T, and no percent of the
-  memory, because docker takes no percent.
+  memory, because docker takes no percent. The size is under 2^63 bytes, because
+  systemd ignores a `MemoryMax=` that it cannot parse.
 - `limit_cpus` takes at most two decimals, so `CPUQuota=` is a whole percent:
   `1.5` is `150%`.
 - docker takes the weights of cgroup v1. Thus a weight converts as systemd
@@ -189,8 +190,9 @@ The CLI has a flag for each field, such as `--limits-memory 512M`. The generator
 of the CLI makes a flag for each field of a struct whose fields are flags. The
 API, the SDK and the form of the UI take `limits` as an object. The read of each
 workload shows its limits from the API, so the CLI and the UI show the same
-values. A schedule reads them from its record, a service from its unit file, and
-a container from `docker inspect`, through gohai. A container that the kernel
+values. A cell of a table names each limit, such as `memory=512M tasks=64`. A
+schedule reads them from its record, a service from its unit file, and a
+container from `docker inspect`, through gohai. A container that the kernel
 stopped because it used more memory than it can have (an OOM kill) has
 `oom_killed: true` in its read.
 
@@ -210,8 +212,10 @@ comparison, so a kill is one event. A workload that starts again before the next
 facts report has no event, because docker and systemd clear the kill when it
 starts. The read of a schedule or a service does not show an OOM kill.
 
-The reads do not show a limit that has no effect on a host, such as `MemoryLow=`
-on cgroup v1.
+An `update` of a schedule with no `limits` keeps the limits that the schedule
+has. Thus only a `delete` and a `create` remove all of its limits. The reads do
+not show a limit that has no effect on a host, such as `MemoryLow=` on cgroup
+v1.
 
 ## Services
 
@@ -231,12 +235,15 @@ agent cannot read shows no limits, and the read does not fail.
 
 The rule `no_osapi_slice` is on the `content` of `create` and `update`. It
 refuses a unit file whose `Slice=` is `osapi.slice` or a slice whose name starts
-with `osapi-`. The error names the rule. The content of an object is not in the
-request. Thus the agent refuses such an object when it reads it, and the error
-names the rule. Only a step of `install` writes such a `Slice=`, in a unit of
-osapi, through the same `create` and `update`. Thus the rule passes a call in
-the process, as `not_osapi_path` does. An install does not change the unit of a
-behavior, also when its name starts with `osapi-`
+with `osapi-`. It also refuses a `Slice=` with a specifier, such as `%p.slice`,
+because systemd expands it. The unit of service `app` is `osapi-app.service`, so
+`%p.slice` is `osapi-app.slice`, a child of `osapi.slice`. The error names the
+rule. The content of an object is not in the request. Thus the agent refuses
+such an object when it reads it, and the error names the rule. Only a step of
+`install` writes such a `Slice=`, in a unit of osapi, through the same `create`
+and `update`. Thus the rule passes a call in the process, as `not_osapi_path`
+does. An install does not change the unit of a behavior, also when its name
+starts with `osapi-`
 ([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
 
 A name that ends in `@`, such as `app@`, is a template unit,
