@@ -68,7 +68,8 @@ type of an extension, and osapi does not change.
   each operation, `vault.get`, `vault.meta`, `vault.put`, `vault.delete` and
   `vault.list`, with the name of the vault, its type and the key. A value is
   never an attribute. An error of a type can have the value of the call. The
-  wrapper then gives a different error, which names only the vault and the key.
+  wrapper then gives a different error, which names only the vault, the key and
+  the type.
 - **Approval.** A vault of the type stores and reads the secrets of the fleet in
   a backend outside osapi. Thus `osapi extension get` of the type gives the
   power `stores_secrets`, with the name of the type and its sentence. The
