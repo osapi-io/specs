@@ -601,6 +601,38 @@ The name of a built-in type has no dot. The name of the type of an extension is
 test. The registry and the internal DSL are in `internal/audit/sink`, and the
 built-in types are in `internal/sinks/`.
 
+### The sink DSL
+
+The sink DSL has each part of [The parts that each DSL shares](dsls.md). Thus a
+person or an agent learns a sink type from the binary, as for a reconciler:
+
+- `osapi dsl sink list` shows each sink type of the build, built-in or of an
+  extension, with what it does.
+- `osapi dsl sink get --name <type>` shows each key of the config block of the
+  type. A key has its name, its type, whether it is required, its default, its
+  `validate` rules and its `doc` tag. The command reads the struct of the type,
+  as the settings registry reads a key of the config.
+- `osapi dsl sink spec get` prints each term of the DSL, from `guide.Spec` in
+  `internal/audit/sink`. The terms are `Define`, the config struct, the check
+  and `open`. They are also the `Env` with `Secret` and the references that it
+  reads, the `Sender`, and `Send` with its error.
+- `osapi dsl sink validate` checks each type with the rules of a definition,
+  from `guide.Checks`. A rule refuses, for example, a field of the config struct
+  with no `doc` tag.
+- The dev skill `build-a-sink` tells when a receiver needs a sink type of its
+  own. It sends an agent to `spec get` and `validate`.
+
+The DSL has no `create`, because `osapi extension create --kind sink` writes a
+sink type in a module. A sink type has no methods and serves no route, so the
+DSL has no `method get` and no `openapi get`. The sink part of
+`osapi extension spec get` points to `osapi dsl sink spec get`. Also,
+`osapi extension get` of a sink type points to `osapi dsl sink get`.
+
+A sink type of an extension sends the audit log off the controller. Thus
+`osapi extension get` of the type gives the power `sends_audit_log`, with the
+name of the type. The approval of its module shows the power to the admin
+([The approval of an extension](extensions.md#the-approval-of-an-extension)).
+
 ### The status of each sink
 
 `GET /api/audit/sinks` and `osapi client audit sink list` give each sink with

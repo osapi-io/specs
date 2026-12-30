@@ -193,7 +193,8 @@ API runs it, with the permissions that `Allows` gives. `Ended` ends a key.
 sink, and its `Sender`
 ([A sink type is an extension part](audit.md#a-sink-type-is-an-extension-part)).
 `Define` forwards to `internal/audit/sink`, which keeps the registry of the
-types.
+types. `osapi dsl sink spec get` prints each of these names with what it does
+([The sink DSL](audit.md#the-sink-dsl)).
 
 The binary prints each name of its build, with its declaration and its doc:
 

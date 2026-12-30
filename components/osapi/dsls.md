@@ -1,8 +1,9 @@
 # The parts that each DSL shares
 
-osapi has three DSLs: the behavior DSL (`internal/behavior`), the endpoint DSL
-(`internal/controller/endpoint`) and the command DSL (`internal/cli/command`).
-The chain rules are a fourth set of terms in `internal/behavior`. Each DSL
+osapi has five DSLs: the behavior DSL (`internal/behavior`), the endpoint DSL
+(`internal/controller/endpoint`), the command DSL (`internal/cli/command`), the
+reconciler DSL (`internal/reconciler`) and the sink DSL (`internal/audit/sink`).
+The chain rules are a sixth set of terms in `internal/behavior`. Each DSL
 defines a different thing, but each has the same parts. This page names the
 parts, so that a new DSL gets each one and an old DSL keeps each one. The guide
 for an author is the `build-a-dsl` dev skill in the binary
@@ -47,15 +48,15 @@ does not have a shared command, its skill or its page. It also fails when a
 `Without` entry has no reason. Thus a command that one DSL gets, each DSL gets,
 or the change says why not.
 
-| Command       | behavior | chain                        | endpoint | command             |
-| ------------- | -------- | ---------------------------- | -------- | ------------------- |
-| `list`        | yes      | yes                          | yes      | yes                 |
-| `get`         | yes      | yes                          | yes      | yes                 |
-| `method get`  | yes      | no: a chain has no methods   | yes      | yes                 |
-| `spec get`    | yes      | yes                          | yes      | yes                 |
-| `validate`    | yes      | yes                          | yes      | yes                 |
-| `create`      | yes      | no: `Requires` makes a chain | yes      | yes                 |
-| `openapi get` | yes      | no: a chain serves no route  | yes      | no: it calls no API |
+| Command       | behavior | chain                        | endpoint | command             | reconciler             | sink                                     |
+| ------------- | -------- | ---------------------------- | -------- | ------------------- | ---------------------- | ---------------------------------------- |
+| `list`        | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
+| `get`         | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
+| `method get`  | yes      | no: a chain has no methods   | yes      | yes                 | no: it has no methods  | no: a sink type has no methods           |
+| `spec get`    | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
+| `validate`    | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
+| `create`      | yes      | no: `Requires` makes a chain | yes      | yes                 | yes                    | no: `osapi extension create --kind sink` |
+| `openapi get` | yes      | no: a chain serves no route  | yes      | no: it calls no API | no: it serves no route | no: it serves no route                   |
 
 `method get` shows one method in full in each DSL: its fields with their
 constraints, its output, its examples and what it refuses. An endpoint method
@@ -69,7 +70,9 @@ Tests hold each table to the code:
 - `TestEveryDSLHasTheSharedParts`, above.
 - A spec test reads the exported functions of the DSL package and fails on one
   that has no term. The behavior DSL has `TestSpecHasEveryPartOfTheDSL`. The
-  endpoint DSL and the command DSL have `TestSpecCoversTheDSL`.
+  endpoint DSL and the command DSL have `TestSpecCoversTheDSL`. The reconciler
+  DSL and the sink DSL have `TestSpec`. The sink DSL reads the package that an
+  author calls, `pkg/sdk/extension/sink` of the kit.
 - A checks test fails on a rule that has no check. The behavior DSL reads each
   `Rule` constant. The endpoint DSL and the command DSL also fail on a check
   that no test case triggers.
