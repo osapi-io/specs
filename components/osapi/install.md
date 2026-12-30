@@ -408,7 +408,7 @@ of the dash in its name, systemd makes `osapi-work.slice` a child of
 The install changes only the units of osapi: the units of the components and the
 two slices. A unit that a behavior deployed keeps its own limits, also when its
 name starts with `osapi-`
-([ADR 0060](../../adr/0060-workload-limits-name-no-runtime.md)). A workload
+([ADR 0062](../../adr/0062-workload-limits-name-no-runtime.md)). A workload
 takes its limits as input of its behavior
 ([The limits of a workload](built-in-behaviors.md#the-limits-of-a-workload)).
 
