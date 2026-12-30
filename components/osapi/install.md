@@ -511,6 +511,12 @@ data ([ADR 0030](../../adr/0030-api-computes-values.md)):
   such as `the host has no cgroups: its service manager is launchd`. The CLI and
   the page of the agent show the reason, not an empty table.
 
+- A systemd host whose agent reports no cgroup facts has `"applies": true`, its
+  directives and `reason`. The directives apply, because systemd applies them.
+  Thus the CLI and the page of the agent show them. The reason tells why
+  `no_effect`, `slice` and `pressure` are absent: `agent.facts.disabled` has
+  `cgroup`, or the read failed.
+
 The agent collects the `cgroup` and `block_device` collectors of gohai with its
 other facts, each `agent.facts.interval`, 60s by default. Thus the use and the
 pressure can be up to that old. Its registration has these facts, and its facts
