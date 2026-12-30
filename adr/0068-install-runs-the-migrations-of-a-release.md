@@ -61,6 +61,12 @@ that reads the state.
 - Before a migration moves a state, it stops each active unit that uses that
   state. Thus a unit of the old build cannot write the old file after the move.
   The install starts the unit again in its order.
+- When the agent of the host runs the install through the controller, a
+  migration does not stop the agent, the broker or NATS. The agent waits for the
+  result of the step, the broker runs the step, and NATS carries the result.
+  Thus a migration of a state of one of these units runs only from
+  `sudo osapi install` on the host. Through the controller, the install stops
+  with an error before it changes a file when such a migration has work to do.
 - A migration moves a file in five steps. It copies the file to a temporary file
   in the new directory, syncs it, and renames it into place. Then it sets the
   owner and the group that the new state needs, and removes the old file.
@@ -122,6 +128,8 @@ migrations deletes it and the `ExecStartPre=` of the signer.
   nothing.
 - A host that is more than one minor release behind upgrades through a release
   between.
+- A release that moves a state of the agent, the broker or NATS upgrades only
+  with `sudo osapi install` on each host.
 
 ## Sources
 
