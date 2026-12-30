@@ -56,11 +56,13 @@ that reads the state.
 - Before a migration moves a state, it stops each active unit that uses that
   state. Thus a unit of the old build cannot write the old file after the move.
   The install starts the unit again in its order.
-- A migration moves a file in four steps. It copies the file to a temporary file
-  in the new directory, syncs it, and renames it into place. Then it removes the
-  old file. `atomicfile.Write` does the first three steps.
-- When the old file and the new file have the same content, the migration
-  removes the old file. Thus the next run completes a move that stopped.
+- A migration moves a file in five steps. It copies the file to a temporary file
+  in the new directory, syncs it, and renames it into place. Then it sets the
+  owner and the group that the new state needs, and removes the old file.
+  `atomicfile.Write` does the first three steps, and sets only the mode.
+- When the old file and the new file have the same content, the migration sets
+  the owner and the group of the new file. Then it removes the old file. Thus
+  the next run completes a move that stopped.
 - When the two files have different content, the migration stops the install
   with an error and changes neither file. Thus the install never removes the
   only copy of a key.
