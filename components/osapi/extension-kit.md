@@ -1,9 +1,10 @@
 # The extension kit
 
 `pkg/sdk/extension` is the part of the SDK that the parts of osapi are written
-on. A built-in behavior, endpoint group, reconciler or sink type uses it, and
-the same part of an extension uses it in the same way. Thus one path serves each
-built-in and each extension (osapi-io/osapi#1319).
+on. Each built-in part uses it: a behavior, an endpoint group, a reconciler, a
+sink type and a vault type. The same part of an extension uses it in the same
+way. Thus one path serves each built-in and each extension
+(osapi-io/osapi#1319).
 
 ```
 pkg/sdk/extension/
@@ -11,6 +12,7 @@ pkg/sdk/extension/
   endpoint/       the DSL of an endpoint group
   reconciler/     the DSL of a reconciler
   sink/           the DSL of a sink type of the audit log
+  vault/          the DSL of a vault type, a backend of the secrets
   extensiontest/  the test kit: Check and Problems
   behaviors/      the behaviors that others require: managedfile, object and
                   netconfig
@@ -197,6 +199,15 @@ sink, and its `Sender`
 `Define` forwards to `internal/audit/sink`, which keeps the registry of the
 types. `osapi dsl sink spec get` prints each of these names with what it does
 ([The sink DSL](audit.md#the-sink-dsl)).
+
+`vault` has each name that a built-in vault type uses. These are `Define`,
+`Register`, the `Vault` interface, `Meta`, `ErrNotFound` and `Actor`. They are
+also the `Env` that opens a vault, and its `Store`, which only a built-in type
+gets
+([A vault type is an extension part](vaults.md#a-vault-type-is-an-extension-part)).
+`Define` forwards to `internal/secret/vault`, which keeps the registry of the
+types. `osapi dsl vault spec get` prints each of these names with what it does
+([The vault DSL](vaults.md#the-vault-dsl)).
 
 The binary prints each name of its build, with its declaration and its doc:
 
@@ -501,7 +512,9 @@ Each built-in behavior, endpoint group and reconciler is written on the kit, and
 each scaffold of `osapi dsl behavior|endpoint|reconciler create` writes on it.
 The built-in sink types, `webhook`, `syslog` and `otlp` in `internal/sinks/`,
 are written on `sink` of the kit. `osapi extension create --kind sink` writes on
-it too. The code of osapi finds each part of the kit by its name
+it too. The built-in vault type `nats`, in `internal/secret/vault/natsvault/`,
+is written on `vault` of the kit, and `osapi extension create --kind vault`
+writes on it. The code of osapi finds each part of the kit by its name
 ([Registration](#registration)).
 
 The catalog group reads the internal registry of each group, and the install
