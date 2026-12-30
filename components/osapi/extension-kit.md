@@ -49,10 +49,13 @@ which are internal. `go-pkg-check` skips `pkg/sdk/extension` and checks each
 other package of `pkg/`. The client and the types import nothing of `internal/`
 ([The Go SDK](sdk.md)).
 
-The SDK generator, `internal/sdk/gen`, loads the kit with its types. It fails
-when an exported declaration names a type of an internal package: a parameter, a
-result, an exported field or an exported method. Thus `sdk-gen-check` fails on
-an internal name in the kit, before a review sees it.
+The SDK generator, `internal/sdk/gen`, loads the kit with its types. It records
+each type of an internal package that an exported declaration names. The type
+can be in a parameter, a result, an exported field, an embedded type or an
+exported method. Rule `internal` of `osapi sdk validate` fails on each one in a
+package of the catalog, and `go test ./cmd/` runs it. Thus CI fails on an
+internal name in the kit, before a review sees it
+([The rules of the SDK](sdk.md#the-rules-of-the-sdk)).
 
 ## The runtime of the generated code
 
@@ -89,9 +92,13 @@ not link the code of the tests.
 
 The runtime has no promise of compatibility, as `protoimpl` of protobuf has
 none. An extension generates its code again with the osapi that it pins, so the
-generated code and the runtime come from one release. The SDK generator does not
-check the runtime for internal types, and the catalog does not list it. The doc
-of each package says so.
+generated code and the runtime come from one release. The catalog does not list
+the runtime, and rule `internal` does not check it. `extension.Runtime()` lists
+its packages, each with its doc. The doc of each package says that it is for
+generated code only. Rule `runtime` fails on a package under `runtime/` whose
+doc does not say it. The runtime is the only part of the kit with an alias of an
+internal type. It stays a re-export of `internal/` until the kit has a promise
+of compatibility ([ADR 0063](../../adr/0063-the-sdk-boundary-is-rules.md)).
 
 ## The generators of an extension
 
@@ -358,7 +365,9 @@ The kit is part of the SDK. Thus each of its names is in the catalog of
 - `osapi sdk get --name behavior` prints each name of the package. The import
   path is a name too.
 - `osapi sdk spec get` has the section "Extension kit".
-- `osapi sdk validate` fails a package or a name with no doc.
+- `osapi sdk validate` fails a package or a name with no doc. It also fails a
+  name that names an internal type, and a package of the kit in the wrong list
+  ([The rules of the SDK](sdk.md#the-rules-of-the-sdk)).
 
 The `osapi-sdk` skill names each package, and sends an agent to
 `osapi sdk get --name <package> --json`. `TestSkillsTeachTheSDK` fails when the
