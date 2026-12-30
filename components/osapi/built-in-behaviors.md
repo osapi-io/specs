@@ -708,9 +708,10 @@ again on each heartbeat (osapi-io/osapi#1290), so `TestPrograms` sees chrony. At
 the end, the suite puts back what it changed: the old value of the parameter,
 and no `osapi0`. It does not remove chrony.
 
-The CI job has only the steps of the toolchain and `just go-unit-int`. The job
-wait of the suite is 2m (osapi-io/osapi#1272). It is longer than the copy of the
-large `/etc/skel` of the runner for a new home.
+The CI job has only the steps of the toolchain and `just int-run`, which runs a
+run of `test/integration/runs.txt` ([The runs](integration-tests.md#the-runs)).
+The job wait of the suite is 2m (osapi-io/osapi#1272). It is longer than the
+copy of the large `/etc/skel` of the runner for a new home.
 
 **route** (osapi-io/osapi#990, osapi-io/osapi#998) is under the interface, with
 `behavior.Of`. Its command is `osapi client node interface route`, at
