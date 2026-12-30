@@ -75,9 +75,12 @@ that reads the state.
   each unit that a later step waits on before that wait, also a new unit.
 
 While ADR 0031 holds, a change writes a migration only for a state that a
-release has. A host with a state that only a lab build has gets a fresh install.
-Thus `controller signer adopt` is not a migration. The change that builds the
-list of migrations deletes it and the `ExecStartPre=` of the signer.
+release with `osapi install` has. v0.3.0 has no `osapi install`. Thus a v0.3.0
+host gets a fresh install. Each of its agents needs a new admission
+([An agent that was admitted with an older key](../components/osapi/agent-identity.md#an-agent-that-was-admitted-with-an-older-key)).
+A host with a state that only a lab build has also gets a fresh install. Thus
+`controller signer adopt` is not a migration. The change that builds the list of
+migrations deletes it and the `ExecStartPre=` of the signer.
 
 ## Rejected alternatives
 
@@ -94,9 +97,11 @@ list of migrations deletes it and the `ExecStartPre=` of the signer.
 
 ## Consequences
 
-- An upgrade of a host keeps its state.
-- Each change that moves state ships its migration and its upgrade test in the
-  same change.
+- An upgrade from a release with `osapi install` keeps the state of the host.
+- A v0.3.0 host loses its keys, its audit log and its stored state at the
+  upgrade.
+- Each change that moves the state of a release with `osapi install` ships its
+  migration and its upgrade test in the same change.
 - The install has one list of migrations. A unit test keeps the order of the
   list, and runs each migration two times to show that the second run does
   nothing.
