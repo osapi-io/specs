@@ -196,7 +196,10 @@ host fails. The reset removes the agents before the host of the controller, so
 the controller answers after the reset of an agent fails. An entry that the
 controller does not take stays in the file, and the next run that reaches the
 controller gives it
-([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)).
+([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)). A run has the
+root span `cluster.apply` or `cluster.reset`, with a `cluster.ssh` span for each
+command. The file has a `file.write` span for each write and a `file.remove`
+span when it is removed. `POST /api/audit/local` has the span of its request.
 
 `POST /api/audit/local` writes the entry as the run gives it, with its ID. An ID
 that the log has is not written again, so a second send of an entry writes
