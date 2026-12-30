@@ -1,4 +1,4 @@
-# 0056. An audit sink is an extension kind, and each sink is a reconciler with a durable consumer
+# 0057. An audit sink is an extension kind, and each sink is a reconciler with a durable consumer
 
 - Date: 2026-12-29
 - Status: accepted

@@ -8,7 +8,7 @@ in. It is one part with its own name. The part is a behavior, an endpoint group,
 a reconciler, a sink type of the audit log or a
 [gohai extension](../gohai/README.md#extensions)
 ([ADR 0035](../../adr/0035-extension-parts.md),
-[ADR 0056](../../adr/0056-audit-sinks.md)). A gohai extension is a collector
+[ADR 0057](../../adr/0057-audit-sinks.md)). A gohai extension is a collector
 whose fact the agent keeps next to its built-in facts. One gohai extension is
 one collector in the same way. A module can hold more than one extension. Each
 part has what a built-in part has. That is a route, a command, a permission, an

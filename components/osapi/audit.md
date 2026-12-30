@@ -457,7 +457,7 @@ sink. Each controller pulls from it, and NATS gives the entries to one
 controller at a time. When that controller sends no pull for three times
 `timeout`, NATS gives them to a different controller, which continues from the
 position. Thus an entry goes to a sink once, except after a failure
-([ADR 0056](../../adr/0056-audit-sinks.md)).
+([ADR 0057](../../adr/0057-audit-sinks.md)).
 
 At most one batch is on its way (`max_ack_pending` is `batch`). The controller
 acks a batch only after the sink took it, and pulls the next batch only after
