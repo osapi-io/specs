@@ -82,15 +82,15 @@ of the file. The CLI, the SDK and the UI each send this request. A client hashes
 a file that it can seek in one pass, then goes back to the start and streams it.
 A client that cannot seek sends no sha256.
 
-A create refuses a name that exists before it reads the body. When the sha256 is
-the sha256 of that object, the create answers that the file is unchanged. The
-controller gives the body to the object store through a reader that counts and
-hashes the bytes. At the end of the body, the reader gives an error in place of
-the end of the file in these cases:
+A create refuses a name that exists before it reads the body. A create or an
+update can find that the object already has the sha256. Then it answers that the
+file is unchanged, and does not read the body. The controller gives the body to
+the object store through a reader that counts and hashes the bytes. The reader
+gives an error at the first byte over the limit. At the end of the body, it
+gives an error in place of the end of the file in these cases:
 
 - the sha256 of the body is not the sha256 of the query
 - the body is empty
-- the body is longer than the limit
 
 Thus `Put` stops before it writes the metadata of the new object, and the object
 that was there before stays. A template is at most 1 MiB, the limit of inline
