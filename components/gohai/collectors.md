@@ -89,6 +89,9 @@ a stopped and disabled unit. Such a unit comes from `systemctl list-unit-files`,
 with the state `dead`, and its description comes from one `systemctl show`. When
 that read fails, the collector returns the error with the list. Its
 `unit_file_state` says why it does not start: `disabled`, `static` or `masked`.
+A unit in the state `failed` has a `result`, from `Result=` of the same
+`systemctl show`. The result `oom-kill` tells that the kernel stopped the unit
+for memory. The agent of osapi writes an event in the timeline for it.
 
 The list has the socket units and the timer units too. A socket, such as
 `ssh.socket`, starts its service when a connection comes, and osapi manages the

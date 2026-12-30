@@ -27,9 +27,11 @@ The `agent` events are the timeline that the page of an agent shows, and that
 `osapi client agent get` prints. The agent writes most of them: `started`,
 `stopped`, `cordoned`, `config_applied`, `condition_started` and
 `condition_cleared`. It also writes a change of its address, its OS or its
-labels: `address_changed`, `os_changed` and `labels_changed`. The controller
-writes `hostname_changed`, `enrollment_requested`, `admitted`, `rejected`,
-`revoked`, `deleted` and `refused`.
+labels: `address_changed`, `os_changed` and `labels_changed`. It writes
+`oom_killed` for each workload that the kernel stopped for memory
+([The limits of a workload](built-in-behaviors.md#the-limits-of-a-workload)).
+The controller writes `hostname_changed`, `enrollment_requested`, `admitted`,
+`rejected`, `revoked`, `deleted` and `refused`.
 
 A drain is three events. The controller writes `drain` with the message
 `drain requested` when the request comes. The agent writes `drain` with

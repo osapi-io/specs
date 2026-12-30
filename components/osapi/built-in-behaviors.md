@@ -198,10 +198,20 @@ A limit is input of its behavior. Thus its write has the audit entry of that
 behavior. The span of the method has each field that the input gives, such as
 `osapi.behavior.input.limits.memory`. A limit is not a secret.
 
-Not built: an OOM kill of a workload is not an event in the timeline of its
-host. The read of a schedule or a service does not show an OOM kill. The reads
-do not show a limit that has no effect on a host, such as `MemoryLow=` on cgroup
-v1.
+An OOM kill of a workload is an `oom_killed` event in the timeline of its host
+([The timeline](timeline.md)). At each facts report, the agent reads the
+containers of docker and the units of systemd through gohai. A container with
+`oom_killed: true` is an event when the read before did not have it. So is a
+unit whose last run ended with `Result=oom-kill`, such as the unit of a service
+or a schedule. The message names the workload, such as `container web` or
+`unit osapi-app.service`. The first read after a start is where the comparison
+starts. A read that failed, or that gave a part of the workloads, is no
+comparison, so a kill is one event. A workload that starts again before the next
+facts report has no event, because docker and systemd clear the kill when it
+starts. The read of a schedule or a service does not show an OOM kill.
+
+The reads do not show a limit that has no effect on a host, such as `MemoryLow=`
+on cgroup v1.
 
 ## Services
 
