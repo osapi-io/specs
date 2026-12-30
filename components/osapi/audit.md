@@ -588,9 +588,12 @@ var Sink = sink.Register(sink.Define(
 problem that the struct rules cannot give, joined with `errors.Join`. `open`
 makes the sender of one sink, from its config block, and does not connect. Its
 `Env` has the name of the sink, the host of the controller, and `Secret`, which
-reads a reference for each batch. The `Sender` has the destination of the sink,
-which the status shows, and `Send(ctx, batch)`. `Send` returns an error when the
-receiver did not take the batch, and the controller tries the batch again.
+reads a reference for each batch. `Secret` reads only a reference that the
+config block of the sink names, at any depth, and refuses each other reference.
+Thus the type of an extension cannot read the other secrets of the controller.
+The `Sender` has the destination of the sink, which the status shows, and
+`Send(ctx, batch)`. `Send` returns an error when the receiver did not take the
+batch, and the controller tries the batch again.
 
 The name of a built-in type has no dot. The name of the type of an extension is
 `<vendor>.<name>` ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
