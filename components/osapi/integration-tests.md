@@ -66,16 +66,11 @@ An entry for a method that the run runs on each platform fails the gate.
 
 ## The runs
 
-`runs.txt` has one line for each run: its name, its host, where it runs, and its
-switches and the flags of `go test`.
+`test/integration/runs.txt` has one line for each run: its name, its host, where
+it runs, and its switches and the flags of `go test`. A line looks like this:
 
 ```text
-# run       host        where   switches and flags
-server      root        ci      OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1
-cluster     root        ci      OSAPI_INTEGRATION_NATS=cluster
-privileged  root        ci      OSAPI_INTEGRATION_PRIVILEGED=1 -run=TestBehaviorSmokeSuite/TestPrivileged
 services    root        ci      OSAPI_INTEGRATION_SERVICES=1 -run=TestScenarioSuite/TestScenarios
-deployment  deployment  ci,lab  OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1
 ```
 
 `just int-run <run>` exports the switches of the run, adds its flags to
