@@ -306,8 +306,10 @@ takes no directory of NATS and no directory of the signer: the group
 `osapi-signer` lets it reach only the socket. The unit of the signer also has
 `RuntimeDirectory=osapi-signer`, `PrivateNetwork=yes` and `PartOf=` the
 controller. Before each start, root moves the keys of an older install
-([The unit](signer.md#the-unit)). The install writes no `signer.yaml`: with
-none, the signer runs on the defaults.
+([The unit](signer.md#the-unit)). Not built: the install drops that move, and
+runs the migrations of a release before step 5 of [the chain](#the-chain)
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). The
+install writes no `signer.yaml`: with none, the signer runs on the defaults.
 
 `osapi cluster apply` can add the drop-in `osapi-cluster.conf` to the unit of
 NATS and of the controller. The drop-in has a `LoadCredential=` line for each
