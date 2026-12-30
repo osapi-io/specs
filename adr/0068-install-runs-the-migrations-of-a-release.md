@@ -50,23 +50,27 @@ migration there runs outside the mounts of each unit, and before each service
 that reads the state.
 
 - A migration is a named step that does nothing when its work is done.
-- Each run of the install runs each migration one time, in a fixed order, before
-  it starts the services. It runs them as root on the host, not in the unit of a
-  service.
+- Each run of the install runs each pending migration one time, in a fixed
+  order, before it starts the services. It runs them as root on the host, not in
+  the unit of a service.
 - Each path runs the migrations of the new build. `sudo osapi install` and
-  `osapi cluster apply` run the new binary. Through the controller, the upgrade
-  first puts the verified binary in place and starts the broker on it. Then the
-  broker of the new build runs the step `install`
+  `osapi cluster apply` run the new binary. Through the controller, the old
+  broker first runs the `install --dry-run` of the staged new binary. A pending
+  migration can name the agent, the broker or NATS. Then the old broker refuses
+  the upgrade before it puts the binary in place, and keeps running. Else it
+  puts the verified binary in place and starts the broker of the new build. Then
+  the broker of the new build runs the step `install`
   ([ADR 0008](0008-root-broker.md)).
 - Through the controller, the migrations of osapi run in the step `install`, in
   the trust domain ([ADR 0066](0066-each-root-call-and-step-is-confined.md)).
   Only that domain can write the files of the trust, such as the keys of the
   signer. Under `sudo osapi install`, they run with the rights of the person.
 - Each migration names the units whose state it moves. A unit of a build does
-  not start while a migration of that build that names the unit is pending. Thus
-  no unit runs on a state that its build did not move yet. This also holds when
-  the binary is in place before the migrations run, as `osapi cluster apply`
-  puts it.
+  not start while a migration of that build that names the unit is pending. The
+  component checks the ledger when it starts, and exits with an error that names
+  the migration. Thus no unit runs on a state that its build did not move yet.
+  This also holds when the binary is in place before the migrations run, as
+  `osapi cluster apply` puts it.
 - Before a migration moves a state, it stops each active unit that uses that
   state. Thus a unit of the old build cannot write the old file after the move.
   The install starts the unit again in its order.
@@ -74,8 +78,8 @@ that reads the state.
   migration does not stop the agent, the broker or NATS. The agent waits for the
   result of the step, the broker runs the step, and NATS carries the result.
   Thus a migration of a state of one of these units runs only from
-  `sudo osapi install` on the host. Through the controller, the install stops
-  with an error before it changes a file when such a migration has work to do.
+  `sudo osapi install` on the host. Through the controller, the old broker
+  refuses such an upgrade before it changes a file, as the item above says.
 - A migration moves a file in five steps. It copies the file to a temporary file
   in the new directory, syncs it, and renames it into place. Then it sets the
   owner and the group that the new state needs, and removes the old file.
@@ -113,10 +117,10 @@ osapi and each extension write a migration in the same way:
 var Migration = migration.Register(migration.Define(
 	5, "move-audit-log", "v0.7.0",
 	"Move the audit log of the controller to its own directory",
+	plan, apply,
 	migration.Stops("osapi-controller"),
 	migration.Reads("/var/lib/osapi/audit.log"),
 	migration.Writes("/var/lib/osapi/audit/*"),
-	plan, apply,
 ))
 ```
 
@@ -142,7 +146,9 @@ var Migration = migration.Register(migration.Define(
   migration and of a retired migration.
 - A unit test fails on a number that two migrations have, or that a migration
   and a retired migration have. It also fails on a migration with no doc or with
-  no test.
+  no test. The kit has this check of a module. The test of an extension runs it
+  on its own migrations, and `osapi dsl migration validate` runs it on the
+  build.
 - The test helper of the kit runs `plan`, `apply` and `apply` again. It fails
   when the second `apply` changes something.
 
@@ -159,16 +165,16 @@ each extension, in the order of the names of their modules. The migrations of a
 module run in the order of their numbers.
 
 A user sees the migrations through the commands of the install and of the
-cluster. They have no word at the root:
+cluster. They have no command at the root:
 
-| What a user asks                                                            | Command                                                                             |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| The migrations of this build                                                | `osapi dsl behavior get --name install`, and `osapi extension get` for an extension |
-| The state of each migration on this host, and what each pending one changes | `osapi install --dry-run`                                                           |
-| What each migration did                                                     | `osapi install`                                                                     |
-| The state of each migration on each host, by module                         | `osapi cluster migration status`                                                    |
-| What one migration changes on each host where it is pending                 | `osapi cluster migration get --name acme.move-store`                                |
-| What the upgrade of the cluster changes                                     | `osapi cluster apply --dry-run`                                                     |
+| What a user asks                                                            | Command                                                        |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| The migrations of this build                                                | `osapi dsl migration list`, and `get --name` for one migration |
+| The state of each migration on this host, and what each pending one changes | `osapi install --dry-run`                                      |
+| What each migration did                                                     | `osapi install`                                                |
+| The state of each migration on each host, by module                         | `osapi cluster migration status`                               |
+| What one migration changes on each host where it is pending                 | `osapi cluster migration get --name acme.move-store`           |
+| What the upgrade of the cluster changes                                     | `osapi cluster apply --dry-run`                                |
 
 Each command shows a table and gives the same data with `--json`. The agent
 sends the ledger of its host with its registration, as it sends its limits. Thus
@@ -189,7 +195,9 @@ that it reads and writes. A release of the extension that adds a migration waits
 for a new approval. The install runs the migration in a transient unit, in its
 own domain, from what it declares
 ([ADR 0066](0066-each-root-call-and-step-is-confined.md)). This also holds under
-`sudo osapi install`. Only the migrations of osapi run in the trust domain.
+`sudo osapi install`. The install loads the policy module of the new build
+before it runs the migrations of an extension, because that module has their
+domains. Only the migrations of osapi run in the trust domain.
 
 When a migration fails, the install stops, and the row of the migration in the
 ledger has the error. Each unit that a pending migration names stays stopped,
