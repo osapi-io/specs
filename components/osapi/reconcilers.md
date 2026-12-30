@@ -613,7 +613,8 @@ binary. The result then has the note
 the hosts with no `apply` comes after the binary, so it still upgrades them.
 
 `osapi client reconciler get --name cluster` shows the result of each host.
-`osapi client cluster rollout get` shows the state of each host of a rollout.
+`osapi client cluster rollout get` shows the state of each host of a rollout,
+and [`osapi cluster status`](#osapi-cluster-status) shows both.
 
 ### A host that leaves the cluster
 
@@ -1075,6 +1076,20 @@ The command runs on the computer of a person, in this order:
    their agents. It prints the URL, the admin token, the revision of the spec
    and the path of that config.
 
+Each step is a phase of the [live view](cli.md#the-live-view-of-a-long-command).
+Step 1 is `check`, and step 2 is `connect`. Steps 3 to 5 are `install`, and
+steps 6 to 9 are `spec`, up to the write of the config of the CLI. The wait is
+`wait`, and the wait for the agents is `ready`. A host has an event when it
+connects, when its install starts and ends, and when its state in a wait
+changes. A phase that fails has the error of the run.
+
+`osapi cluster apply --help` has a short summary, and the steps as a list with
+the names of the phases. The safety notes are a short section of their own. The
+notes are the verification of a release, the signatures of the fleet, the first
+install, and `install` as root. Short paragraphs then give the hosts that leave,
+a rollout, the live view and the exit codes. The generated page of the command
+has the same text.
+
 The spec has the URL, the version of this binary as it reports it, and the
 binary of each platform. `--allow-unsigned` installs a development build. The
 run signs nothing, and each install gets `--allow-unsigned`. The spec has
@@ -1140,7 +1155,9 @@ signs ([The labels in the signed config](#the-labels-in-the-signed-config)). On
 a new build, NATS signs its permissions again
 ([The NATS permissions of a new build](#the-nats-permissions-of-a-new-build)).
 
-The output gives the state of each host, the same in the CLI and in `--json`:
+The output counts the hosts in each state in `state_counts`, and lists in
+`attention` each host with an error. `--json` also has each host with its state
+in `hosts`. The states:
 
 | State       | The host                                                                      |
 | ----------- | ----------------------------------------------------------------------------- |
@@ -1248,6 +1265,13 @@ has its error in `error`. A held host has its reason in `error`, and does not
 fail the run. Five minutes with no new end of a host of the plan end the wait
 with exit code 1, as above.
 
+Each read gives the live view the state of each host that stays. A host that the
+reconciler did not run at the revision is `waiting`. A host with a result at the
+revision that is not done is `late`, with its reason, and an `ended` host is
+`failed`. A host of the plan has its state in the rollout. The read also gives
+the state of the rollout, its batch of its count of batches, and the gate that
+waits.
+
 The span is `cluster.wait`, with `osapi.cluster.revision` and
 `osapi.cluster.late`, the count of late hosts. Each read has the audit entry of
 its request. The doc of `apply` and the `osapi-operations` skill tell what to do
@@ -1269,9 +1293,37 @@ its agent is Cordoned, not Ready
 the list of the agents has no agent with its machine ID
 ```
 
-When no read gave the list, the reason has the error of the read. The span is
-`cluster.wait.ready`, with `osapi.timeout` and `osapi.cluster.late`. Each read
-has the audit entry of its request.
+When no read gave the list, the reason has the error of the read. Each read
+gives the live view `ready` for each agent that is `Ready`, and else `waiting`
+with the reason. The span is `cluster.wait.ready`, with `osapi.timeout` and
+`osapi.cluster.late`. Each read has the audit entry of its request.
+
+#### osapi cluster status
+
+`osapi cluster status` reads the Cluster spec from the controller of the config
+of the CLI, as `osapi client` does. It prints the state of each host that stays,
+at the revision of the spec: `done`, `waiting`, `running`, `late`, `failed` or
+`held`. It reads them as [the wait for the hosts](#the-wait-for-the-hosts) does.
+The output has the revision, `state_counts`, `attention` and `hosts`, as the
+output of `apply` has them. A spec with a plan also has `rollout`, with `next`,
+the command that the rollout waits for. A controller with no spec gives revision
+0 and no host.
+
+With `--watch`, it shows the live view of the wait of `apply` again, from the
+same reads, each 2 seconds. Thus a person sees a rollout again after `apply`
+ended at a gate. A gate that waits for an admin does not end the watch, and the
+view continues when an admin approves it. The watch has no stall of 5 minutes,
+because a gate can wait for hours. It ends when each host is done, or the
+rollout is `done` or `stopped`. It exits 1 when the rollout stopped. It also
+exits 1 when the reconciler cannot get a late host done: each one is `ended`, or
+the reconciler is paused. A first read that fails is the error. A later read
+that fails does not end the watch, because the controller restarts when its own
+config changes.
+
+The command is in `cluster`, beside `apply`, and not in `client`, because it
+shows the wait of `apply` again with the same view. It changes nothing, so it
+writes no audit entry: each request has its own entry on the controller. Its
+root span is `cluster.status`, and the SDK carries the trace to each request.
 
 #### The hosts that leave
 
