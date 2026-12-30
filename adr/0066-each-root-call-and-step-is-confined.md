@@ -118,8 +118,9 @@ go away. A check fails a behavior when the policy does not confine one of its
 calls or steps. A new program with its own domain needs a transition in the
 generator before a behavior can run it. The steps `install` and `uninstall`
 declare the files of the trust that they write and remove, in place of the two
-`Writes("*")` in `internal/behaviors/install/steps.go`. The agent starts the
-unit `osapi-uninstall` in the trust domain and its profile.
+`Writes("*")` in `internal/behaviors/install/steps.go`. The step `uninstall`
+starts the unit `osapi-uninstall` with `systemd-run` in the trust domain and its
+profile.
 
 The lab shows each behavior in enforcing mode, with SELinux on Fedora and
 openSUSE, and with AppArmor on Ubuntu and Debian. Until this is built, the code
