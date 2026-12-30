@@ -221,8 +221,9 @@ owner of its section. Examples are a timeout, an interval, a count and a limit,
 such as `agent.exec.timeout`, `controller.client.timeout` and `crypto.suite`.
 The code has no other default and no fallback, and it does not put a value in
 place of a zero or an empty value. A duration that the code waits on has the
-rule `positive_duration`, so zero is not a value of it. A default that the help
-does not show is a default that nobody can find or change
+rule `positive_duration`, or a bound above zero, such as `min_duration=1m` of
+`<process>.reconcilers.resync`. Thus zero is not a value of it. A default that
+the help does not show is a default that nobody can find or change
 ([ADR 0048](../../adr/0048-defaults-in-flags.md)). The default of a field of a
 request is its `default` tag ([The definition](endpoints.md#the-definition)).
 
