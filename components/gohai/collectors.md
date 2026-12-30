@@ -141,14 +141,15 @@ of a network interface (ethernet, bridge, wifi, vlan or bond), or whether
 launchd has a daemon loaded. After a release of gohai, osapi uses it.
 
 The cgroups of a host are facts, and the `cgroup` collector reads them. They are
-the cgroup version, the controllers, the version of systemd, the pressure stall
-information, and the use of each top-level systemd slice. The resource limits of
-osapi read them before they set a limit. The kernel answers each one from
-`/sys/fs/cgroup`, `/proc/cgroups` and `/proc/pressure`. `/proc/cgroups` gives
-the controllers of a v1 or hybrid host. `systemctl --version` gives the version
-of systemd. No daemon that osapi manages answers them, and Ohai has no plugin
-for them. The use of a slice changes from one read to the next, as the load and
-the memory of a host do. The IO scheduler of each device is a fact of
+the cgroup version, the controllers, the version of systemd and the pressure
+stall information. They are also the use of each top-level systemd slice with
+its tasks, and the devices with `io.cost` on. The resource limits of osapi read
+them before they set a limit. The kernel answers each one from `/sys/fs/cgroup`,
+`/proc/cgroups` and `/proc/pressure`. `/proc/cgroups` gives the controllers of a
+v1 or hybrid host. `systemctl --version` gives the version of systemd. No daemon
+that osapi manages answers them, and Ohai has no plugin for them. The use of a
+slice changes from one read to the next, as the load and the memory of a host
+do. The IO scheduler and the `major:minor` of each device are facts of
 `block_device`.
 
 The `docker` collector is an exception to this rule. The Docker daemon answers
