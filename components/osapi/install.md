@@ -464,6 +464,7 @@ data ([ADR 0030](../../adr/0030-api-computes-values.md)):
     "name": "osapi.slice",
     "memory_current": 734003200,
     "memory_peak": 1073741824,
+    "tasks": 37,
     "cpu_seconds": 5120.5,
     "io_read_bytes": 10485760,
     "io_write_bytes": 524288000
@@ -484,24 +485,25 @@ data ([ADR 0030](../../adr/0030-api-computes-values.md)):
   no effect on the host: systemd takes it, and the kernel does nothing with it.
   The API gets it from the cgroup facts of the host:
 
-  | Directives                                              | No effect when                                                  |
-  | ------------------------------------------------------- | --------------------------------------------------------------- |
-  | `MemoryMin`, `MemoryLow`, `MemoryHigh`, `MemorySwapMax` | the host has cgroup v1 or hybrid: they need cgroup v2           |
-  | `IOWeight`, `StartupIOWeight`                           | a disk has a scheduler that is not `bfq`: the reason names each |
+  | Directives                                              | No effect when                                              |
+  | ------------------------------------------------------- | ----------------------------------------------------------- |
+  | `MemoryMin`, `MemoryLow`, `MemoryHigh`, `MemorySwapMax` | the host has cgroup v1 or hybrid: they need cgroup v2       |
+  | `IOWeight`, `StartupIOWeight`                           | a disk has no `bfq` and no `io.cost`: the reason names each |
 
   On cgroup v1, systemd applies `MemoryMax`, `CPUWeight` and `IOWeight` as
   `MemoryLimit`, `CPUShares` and `BlockIOWeight`. Thus they have an effect
   there. A directive that differs has no `no_effect`, because `differs` tells
   why already. A loop device, a RAM disk and a device mapper have no scheduler
-  of their own. Thus the rule of the IO examines only the other disks. gohai
-  does not read `io.cost`. Thus a disk with `io.cost` and with no BFQ shows
-  `IOWeight` with no effect.
+  of their own. Thus the rule of the IO examines only the other disks. A disk
+  has `io.cost` when `/sys/fs/cgroup/io.cost.qos` has `enable=1` for its
+  `major:minor`. The `cgroup` facts of gohai give these devices, and the
+  `block_device` facts give the `major:minor` of each disk.
 
 - `slice` is the use of `osapi.slice`, from the `cgroup` facts of gohai. It has
-  the memory now and at its peak, and the CPU time. It also has the bytes that
-  it read and wrote on all disks. gohai reads only the slices under the root of
-  the cgroups. Thus the use counts each component and `osapi-work.slice`
-  together. gohai reads no count of tasks, so the API shows none.
+  the memory now and at its peak, its tasks from `pids.current`, and the CPU
+  time. It also has the bytes that it read and wrote on all disks. gohai reads
+  only the slices under the root of the cgroups. Thus the use counts each
+  component and `osapi-work.slice` together.
 
 - `pressure` is the pressure stall information (PSI) of the host, for the CPU,
   the memory and the IO. It is the percent of the time that a task stalled in
@@ -531,9 +533,8 @@ The agent records the use of each slice and the pressure as metrics of the host
 The Agents page of the UI lists the hosts with a condition of the limits
 ([Agents and the page of an agent](ui.md#agents-and-the-page-of-an-agent)).
 
-A gohai collector extension adds a fact of its own, such as the `io.cost` of
-each disk. The page of the agent shows it under Facts, next to the limits. Each
-field of it is a fact key
+A gohai collector extension adds a fact of its own. The page of the agent shows
+it under Facts, next to the limits. Each field of it is a fact key
 ([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
 The rules of `no_effect` are in osapi, so they read no fact of an extension.
 

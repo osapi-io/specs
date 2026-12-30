@@ -381,12 +381,13 @@ the use next to the limits
 | Metric                      | Labels                                                                  | Is                                         |
 | --------------------------- | ----------------------------------------------------------------------- | ------------------------------------------ |
 | `osapi_slice_memory_bytes`  | `slice`, `kind`: `current` or `peak`                                    | the memory of the slice                    |
+| `osapi_slice_tasks`         | `slice`                                                                 | the tasks of the slice now                 |
 | `osapi_slice_cpu_seconds`   | `slice`                                                                 | the CPU time of the slice since it started |
 | `osapi_slice_io_bytes`      | `slice`, `direction`: `read` or `write`                                 | the bytes of the slice on all disks        |
 | `osapi_host_pressure_ratio` | `resource`: `cpu`, `memory` or `io`; `kind`: `some` or `full`; `window` | the PSI of the host, from 0 to 1           |
 
-`window` is `avg10`, `avg60` or `avg300`. gohai reads no count of the tasks of a
-slice, so no metric has it. A host with no cgroups has none of these points.
+`window` is `avg10`, `avg60` or `avg300`. The tasks of a slice are its
+`pids.current`. A host with no cgroups has none of these points.
 
 The controller records `osapi_cluster_rollout_hosts`, a gauge of the hosts of
 the rollout of the Cluster spec. Its label `state` is `waiting`, `running`,
