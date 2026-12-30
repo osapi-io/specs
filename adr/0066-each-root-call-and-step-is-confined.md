@@ -83,10 +83,12 @@ each profile from what the call or the step declares.
 A call that is equal to root can change the trust of osapi. Only the kernel can
 stop that, because the sandbox of the unit and the checks of the broker let the
 call do what root does. The kernel does not stop the steps `install` and
-`uninstall`, because the trust domain loads and removes the policy. The limits
-of the two steps are the enabled list of the broker and `AdminOnly` on `update`
-and `delete` of `install`. In the policy, the two steps are the only writers of
-the files of the trust. Thus a review reads one rule for them.
+`uninstall`, because the trust domain loads and removes the policy. Thus the
+trust domain can also load a policy that removes the deny list of each other
+domain. The limits of the two steps are the enabled list of the broker and
+`AdminOnly` on `update` and `delete` of `install`. In the policy, the two steps
+are the only writers of the files of the trust. Thus a review reads one rule for
+them.
 
 ## Rejected alternatives
 
