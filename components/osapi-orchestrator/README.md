@@ -72,11 +72,11 @@ did not answer, so nobody knows if the operation ran there.
 
 Only a read gives `not_found`, as in the job list of osapi
 ([The status not_found](../osapi/job-system.md#the-status-not_found)). Each host
-step tells its kind when `pkg/orchestrator/ops.go` makes it:
+step has a `StepKind`, which it gives to `HostStep`:
 
-- `reads(target)`: a get or a list
-- `writes`: a write that the runner can retry
-- `unsafeWrite`: a write that the runner retries only with `RetryUnsafe`
+- `Read`: a get or a list
+- `Write`: a write that the runner can retry
+- `UnsafeWrite`: a write that the runner retries only with `RetryUnsafe`
 
 osapi answers a read of one host that finds no item with a 404 of the reason
 `not_found`, a `client.NotFoundError` of the SDK. The step makes it one host
@@ -137,6 +137,42 @@ not run are in the report as skipped, with the reason `plan stopped`. The error
 names each step that failed in its level. Only a plan that is not valid, such as
 one with a cycle, gives no report.
 
+## One constructor for each host step
+
+`HostStep[In, Out]` in `pkg/orchestrator/ops.go` makes each step that targets
+hosts. A built-in operation and a method of an extension use it in the same way:
+
+```go
+func (o *Orchestrator) HostnameUpdate(target string, input osapi.HostnameUpdateInput) *Step {
+	return HostStep(o, "update-hostname", Write, target, input, o.Client().Hostname.Update)
+}
+```
+
+The last argument is a `HostCall[In, Out]`. It has the signature of a method of
+a service of the SDK:
+
+```go
+func(ctx context.Context, target string, input In) (*osapi.Response[osapi.Collection[Out]], error)
+```
+
+The typed client of an extension uses the transport of `pkg/sdk/client`
+([What a part gets](../osapi/extensions.md#what-a-part-gets)). Its methods have
+the same signature. The extension makes its client from `o.Client()`, the client
+of the plan. Thus a step of an extension gets what a built-in step gets. It has
+a kind and a host result for each row. A read gets the `not_found` rule, and an
+unsafe write gets the retry rule. The step gets an automatic name, and it uses
+the client, the transport and the token of the plan.
+
+`HostCall` has no client parameter, so that a method value of the SDK is a
+`HostCall` with no closure. The step gets the client when the plan is built. The
+engine gives each task the same client when it runs (`Plan.Client` in
+`internal/engine/plan.go`). Thus `Orchestrator.Client` is part of the contract.
+
+A call with no input, such as `c.Hostname.Get`, becomes a `HostCall` through the
+unexported `noInput`, with `struct{}{}` as the input. The two command steps use
+`rowStep`, which is `HostStep` with a different mapping of a row: a non-zero
+exit code fails the host.
+
 ## Two layers, and a plan between them
 
 `pkg/orchestrator` is the vocabulary that a consumer writes in.
@@ -176,16 +212,24 @@ organization.
 
 ## The contract
 
-The contract is the exported API of `pkg/orchestrator`: 21 functions, 13 types
-and 128 methods. 100 of the methods are the operations. Nothing under
+The contract is the exported API of `pkg/orchestrator`: 22 functions, 15 types
+and 129 methods. 100 of the methods are the operations. Nothing under
 `internal/` is part of the contract, **also the parts that import the SDK of
 osapi.**
 
+```sh
+cd pkg/orchestrator
+cat $(ls *.go | grep -v _test.go) | grep -cE '^func [A-Z]'   # 22 functions
+cat $(ls *.go | grep -v _test.go) | grep -cE '^type [A-Z]'   # 15 types
+cat $(ls *.go | grep -v _test.go) | grep -cE '^func \([a-z]+ \*?[A-Z][A-Za-z]*\) [A-Z]'   # 129 methods
+```
+
 The types of the SDK are part of the contract. An operation takes the input of
-its SDK call. A predicate takes an `osapi.AgentInfo`, and a `TaskFunc` gets the
-`*osapi.Client`. A wrapper for each type would be a second copy of the SDK with
-the same changes. Thus a change of an SDK type is a compile error at the pin
-update, here and in the consumer.
+its SDK call. A predicate takes an `osapi.AgentInfo`, a `TaskFunc` gets the
+`*osapi.Client`, and a `HostCall` returns the `osapi.Response` of the SDK. A
+wrapper for each type would be a second copy of the SDK with the same changes.
+Thus a change of an SDK type is a compile error at the pin update, here and in
+the consumer.
 
 A host result holds its row as JSON data, and `Decode` matches the JSON names of
 the fields. Decode into the type of the SDK, because that type always has the
@@ -237,6 +281,10 @@ To count them, do not match on `) *Step {`. Most signatures wrap, and that
 pattern returns 2.
 
 ## Known limitations
+
+**osapi does not generate the step of an extension.** An extension module writes
+the step function of each method by hand, with `HostStep`. The osapi part of
+osapi-io/osapi-orchestrator#231 makes `osapi extension generate` write it.
 
 **Nothing verifies the documentation mapping.** It is true now, and a person
 checked it by hand. Somebody can add the 101st operation without a page, and no
