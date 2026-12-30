@@ -402,8 +402,8 @@ of the dash in its name, systemd makes `osapi-work.slice` a child of
   gohai. A percent agrees within 0.1 percent of the memory, because systemd
   rounds it.
 
-- An uninstall of the agent removes `osapi-work.slice`. An uninstall of each
-  component also removes `osapi.slice`.
+- An uninstall of the agent removes `osapi-work.slice`. An uninstall also
+  removes `osapi.slice` when no component stays on the host.
 
 The install changes only the units of osapi: the units of the components and the
 two slices. A unit that a behavior deployed keeps its own limits, also when its
