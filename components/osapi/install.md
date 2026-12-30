@@ -334,51 +334,131 @@ writes the key.
 
 systemd limits the resources of each component through cgroups. The settings of
 NATS do not cap its Go heap. In the lab, NATS with no limit held 850 MB on a VM
-with 2 GB, and the kernel stopped it (OOM)
+with 2 GB, and the kernel stopped it (OOM). Under `just int` on five VMs, NATS
+held 1.97 GB at its peak
 ([ADR 0050](../../adr/0050-component-resource-limits.md)).
 
-| Unit                              | Slice              | Its map                          |
-| --------------------------------- | ------------------ | -------------------------------- |
-| `osapi-agent.service`             | `osapi.slice`      | `agent.resources.systemd`        |
-| `osapi-controller.service`        | `osapi.slice`      | `controller.resources.systemd`   |
-| `osapi-nats.service`              | `osapi.slice`      | `nats.resources.systemd`         |
-| `osapi-privileged@.service`       | `osapi-work.slice` | `agent.broker.resources.systemd` |
-| the transient units of the broker | `osapi-work.slice` | `agent.broker.resources.systemd` |
+| Unit                                                       | Slice              | Its map                          |
+| ---------------------------------------------------------- | ------------------ | -------------------------------- |
+| `osapi-agent.service`                                      | `osapi.slice`      | `agent.resources.systemd`        |
+| `osapi-controller.service`                                 | `osapi.slice`      | `controller.resources.systemd`   |
+| `osapi-nats.service`                                       | `osapi.slice`      | `nats.resources.systemd`         |
+| `osapi-signer.service`, the units of the rescue            | `osapi.slice`      | none                             |
+| `osapi-privileged@.service`, the transient units of broker | `osapi-work.slice` | `agent.broker.resources.systemd` |
 
 The broker reads no config. Thus its map is a key of the agent, and the install
-writes it on `osapi-work.slice`. The broker runs in the slice of its calls, so
-its map caps the broker and its calls together. Because of the dash in its name,
-systemd makes `osapi-work.slice` a child of `osapi.slice`.
+writes it on `osapi-work.slice`. The broker puts each call and step in that
+slice with `Slice=`, so the map caps the broker and its calls together. Because
+of the dash in its name, systemd makes `osapi-work.slice` a child of
+`osapi.slice`. `osapi.slice` has no limit of its own.
 
-- Each entry of a map is a resource directive of systemd and its value, such as
-  `MemoryHigh` or `CPUWeight`. An allowlist has the directives. The install
-  refuses each other directive, such as `ExecStart` or `User`. It also refuses a
-  value that is not of the type of its directive, and a value with a line break.
-- The default of each map is the default of its flag: weights for CPU and IO,
-  and caps for memory and tasks. The lab measures each value. No default caps
-  the IOPS. The cluster file changes a map for the cluster and for a host.
-- When the map of the agent, the controller or NATS sets `MemoryHigh`, the
-  install sets `GOMEMLIMIT` of the service to
-  `<component>.resources.gomemlimit_percent` of it. Thus the garbage collector
-  of Go frees memory before the kernel slows the process. A `MemoryHigh` in
-  percent is a percent of the physical memory, as in systemd. The install gets
-  the bytes from `memory.total` of gohai. With `infinity`, the install sets no
-  `GOMEMLIMIT`.
-- The install runs `systemd-analyze verify` on each unit before it writes it.
-  After the restart, it reads each value back with `systemctl show`.
-- osapi shows each directive that has no effect on a host, from the facts of
-  gohai. Examples are a directive of cgroup v2 on cgroup v1, and `IOWeight` on a
-  disk with no BFQ and no `io.cost`.
-- `max_file_store` of JetStream and the caps of the journal limit the disk
-  space. `max_pending` of NATS is a `nats.*` key.
+- Each entry of a map is a resource directive of systemd and its value.
+  `initsys.Directives` has the allowlist, with the kind of each value:
+
+  | Directives                                                           | Kind                                                                  |
+  | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+  | `MemoryMin`, `MemoryLow`, `MemoryHigh`, `MemoryMax`, `MemorySwapMax` | bytes, with `K`, `M`, `G` or `T`, a percent of the memory, `infinity` |
+  | `CPUWeight`, `StartupCPUWeight`, `IOWeight`, `StartupIOWeight`       | a weight from 1 to 10000                                              |
+  | `TasksMax`                                                           | a count, or `infinity`                                                |
+  | `LogRateLimitBurst`                                                  | a count                                                               |
+  | `LogRateLimitIntervalSec`                                            | seconds, or a number with `us`, `ms`, `s`, `min` or `h`               |
+
+  The rule `no_problem` refuses each other directive, such as `ExecStart` or
+  `User`. It also refuses a value that is not of its kind, and a value with a
+  line break. Each check of a config shows the refusal with the key of the map.
+  The checks are a start, `osapi config validate`, the install and
+  `osapi cluster validate`. The config library viper reads a key in lower case,
+  so the install writes the name that systemd gives the directive.
+
+- Each map is empty by default and caps nothing. The lab measures `memory.peak`
+  and `io.stat` of each component, and then sets the defaults of the flags. The
+  cluster file changes a map for the cluster and for a host
+  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
+
+- When a map of a component sets `MemoryHigh`, the install sets `GOMEMLIMIT` of
+  the service to a percent of it. The percent is
+  `<component>.resources.gomemlimit_percent`, 90 by default. Thus the garbage
+  collector of Go frees memory before the kernel slows the process. A
+  `MemoryHigh` in percent is a percent of the physical memory, as in systemd.
+  The install gets the bytes from `memory.total` of gohai. With `infinity`, or a
+  percent of 0, the install sets no `GOMEMLIMIT`.
+
+- Before it writes the units of a component, the install runs
+  `systemd-analyze verify` on each of them and on the slices. The guard of a
+  step makes no temporary directory, so the copies are in `/var/lib/osapi` until
+  the check ends. systemd does not read that directory. A unit that systemd
+  refuses stops the install, and the host keeps the units that it has. A
+  template has no unit to verify, only its instances. The golden units of the
+  tests hold each unit of the install.
+
+- A slice that changed is loaded again with `systemctl daemon-reload`. Its
+  limits then apply to the units in it with no restart.
+
+- After the restart, the install reads each directive back with
+  `systemctl show`. A directive differs when systemd reads another value back.
+  It also differs when the systemd of the host does not have it, or the host has
+  no cgroup controller for it. The controllers are `cgroup.controllers` of
+  gohai. A percent agrees within 0.1 percent of the memory, because systemd
+  rounds it.
+
+- An uninstall of the agent removes `osapi-work.slice`. An uninstall of each
+  component also removes `osapi.slice`.
 
 The install changes only the units of osapi: the units of the components and the
 two slices. A unit that a behavior deployed keeps its own limits, also when its
-name starts with `osapi-` ([Services](built-in-behaviors.md#services)). Each
-write is a step of `install`, with the audit entry and the spans of the install.
+name starts with `osapi-`
+([ADR 0051](../../adr/0051-workloads-outside-osapi-slice.md)).
 
-Not built: the units have no resource directive, and osapi has no `resources`
-key and no `max_pending` key.
+#### What a person sees
+
+The readback is in `limits` of the output of the install, each limit with
+`unit`, `directive`, `set`, `read` and `differs`. The install writes the
+readback of each component in its state, as `limits.json` in
+`/var/lib/osapi/agent`, `/var/lib/osapi/nats` and `/var/lib/osapi/controller`.
+The heartbeat of each component reads it at each write:
+
+- The registration of the component has its limits, also the limits of
+  `osapi-work.slice` for the agent. The API shows them with the component, on
+  the agent page and in the CLI. The use of each slice and the directives that
+  have no effect on a host come from the facts of gohai. The API computes them
+  ([ADR 0030](../../adr/0030-api-computes-values.md)).
+- A limit that differs is the condition `LimitsDiffer` of the host, with each
+  such directive and why in its reason. Health and the agent page show it, and
+  its start is an event of the timeline.
+- Each limit that is a number is a point of the gauge `osapi_resource_limit`,
+  with the labels `unit` and `directive`, on the metrics of the component.
+
+#### Other init systems
+
+Each map is a key of one init system: `resources.systemd`. A different init
+system gets a map of its own, such as `resources.launchd`. The launchd of macOS
+has no cgroups, so osapi has no map for it yet. On a host with no systemd, a map
+that sets a directive sets no limit, and `LimitsDiffer` names its key.
+
+#### Audit and spans
+
+Each write is a step of `install`, with the spans of the install. The span
+`install.verify` has the units that it checks, and `install.readback` the count
+of the limits and of the limits that differ. `osapi install` writes the audit
+entry `install.limits`, with each unit as the target and each directive with its
+value as set and as read. A limit holds no secret.
+
+#### The journal
+
+On systemd 245 or later, the agent, the controller, the signer and NATS log into
+a namespace of the journal. Their units have `LogNamespace=osapi`. The journald
+service keeps the logs of the namespace apart, with caps of their own. Thus the
+logs of osapi do not take the place of the other logs of the host. The install
+reads the version of systemd from gohai. On systemd 239, as RHEL 8 has it, each
+unit logs into the default journal. The rescue and the broker log into the
+default journal on each host. The log behavior reads the namespace for a unit of
+osapi, and `journalctl --namespace osapi -u <unit>` reads it on the host.
+
+`LogRateLimitIntervalSec` and `LogRateLimitBurst` of a map cap the rate of the
+logs of a component. `max_file_store` of JetStream and the caps of the namespace
+limit the disk space; osapi uses no project quotas.
+[The caps of the embedded server](transport.md#the-caps-of-the-embedded-server)
+has the keys of NATS.
 
 ### The files of each component
 
