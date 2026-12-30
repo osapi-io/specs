@@ -421,8 +421,9 @@ The heartbeat of each component reads it at each write:
 - The registration of the component has its limits, also the limits of
   `osapi-work.slice` for the agent.
 - A limit that differs is the condition `LimitsDiffer` of the host, with each
-  such directive and why in its reason. Health and the agent page show it, and
-  its start is an event of the timeline.
+  such directive and why in its reason. A `limits.json` that does not read or
+  does not parse is in the reason too. Health and the agent page show the
+  condition, and its start is an event of the timeline.
 - Each limit that is a number is a point of the gauge `osapi_resource_limit`,
   with the labels `unit` and `directive`, on the metrics of the component.
 
