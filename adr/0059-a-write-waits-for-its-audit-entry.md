@@ -65,10 +65,20 @@ the answer of its handler, and the controller keeps its entry.
   controller does not answer, the entry stays in the file, and the next run that
   reaches the controller gives it.
 - `osapi cluster reset` keeps and gives `cluster.reset` before it removes a
-  host.
+  host, with the code 200. When the reset of a host fails, the run keeps a
+  second `cluster.reset` with the code 500 and the error. It gives that entry to
+  the controller. The reset removes the agents before the host of the
+  controller, so the controller answers after the reset of an agent fails. When
+  it does not answer, the entry stays in the file.
 - `osapi uninstall` writes `osapi.uninstall` before it stops a unit, with the
   config of the controller of the host, as `osapi install` writes
-  `natsauth.copy`.
+  `natsauth.copy`. When the removal fails, it writes a second `osapi.uninstall`
+  with the code 500 and the error. When the controller stopped before the
+  failure, that entry is a warning in the log.
+
+The entry of a reset and of an uninstall goes before the change, because a
+change that succeeds removes the log. The entry of a failure goes after the
+change, because only then is the result known.
 
 ## Rejected alternatives
 
@@ -86,6 +96,9 @@ the answer of its handler, and the controller keeps its entry.
 - Keep the entry of a cluster run on a host of the cluster, in `audit.Pending`.
   A host of an agent has no audit log, and the person who ran the command is on
   a different computer.
+- Write the entry of a reset or an uninstall only after the change, with its
+  result. A change that succeeds removed the controller and its log, so the
+  entry has no log to go to.
 - Only the entry of the request of the run. The admin token of `cluster apply`
   has the subject `osapi-cluster-apply`, not the person who ran the run.
 

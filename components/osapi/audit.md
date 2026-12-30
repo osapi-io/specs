@@ -182,16 +182,18 @@ Thus a run keeps its own entry, of the actor `local`. It keeps it in
 `osapi-cluster.audit`, in the directory of the config file of the CLI, with the
 mode 0600:
 
-| Action          | The run keeps it                                 | Summary                                                         |
-| --------------- | ------------------------------------------------ | --------------------------------------------------------------- |
-| `cluster.apply` | at the end of each run, with the code 200 or 500 | the machine, the version, the hosts, and the error of a failure |
-| `cluster.reset` | before it removes a host                         | the machine, the version and the hosts                          |
+| Action          | The run keeps it                                                                               | Summary                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `cluster.apply` | at the end of each run, with the code 200 or 500                                               | the machine, the version, the hosts, and the error of a failure |
+| `cluster.reset` | before it removes a host, with the code 200, and again with 500 when the reset of a host fails | the machine, the version, the hosts, and the error of a failure |
 
 The target is the URL of the cluster. The user is the user of the operating
 system that ran the command, from `audit.LocalUser`. When the controller
 answers, the run gives it each kept entry of its URL with
 `POST /api/audit/local`. Then it removes the entry from the file. It does this
-at the end of an apply, and before a reset removes a host. An entry that the
+at the end of an apply, before a reset removes a host, and after the reset of a
+host fails. The reset removes the agents before the host of the controller, so
+the controller answers after the reset of an agent fails. An entry that the
 controller does not take stays in the file, and the next run that reaches the
 controller gives it
 ([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)).
@@ -206,10 +208,12 @@ entry of the request too, with the subject of the token, such as
 `osapi uninstall` writes `osapi.uninstall`, of the actor `local`, before it
 stops a unit. It writes the entry with the config of the controller of the host,
 as `osapi install` writes `natsauth.copy`. The target is the hostname, and the
-summary has `purge`. On a host with no controller, the entry is a warning in the
-log, because the host has no audit log. `--purge` removes the store of NATS, and
-the audit log with it. Thus a sink gets the entries of a reset only when it
-sends them before NATS stops.
+summary has `purge`. When the removal fails, it writes a second
+`osapi.uninstall` with the code 500 and the error. The entry goes before the
+change, because a change that succeeds removes the log. On a host with no
+controller, the entry is a warning in the log, because the host has no audit
+log. `--purge` removes the store of NATS, and the audit log with it. Thus a sink
+gets the entry of an uninstall only when it sends it before NATS stops.
 
 ## Each change declares its entry
 
