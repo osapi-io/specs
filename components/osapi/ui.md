@@ -798,14 +798,14 @@ secret of an operation, and the other answers have none.
 The side bar has the pages in groups by task. `hooks/use-nav-groups.ts` holds
 the groups, and a new page goes in its group:
 
-| Group       | Pages                             |
-| ----------- | --------------------------------- |
-| Overview    | Dashboard                         |
-| Fleet       | Agents, Extensions, Admission     |
-| Work        | Jobs, Plans, Reconcilers          |
-| Catalog     | Behaviors, each extension group   |
-| Security    | Audit Log, Roles, Crypto, Secrets |
-| Diagnostics | Traces                            |
+| Group       | Pages                                  |
+| ----------- | -------------------------------------- |
+| Overview    | Dashboard                              |
+| Fleet       | Agents, Extensions, Admission, Rollout |
+| Work        | Jobs, Plans, Reconcilers               |
+| Catalog     | Behaviors, each extension group        |
+| Security    | Audit Log, Roles, Crypto, Secrets      |
+| Diagnostics | Traces                                 |
 
 The Catalog group has a link for each endpoint group of an extension, from
 `endpoints` of the catalog, with the title of the group. Thus a group that an
@@ -832,6 +832,7 @@ Each page has one level of URL:
 | Dashboard    | `/`                                            |
 | Agents       | `/agents`, `/agents/<hostname>`                |
 | Extensions   | `/extensions`                                  |
+| Rollout      | `/rollout`                                     |
 | Admission    | `/admission`, `/admission/<machine ID>`        |
 | Jobs         | `/jobs`, `/jobs/<id>`, `/deadletters/<seq>`    |
 | Plans        | `/plans`                                       |
@@ -1456,6 +1457,57 @@ the docs, `docs/docs/sidebar/architecture/ui.md`, has a
 
 A click-through in the lab ([AGENTS.md](../../AGENTS.md#use-the-lab)) checks the
 page, its actions, its roles, and the audit entries and the spans of its calls.
+
+## The rollout page
+
+`/rollout`, Fleet > Rollout, is the page of the rollout of the Cluster spec, a
+[DetailPage](#listpage-and-detailpage). It reads `GET /api/cluster/rollout`
+under `canCall("GetClusterRollout")` each 10 seconds, as
+`osapi client cluster rollout get` prints it
+([The rollout](reconcilers.md#the-rollout)). The title has the state of the
+rollout as a `StatusBadge`. The line under it has the revision and the failures
+of `max_failures`, such as `Failures 1 of 1`. It also has the count of the hosts
+in each state of `state_counts`. A spec with no plan shows
+`The Cluster spec has no rollout.`, the `empty` tag of the API.
+
+The Batches tab has one section for each batch, with its number and its state. A
+section has its gates, each with its kind, its state, who decided and when, and
+the reason of a denial. Then it has a table of its hosts:
+
+| Column | Value                                                                 |
+| ------ | --------------------------------------------------------------------- |
+| Status | `state` of the host, with the color that `useStatus` gives it         |
+| Host   | a `Host` with the `hostname`, or the address, and a link to its agent |
+| Error  | `error`, why the update failed or why the host is held                |
+| Ended  | the age of `at`, the end of the host                                  |
+
+Raw is the last tab.
+
+Above the batches, a card of the gate that waits for an admin has its batch, its
+ID and since when it waits. `RolloutGateCard`
+(`components/domain/rollout-gate-card.tsx`) has the look of the card of an
+extension that waits for its approval. For a role with
+`canCall("ApproveClusterGate")` and `canCall("DenyClusterGate")`, the card has
+Approve and Deny. Deny opens a field for the reason in the card, and the button
+is off until the field has text. A refusal of the controller shows in the card.
+The header has Resume when a host is `failed` or `held`, or a gate is denied,
+under `canCall("ResumeClusterRollout")`. Resume asks first
+([A question before a change](#a-question-before-a-change)), and sends the
+revision that the page read. A refusal shows in an `ErrorBanner`. After each
+204, the page reads the rollout again.
+
+The page of the `cluster` reconciler, the loop that runs the rollout, has a link
+`Rollout →` in its summary line. The page of an agent whose machine ID is in the
+plan has a row Rollout. The row has the number of its batch, its state and a
+link to the page. The page of an agent reads the rollout one time, with no poll.
+
+The page adds no change of state of its own. Each call is a route of the
+`cluster` group, with its audit entry and its spans
+([Audit, spans and metrics of a rollout](reconcilers.md#audit-spans-and-metrics-of-a-rollout)).
+The files are `ui/src/pages/rollout.tsx` and its test,
+`components/domain/rollout-gate-card.tsx`, `components/domain/rollout-of.tsx`
+for the row of an agent, the route in `App.tsx`, and the link in
+`hooks/use-nav-groups.ts`.
 
 ## Crypto
 

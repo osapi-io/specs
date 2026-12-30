@@ -372,6 +372,11 @@ config:
     agent.facts.disabled: [docker]
   controller:
     controller.api.job_timeout: 5m
+rollout:
+  max_failures: 0
+  batches:
+    - gates: [{ kind: approval }]
+      hosts: [d530664edc1c431eb5ef1e9dfd6617a5]
 ```
 
 - `url` is where a person reaches the controller.
@@ -391,9 +396,12 @@ config:
   ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
   tells how a file gets them.
+- `rollout` is the plan of a staged rollout: the gates and the machine IDs of
+  each batch, and the failures that it allows ([The rollout](#the-rollout)). A
+  spec with no `rollout` changes each host at the same time.
 
-The types are in `internal/clusterspec`, with the check of each rule and the
-store of the spec.
+The types are in `internal/clusterspec`, with the check of each rule, the store
+of the spec and the store of the record of its rollout.
 
 ### The route
 
@@ -407,7 +415,8 @@ The Cluster kind is an endpoint group, `cluster`, in
 | `DELETE /api/cluster` | `cluster:write` | nothing; admin only                                           |
 
 The commands are `osapi client cluster get`, `update` and `delete`. The SDK has
-them as `client.Cluster.Get`, `Update` and `Delete`.
+them as `client.Cluster.Get`, `Update` and `Delete`. The group also has the
+routes of the rollout ([Gates and resume](#gates-and-resume)).
 
 A `PUT` is a form with two fields: the spec as a file of YAML or JSON, and the
 revision that the writer read. The revision is 0 when there is no spec. Thus
@@ -450,6 +459,9 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   registry before the rule, in the span `validate.cluster_servers`. While the
   registry has no NATS server, the handler answers 503.
 - Each host has at most 5 labels, as an agent has.
+- Each machine ID of a batch of `rollout` is a host of the spec with only the
+  role `agent` and no `remove`. It is in one batch only. A batch has at most 4
+  gates, each kind one time. `max_failures` is 0 to 1000.
 - Each name of `enabled` is a behavior that a host can enable with
   `osapi agent privileged enable`.
 - Each key of `config` is a key that the config file of its component can have,
@@ -511,9 +523,11 @@ has these parts:
   to that form.
 - **Sources.** A change of the key `spec` puts the machine ID of each host in
   the queue. An admission, the key `accepted.<machine-id>` of the enrollment
-  bucket, puts its machine ID in the queue. A resync runs each key each hour.
-  The registry is not a source: an agent writes it at each heartbeat, each 10
-  seconds.
+  bucket, puts its machine ID in the queue. The key `rollout` is the record of
+  the rollout. A change of it puts in the queue the hosts whose turn it can be
+  ([A reconcile of a host of the plan](#a-reconcile-of-a-host-of-the-plan)). A
+  resync runs each key each hour. The registry is not a source: an agent writes
+  it at each heartbeat, each 10 seconds.
 - **Mode and workers.** `leader`, with 4 workers. A job holds a worker up to the
   job timeout.
 - **Permissions.** The principal `reconciler:cluster` has `install:write`, and
@@ -543,7 +557,9 @@ A reconcile of a key does these steps:
    the next steps.
 2. It finds the admitted agent with that machine ID in the registry. A host with
    no admitted agent requeues after one minute, because `osapi cluster apply`
-   installs it.
+   installs it. A host of a plan takes the steps of
+   [A reconcile of a host of the plan](#a-reconcile-of-a-host-of-the-plan) in
+   place of this step and the next.
 3. It calls `reconciler.Fix` with `install update` on the agent of the host. The
    input has the roles, the binary path `/usr/local/bin/osapi`, the URL for the
    controller, and the enabled list. It has no labels
@@ -589,8 +605,8 @@ binary. The result then has the note
 `no upgrade: the controller is newer than the spec`. A new spec that upgrades
 the hosts with no `apply` comes after the binary, so it still upgrades them.
 
-`osapi client reconciler get --name cluster` shows the result of each host. No
-other route shows the state of a host.
+`osapi client reconciler get --name cluster` shows the result of each host.
+`osapi client cluster rollout get` shows the state of each host of a rollout.
 
 ### A host that leaves the cluster
 
@@ -640,6 +656,209 @@ it over SSH, as a new host. Before that install, `apply` writes the stored spec
 without `remove` for the host. Else the reconciler finds the new admission and
 the old `remove: true`, and removes the host again.
 
+### The rollout
+
+The `rollout` block of the cluster file changes the hosts in batches, not each
+host at the same time
+([ADR 0058](../../adr/0058-staged-rollout-in-cluster-apply.md)):
+
+```yaml
+rollout:
+  max_failures: 1
+  batches:
+    - size: 1
+      gates: [{ kind: approval }]
+    - size: 25%
+      gates: [{ kind: approval }]
+    - size: 100%
+```
+
+- `batches` has 1 to 64 items. `size` of an item is a count of hosts, 1 to 1000.
+  It can also be a percent of the hosts of the plan, `1%` to `100%`, rounded up.
+  The last item repeats, with its gates, until each host has a batch. An item
+  that gets no host makes no batch. `size` is the strategy of an item. A later
+  strategy, such as a label or a list of names, is another field of the item.
+- `gates` of an item open its batch: at most 4, each kind one time. `approval`
+  is the one kind. A gate of the first batch is the approval of the plan, and a
+  gate of the second batch is the approval after the canary.
+- `max_failures` is the count of failed hosts that the rollout allows, 0 to
+  1000\. The block must have it, because a value that the file does not give is a
+  value in the code ([ADR 0048](../../adr/0048-defaults-in-flags.md)).
+
+`osapi cluster validate` checks the block with the rule `cluster`, and
+`osapi cluster apply` checks it before it connects to a host.
+
+#### The plan
+
+`apply` makes the plan when it writes the spec. The hosts of the plan are the
+hosts of the file with only the role `agent` and no `remove`, in the order of
+the file. The spec keeps the plan as `rollout`: the gates and the machine IDs of
+each batch ([The Cluster spec](#the-cluster-spec)). A file with no `rollout`,
+and a file with no host for a plan, write no plan. The reconciler then changes
+each host at the same time.
+
+A second run of the same file and the same hosts makes the same plan. Thus
+`apply` writes no new revision and starts no rollout
+([osapi cluster apply](#osapi-cluster-apply), step 8). Each new revision of a
+spec with a plan starts a new rollout from its first batch.
+
+`apply` does not copy the build to a host of the plan that has an agent, and
+does not run its install over SSH. The host is `planned` in the output, and the
+reconciler gives it the build and the config in its batch. `apply` still
+installs a host with no agent over SSH, because the reconciler works only
+through an agent. Such a host gets the build before its batch, and its config in
+its batch. The hosts of NATS and of the controller are not in the plan. `apply`
+updates them first over SSH, because the reconciler runs in the new controller,
+and only `apply` carries the NATS credentials of a new build. The reconciler
+gives them their config at once. A host with `remove` is not in the plan, and
+leaves at once.
+
+A host with only the role `agent` that is not in the plan waits for the next
+`apply`. Its note is
+`not in the plan: the next osapi cluster apply gives it a batch`. Such a host
+comes from `osapi client cluster update`.
+
+#### The record of a rollout
+
+The state of a rollout is the key `rollout` of the `cluster` bucket. Only the
+controller writes it. It has the revision of the spec of its plan and the start
+of each batch. It also has the state of each gate and the end of each host. The
+first reconcile of a host at a new revision with a plan writes a new record in
+place of the old one. Each write names the revision of the record that it read,
+so two workers, or two holders of the lease, do not lose a change.
+
+`GET /api/cluster/rollout` gives the rollout, with the state of each part from
+the record and the plan. The CLI and the UI print these states, and do not make
+them:
+
+| A host    | When                                                                         |
+| --------- | ---------------------------------------------------------------------------- |
+| `waiting` | its batch did not start                                                      |
+| `running` | its batch started, and its update has no end                                 |
+| `done`    | its update ended with no error                                               |
+| `failed`  | its update ended with an error, which the host keeps                         |
+| `held`    | the registry had no admitted agent for it one minute after its batch started |
+
+| A gate     | When                                         |
+| ---------- | -------------------------------------------- |
+| `waiting`  | the rollout did not get to its batch         |
+| `pending`  | its batch is next, and it waits for an admin |
+| `approved` | an admin approved it                         |
+| `denied`   | an admin denied it, with a reason            |
+
+| The rollout | When                                                                     |
+| ----------- | ------------------------------------------------------------------------ |
+| `none`      | the spec has no plan                                                     |
+| `running`   | a batch runs                                                             |
+| `waiting`   | a gate of the next batch is pending                                      |
+| `stopped`   | the failed hosts are more than `max_failures`, or an admin denied a gate |
+| `done`      | each host of each batch has an end                                       |
+
+The answer also has `failures`, the count of failed hosts, and `max_failures`.
+`gate` is the ID of the pending gate, and `state_counts` is the count of the
+hosts in each state. `resumable` is true when a host is `failed` or `held`, or a
+gate is denied. A batch has its number, its state, its start, its gates and its
+hosts. A host has its machine ID, its address and the hostname of its agent in
+the registry. It also has its state, its error and the time of its end.
+
+#### A reconcile of a host of the plan
+
+A reconcile of a host of the plan does these steps:
+
+1. With no record of the revision of the spec, it writes one.
+2. A host that is `failed` or `held` ends the key, with its error. It does not
+   run again until a resume or a new revision. A `done` host runs
+   `install update`, as at each resync.
+3. When the rollout stopped, the host waits, with the note
+   `the rollout stopped`.
+4. When its batch did not start, the host can start it only when each host of
+   each batch before it has an end. The host checks each gate of its batch, in
+   order. An `approval` gate that has no decision becomes `pending`, and the
+   host waits with the note `waits for the approval of gate <id>`. When each
+   gate is open, the host writes the start of its batch. Else it waits, with the
+   note `waits for batch <n>`.
+5. In a batch that started, a host with no admitted agent in the registry waits
+   up to one minute after the start of the batch. Then it is `held`. Else it
+   runs `install update`, as in [A reconcile of a host](#a-reconcile-of-a-host).
+   An error makes the host `failed`, and ends the key. A success makes it
+   `done`.
+
+A host that waits requeues after one hour. Thus
+`osapi client reconciler get --name cluster` shows it as `requeue` with its
+note, and `ready` does not count it. A change of the record puts two sets of
+hosts in the queue. These are each host with no end of each batch that started,
+and each host of the next batch. Thus a batch starts at the end of the batch
+before it, or at an approval, with no poll.
+
+A gate is the interface `Gate` of `internal/reconcilers/cluster`. Its method
+`Open` tells whether the gate lets its batch start. An `approval` gate is open
+when an admin approved it. A new kind of gate is a new type of `Gate`, with no
+change to the batches.
+
+#### Gates and resume
+
+The routes are in the endpoint group `cluster`, in the shape of
+[the approval of an extension](extensions.md#the-approval-of-an-extension):
+
+| Route                                         | CLI                                    | Permission      |
+| --------------------------------------------- | -------------------------------------- | --------------- |
+| `GET /api/cluster/rollout`                    | `osapi client cluster rollout get`     | `cluster:read`  |
+| `POST /api/cluster/rollout/{id}/approve`      | `osapi client cluster rollout approve` | `cluster:write` |
+| `POST /api/cluster/rollout/{id}/deny`         | `osapi client cluster rollout deny`    | `cluster:write` |
+| `POST /api/cluster/rollout/{revision}/resume` | `osapi client cluster rollout resume`  | `cluster:write` |
+
+The ID of a gate is the revision of the spec and the number of its batch, such
+as `7-2`. `approve` and `deny` decide on a pending gate only, and answer 204. An
+ID with no pending gate is a 404 that names `osapi client cluster rollout get`.
+`deny` takes a reason, 1 to 1024 characters. A gate keeps who decided, when, and
+the reason. Only the admin role has `cluster:write`, as for the write of the
+spec.
+
+`resume` takes the revision of the rollout that the caller read, in its path. It
+puts each `failed` and each `held` host back in its batch, and each denied gate
+back to `pending`, and answers 204. A different revision, no rollout, and a
+rollout with nothing to resume are 409. A batch that started stays started. Thus
+a host of an earlier batch and a host of a later batch can run again at the same
+time.
+
+#### Audit, spans and metrics of a rollout
+
+- The middleware of the API writes the entry of each request:
+  `GetClusterRollout`, `ApproveClusterGate`, `DenyClusterGate` and
+  `ResumeClusterRollout`, with the user of the token.
+- The reconciler writes the entries of the rollout, with the actor `reconciler`
+  and the user `reconciler:cluster`. `cluster.rollout.start` and
+  `cluster.rollout.done` have the revision. `cluster.rollout.batch` and
+  `cluster.rollout.gate` have the ID of the batch. `cluster.rollout.hold` has
+  the machine ID, and `cluster.rollout.stop` has the revision and the count of
+  failures. `Fix` writes the entry of the `install update` of each host, as
+  before.
+- Each reconcile of a host of the plan opens the span `cluster.rollout.step`. It
+  has `osapi.cluster.revision`, `osapi.cluster.batch` and
+  `osapi.agent.machine_id`. It also has `osapi.cluster.rollout.state`, the state
+  of the host after the step. The start of a batch is the span
+  `cluster.rollout.batch`, with `osapi.cluster.batch`, `osapi.cluster.hosts` and
+  `osapi.cluster.started`. A check of a gate is the span `cluster.rollout.gate`,
+  with `osapi.cluster.gate`, `osapi.cluster.gate.kind` and
+  `osapi.cluster.gate.state`. The store opens `cluster.rollout.get` and
+  `cluster.rollout.update`, with `osapi.cluster.revision`. Under the span of the
+  request, a decision is the span `cluster.rollout.decide`, with
+  `osapi.cluster.gate` and `osapi.cluster.gate.state`. A resume is the span
+  `cluster.rollout.resume`, with `osapi.cluster.revision` and
+  `osapi.cluster.hosts`.
+- The controller records the gauge `osapi_cluster_rollout_hosts`, with the label
+  `state`: the hosts of the rollout of the stored spec in each state. A scrape
+  reads the record.
+- The health check `rollout` of `GET /api/health/status` is `ok` with no
+  rollout, or while a rollout runs or is done. It is `waiting` while a gate is
+  pending, and the overall status stays `ok`, as for a pause. It is `error` when
+  the rollout stopped, and the overall status is `degraded`. Its text has the
+  revision, the gate and the count of failures.
+- No span has the value of a config key or the reason of a denial. The API
+  audits the body of a deny, as for an extension.
+
+The UI has a page for the rollout ([The rollout page](ui.md#the-rollout-page)).
+
 ### Audit and spans
 
 - The middleware of the API writes the entry of each request: `GetCluster`,
@@ -675,7 +894,9 @@ each host needs. The same reference tells how to remove a host with the keys
 `remove` and `machine_id`, and what the notes `pending removal` and `removed`
 say. For a host that never answers again, it names
 `osapi client admission delete`. It names `osapi cluster validate --file`, with
-its `--json` use.
+its `--json` use. It names `osapi client cluster rollout get`, `approve`, `deny`
+and `resume`, with their `--json` use. It tells the `rollout` block of the file,
+and the states of a host, a gate and a rollout.
 
 ### The rules of the spec
 
@@ -702,6 +923,9 @@ rules:
    ([A host that leaves the cluster](#a-host-that-leaves-the-cluster)).
 8. **`cluster:read` goes to each role that has `reconciler:read`.** The spec has
    no secret.
+9. **A rollout runs in batches** from a plan that `apply` fixes, with a budget
+   of failures and approval gates
+   ([ADR 0058](../../adr/0058-staged-rollout-in-cluster-apply.md)).
 
 ### osapi cluster apply
 
@@ -770,6 +994,8 @@ The command runs on the computer of a person, in this order:
    that has the binary, and `osapi install` checks it. When that controller does
    not answer, the run refuses a build for a host that has osapi, before the
    copy ([The builds of the fleet](build-signatures.md#osapi-cluster-apply)).
+   With a `rollout`, a host of the plan that has an agent gets no copy, and no
+   install in the next steps ([The plan](#the-plan)).
 
 4. On the host with `nats` and `controller`, it runs
    `sudo osapi install --url <url>`. For two hosts, it does the steps of
@@ -914,6 +1140,7 @@ The output gives the state of each host, the same in the CLI and in `--json`:
 | `installed` | had no config of an agent, and the run installed osapi                        |
 | `updated`   | had the config of an agent, and the run changed something on it               |
 | `unchanged` | had the build, the configs, the units, the drop-ins and the labels of the run |
+| `planned`   | has an agent and is in the plan: the reconciler updates it in its batch       |
 | `leaving`   | has `remove: true`                                                            |
 
 A host is `updated` when one of these is true:
@@ -1002,6 +1229,17 @@ The wait ends with exit code 1 in these cases:
 error of its result, or that the registry has no admitted agent for it. The
 config of the CLI has the admin token already. A read that fails does not end
 the wait, because the controller restarts when its own config changes.
+
+With a plan, `apply` waits for each host that is not in the plan, as above. For
+the hosts of the plan, it reads `GET /api/cluster/rollout` each 2 seconds until
+the rollout is `done`, `waiting` or `stopped`. The output has `rollout`: its
+revision, its state, the pending gate, the failures and `max_failures`. Its
+`next` is the command that the rollout waits for: an approval of the gate, or a
+resume of the failed and the held hosts. A `waiting` rollout ends the wait with
+exit code 0. A `stopped` rollout ends it with exit code 1, and each failed host
+has its error in `error`. A held host has its reason in `error`, and does not
+fail the run. Five minutes with no new end of a host of the plan end the wait
+with exit code 1, as above.
 
 The span is `cluster.wait`, with `osapi.cluster.revision` and
 `osapi.cluster.late`, the count of late hosts. Each read has the audit entry of
@@ -1448,9 +1686,10 @@ apart. The reference gives their `--json` use and links their docs pages. It
 also shows a file with two hosts. It says that each host must reach port 4222 of
 NATS, and that the two roles do not move. It says to use a DNS name for the host
 with `nats` when the address of that host can change. It tells `tls` of the
-file, the states `updated` and `unchanged` of a host, and `--wait` with its
-`--json` use. The test of osapi-io/osapi#1473 fails a command group that no
-skill names.
+file, the states `updated`, `unchanged` and `planned` of a host, and `--wait`
+with its `--json` use. It tells the `rollout` block, and what to do when a
+rollout waits at a gate or stopped. The test of osapi-io/osapi#1473 fails a
+command group that no skill names.
 
 ## Which loops move
 
@@ -1658,7 +1897,9 @@ is a notice: a person chose it and a Resume undoes it, so the overall status
 stays `ok`. A paused one with an error counts as an error. The readiness probe
 does not read the check, because a controller whose reconciler has an error
 still answers requests. The check does not give the text of an error, because
-the auditor and observer roles have `health:read` and not `reconciler:read`.
+the auditor and observer roles have `health:read` and not `reconciler:read`. The
+check `rollout` gives the state of the rollout of the Cluster spec
+([Audit, spans and metrics of a rollout](#audit-spans-and-metrics-of-a-rollout)).
 
 `health-metrics` reads the list with the metrics, so the check is up to 15
 seconds old. The read is a `reconciler.list` span under the span of that run,
