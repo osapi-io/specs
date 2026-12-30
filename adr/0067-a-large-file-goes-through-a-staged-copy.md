@@ -10,9 +10,15 @@ On osapi `main` at `307cab84b2`, the limits of a file are different on each hop:
 - The input of `file` takes `content` of at most 1 MiB, in
   `internal/behaviors/file/types.go`. In place of the content, it takes an
   object of the object store.
+- The SDK reads a file to upload into memory. `Upload` and `Update` in
+  `pkg/sdk/client/file_upload.go` call `io.ReadAll(file)`, hash the bytes to
+  find an unchanged file, and make the form in memory. The CLI uses the SDK.
 - The upload form of the controller takes at most 1 GiB, as `maxFormBody` in
   `internal/controller/endpoint/server/decode.go`. The controller reads each
-  file of the form into memory with `io.ReadAll(file)`.
+  file of the form into memory with `io.ReadAll(file)`. The file endpoint then
+  puts those bytes in the object store, with
+  `objects.Put(ctx, meta, bytes.NewReader(w.data))` in
+  `internal/controller/endpoints/file/methods.go`.
 - The agent reads an object into memory. `Object.Content` in
   `pkg/sdk/extension/behaviors/object/types.go` is a string.
 - Each write of `file` goes through the `write` step of `managedfile`, in
@@ -59,13 +65,22 @@ from its sha256.
 
 The other hops stream too. The agent streams an object from NATS, and the object
 reader of nats.go checks the digest at the end. The agent renders a template to
-a writer that has a size limit. The upload of the controller streams into the
-object store.
+a writer that has a size limit.
+
+An upload streams on each hop from the client to the object store. The SDK, and
+thus the CLI, hashes a file that it can seek in one pass. Then it goes back to
+the start and streams the form. For a reader that it cannot seek, the SDK does
+not look for an unchanged file, and streams the form. The controller streams the
+part of the form into the object store, which hashes it as it writes. The
+controller removes the new object when its sha256 is not the sha256 that the
+client sent. The object store replaces an object only when its write is
+complete, so a failed upload keeps the object that was there before.
 
 Each of these settings is the default of a cobra flag that is bound to viper
 ([ADR 0048](0048-defaults-in-flags.md)):
 
 - the maximum size of a file
+- the maximum size of an upload form
 - the staging directory
 - the maximum runtime of the step
 - the free disk that a copy must keep
@@ -114,6 +129,8 @@ such a secret, a new ADR decides how.
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/privileged/protocol.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/privileged/unitrun.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/controller/endpoint/server/decode.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/pkg/sdk/client/file_upload.go
+- https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/controller/endpoints/file/methods.go
 - [ADR 0008](0008-root-broker.md), [ADR 0048](0048-defaults-in-flags.md),
   [ADR 0066](0066-each-root-call-and-step-is-confined.md)
 - [Steps that write a file](../components/osapi/privileges.md#steps-that-write-a-file)
