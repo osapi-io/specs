@@ -530,7 +530,12 @@ A component near a cap is the condition `LimitsNear`
 ([Conditions are a yes or no, not a number](observability.md#conditions-are-a-yes-or-no-not-a-number)).
 The agent records the use of each slice and the pressure as metrics of the host
 ([Metrics run on their own port](observability.md#metrics-run-on-their-own-port)).
-The Agents page of the UI lists the hosts with a condition of the limits
+Each host of `GET /api/agent` and of `GET /api/agent/{hostname}` has
+`limit_conditions`. It has each `LimitsDiffer` and `LimitsNear` that holds on
+the host, with the component that has it: the agent, a controller or a NATS
+server. The conditions of a controller and of a NATS server are on their
+registrations, not on the agent. Thus the API joins them by the machine ID of
+the host. The Agents page of the UI lists the hosts that have one
 ([Agents and the page of an agent](ui.md#agents-and-the-page-of-an-agent)).
 
 A gohai collector extension adds a fact of its own. The page of the agent shows

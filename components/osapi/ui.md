@@ -1034,12 +1034,14 @@ the system of an agent, in
 [ListPage](#listpage-and-detailpage). The list is a table, which scales to many
 hosts, or a card for each agent. The browser keeps the choice. A chip for each
 state, with its count, sets `?status=`, and a label sets `?label=`. The Limits
-chip, with its count, sets `?limits=1`: it lists each host with `LimitsDiffer`
-or `LimitsNear` in the conditions of `GET /api/agent`. Thus the fleet view of
-the limits reads the conditions that the components set. The page works out no
-limit itself ([The limits of a host](install.md#the-limits-of-a-host)). The
-registry of agents gives the agents in no fixed order. Thus `use-agents.ts`
-sorts them by hostname. Without the sort, two cards changed places on each poll
+chip, with its count, sets `?limits=1`: it lists each host whose
+`limit_conditions` in `GET /api/agent` has an entry. That field has each
+`LimitsDiffer` and `LimitsNear` of the agent and of each controller and NATS
+server on the host. Thus a host whose NATS nears a cap is in the view. The page
+works out no limit itself
+([The limits of a host](install.md#the-limits-of-a-host)). The registry of
+agents gives the agents in no fixed order. Thus `use-agents.ts` sorts them by
+hostname. Without the sort, two cards changed places on each poll
 (osapi-io/osapi#823). The Dashboard shows the same cards.
 
 The table has a Version column: the short version, then `build` of the API, such
