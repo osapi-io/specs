@@ -59,7 +59,11 @@ each profile from what the call or the step declares.
   loads the AppArmor profile, and writes the config and the keys of each
   component.
 - A program that has its own domain, such as `rpm` and `dnf`, `dpkg` and `apt`,
-  or `docker`, runs through a transition to that domain.
+  or `docker`, runs through a transition to that domain. The deny list of osapi
+  does not apply in that domain. `rpm_t`, a scriptlet in `rpm_script_t`, or a
+  container of `container_runtime_t` with a bind mount of `/` can write the
+  files of the trust. Thus the deny list is not a limit of `packages` or of
+  `container/docker`.
 - `file` and `directory` write only the paths of a write allowlist. The
   allowlist is the default of a cobra flag that is bound to viper
   ([ADR 0048](0048-defaults-in-flags.md)), and the generator writes the policy
