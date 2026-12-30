@@ -1,7 +1,7 @@
 # 0042. Each privileged call gets its own SELinux domain and AppArmor profile
 
 - Date: 2026-12-27
-- Status: accepted
+- Status: superseded by [0066](0066-each-root-call-and-step-is-confined.md)
 
 ## Context
 
