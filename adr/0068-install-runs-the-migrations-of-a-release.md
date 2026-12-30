@@ -53,6 +53,11 @@ that reads the state.
 - Each run of the install runs each migration one time, in a fixed order, before
   it starts the services. It runs them as root on the host, not in the unit of a
   service.
+- Through the controller, the install runs in the step `install` of the root
+  broker ([ADR 0008](0008-root-broker.md)). Thus its migrations run in that
+  step, in the trust domain
+  ([ADR 0066](0066-each-root-call-and-step-is-confined.md)). Only that domain
+  can write the files of the trust, such as the keys of the signer.
 - Before a migration moves a state, it stops each active unit that uses that
   state. Thus a unit of the old build cannot write the old file after the move.
   The install starts the unit again in its order.
@@ -123,6 +128,8 @@ migrations deletes it and the `ExecStartPre=` of the signer.
 - https://github.com/osapi-io/osapi/issues/2405#issuecomment-8232500985
 - https://github.com/osapi-io/osapi/pull/2411
 - https://github.com/osapi-io/specs/pull/1024
-- [ADR 0031](0031-no-backward-compatibility.md), [ADR 0044](0044-key-signer.md)
-  and [ADR 0059](0059-a-write-waits-for-its-audit-entry.md)
+- [ADR 0008](0008-root-broker.md),
+  [ADR 0031](0031-no-backward-compatibility.md), [ADR 0044](0044-key-signer.md),
+  [ADR 0059](0059-a-write-waits-for-its-audit-entry.md) and
+  [ADR 0066](0066-each-root-call-and-step-is-confined.md)
 - [The move at an upgrade](../components/osapi/signer.md#the-move-at-an-upgrade)
