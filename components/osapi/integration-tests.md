@@ -31,7 +31,7 @@ CI runs it.
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
 | install | `install and uninstall the agent's service`. In the run `server`, `TestMain` also installs NATS, the controller and the agent with `osapi install` before the other tests | `services`, `server`              |
 | join    | `join with a token, then each refusal and each admission change`                                                                                                          | `server`, `cluster`, `deployment` |
-| upgrade | `upgrade from the newest release to this build`                                                                                                                           | `services`                        |
+| upgrade | `upgrade from the newest release to this build`, and `upgrade the agent of the target from the newest release to its build`                                               | `services`, `deployment`          |
 | drain   | `a job's life: a job that ended not_found, its retry and delete, and a drained agent`                                                                                     | `server`, `deployment`            |
 
 The route gate gets each operation from the full spec,
@@ -81,13 +81,13 @@ services    root        ci      OSAPI_INTEGRATION_SERVICES=1 -run=TestScenarioSu
 suite's own server. A host of `deployment` is the deployment that
 `OSAPI_INTEGRATION_OSAPIFILE` names.
 
-| Run          | What it runs                                                                                                                                     | Why it is a run of its own                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `server`     | Each test and each write, against the suite's own server, which the suite installs with `osapi install`. The CLI and the SDK client each run it  | It is the full suite                                                                                   |
-| `cluster`    | The reads and the join scenarios, against a cluster of three NATS servers                                                                        | The writes of the host already ran in `server`. A join of an agent to a cluster is what this run tests |
-| `privileged` | `TestPrivileged`: it disables and enables behaviors in the enabled list of the root broker                                                       | Each other test needs the list that the install set                                                    |
-| `services`   | Only the scenarios that install the services of osapi: the agent's service and the upgrade                                                       | The suite's own server runs as processes, so the units of the host are the scenario's                  |
-| `deployment` | Each test and each write, against a deployment: a VM of each system that the lab has in the `vm` job of CI, and each VM of the lab in `just int` | It is the full suite on a host that `osapi install` made, with SELinux or AppArmor on                  |
+| Run          | What it runs                                                                                                                                                                          | Why it is a run of its own                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `server`     | Each test and each write, against the suite's own server, which the suite installs with `osapi install`. The CLI and the SDK client each run it                                       | It is the full suite                                                                                   |
+| `cluster`    | The reads and the join scenarios, against a cluster of three NATS servers                                                                                                             | The writes of the host already ran in `server`. A join of an agent to a cluster is what this run tests |
+| `privileged` | `TestPrivileged`: it disables and enables behaviors in the enabled list of the root broker                                                                                            | Each other test needs the list that the install set                                                    |
+| `services`   | Only the scenarios that install the services of osapi: the agent's service and the upgrade of each component                                                                          | The suite's own server runs as processes, so the units of the host are the scenario's                  |
+| `deployment` | Each test and each write, against a deployment: a VM of each system that the lab has in the `vm` job of CI, and each VM of the lab in `just int`. It upgrades the agent of the target | It is the full suite on a host that `osapi install` made, with SELinux or AppArmor on                  |
 
 A scenario with a `writeOp` runs with `OSAPI_INTEGRATION_WRITES=1`. The join
 scenarios have the `writeOp` `JOIN`, and they also run in the cluster mode.
@@ -108,26 +108,46 @@ backend, which the hub of the lab has and a VM of CI does not. The skip is the
 only flag besides `-timeout` that the workflow gives. `ciFlags` has its reason,
 and the gate fails a different flag.
 
-The upgrade runs only in CI, because it is a scenario of the run `services`.
+The upgrade of each component runs only in the run `services` of CI, because it
+installs each service of osapi on the suite's own host. The run `deployment`
+upgrades the agent of the target. Thus the upgrade runs in CI and in `just int`.
 
 ### The upgrade
 
-The upgrade scenario installs the newest release of osapi as services, with the
-`osapi install` of that release. Then it puts this build in place of the binary
-and runs `osapi install --allow-unsigned` again, as a person upgrades a host
-([A second run](install.md#a-second-run)). Then each unit of NATS, the signer,
-the controller and the agent must be active and run this build. The scenario
-compares the SHA-256 of `/proc/<pid>/exe` of each unit with that of the build.
-The readiness probe of the controller must answer `ready`.
+An upgrade converges in the same order as a fresh install
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). Two
+scenarios test it.
 
-The scenario shows that an upgrade converges in the same order as a fresh
-install. A release can add a unit that a running service waits on. The install
-must start that unit before the wait, or the scenario fails.
+The upgrade of each component installs the newest release of osapi as services,
+with the `osapi install` of that release. Then it puts this build in place of
+the binary and runs `osapi install --allow-unsigned` again, as a person upgrades
+a host ([A second run](install.md#a-second-run)). Then each unit of NATS, the
+signer, the controller and the agent must be active and run this build. The
+scenario compares the SHA-256 of `/proc/<pid>/exe` of each unit with that of the
+build. The readiness probe of the controller must answer `ready`.
+
+A release can add a unit that a running service waits on. The install must start
+that unit before the wait, or this scenario fails.
 
 The scenario downloads the binary of the release from GitHub, and checks its
 SHA-256 against the `checksums.txt` of the release. No release before v0.4.0 has
 `osapi install`. Until v0.4.0, the scenario skips with that reason, and the step
 Services of `go-int.yml` accepts only that skip.
+
+The upgrade of the target runs in the run `deployment`. Its steps with
+`onTarget` run as root on the target, over `OSAPI_INTEGRATION_HOST_SHELL`. It
+keeps the build that the target runs, and puts the release in its place. Then it
+runs `osapi install --agent` of the release, puts the build back, and runs
+`osapi install --agent --allow-unsigned`. The agent must run the build, be
+active and answer a job. The cleanup puts the build back, also when a step
+fails. A target that also runs the controller skips, such as the VMs of Fedora
+and openSUSE in CI. A host with no systemd also skips. The step Upgrade of
+`go-int.yml` fails a skip on the VMs of Ubuntu and Debian, which run only the
+agent.
+
+The agent keeps its config and its keys, because the controller knows the target
+by them. Thus the release runs over the state of the build. That is correct only
+while the release and the build have the same migrations.
 
 ## Where the gate stops
 
@@ -139,15 +159,18 @@ that a run makes while it runs:
 - A row of a write example that the host skips, such as docker on a host with no
   container runtime. The suite logs a tally of each behavior.
 - A scenario of `root` on a host with no `systemctl`.
+- The upgrade of the target on a target that runs the controller, or that has no
+  systemd.
 
-The steps Netplan and Services of `go-int.yml` fail on a skip of the scenarios
-that no other run tests.
+The steps Netplan, Services and Upgrade of `go-int.yml` fail on a skip of the
+scenarios that no other run tests.
 
 The gate does not run the test that an entry of `routeCases` or `methodCases`
-names. It checks only that the entry names one. CI cannot read the justfile of
-osapi-lab. `just int-switch-check` of osapi-lab fails a switch in that justfile
-other than the four that tell where the suite runs. `just test` and its Just
-Lint workflow run it.
+names. It checks only that the entry names one.
+
+CI cannot read the justfile of osapi-lab. `just int-switch-check` of osapi-lab
+fails a switch in that justfile other than the four that tell where the suite
+runs. `just test` and its Just Lint workflow run it.
 
 ## Measure it
 
