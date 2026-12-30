@@ -146,6 +146,81 @@ either, because the CI runner prints them on each run. No method of osapi
 upgrades each package of the host. A refresh changes no package, so its result
 has no list of packages.
 
+## The limits of a workload
+
+A workload is what a behavior deploys and leaves on the host to run: a service,
+a schedule or a container. It runs outside `osapi.slice`, with its own limits.
+The caps of osapi come from measurements of osapi, and osapi cannot know what a
+workload needs ([ADR 0062](../../adr/0062-workload-limits-name-no-runtime.md)).
+A unit with no `Slice=` runs in `system.slice`, and docker puts a container in a
+cgroup of its own. A call of the broker, such as a command of `command exec`, is
+not a workload. It ends with its job, and runs in `osapi-work.slice` with the
+caps of osapi.
+
+The limits of a schedule and of a container are the field `limits` of the input,
+the struct `types.Limits` of the SDK. It names no runtime, and each provider
+maps it. Thus a new runtime, such as podman or launchd, adds a mapping and no
+new input:
+
+| Field                | Rule                         | systemd      | docker create                            |
+| -------------------- | ---------------------------- | ------------ | ---------------------------------------- |
+| `memory`             | `limit_size`, such as `512M` | `MemoryMax=` | `--memory`                               |
+| `memory_reservation` | `limit_size`, at most memory | `MemoryLow=` | `--memory-reservation`                   |
+| `cpus`               | `limit_cpus`, such as `1.5`  | `CPUQuota=`  | `--cpus`                                 |
+| `cpu_weight`         | 1 to 10000                   | `CPUWeight=` | `--cpu-shares`, weight × 1024 / 100      |
+| `tasks`              | 1 or more                    | `TasksMax=`  | `--pids-limit`                           |
+| `io_weight`          | 1 to 10000                   | `IOWeight=`  | `--blkio-weight`, weight × 5, 10 to 1000 |
+
+- `limit_size` takes a count of bytes with K, M, G or T, and no percent of the
+  memory, because docker takes no percent. The size is under 2^63 bytes, because
+  systemd ignores a `MemoryMax=` that it cannot parse.
+- `limit_cpus` takes at most two decimals, so `CPUQuota=` is a whole percent:
+  `1.5` is `150%`.
+- docker takes the weights of cgroup v1. Thus a weight converts as systemd
+  converts it on cgroup v1: a weight of 100 is 1024 CPU shares and a blkio
+  weight of 500.
+- An empty field sets no limit.
+
+`Limits.Systemd()` gives the lines of the directives, and `SystemdLimits()`
+reads them back from a unit file. A behavior of an extension takes the same
+struct from the SDK, and its provider maps it, with `Systemd()` for a unit. Thus
+the workloads of an extension have the same limits.
+
+The CLI has a flag for each field, such as `--limits-memory 512M`. The generator
+of the CLI makes a flag for each field of a struct whose fields are flags. The
+API, the SDK and the form of the UI take `limits` as an object. The read of each
+workload shows its limits from the API, so the CLI and the UI show the same
+values. A cell of a table names each limit, such as `memory=512M tasks=64`. A
+schedule reads them from its record, a service from its unit file, and a
+container from `docker inspect`, through gohai. A container that the kernel
+stopped because it used more memory than it can have (an OOM kill) has
+`oom_killed: true` in its read.
+
+A limit is input of its behavior. Thus its write has the audit entry of that
+behavior. The span of the method has each field that the input gives, such as
+`osapi.behavior.input.limits.memory`. A limit is not a secret.
+
+An OOM kill of a workload is an `oom_killed` event in the timeline of its host
+([The timeline](timeline.md)). At each facts report, the agent reads the units
+of systemd through gohai. The agent is in no group that reaches the socket of
+docker. Thus it reads the containers as root, through the read step `containers`
+of the docker behavior, as `docker list` does. A container with
+`oom_killed: true` is an event when the read before did not have it. So is a
+unit whose last run ended with `Result=oom-kill`, such as the unit of a service
+or a schedule. The message names the workload, such as `container web` or
+`unit osapi-app.service`. The first read after a start is where the comparison
+starts. The agent compares each runtime on its own. A read that failed, or that
+gave a part of the workloads, is no comparison for its runtime, so a kill is one
+event. A failed read of docker does not stop the events of the units. A workload
+that starts again before the next facts report has no event, because docker and
+systemd clear the kill when it starts. The read of a schedule or a service does
+not show an OOM kill.
+
+An `update` of a schedule with no `limits` keeps the limits that the schedule
+has. Thus only a `delete` and a `create` remove all of its limits. The reads do
+not show a limit that has no effect on a host, such as `MemoryLow=` on cgroup
+v1.
+
 ## Services
 
 gohai reads the services of each Linux host with `systemctl`
@@ -155,21 +230,28 @@ uploaded object, or the `content` of the input, as
 `managedfile` behaviors. A deploy of `content` reads no object
 ([A host with no cluster](behaviors.md#a-host-with-no-cluster)).
 
-A service that osapi deploys runs outside `osapi.slice`, with the limits that
-its own unit file gives. The caps of osapi come from measurements of osapi, and
-osapi cannot know what a workload needs
-([ADR 0051](../../adr/0051-workloads-outside-osapi-slice.md)). Thus a unit that
-a behavior deploys never names `osapi.slice`, or a child of it, in `Slice=`.
-`create` and `update` refuse a unit file whose `Slice=` is `osapi.slice` or a
-slice whose name starts with `osapi-`. Only a step of `install` writes such a
-`Slice=`, in a unit of osapi. Not built: `service` reads no `Slice=` of a unit
-file. An install does not change the unit of a behavior, also when its name
-starts with `osapi-`
+A service that osapi deploys is a workload. It has the limits that its own unit
+file gives ([The limits of a workload](#the-limits-of-a-workload)). `list` and
+`get` show them in `limits`, from the unit file of each unit that osapi
+deployed. These are its resource directives: `MemoryMax=`, `MemoryLow=`,
+`CPUQuota=`, `CPUWeight=`, `TasksMax=` and `IOWeight=`. A unit file that the
+agent cannot read shows no limits, and the read does not fail.
+
+The rule `no_osapi_slice` is on the `content` of `create` and `update`. It
+refuses a unit file whose `Slice=` is `osapi.slice` or a slice whose name starts
+with `osapi-`. It also refuses a `Slice=` with a specifier, such as `%p.slice`,
+because systemd expands it. The unit of service `app` is `osapi-app.service`, so
+`%p.slice` is `osapi-app.slice`, a child of `osapi.slice`. The rule reads the
+lines as systemd reads them (systemd.syntax(7)). A line that ends in a backslash
+goes on at the next line, and a comment line is left out. Thus `Slice=\` with
+`osapi.slice` on the next line is refused too. The error names the rule. The
+content of an object is not in the request. Thus the agent refuses such an
+object when it reads it, and the error names the rule. Only a step of `install`
+writes such a `Slice=`, in a unit of osapi, through the same `create` and
+`update`. Thus the rule passes a call in the process, as `not_osapi_path` does.
+An install does not change the unit of a behavior, also when its name starts
+with `osapi-`
 ([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
-A limit of a workload is input of its behavior, so its write has the audit entry
-and the spans of that behavior. A call of the broker, such as a command of
-`command exec`, is not a workload. It ends with its job, and runs in
-`osapi-work.slice` with the caps of osapi.
 
 A name that ends in `@`, such as `app@`, is a template unit,
 `osapi-app@.service`. systemd starts a template only as an instance. Thus osapi
@@ -450,11 +532,13 @@ WantedBy=timers.target
   agent and `--vars key=value`. A var with a line break is refused, because it
   can add a line to the unit.
 - `Persistent=true` runs a missed time when the host starts again.
-- `resources.systemd` is the same map as the map of a component
-  ([The resource limits of the units](install.md#the-resource-limits-of-the-units)),
-  with the same allowlist. `schedule` writes its directives in the service unit,
-  not in the timer ([Services](#services)). Not built: a schedule has no
-  `resources.systemd`.
+- `limits` are the limits of the command
+  ([The limits of a workload](#the-limits-of-a-workload)). `schedule` writes
+  their directives at the end of the `[Service]` section of the service unit,
+  such as `MemoryMax=512M` and `CPUQuota=150%`, not in the timer. The record of
+  each unit keeps them as JSON in the key `limits` of its metadata, and the
+  result, `list` and `get` show them. An `update` with `limits` replaces all of
+  the limits of the schedule. An `update` with no `limits` keeps them.
 
 `create` writes the service unit, then the timer unit, and `service` reloads
 systemd after each unit that changed. Then `create` enables and starts the
@@ -735,11 +819,14 @@ because a provider runs each command through `h.Exec`.
   ([Docker exec](#docker-exec)). `RunPrivilegedCmdFull` in the `exec` step gives
   `exec` the standard output, the standard error and the exit code. An exit code
   that is not 0 is a result, not a failure.
-- `create` takes `resources.systemd`, the map of a schedule. `docker` maps each
-  directive to a resource field of the `HostConfig` of Docker, which a flag of
-  `docker create` sets, such as `MemoryMax` to `--memory`. It refuses a
-  directive that has no field there. The container runs outside `osapi.slice`
-  ([Services](#services)). Not built: `create` takes no `resources.systemd`.
+- `create` takes `limits`
+  ([The limits of a workload](#the-limits-of-a-workload)). `docker` gives them
+  to `docker create` as `--memory`, `--memory-reservation`, `--cpus`,
+  `--cpu-shares`, `--pids-limit` and `--blkio-weight`. The step `create` takes
+  the value of each flag as an argument of its own, with a pattern. An argument
+  of a step never starts with `-`. The result shows the limits that it set.
+  `list` and `get` show `limits` from the `HostConfig` of `docker inspect`, and
+  `oom_killed` from its `State`, through gohai.
 - `exec` has `.PermitAs(types.VerbExec)`, so its permission is `docker:exec`,
   which only the admin role gets. `start` and `stop` keep `docker:execute`, and
   the `pull` of image has `image:execute`. The operator role gets both

@@ -1,7 +1,7 @@
 # 0051. The limits of osapi never cover a workload
 
 - Date: 2026-12-29
-- Status: accepted
+- Status: superseded by [0062](0062-workload-limits-name-no-runtime.md)
 
 ## Context
 
