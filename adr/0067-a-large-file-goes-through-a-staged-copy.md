@@ -35,7 +35,7 @@ Thus a file of more than 48 KiB passes the API, then fails on the host. The
 ## Decision
 
 A file that is larger than the inline step goes through a staged copy. Only a
-name and a hash go through the broker, so no hop holds the file in memory. The
+small input goes through the broker, so no hop holds the file in memory. The
 step copies only the bytes that it checks.
 
 1. The agent streams the content into a staged file that it owns. The file is in
