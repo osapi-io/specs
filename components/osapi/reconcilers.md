@@ -1321,9 +1321,11 @@ that fails does not end the watch, because the controller restarts when its own
 config changes.
 
 The command is in `cluster`, beside `apply`, and not in `client`, because it
-shows the wait of `apply` again with the same view. It changes nothing, so it
-writes no audit entry: each request has its own entry on the controller. Its
-root span is `cluster.status`, and the SDK carries the trace to each request.
+shows the wait of `apply` again with the same view
+([ADR 0065](../../adr/0065-cluster-also-uses-the-api.md)). It changes nothing,
+so it writes no audit entry: each request has its own entry on the controller.
+Its root span is `cluster.status`, and the SDK carries the trace to each
+request.
 
 #### The hosts that leave
 

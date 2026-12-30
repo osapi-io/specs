@@ -1,7 +1,7 @@
 # 0002. The place of a command tells where it runs
 
 - Date: 2026-11-24
-- Status: accepted
+- Status: superseded by [0065](0065-cluster-also-uses-the-api.md)
 
 ## Context
 

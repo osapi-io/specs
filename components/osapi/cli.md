@@ -51,7 +51,8 @@ not run.
 
 The location of a command tells where it runs and what it touches. Thus a reader
 who knows the rule finds a command without a search.
-[ADR 0002](../../adr/0002-cli-command-tree.md) has the reason for these rules.
+[ADR 0065](../../adr/0065-cluster-also-uses-the-api.md) has the reason for these
+rules.
 
 ### The rules
 
@@ -63,7 +64,7 @@ who knows the rule finds a command without a search.
 
    | The command                                                                              | Goes under                                                               |
    | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-   | goes through the API                                                                     | `client`. No other command uses the API.                                 |
+   | goes through the API                                                                     | `client`. Only `cluster` also uses the API.                              |
    | runs on this host, on the process or the files of a component                            | `controller`, `agent` or `nats`                                          |
    | runs on this host, on a key or a certificate of a component                              | `pki`                                                                    |
    | runs on this host, on the config that each component reads                               | `config`                                                                 |

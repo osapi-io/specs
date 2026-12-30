@@ -49,7 +49,8 @@ one event stream.
 A script that reads the `--json` of `apply` reads its last line, such as with
 `tail -n 1`. A new long command sends its phases and its hosts to `cli.Live`.
 `osapi cluster status` is a read of the API in the group `cluster`, because it
-shows the wait of `apply` again. A person with a screen reader sets `NO_COLOR`.
+shows the wait of `apply` again ([ADR 0065](0065-cluster-also-uses-the-api.md)).
+A person with a screen reader sets `NO_COLOR`.
 
 ## Sources
 
