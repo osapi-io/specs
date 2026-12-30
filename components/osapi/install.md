@@ -455,8 +455,15 @@ service keeps the logs of the namespace apart, with caps of their own. Thus the
 logs of osapi do not take the place of the other logs of the host. The install
 reads the version of systemd from gohai. On systemd 239, as RHEL 8 has it, each
 unit logs into the default journal. The rescue and the broker log into the
-default journal on each host. The log behavior reads the namespace for a unit of
-osapi, and `journalctl --namespace osapi -u <unit>` reads it on the host.
+default journal on each host. On systemd 245 or later, osapi reads the namespace
+and the default journal together for these reads:
+
+- the entries of a unit of osapi
+- the sources of the journal
+- the newest lines of a component that does not stay up after its start
+
+The version of systemd comes from gohai. On the host,
+`journalctl --namespace osapi -u <unit>` reads the namespace.
 
 `LogRateLimitIntervalSec` and `LogRateLimitBurst` of a map cap the rate of the
 logs of a component. `max_file_store` of JetStream and the caps of the namespace
