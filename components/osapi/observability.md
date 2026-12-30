@@ -743,9 +743,12 @@ The three are under `agent.conditions` in `osapi.yaml`. The controller sets
 log has `controller.audit.behind` entries or more to send
 ([A sink that falls behind](audit.md#a-sink-that-falls-behind)). It also sets
 `AuditBehind` while an entry of a write waits for the audit log
-([The write outlives the request](audit.md#the-write-outlives-the-request)).
-Other conditions of the agent have no threshold, such as `FactsIncomplete`. It
-names each gohai extension whose fact the last facts do not have in full
+([The write outlives the request](audit.md#the-write-outlives-the-request)). It
+sets `VaultUnreachable` while a vault does not answer the read of its health in
+`controller.secrets.timeout`
+([The health of a vault](vaults.md#the-health-of-a-vault)). Other conditions of
+the agent have no threshold, such as `FactsIncomplete`. It names each gohai
+extension whose fact the last facts do not have in full
 ([The facts of gohai extensions](providers.md#the-facts-of-gohai-extensions)).
 Two details can surprise you:
 
@@ -761,11 +764,11 @@ the numbers to decide if the condition is important.
 
 **The API gives only the conditions that are true.** `agent list` and
 `agent get` leave out a condition that is false. A condition in the answer has
-no `status` field. The health status gives the same set, as a list of names. The
-agent's registration keeps all three, with the time of each change. The notifier
-reads them from there, and thus it sees when a condition becomes false. The UI,
-the CLI and the health registry each removed the false conditions by themselves
-(osapi-io/osapi#904).
+no `status` field. The health status gives the same set, as a list of names, and
+the reason of each in `reasons`. The agent's registration keeps all three, with
+the time of each change. The notifier reads them from there, and thus it sees
+when a condition becomes false. The UI, the CLI and the health registry each
+removed the false conditions by themselves (osapi-io/osapi#904).
 
 ## Where this connects
 

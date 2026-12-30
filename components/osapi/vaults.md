@@ -2,36 +2,41 @@
 
 A vault is a store of secrets on the controller. It has a name and a type. The
 controller resolves a `secret://<vault>/<key>` reference through the vault that
-the reference names. `internal/secret/vault` has the interface and the registry
-of types. `internal/secret/vault/natsvault` has `nats`, the one type that osapi
-ships. [The secret endpoint group](#the-secret-endpoint-group) reads and writes
-the keys through the API. [Secrets](secrets.md) has the plan that uses the
-vaults: the reference syntax, and the values that the controller seals to an
-agent.
+the reference names. A vault type is a part of the
+[extension kit](extension-kit.md): `pkg/sdk/extension/vault` defines a type, and
+`internal/secret/vault` keeps the registry of types. `nats`, in
+`internal/secret/vault/natsvault`, is the one type that osapi ships. A different
+backend, such as HashiCorp Vault, a cloud secrets manager or 1Password, is the
+vault type of an extension
+([ADR 0061](../../adr/0061-vault-types-are-an-extension-kind.md)).
+[The secret endpoint group](#the-secret-endpoint-group) reads and writes the
+keys through the API. [Secrets](secrets.md) has the plan that uses the vaults:
+the reference syntax, and the values that the controller seals to an agent.
 
 ## The interface
 
-Each type makes a `vault.Vault`:
+Each type makes a `vault.Vault` of `pkg/sdk/extension/vault`:
 
 ```go
 type Vault interface {
-    Name() string
     Get(ctx context.Context, key string) ([]byte, Meta, error)
+    Meta(ctx context.Context, key string) (Meta, error)
     Put(ctx context.Context, key string, value []byte) (Meta, error)
     Delete(ctx context.Context, key string) error
     List(ctx context.Context) ([]Meta, error)
 }
 ```
 
-`Meta` is the key, its version, the time of the last `Put` and who did it. The
-version is 1 for the first value of a key, and one more for each `Put` after it.
-`List` gives the metadata of each key, and no value. `Get` and `Delete` of a key
-that is not there give `vault.ErrNotFound`.
+`Meta` is `types.SecretMeta`: the key, its version, the time of the last `Put`
+and who did it. The version is 1 for the first value of a key, and one more for
+each `Put` after it. `Meta` and `List` give metadata, and no value. `Get`,
+`Meta` and `Delete` of a key that is not there give `vault.ErrNotFound`. The
+controller gives each vault that it opens its name, so a type does not keep it.
 
 `Put` does not take the caller as an argument. The caller puts its subject in
-the context with `vault.WithActor`, and the vault reads it with `vault.Actor`.
-Thus the interface keeps the five methods of the plan, and a type that does not
-record the caller ignores it.
+the context with `vault.WithActor` of `internal/secret/vault`, and the type
+reads it with `vault.Actor` of the kit. A type that does not record the caller
+ignores it.
 
 A value is `[]byte` now. It becomes `secret.Value` when that type is built
 ([osapi #1240](https://github.com/osapi-io/osapi/issues/1240)).
@@ -40,32 +45,39 @@ A key is 1 to 128 letters, digits, `-` or `_`. `vault.CheckKey` checks it. A dot
 is not in a key, because the `nats` type uses the dot to separate the vault from
 the key.
 
-## A type plugs in through a registry
+## A vault type is an extension part
 
-A type registers:
+A vault type is a kind of extension part, as a sink type is
+([ADR 0061](../../adr/0061-vault-types-are-an-extension-kind.md)). A type
+registers with `pkg/sdk/extension/vault`:
 
 - its name
-- one line that tells what it is
+- one sentence that names its backend
 - the Go struct of its `config` block
-- a check of the vault spec
-- a constructor
+- a check of the block
+- `open`, which makes one vault
 
 For example:
 
 ```go
 var Type = vault.Register(vault.Define(
-    "nats",
-    "Each value encrypted with AES-256-GCM under the vault key, ...",
-    check, // func(vault.Spec) error
-    build, // func(ctx, vault.Env, vault.Spec, Config) (vault.Vault, error)
+    "acme.store", "Each secret in the store of Acme.",
+    check, // func(cfg Config) error, or nil
+    open,  // func(ctx context.Context, cfg Config, env vault.Env) (vault.Vault, error)
 ))
 ```
 
-A second type with a name that is registered stops the start, with an error that
-names the two packages, as a second behavior does.
+The name of a built-in type has no dot. The name of the type of an extension is
+`<vendor>.<name>` ([A name with a dot](extension-kit.md#a-name-with-a-dot)).
+`Register` forwards to the registry of `internal/secret/vault`, with the package
+that registered the type. A second type with a name that is registered stops the
+start, with an error that names the two packages, as a second behavior does.
+`osapi extension create --kind vault` writes a module with a type that keeps
+each secret as a file, and its test.
 
-`vault.Define` is generic over the config struct. Thus a constructor gets its
-config as a typed value, not as a map. `Type.Decode` decodes the `config` block
+`vault.Define` is generic over the config struct. Thus `open` gets its config as
+a typed value, not as a map. The check gives each problem that the struct rules
+cannot give, joined with `errors.Join`. `Type.Decode` decodes the `config` block
 of a vault into the struct. A key that the struct does not have is an error that
 names the key, so a typo does not pass.
 
@@ -75,15 +87,23 @@ The struct does the same work as each other config block of osapi:
   `config.Load`, run the rule `vault`. It decodes each block, validates the
   struct with its `validate` tags, and runs the check of the type. A problem
   names its key, such as `controller.secrets.vaults[0].config.address`.
+- **The rules of a definition.** `vault.Validate` refuses a name that is not
+  lower case, and a type with no sentence or no `open`. It also refuses a field
+  of the config struct with no `mapstructure` name or no `doc` tag.
+  `osapi dsl vault validate` runs it on each type, and
+  `osapi extension validate` on the type of an extension.
 - **The docs table.** `config.VaultKeys` walks the spec of a vault, then the
   struct of each registered type, under `controller.secrets.vaults[]`. A
   `<!-- osapi:config controller.secrets -->` table on the docs site shows them.
   It puts the type in front of the doc of each setting of a type.
 
-`vault.Env` is what the controller gives each constructor: the NATS client, the
-secrets bucket with its namespace, and the `vault.Sealer` of the vault keys. A
-type that does not use NATS ignores the client. The controller gives the client
-of its signer as the sealer
+`vault.Env` is what the controller gives `open`: `Name`, the name of the vault,
+and `Store`, the store of osapi on the bus. `Store` has the NATS client, the
+secrets bucket with its namespace, and the `vault.Sealer` of the vault keys.
+Only a built-in type gets `Store`. A type of an extension gets nil, because it
+keeps each secret in its own backend. It reads only its own config block, as
+`Env.Secret` of a sink reads only its own references. The controller gives the
+client of its signer as the sealer
 ([The signer of the controller](signer.md#the-keys)). A command of the admin
 that resolves a reference gives `natsvault.Keys`, which reads the key files in
 `signer.key_dir` itself.
@@ -95,10 +115,38 @@ type Sealer interface {
 }
 ```
 
-A type of an extension registers in the same way, after extensions exist
-([osapi #1064](https://github.com/osapi-io/osapi/issues/1064)). A reference
-names the vault, not the type. Thus the keys of a vault can move to a different
-type, and each reference still resolves.
+A reference names the vault, not the type. Thus the keys of a vault can move to
+a different type, and each reference still resolves.
+
+A vault of the type of an extension stores and reads the secrets of the fleet in
+a backend outside osapi. Thus `osapi extension get` of the type gives the power
+`stores_secrets`. Its item is the name of the type and its sentence, such as
+`acme.store: Each secret in the store of Acme.`. The approval of its module
+shows the power to the admin
+([The approval of an extension](extensions.md#the-approval-of-an-extension)).
+
+## The vault DSL
+
+The vault DSL has each part of [The parts that each DSL shares](dsls.md). Thus a
+person or an agent learns a vault type from the binary, as for a sink type:
+
+- `osapi dsl vault list` shows each vault type of the build, built-in or of an
+  extension, with the sentence that names its backend.
+- `osapi dsl vault get --name <type>` shows each key of the config block of the
+  type, from its struct. A key has its name, its type, whether it is required,
+  its default, its `validate` rules and its `doc` tag.
+- `osapi dsl vault spec get` prints each term of the DSL, from `vault.DSL` in
+  `internal/secret/vault`. The terms are `Define`, the config struct, the check,
+  `open` and the `Env`. They are also the `Vault`, `Meta`, `ErrNotFound` and
+  `Actor`.
+- `osapi dsl vault validate` checks each type with the rules of a definition,
+  from `vault.Checks`.
+- The dev skill `build-a-vault` tells when a backend needs a type of its own. It
+  sends an agent to `spec get` and `validate`.
+
+The DSL has no `create`, because `osapi extension create --kind vault` writes a
+vault type in a module. A type has no methods of its own and serves no route, so
+the DSL has no `method get` and no `openapi get`.
 
 ## The config
 
@@ -169,9 +217,53 @@ vault_key default: failed: read the key of vault "default": ...
 ```
 
 The controller does not start with a vault that it cannot use, because each
-request that uses a secret of that vault would fail later.
+request that uses a secret of that vault would fail later. `open` does not wait
+for the backend, so a backend that is down at the start does not stop the
+controller. [The health of a vault](#the-health-of-a-vault) shows it.
+
+## The health of a vault
+
+A vault answers when a read of the metadata of the key `osapi-probe` gives a
+value or `ErrNotFound`, before a time limit. No vault has that key, and each
+backend can read the metadata of a key.
+
+At each heartbeat, the controller reads the probe of each vault, all at the same
+time, for at most `controller.secrets.timeout`, 3s by default. Thus one vault
+that does not answer does not delay the others, and the heartbeat ends in its
+deadline of 10s. The condition `VaultUnreachable` of the controller is true
+while a vault does not answer. Its reason names each such vault:
+
+```
+prod does not answer in 3s
+```
+
+The health status gives the reason of each true condition, in `reasons`. The
+Health page and `osapi client health status` show it in the line of the
+controller. An example is
+`controller-01 has VaultUnreachable (prod does not answer in 3s)`.
+`osapi client secret vault list` gives `answers` for each vault, from the same
+probe.
+
+## The audit and the spans of a vault
+
+The API middleware writes the audit entry of each call of the secret group, and
+of each request that uses a reference. It makes the summary of the request
+before the route reads the vault, and it does not read the type. Thus a vault of
+an extension has the same entries, with the reference and no value.
+
+osapi wraps each vault that it opens, in `internal/secret/vault`. The wrapper
+makes the span of each call: `vault.get`, `vault.meta`, `vault.put`,
+`vault.delete` and `vault.list`. A span has `osapi.vault.name`,
+`osapi.vault.type` and `osapi.secret.key`, and never a value. An error of a type
+can have the value of the call. The wrapper then gives a different error, which
+names only the vault, the key and the type. Thus the value of a type of an
+extension reaches no span, no log line and no answer. A test registers such a
+type through the kit and checks each of them.
 
 ## The nats type
+
+The `nats` type is written on the kit, as the type of an extension is. It is a
+built-in type, so it gets `Env.Store`.
 
 NATS has no secret store. The `nats` type keeps each value encrypted in the KV
 bucket of `nats.secrets`, which is `osapi-secrets` with the namespace `osapi`.
@@ -336,8 +428,9 @@ value to answer.
 
 - The UI has no button for it.
 
-- `vault list` gives each vault of `controller.secrets.vaults`, with its type,
-  its targets, and `answers`: true when the vault gave a list of its keys.
+- `vault list` gives each vault of `controller.secrets.vaults`, with its type
+  and its targets. It also gives `answers`: true when the vault answered the
+  probe of [The health of a vault](#the-health-of-a-vault).
 
 - `create` writes the value as version 1 of a new key, and answers 201 with the
   metadata and a `Location` header, `/api/secret/{vault}/{key}`. The body is
@@ -412,7 +505,9 @@ The UI has a Secrets page in the Security group of the side bar, at `/secrets`
 
 ______________________________________________________________________
 
-Written from `internal/secret/vault/`, `internal/secret/vault/natsvault/`,
-`internal/config/vaults.go`, `internal/cli/commands/vaultkey/`,
+Written from `pkg/sdk/extension/vault/`, `internal/secret/vault/`,
+`internal/secret/vault/natsvault/`, `internal/cli/commands/vaultdsl/`,
+`internal/controller/vaults.go`, `internal/config/vaults.go`,
+`internal/cli/commands/vaultkey/`,
 `internal/controller/endpoint/server/secrets.go` and
 `internal/controller/endpoints/secret/`.

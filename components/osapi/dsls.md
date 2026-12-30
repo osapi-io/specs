@@ -48,15 +48,15 @@ does not have a shared command, its skill or its page. It also fails when a
 `Without` entry has no reason. Thus a command that one DSL gets, each DSL gets,
 or the change says why not.
 
-| Command       | behavior | chain                        | endpoint | command             | reconciler             | sink                                     |
-| ------------- | -------- | ---------------------------- | -------- | ------------------- | ---------------------- | ---------------------------------------- |
-| `list`        | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
-| `get`         | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
-| `method get`  | yes      | no: a chain has no methods   | yes      | yes                 | no: it has no methods  | no: a sink type has no methods           |
-| `spec get`    | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
-| `validate`    | yes      | yes                          | yes      | yes                 | yes                    | yes                                      |
-| `create`      | yes      | no: `Requires` makes a chain | yes      | yes                 | yes                    | no: `osapi extension create --kind sink` |
-| `openapi get` | yes      | no: a chain serves no route  | yes      | no: it calls no API | no: it serves no route | no: it serves no route                   |
+| Command       | behavior | chain                        | endpoint | command             | reconciler             | sink                                     | vault                                     |
+| ------------- | -------- | ---------------------------- | -------- | ------------------- | ---------------------- | ---------------------------------------- | ----------------------------------------- |
+| `list`        | yes      | yes                          | yes      | yes                 | yes                    | yes                                      | yes                                       |
+| `get`         | yes      | yes                          | yes      | yes                 | yes                    | yes                                      | yes                                       |
+| `method get`  | yes      | no: a chain has no methods   | yes      | yes                 | no: it has no methods  | no: a sink type has no methods           | no: a vault type has no methods           |
+| `spec get`    | yes      | yes                          | yes      | yes                 | yes                    | yes                                      | yes                                       |
+| `validate`    | yes      | yes                          | yes      | yes                 | yes                    | yes                                      | yes                                       |
+| `create`      | yes      | no: `Requires` makes a chain | yes      | yes                 | yes                    | no: `osapi extension create --kind sink` | no: `osapi extension create --kind vault` |
+| `openapi get` | yes      | no: a chain serves no route  | yes      | no: it calls no API | no: it serves no route | no: it serves no route                   | no: a vault type serves no route          |
 
 `method get` shows one method in full in each DSL: its fields with their
 constraints, its output, its examples and what it refuses. An endpoint method

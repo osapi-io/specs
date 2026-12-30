@@ -216,11 +216,9 @@ Built. [Vaults](vaults.md) has:
 - the default vault `default`, whose key the controller makes at its first start
 - the `nats` type in the `osapi-secrets` bucket
 - `osapi controller secret key create` and `rotate`
-
-swamp has the same design. Its backend interface is `get`, `put`, `list` and
-`getName`, each vault has a name and a type, and only its local backend is built
-in. AWS, Azure and 1Password are extensions. `swamp vault migrate` copies the
-keys to a new type and keeps the name.
+- the vault types of extensions, on `pkg/sdk/extension/vault`, with the vault
+  DSL, the condition `VaultUnreachable` and the power `stores_secrets`
+  ([A vault type is an extension part](vaults.md#a-vault-type-is-an-extension-part))
 
 ## Each secret on the bus
 
@@ -314,7 +312,9 @@ Each part is an issue in osapi, in this order:
     ([What an AI agent learns](#what-an-ai-agent-learns)).
 10. More than one JWT signing key. Built, in
     [Permissions](permissions.md#the-keys-that-sign-a-token).
-11. The vault types of extensions, after osapi #1064.
+11. Built: the vault types of extensions
+    ([A vault type is an extension part](vaults.md#a-vault-type-is-an-extension-part)),
+    osapi-io/osapi#1250.
 12. Built: the default vault `default`, whose key the controller makes at its
     first start ([Vaults](vaults.md#the-config)), osapi-io/osapi#1308.
 13. Built: the seal with HPKE and MLKEM768-P256, and the hybrid signatures,
