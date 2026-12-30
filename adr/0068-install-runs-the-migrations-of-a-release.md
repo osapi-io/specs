@@ -95,6 +95,72 @@ that reads the state.
 - An upgrade converges in the same order as a fresh install. The install starts
   each unit that a later step waits on before that wait, also a new unit.
 
+A migration is Go code, as in the migration tools of Go databases, such as
+goose. Its kit is the package `pkg/sdk/extension/migration` of the SDK. Thus
+osapi and each extension write a migration in the same way:
+
+```go
+var Migration = migration.Register(migration.Define(
+	5, "move audit log", "v0.7.0",
+	"Move the audit log of the controller to its own directory",
+	plan, apply,
+))
+```
+
+- The migrations of osapi are in `internal/behaviors/install/migrations/`. Each
+  migration has its own file, named by its number, such as
+  `0005_move_audit_log.go`.
+- Each owner numbers its migrations from 1, with no gap. osapi is one owner.
+  Each extension is an owner with its name, such as `acme`.
+- `plan` tells what the migration changes on the host, and changes nothing.
+  `apply` makes the change.
+- `just migration-new <name>` in the osapi repository writes the file of the
+  next number and its test.
+- A unit test fails on a gap in the numbers, and on a number that two migrations
+  have. It also fails on a migration with no doc or with no test.
+- The test helper of the kit runs `plan`, `apply` and `apply` again. It fails
+  when the second `apply` changes something.
+
+The install keeps a ledger of the migrations on each host, as a migration tool
+keeps a table in its database. The ledger is a file of root under
+`/var/lib/osapi`. Each row has the owner, the number, the time, the build and
+the result. The install runs the migrations of osapi first. Then it runs the
+migrations of each extension, in the order of their names. The migrations of an
+owner run in the order of their numbers.
+
+A user sees the migrations through the commands of the install and of the
+cluster. They have no command of their own:
+
+| What a user asks                                                            | Command                                                                             |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| The migrations of this build                                                | `osapi dsl behavior get --name install`, and `osapi extension get` for an extension |
+| The state of each migration on this host, and what each pending one changes | `osapi install --dry-run`                                                           |
+| What each migration did                                                     | `osapi install`                                                                     |
+| The state of each migration on each host, by owner                          | `osapi cluster migration status`                                                    |
+| What one migration changes on each host where it is pending                 | `osapi cluster migration get --id acme/0002`                                        |
+| What the upgrade of the cluster changes                                     | `osapi cluster apply --dry-run`                                                     |
+
+Each command shows a table and gives the same data with `--json`. The agent
+sends the ledger of its host through the API. Thus the CLI and the UI show the
+same rows.
+
+A migration goes forward only. It has no step that undoes it, because a second
+path needs its own upgrade test. To go back, a person installs the older
+release.
+
+A migration of an extension is a power of the extension. The request for the
+approval of the extension names each migration, and what it reads and writes. A
+release of the extension that adds a migration waits for a new approval. The
+migration runs in its own domain, from what it declares
+([ADR 0066](0066-each-root-call-and-step-is-confined.md)). Only the migrations
+of osapi run in the trust domain.
+
+The install runs the migrations of the new build before it replaces the binary
+of the services. When a migration fails, the install keeps the old binary. It
+starts each unit that it stopped again. Thus the host keeps its old build, and
+the row of the migration in the ledger has the error. `osapi cluster apply` then
+shows the host as failed.
+
 While ADR 0031 holds, a change writes a migration only for a state that a
 release with `osapi install` has. v0.3.0 has no `osapi install`. Thus a v0.3.0
 host gets a fresh install. Each of its agents needs a new admission
@@ -115,6 +181,13 @@ migrations deletes it and the `ExecStartPre=` of the signer.
   the controller can start, as the keys of the signer show.
 - `controller signer adopt` as the first migration. No release has its state, so
   the upgrade scenario cannot test it.
+- A command `osapi migration` at the root. A migration is a step of the install,
+  and the cluster runs the install. Thus the views of a migration go with
+  `osapi install` and `osapi cluster`.
+- The kit of the migrations in `internal/`. An extension keeps a state of its
+  own, and an extension cannot import a package of `internal/`.
+- A down step for each migration, as goose has. Each down step is a second path,
+  and the upgrade test must prove it too.
 
 ## Consequences
 
