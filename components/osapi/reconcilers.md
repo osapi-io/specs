@@ -1234,11 +1234,12 @@ the CLI is the child span `cluster.client.write`, with the path of the file in
 #### The wait for the hosts
 
 A host gets its config only when the Cluster reconciler runs `install update` on
-it. Thus `apply` reads `GET /api/reconciler/cluster` each 2 seconds until each
-host is at the revision of the spec that it wrote. The result of a key has
-`revision`, which the handler sets to the revision that it read. A host is at
-the revision when its result is `done` with that revision or a later one. A host
-with `remove: true` can be gone, so `apply` does not wait for it.
+it. Thus `apply` reads `GET /api/reconciler/cluster` at each `--interval`, 2s by
+default, until each host is at the revision of the spec that it wrote. The
+result of a key has `revision`, which the handler sets to the revision that it
+read. A host is at the revision when its result is `done` with that revision or
+a later one. A host with `remove: true` can be gone, so `apply` does not wait
+for it.
 
 The wait ends with exit code 1 in these cases:
 
@@ -1255,9 +1256,9 @@ config of the CLI has the admin token already. A read that fails does not end
 the wait, because the controller restarts when its own config changes.
 
 With a plan, `apply` waits for each host that is not in the plan, as above. For
-the hosts of the plan, it reads `GET /api/cluster/rollout` each 2 seconds until
-the rollout is `done`, `waiting` or `stopped`. The output has `rollout`: its
-revision, its state, the pending gate, the failures and `max_failures`. Its
+the hosts of the plan, it reads `GET /api/cluster/rollout` at each `--interval`
+until the rollout is `done`, `waiting` or `stopped`. The output has `rollout`:
+its revision, its state, the pending gate, the failures and `max_failures`. Its
 `next` is the command that the rollout waits for: an approval of the gate, or a
 resume of the failed and the held hosts. A `waiting` rollout ends the wait with
 exit code 0. A `stopped` rollout ends it with exit code 1, and each failed host
@@ -1278,7 +1279,7 @@ its request. The doc of `apply` and the `osapi-operations` skill tell what to do
 for a late host.
 
 With `--wait`, `apply` then waits for the agents. It reads the hosts of the spec
-one time. Then it reads the list of the agents each 2 seconds, as
+one time. Then it reads the list of the agents at each `--interval`, as
 `osapi client agent list` does. It stops when the agent of each host that stays
 is `Ready`. It finds each agent by its machine ID. A host that the reconciler is
 done with has the new process of its agent
@@ -1310,15 +1311,15 @@ the command that the rollout waits for. A controller with no spec gives revision
 0 and no host.
 
 With `--watch`, it shows the live view of the wait of `apply` again, from the
-same reads, each 2 seconds. Thus a person sees a rollout again after `apply`
-ended at a gate. A gate that waits for an admin does not end the watch, and the
-view continues when an admin approves it. The watch has no stall of 5 minutes,
-because a gate can wait for hours. It ends when each host is done, or the
-rollout is `done` or `stopped`. It exits 1 when the rollout stopped. It also
-exits 1 when the reconciler cannot get a late host done: each one is `ended`, or
-the reconciler is paused. A first read that fails is the error. A later read
-that fails does not end the watch, because the controller restarts when its own
-config changes.
+same reads, at each `--interval` of `status`, 2s by default. Thus a person sees
+a rollout again after `apply` ended at a gate. A gate that waits for an admin
+does not end the watch, and the view continues when an admin approves it. The
+watch has no stall of 5 minutes, because a gate can wait for hours. It ends when
+each host is done, or the rollout is `done` or `stopped`. It exits 1 when the
+rollout stopped. It also exits 1 when the reconciler cannot get a late host
+done: each one is `ended`, or the reconciler is paused. A first read that fails
+is the error. A later read that fails does not end the watch, because the
+controller restarts when its own config changes.
 
 The command is in `cluster`, beside `apply`, and not in `client`, because it
 shows the wait of `apply` again with the same view
