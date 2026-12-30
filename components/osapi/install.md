@@ -419,15 +419,17 @@ readback of each component in its state, as `limits.json` in
 The heartbeat of each component reads it at each write:
 
 - The registration of the component has its limits, also the limits of
-  `osapi-work.slice` for the agent. The API shows them with the component, on
-  the agent page and in the CLI. The use of each slice and the directives that
-  have no effect on a host come from the facts of gohai. The API computes them
-  ([ADR 0030](../../adr/0030-api-computes-values.md)).
+  `osapi-work.slice` for the agent.
 - A limit that differs is the condition `LimitsDiffer` of the host, with each
   such directive and why in its reason. Health and the agent page show it, and
   its start is an event of the timeline.
 - Each limit that is a number is a point of the gauge `osapi_resource_limit`,
   with the labels `unit` and `directive`, on the metrics of the component.
+
+Not built: the API, the agent page and the CLI do not show the limits of a
+component. They also do not show the use of each slice, or the directives that
+have no effect on a host. These come from the facts of gohai, and the API
+computes them ([ADR 0030](../../adr/0030-api-computes-values.md)).
 
 #### Other init systems
 
