@@ -241,13 +241,16 @@ The rule `no_osapi_slice` is on the `content` of `create` and `update`. It
 refuses a unit file whose `Slice=` is `osapi.slice` or a slice whose name starts
 with `osapi-`. It also refuses a `Slice=` with a specifier, such as `%p.slice`,
 because systemd expands it. The unit of service `app` is `osapi-app.service`, so
-`%p.slice` is `osapi-app.slice`, a child of `osapi.slice`. The error names the
-rule. The content of an object is not in the request. Thus the agent refuses
-such an object when it reads it, and the error names the rule. Only a step of
-`install` writes such a `Slice=`, in a unit of osapi, through the same `create`
-and `update`. Thus the rule passes a call in the process, as `not_osapi_path`
-does. An install does not change the unit of a behavior, also when its name
-starts with `osapi-`
+`%p.slice` is `osapi-app.slice`, a child of `osapi.slice`. The rule reads the
+lines as systemd reads them (systemd.syntax(7)). A line that ends in a backslash
+goes on at the next line, and a comment line is left out. Thus `Slice=\` with
+`osapi.slice` on the next line is refused too. The error names the rule. The
+content of an object is not in the request. Thus the agent refuses such an
+object when it reads it, and the error names the rule. Only a step of `install`
+writes such a `Slice=`, in a unit of osapi, through the same `create` and
+`update`. Thus the rule passes a call in the process, as `not_osapi_path` does.
+An install does not change the unit of a behavior, also when its name starts
+with `osapi-`
 ([The resource limits of the units](install.md#the-resource-limits-of-the-units)).
 
 A name that ends in `@`, such as `app@`, is a template unit,
