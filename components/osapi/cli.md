@@ -51,7 +51,8 @@ not run.
 
 The location of a command tells where it runs and what it touches. Thus a reader
 who knows the rule finds a command without a search.
-[ADR 0002](../../adr/0002-cli-command-tree.md) has the reason for these rules.
+[ADR 0065](../../adr/0065-cluster-also-uses-the-api.md) has the reason for these
+rules.
 
 ### The rules
 
@@ -61,18 +62,18 @@ who knows the rule finds a command without a search.
 
 2. **A command goes where it runs and what it touches:**
 
-   | The command                                                        | Goes under                                                               |
-   | ------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-   | goes through the API                                               | `client`. No other command uses the API.                                 |
-   | runs on this host, on the process or the files of a component      | `controller`, `agent` or `nats`                                          |
-   | runs on this host, on a key or a certificate of a component        | `pki`                                                                    |
-   | runs on this host, on the config that each component reads         | `config`                                                                 |
-   | works on the definitions of osapi, for an author                   | `dsl`                                                                    |
-   | works on an extension module, for its author                       | `extension`                                                              |
-   | works on the skills in the binary                                  | `skill`                                                                  |
-   | describes or checks the Go SDK in the binary, for its callers      | `sdk`                                                                    |
-   | installs or removes osapi on the hosts of a cluster file, over SSH | `cluster`                                                                |
-   | acts on the whole binary or host                                   | the root. Only `install`, `uninstall`, `version` and `xbuild` are there. |
+   | The command                                                                              | Goes under                                                               |
+   | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+   | goes through the API                                                                     | `client`. Only `cluster` also uses the API.                              |
+   | runs on this host, on the process or the files of a component                            | `controller`, `agent` or `nats`                                          |
+   | runs on this host, on a key or a certificate of a component                              | `pki`                                                                    |
+   | runs on this host, on the config that each component reads                               | `config`                                                                 |
+   | works on the definitions of osapi, for an author                                         | `dsl`                                                                    |
+   | works on an extension module, for its author                                             | `extension`                                                              |
+   | works on the skills in the binary                                                        | `skill`                                                                  |
+   | describes or checks the Go SDK in the binary, for its callers                            | `sdk`                                                                    |
+   | installs or removes osapi on the hosts of a cluster file, over SSH, or shows their state | `cluster`                                                                |
+   | acts on the whole binary or host                                                         | the root. Only `install`, `uninstall`, `version` and `xbuild` are there. |
 
 3. **Under `client`, the words follow the API path.** The group is the endpoint
    group. `client node` has the behaviors, each by its own name, and nested only
@@ -122,23 +123,23 @@ who knows the rule finds a command without a search.
 
 ### The root
 
-| Word         | Purpose                                                                        |
-| ------------ | ------------------------------------------------------------------------------ |
-| `install`    | Install osapi on this host as services                                         |
-| `uninstall`  | Stop and remove osapi on this host                                             |
-| `version`    | Show the version of this binary                                                |
-| `xbuild`     | Build an osapi binary with extensions compiled in                              |
-| `controller` | Run the controller on this host, and work on its key, its tokens and its roles |
-| `agent`      | Run the agent on this host, and work on its key                                |
-| `nats`       | Run the embedded NATS server on this host, or prepare a NATS server            |
-| `pki`        | List and rotate the keys and the TLS certificates of osapi on this host        |
-| `config`     | List, get and validate the config that each component reads                    |
-| `skill`      | Show the agent skills in this binary, and install them into a repository       |
-| `sdk`        | List, describe and check the Go SDK in this binary: its types and its services |
-| `cluster`    | Install osapi on the hosts of a cluster file over SSH, and remove it           |
-| `dsl`        | Describe, check and document the definitions of osapi, for authors             |
-| `extension`  | Generate the code of an extension module of osapi, for authors                 |
-| `client`     | Call the API of the controller                                                 |
+| Word         | Purpose                                                                                |
+| ------------ | -------------------------------------------------------------------------------------- |
+| `install`    | Install osapi on this host as services                                                 |
+| `uninstall`  | Stop and remove osapi on this host                                                     |
+| `version`    | Show the version of this binary                                                        |
+| `xbuild`     | Build an osapi binary with extensions compiled in                                      |
+| `controller` | Run the controller on this host, and work on its key, its tokens and its roles         |
+| `agent`      | Run the agent on this host, and work on its key                                        |
+| `nats`       | Run the embedded NATS server on this host, or prepare a NATS server                    |
+| `pki`        | List and rotate the keys and the TLS certificates of osapi on this host                |
+| `config`     | List, get and validate the config that each component reads                            |
+| `skill`      | Show the agent skills in this binary, and install them into a repository               |
+| `sdk`        | List, describe and check the Go SDK in this binary: its types and its services         |
+| `cluster`    | Install osapi on the hosts of a cluster file over SSH, show their state, and remove it |
+| `dsl`        | Describe, check and document the definitions of osapi, for authors                     |
+| `extension`  | Generate the code of an extension module of osapi, for authors                         |
+| `client`     | Call the API of the controller                                                         |
 
 [The commands](extensions.md#the-commands) has the design of `extension`. It has
 `generate` now, and osapi-io/osapi#2343 adds the other verbs.
@@ -158,7 +159,7 @@ osapi
   config      list | get | spec get | validate
   skill       list | get | install
   sdk         list | get | spec get | validate
-  cluster     apply | reset
+  cluster     apply | validate | status | reset
   dsl         behavior … | chain … | endpoint … | command … | docs generate
   extension   generate
   client
@@ -236,12 +237,12 @@ small number of exceptions. The counts were `get` 23 times, `list` 18, `update`
 
 There is one verb for each meaning:
 
-| Verb                         | Means                             |
-| ---------------------------- | --------------------------------- |
-| `list`                       | many of a resource                |
-| `get`                        | one, by its identifier            |
-| `create`, `update`, `delete` | change a resource                 |
-| `status`                     | the health of a running component |
+| Verb                         | Means                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------- |
+| `list`                       | many of a resource                                                               |
+| `get`                        | one, by its identifier                                                           |
+| `create`, `update`, `delete` | change a resource                                                                |
+| `status`                     | the health of a running component, or the state of the hosts of the Cluster spec |
 
 An action that is not one of those keeps the verb that tells what it does:
 
@@ -473,7 +474,9 @@ if jsonOutput {
 ```
 
 Thus a script sees what the API sent, not a reconstruction of it. A field that
-is added to a response gets to `--json` consumers, and no command changes.
+is added to a response gets to `--json` consumers, and no command changes. A
+long command prints one JSON object for each event first, and its result on the
+last line ([The live view of a long command](#the-live-view-of-a-long-command)).
 
 ## Rendering is shared helpers, not per-command formatting
 
@@ -974,6 +977,106 @@ The first version of the theme gave a color only to headings, and printed table
 headers and labels in bold white. Status got colors when the output was changed
 to look like help. The tiers above replaced the bold white headers on 12
 November 2026, after the audit.
+
+## The live view of a long command
+
+A command that a person waits for during minutes shows each step while it runs,
+not only one summary at its end
+([ADR 0064](../../adr/0064-a-long-command-shows-a-live-view.md)). `cli.Live`, in
+`internal/cli/live.go`, is the one view, with the theme. Each long command sends
+its steps to it, and has no printer of its own. These commands use it:
+
+- `osapi cluster apply`, with its `--wait` and its rollout. It runs
+  `osapi install` and the join of each host over SSH. Each one is an event of a
+  host in its phase `install`
+  ([osapi cluster apply](reconcilers.md#osapi-cluster-apply)).
+- `osapi cluster status --watch`, which shows the wait of `apply` again
+  ([osapi cluster status](reconcilers.md#osapi-cluster-status)).
+
+`osapi install` on one host, also with `--join`, prints only its result.
+
+A command sends three kinds of event:
+
+| Event     | When                                                              |
+| --------- | ----------------------------------------------------------------- |
+| `phase`   | a step starts (`running`), or ends (`done` or `failed`)           |
+| `host`    | the state of a host changes in the phase that runs                |
+| `rollout` | the state of the rollout, its batch or the gate that waits change |
+
+A host or a rollout that did not change sends no event. Thus a wait gives the
+state of each host at each read, and only a change prints.
+
+The view has three forms:
+
+| The output                                                       | The form                                                        |
+| ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| a terminal with color, large enough for the board                | the board, drawn again in place at each event                   |
+| not a terminal, `NO_COLOR`, `TERM=dumb`, or a terminal too small | one plain line for each event                                   |
+| `--json`                                                         | one JSON object on its own line for each event, then the result |
+
+The board has a line for each phase, with its state. The line also has the count
+of its hosts that have an end, the rollout, or its error. Under the phases, a
+line counts the hosts in each state. Then each host that failed, is held or is
+late has its name, its state and its reason, in name order:
+
+```text
+Cluster apply:
+  check    done
+  connect  done     3 of 3 hosts
+  install  done     3 of 3 hosts
+  spec     done
+  wait     running  batch 2 of 3, waiting for the approval of gate 7-2
+  1000 hosts: 412 done, 580 waiting, 3 failed, 5 held
+
+Attention (8):
+  192.0.2.14  failed  install update exited 1: the unit did not start
+  192.0.2.15  held    the registry had no admitted agent for it one minute after its batch started
+```
+
+The board draws only when each line of its phases and its counts fits the width
+of the terminal. The board also has fewer lines than the height. It cuts the
+reason of a host to the width. It shows the hosts that fit the height, and then
+`and 4 more`. A terminal that becomes too small during a run gets the plain
+lines from that event on. Thus a line never wraps, and the board that it draws
+again covers the last one.
+
+A plain line has the phase, then the host or the rollout, its state and its
+reason:
+
+```text
+install: 192.0.2.11 installed
+wait: rollout waiting, batch 2 of 3, gate 7-2
+wait: 192.0.2.14 failed: install update exited 1: the unit did not start
+```
+
+A JSON event has `event`, `time`, `phase` and `state`. It also has `host`,
+`error`, `hosts`, `batch`, `batches` and `gate` when they apply:
+
+```json
+{"event":"host","time":"2026-12-30T09:00:21Z","phase":"wait","host":"192.0.2.14","state":"failed","error":"install update exited 1"}
+```
+
+A script reads the result on the last line, such as with `tail -n 1`.
+
+At its end, the command prints its output from its output type, as each command
+does. The output counts the hosts in each state in `state_counts`, and lists in
+`attention` only the hosts that need attention. `--json` also has each host in
+`hosts`. Thus a run of 1000 hosts prints no table of 1000 rows.
+
+A screen reader reads the plain lines. A board that it draws again is noise to
+it. Thus a person with a screen reader sets `NO_COLOR`, which gives the plain
+lines, as a narrow terminal and a pipe do. The view has no setting and no timer:
+it draws at each event.
+
+The CLI and the UI read the same data. The wait of `apply` and `cluster status`
+read `GET /api/reconciler/cluster` and `GET /api/cluster/rollout`, as
+[the rollout page](ui.md#the-rollout-page) does. The view prints the states of
+the API, and makes none.
+
+The view writes no span and no audit entry of its own. Its events are the steps
+that already have them. These are the spans of `apply`, such as `cluster.dial`,
+`cluster.ssh` and `cluster.wait`, and the audit entry of each request on the
+controller. A nil `*Live` shows nothing, so a test of a command needs no view.
 
 ## Where this connects
 

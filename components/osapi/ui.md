@@ -1513,6 +1513,10 @@ The page of the `cluster` reconciler, the loop that runs the rollout, has a link
 plan has a row Rollout. The row has the number of its batch, its state and a
 link to the page. The page of an agent reads the rollout one time, with no poll.
 
+`osapi cluster status` reads the same route, and prints the same states. With
+`--watch` it shows them in the
+[live view of the CLI](cli.md#the-live-view-of-a-long-command).
+
 The page adds no change of state of its own. Each call is a route of the
 `cluster` group, with its audit entry and its spans
 ([Audit, spans and metrics of a rollout](reconcilers.md#audit-spans-and-metrics-of-a-rollout)).
