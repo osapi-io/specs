@@ -115,15 +115,18 @@ the flag
 reads it to tell whether the install changed a host.
 
 `osapi uninstall` calls the `delete` method of the behavior for each component,
-the agent first. A unit that the host does not have is not an error. It stops
-each unit and removes it, and removes the range of ping. With `--purge` it also
-removes the config files, the enabled list and the state directories of each
-component, `/var/lib/osapi/privileged` and `/etc/osapi/privileged` too. A purge
-of each component then removes all of `/var/lib/osapi`, the local state
-included. Thus the host is new to osapi. The install sets the owner of each
-config, also of a config that the host had before it, so the purge removes that
-config too. It does not remove the users and the groups. A file that a user owns
-can stay on the host, and a new user with the same ID would get it.
+the agent first. Before it stops a unit, it writes the audit entry
+`osapi.uninstall`. When the removal fails, it writes a second entry with the
+code 500 ([An install and a removal](audit.md#an-install-and-a-removal)). A unit
+that the host does not have is not an error. It stops each unit and removes it,
+and removes the range of ping. With `--purge` it also removes the config files,
+the enabled list and the state directories of each component,
+`/var/lib/osapi/privileged` and `/etc/osapi/privileged` too. A purge of each
+component then removes all of `/var/lib/osapi`, the local state included. Thus
+the host is new to osapi. The install sets the owner of each config, also of a
+config that the host had before it, so the purge removes that config too. It
+does not remove the users and the groups. A file that a user owns can stay on
+the host, and a new user with the same ID would get it.
 
 ## What the install puts on a host
 
