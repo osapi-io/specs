@@ -612,12 +612,12 @@ person or an agent learns a sink type from the binary, as for a reconciler:
   type. A key has its name, its type, whether it is required, its default, its
   `validate` rules and its `doc` tag. The command reads the struct of the type,
   as the settings registry reads a key of the config.
-- `osapi dsl sink spec get` prints each term of the DSL, from `guide.Spec` in
+- `osapi dsl sink spec get` prints each term of the DSL, from `sink.Spec` in
   `internal/audit/sink`. The terms are `Define`, the config struct, the check
   and `open`. They are also the `Env` with `Secret` and the references that it
   reads, the `Sender`, and `Send` with its error.
 - `osapi dsl sink validate` checks each type with the rules of a definition,
-  from `guide.Checks`. A rule refuses, for example, a field of the config struct
+  from `sink.Checks`. A rule refuses, for example, a field of the config struct
   with no `doc` tag.
 - The dev skill `build-a-sink` tells when a receiver needs a sink type of its
   own. It sends an agent to `spec get` and `validate`.
