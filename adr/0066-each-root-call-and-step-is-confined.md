@@ -89,9 +89,10 @@ files of the trust in the policy, and a review reads one rule for it.
 - `install` with no domain, as the one exception. The check that fails a call
   with no domain then needs a list of exceptions. `Confines()` is such a list,
   and it made the exception of ADR 0042 wider.
-- The sandbox of the unit as the only limit of a call
-  ([ADR 0013](0013-call-unit-allowlist.md)). ADR 0042 rejected it, because a
-  domain is a second limit that the kernel enforces under the sandbox.
+- The sandbox of the unit as the only limit of a call, as decided on 11 December
+  2026 (osapi-io/osapi#2074). [ADR 0013](0013-call-unit-allowlist.md) records
+  the allowlist of that sandbox. ADR 0042 rejected this option, because a domain
+  is a second limit that the kernel enforces under the sandbox.
 
 ## Consequences
 
@@ -111,6 +112,7 @@ keeps the exception, and the pages that tell the exception link this ADR.
 ## Sources
 
 - https://github.com/osapi-io/specs/pull/1022
+- https://github.com/osapi-io/osapi/issues/2074
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behavior/confine.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/securitypolicy/confine.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/securitypolicy/securitypolicy.go
