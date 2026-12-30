@@ -17,7 +17,9 @@ pkg/sdk/
 `internal/`, and when `pkg/sdk/types` imports any other package of osapi. Thus
 osapi's own packages, the client and an extension can each import `types`, and
 each value has one definition. The kit forwards to the internal DSLs, so it
-imports `internal/` ([The extension kit](extension-kit.md)).
+imports `internal/` ([The extension kit](extension-kit.md)). The rules of
+`osapi sdk validate` hold the rest of the boundary
+([The rules of the SDK](#the-rules-of-the-sdk)).
 
 ## The shared vocabulary
 
@@ -35,14 +37,19 @@ imports `internal/` ([The extension kit](extension-kit.md)).
 - the job operations
 - `TargetAny` and `TargetAll`
 
-osapi's packages use the type from `types`, not a copy.
+osapi's packages use the type from `types`, not a copy. The UI uses the constant
+that its generated client has for each enum, such as `MethodKind`, not a copy.
 
 A closed set, such as `ContentType`, `Reason`, `AgentJobStatus` or `Permission`,
 has the methods `Values()` and `Valid()`. Thus the spec has a schema with its
-values, and the rule `validate:"enum"` calls `Valid()`. The rule `validate`
-refuses `oneof`: a closed set is always a named type (osapi-io/osapi#1362).
-`Role` has no `Values()`, because the config can add custom roles. Two files are
-generated: `permissions.gen.go`, from the registry of permissions, and
+values, and the rule `validate:"enum"` calls `Valid()`. The rule `validate` of a
+spec refuses `oneof`: a closed set is always a named type (osapi-io/osapi#1362).
+A config and the input of a local command have no spec. Thus rule `oneof` of
+`osapi sdk validate` refuses a `oneof` there whose values are all values of a
+type of `types`. The field takes the type and `validate:"enum"`. A `oneof` of
+values that no type of `types` has stays, such as the kind of a store, `file` or
+`memory`. `Role` has no `Values()`, because the config can add custom roles. Two
+files are generated: `permissions.gen.go`, from the registry of permissions, and
 `types.gen.go` (below).
 
 Before osapi-io/osapi#1318, these types were in `pkg/sdk/client`, and
@@ -68,14 +75,44 @@ The SDK gives a description of itself as data, as gohai does with
 - `extension.Packages()` is each package of the extension kit, with each
   exported name, its declaration and its doc. `internal/sdk/gen` writes it in
   `packages.gen.go` ([The catalog](extension-kit.md#the-catalog)).
+- `extension.Runtime()` is each package under `pkg/sdk/extension/runtime/`, with
+  its doc. These packages are for generated code only, so the catalog does not
+  list them
+  ([The runtime of the generated code](extension-kit.md#the-runtime-of-the-generated-code)).
+  `internal/sdk/gen` writes it in the same file.
 
 The binary prints the description: `osapi sdk list`, `get --name`, `spec get`
 and `validate`, the four commands of each DSL ([the CLI](cli.md)).
-`internal/sdk/sdkspec` makes the spec and the checks of `validate` from the
-three functions. The `osapi-sdk` skill, which `osapi skill install` installs,
-sends an agent to these commands. Each DSL's `spec get` also ends with a section
-"Types for values" from `types.All()`. Thus each skill that reads a spec teaches
-the types (osapi-io/osapi#1326, osapi-io/osapi#1339).
+`internal/sdk/sdkspec` makes the spec and the checks of `validate` from these
+functions. The `osapi-sdk` skill, which `osapi skill install` installs, sends an
+agent to these commands. Each DSL's `spec get` also ends with a section "Types
+for values" from `types.All()`. Thus each skill that reads a spec teaches the
+types (osapi-io/osapi#1326, osapi-io/osapi#1339).
+
+## The rules of the SDK
+
+`osapi sdk validate` checks the SDK of the binary against `sdkspec.Checks`.
+`osapi sdk validate --help` prints each rule. A problem names the package and
+the name, such as `behavior.Define`, the rule, and the fix of the rule. The
+rules `doc`, `values`, `example` and `client` check the description. Three rules
+hold the boundary of the SDK:
+
+| Rule       | It fails on                                                                                                                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `internal` | an exported name of a package of the catalog that declares, aliases or uses a type of `internal/`: in a field, a parameter, a result or an embedded type                                                                                                           |
+| `runtime`  | a package of the kit that is not in the catalog and not under `runtime/`, a package of the catalog under `runtime/` or whose doc says that it is for generated code only, and a package under `runtime/` whose doc does not say that it is for generated code only |
+| `oneof`    | a `validate:"oneof=…"` of a request, a config or a struct of the SDK that lists values of a type of `pkg/sdk/types`                                                                                                                                                |
+
+Thus an alias of an internal type is only under `runtime/`. A `mocks` package of
+the kit, which `mockgen` writes for the tests, is in neither list. The boundary
+is a set of rules, not a list of types, so each new name gets the check when
+somebody adds it ([ADR 0063](../../adr/0063-the-sdk-boundary-is-rules.md)).
+
+`internal/sdk/gen` records the facts that the rules read, and does not stop on a
+problem. Each name of the catalog has `Internal`, the internal types that it
+names. The rule `oneof` reads the config and the input of each method of a
+command, an endpoint group and a behavior of the binary. `go test ./cmd/` runs
+the rules on the SDK of the binary. Thus CI fails on each problem.
 
 ## The client
 
