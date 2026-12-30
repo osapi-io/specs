@@ -372,6 +372,10 @@ nats-client, for each call to NATS: by operation and by bucket or stream, with
 gets the meter provider of its component, so each metrics server shows the calls
 of its own component.
 
+The controller records `osapi_cluster_rollout_hosts`, a gauge of the hosts of
+the rollout of the Cluster spec. Its label `state` is `waiting`, `running`,
+`done`, `failed` or `held` ([The rollout](reconcilers.md#the-rollout)).
+
 No metric measures the queue depth: the jobs that the API queued and that no
 agent has taken. If you need it now, read it from the job status events in
 `job-queue`. Know about this gap before you plan a dashboard.
