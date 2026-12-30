@@ -14,14 +14,14 @@ where it runs. Each flow of more than one command also has a scenario. A case is
 a test that a run of CI runs. Else it is a skip with its reason, and with the
 check that runs it in place of the suite.
 
-| Kind                                       | A case                                                                                                                                                                             | The gate                                                |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Each command                               | An example or a refusal of its definition, which `CommandSmokeSuite` runs. A skip in `cliPolicies` has a reason and an open issue, or the check that runs it in place of the suite | `CLICasesTestSuite`, `clicases_test.go`                 |
-| Each operation of the SDK                  | The typed method of the SDK, which the run with `OSAPI_INTEGRATION_CLIENT=sdk` calls for each request of the CLI                                                                   | `SDKCallsTestSuite`, `sdkcalls_test.go`                 |
-| Each route                                 | The route of a command, or of a method of a behavior. Else an entry of `routeCases` with the test that sends it, or a skip with its reason                                         | `TestEachRouteHasACase`, `coverage_test.go`             |
-| Each method of a behavior on each platform | For each provider that serves the method, an example of the method that runs on a VM of the `vm` job that gets that provider                                                       | `TestEachMethodRunsOnEachPlatform`, `coverage_test.go`  |
-| Each scenario                              | A run of CI whose host and switches let the scenario run, and whose `-run` selects it                                                                                              | `TestEachScenarioRuns`, `coverage_test.go`              |
-| Each switch                                | A run that sets it, or the caller of a run, which gives where the suite runs                                                                                                       | `TestEachSwitchIsRead` and `TestTheWorkflowRunsEachRun` |
+| Kind                                       | A case                                                                                                                                                                                                        | The gate                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Each command                               | An example or a refusal of its definition, which `CommandSmokeSuite` runs. A skip in `cliPolicies` has a reason and an open issue, or the check that runs it in place of the suite                            | `CLICasesTestSuite`, `clicases_test.go`                 |
+| Each operation of the SDK                  | The typed method of the SDK, which the run with `OSAPI_INTEGRATION_CLIENT=sdk` calls for each request of the CLI                                                                                              | `SDKCallsTestSuite`, `sdkcalls_test.go`                 |
+| Each route                                 | The route of a command, or of a method of a behavior. Else an entry of `routeCases` with the test that sends it, or a skip with its reason                                                                    | `TestEachRouteHasACase`, `coverage_test.go`             |
+| Each method of a behavior on each platform | For each provider that serves the method, a run of the method by verify on a VM of the `vm` job that gets that provider. Else an entry of `methodCases` with the test that runs it, or a skip with its reason | `TestEachMethodRunsOnEachPlatform`, `coverage_test.go`  |
+| Each scenario                              | A run of CI whose host and switches let the scenario run, and whose `-run` selects it                                                                                                                         | `TestEachScenarioRuns`, `coverage_test.go`              |
+| Each switch                                | A run that sets it, or the caller of a run, which gives where the suite runs                                                                                                                                  | `TestEachSwitchIsRead` and `TestTheWorkflowRunsEachRun` |
 
 Full coverage names four kinds of scenario. `scenarioKinds` names the scenario
 of each kind. The gate fails when the scenario is not there, or when no run of
@@ -47,6 +47,22 @@ family in `vmFamilies`. A provider of `debian` or `suse` needs a VM of that
 family. A provider of `linux` needs a VM whose family has no provider of its
 own, such as Fedora. Thus a behavior that adds a provider of a family with no VM
 fails the gate until the `vm` job has a VM of it.
+
+`BehaviorSmokeSuite` runs a method only through verify. `verifyRuns` tells what
+the run `deployment` runs. It runs each read of `verify.Reads`. It also runs
+each example of `verify.KeyedReads` and `verify.Writes` that runs on the VM and
+has no `NotLive`. A method that verify does not run has an entry in
+`methodCases`:
+
+- The methods of the internal behaviors `managedfile`, `netconfig` and `object`.
+  They have no command. Each behavior that requires one calls its provider in
+  its own jobs.
+- The disruptive writes of `install` and `power`. `osapi install` and
+  `osapi uninstall` run the provider of `install` in the runs `server` and
+  `services`. A scenario of the run `deployment` reboots the target.
+- The methods whose examples each have `NotLive`, such as `pending get`.
+
+An entry for a method that the run runs on each platform fails the gate.
 
 ## The runs
 
@@ -132,9 +148,11 @@ that a run makes while it runs:
 The steps Netplan and Services of `go-int.yml` fail on a skip of the scenarios
 that no other run tests.
 
-CI cannot read the justfile of osapi-lab. `just int-switch-check` of osapi-lab
-fails a switch in that justfile other than the four that tell where the suite
-runs. `just test` and its Just Lint workflow run it.
+The gate does not run the test that an entry of `routeCases` or `methodCases`
+names. It checks only that the entry names one. CI cannot read the justfile of
+osapi-lab. `just int-switch-check` of osapi-lab fails a switch in that justfile
+other than the four that tell where the suite runs. `just test` and its Just
+Lint workflow run it.
 
 ## Measure it
 
