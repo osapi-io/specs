@@ -430,9 +430,11 @@ that it names with `UsesSteps` and `UsesCalls`. Such a step has the name of its
 owner, such as `managedfile/write`, the root-equivalent `write` step of
 `managedfile`. `relaxes` include the settings that a required behavior turns off
 for the steps and the calls that it grants. The root broker runs them with these
-settings. The last are the route and the permission of each method.
-`osapi xbuild` keeps them in the build information of the binary
-([The command](xbuild.md#the-command)).
+settings. The powers also have the route and the permission of each method. The
+last, `sends_audit_log`, names each sink type of the part. A sink of such a type
+sends each entry of the audit log off the controller
+([The sink DSL](audit.md#the-sink-dsl)). `osapi xbuild` keeps them in the build
+information of the binary ([The command](xbuild.md#the-command)).
 
 The routes are of the extension group, in the shape of Admission:
 
