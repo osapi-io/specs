@@ -55,12 +55,14 @@ that reads the state.
   the unit of a service.
 - Each path runs the migrations of the new build. `sudo osapi install` and
   `osapi cluster apply` run the new binary. Through the controller, the old
-  broker first runs the `install --dry-run` of the staged new binary. A pending
-  migration can name the agent, the broker or NATS. Then the old broker refuses
-  the upgrade before it puts the binary in place, and keeps running. Else it
-  puts the verified binary in place and starts the broker of the new build. Then
-  the broker of the new build runs the step `install`
-  ([ADR 0008](0008-root-broker.md)).
+  broker reads the bytes of the staged new binary one time, and checks them. It
+  writes them to a copy that only root can write, and runs the
+  `install --dry-run` of that copy. Thus the agent cannot change the binary
+  after the check. If a pending migration names the agent, the broker or NATS,
+  the old broker refuses the upgrade. It does not put the binary in place, and
+  it keeps running. If not, it puts the same bytes in place and starts the
+  broker of the new build. Then the broker of the new build runs the step
+  `install` ([ADR 0008](0008-root-broker.md)).
 - Through the controller, the migrations of osapi run in the step `install`, in
   the trust domain ([ADR 0066](0066-each-root-call-and-step-is-confined.md)).
   Only that domain can write the files of the trust, such as the keys of the
@@ -164,8 +166,8 @@ The install runs the migrations of osapi first. Then it runs the migrations of
 each extension, in the order of the names of their modules. The migrations of a
 module run in the order of their numbers.
 
-A user sees the migrations through the commands of the install and of the
-cluster. They have no command at the root:
+A user sees the migrations through `osapi dsl migration` and the commands of the
+install and of the cluster. They have no command at the root:
 
 | What a user asks                                                            | Command                                                        |
 | --------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -229,7 +231,7 @@ migrations deletes it and the `ExecStartPre=` of the signer.
   the upgrade scenario cannot test it.
 - A command `osapi migration` at the root. A migration is a step of the install,
   and the cluster runs the install. Thus the views of a migration go with
-  `osapi install` and `osapi cluster`.
+  `osapi dsl migration`, `osapi install` and `osapi cluster`.
 - The kit of the migrations in `internal/`. An extension keeps a state of its
   own, and an extension cannot import a package of `internal/`.
 - A down step for each migration, as goose has. Each down step is a second path,
