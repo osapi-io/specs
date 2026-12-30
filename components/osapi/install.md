@@ -387,9 +387,10 @@ of the dash in its name, systemd makes `osapi-work.slice` a child of
   `systemd-analyze verify` on each of them and on the slices. The guard of a
   step makes no temporary directory, so the copies are in `/var/lib/osapi` until
   the check ends. systemd does not read that directory. A unit that systemd
-  refuses stops the install, and the host keeps the units that it has. A
-  template has no unit to verify, only its instances. The golden units of the
-  tests hold each unit of the install.
+  refuses stops the install, and the host keeps the units that it has. The check
+  includes each template, because systemd refuses a socket when the template of
+  its service is not there. The golden units of the tests hold each unit of the
+  install.
 
 - A slice that changed is loaded again with `systemctl daemon-reload`. Its
   limits then apply to the units in it with no restart.
