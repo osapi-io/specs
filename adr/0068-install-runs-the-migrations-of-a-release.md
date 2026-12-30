@@ -182,9 +182,9 @@ Each command shows a table and gives the same data with `--json`. The agent
 sends the ledger of its host with its registration, as it sends its limits. Thus
 the CLI and the UI show the same rows. `osapi cluster apply --dry-run` and
 `osapi cluster migration get` check the signature of the new binary, as the
-apply does. Then they copy it to a staging path on each host, run its
-`install --dry-run`, and remove it. Thus the plan comes from the new build,
-which has the new migrations.
+apply does. Then they write it as root to a path on each host that only root can
+write, run its `install --dry-run`, and remove it. Thus the plan comes from the
+new build, which has the new migrations.
 
 A migration goes forward only. It has no step that undoes it, because a second
 path needs its own upgrade test. An older release cannot read a state that a
