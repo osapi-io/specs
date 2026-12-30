@@ -120,7 +120,10 @@ renderer, because one bad path stops `apparmor_parser` for the whole profile.
 AppArmor checks the run of a program at the file that a link names. Thus the
 `run` of a program that is a link also gets a rule for that file, from
 `apparmorLinks`. On Ubuntu 26.04, `uname`, `id` and `df` of `/usr/bin` are links
-to files of uutils or of GNU coreutils.
+to files of uutils or of GNU coreutils. `apparmorLinks` also has the files
+outside the directories of programs that netplan runs by their path.
+`netplan generate` and `netplan apply` run `/usr/libexec/netplan/generate`, and
+`netplan apply` runs `/usr/libexec/netplan/configure`.
 
 After `<abstractions/base>`, the profile has
 `signal (send) peer=osapi-agent//&unconfined`. That label is the profile stacked
@@ -225,9 +228,12 @@ cannot check that an entry is the type that the host gives.
 `zypper list-updates` runs `gpg` on the keys of the rpm database, and `gpgsm`
 for its version. Both are `gpg_exec_t`, and the needs of `zypper` run them. `df`
 reads the attributes of each mount point. `ProtectKernelTunables=yes` of the
-unit of the agent mounts the file `/proc/mtrr`, of the type `mtrr_device_t`.
-Thus the SELinux rules of `statfs` also let the agent read the attributes of
-that type.
+unit of the agent mounts the file `/proc/mtrr`, of the type `mtrr_device_t`. On
+Fedora, systemd also mounts the `memory.pressure` of the cgroup of the unit, of
+the type `cgroup_memory_pressure_t`. Thus the SELinux rules of `statfs` also let
+the agent read the attributes of those types. `systemctl` and `timedatectl` read
+the type of the filesystem of the cgroups, so their needs have `statfs` too.
+Fedora labels `/proc/pressure` `proc_psi_t`.
 
 On openSUSE, the image ships `/var/tmp/zypp.tmp` with no SELinux label. Each
 file that zypper moves from there into `/var/cache/zypp` keeps the type
@@ -279,8 +285,9 @@ calls gives rules of the model:
 agent. `systemctl` connects to the private socket of systemd,
 `/run/systemd/private`. `manage` lets it start and stop each unit, because
 systemd checks the `service` class on the type of the file of the unit. `ip`
-changes a link through netlink, and `netplan apply` runs `systemctl` and
-`udevadm`.
+changes a link through netlink, and `netplan apply` runs `ethtool`, `ip`,
+`systemctl` and `udevadm`. `udevadm` asks udev on its control socket and on its
+Varlink socket, and sets a link through an inet datagram socket.
 
 The domain does not limit a read. A call declares only the files that its
 program reads as input, and the program reads more, such as its libraries and
@@ -293,10 +300,11 @@ has the attributes `domain` and `daemon`. Its entry is the type of the file of
 its program, from `programLabels` or `bin_t`, because systemd starts the program
 in the domain. `init_t` may change to the domain, also under `NoNewPrivileges`,
 and the domain uses the descriptors of the streams that systemd opens for it. A
-read of each file is a read of the attribute `file_type`. A write is a write of
-a type, such as `etc_t` for `/etc/netplan/*`. Thus the domain can write each
-file of that type that the unit shows it. The unit keeps each other path
-read-only.
+read of each file is a read of the attribute `file_type` and of `nsfs_t`.
+`nsfs_t` is the type of the filesystem of the namespaces in `/proc/<pid>/ns`,
+which a program of systemd compares with those of PID 1. A write is a write of a
+type, such as `etc_t` for `/etc/netplan/*`. Thus the domain can write each file
+of that type that the unit shows it. The unit keeps each other path read-only.
 
 The AppArmor renderer writes a profile with `<abstractions/base>`,
 `attach_disconnected` and the signal to its own label, as for the agent. A write
