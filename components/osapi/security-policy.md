@@ -241,7 +241,8 @@ remove `/var/tmp/zypp.tmp`, then to run `zypper clean --all` and
 ## The policy of a call
 
 The unit of each declared call of the root broker gets its own SELinux domain
-and AppArmor profile ([ADR 0042](../../adr/0042-confined-calls.md)). Thus the
+and AppArmor profile
+([ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md)). Thus the
 kernel limits the call a second time, under the
 [sandbox of its unit](root-broker.md#the-sandbox-of-a-call). A name has the
 behavior that declares the call and the program of the call:
