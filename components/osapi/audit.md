@@ -232,7 +232,9 @@ check fails a part that declares none:
   reconciler that declares neither, that declares both, or that names an empty
   action. A reconciler with `Allows` runs `Fix`, so it declares `Audits`. The
   kit `pkg/sdk/extension/reconciler` has the two options, so a reconciler of an
-  extension declares its entries too.
+  extension declares its entries too. A reconciler can write through its deps,
+  and a check of the calls of `Fix` does not see that write
+  ([ADR 0060](../../adr/0060-a-reconciler-declares-its-audit-actions.md)).
 
 `Fix` writes the action `<behavior>.<method>`, such as `install.update`. It
 refuses an action that `Audits` of its reconciler does not name, as it refuses a
