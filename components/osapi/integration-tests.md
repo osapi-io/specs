@@ -64,8 +64,9 @@ has no `NotLive`. A method that verify does not run has an entry in
   They have no command. Each behavior that requires one calls its provider in
   its own jobs.
 - The disruptive writes of `install` and `power`. `osapi install` and
-  `osapi uninstall` run the provider of `install` in the runs `server` and
-  `services`. A scenario of the run `deployment` reboots the target.
+  `osapi uninstall` run the provider of `install` in the runs `server`,
+  `services` and `extensions`. A scenario of the run `deployment` reboots the
+  target.
 - The methods whose examples each have `NotLive`. A scenario runs each of them.
   The good netplan change pauses the reconciler `pending-confirm`. Then
   `pending get` reads the change. A refresh of the package index checks the
