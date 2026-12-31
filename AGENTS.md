@@ -105,11 +105,11 @@ for the steps of the change that you do now.
 
 An independent agent checks your findings before you open the issue or start the
 work. Give a new agent the goal, the code and your list, and not your
-conclusions. It finds what the list does not have or has incorrectly, and
-measures each claim with a command. Decide which of its findings are valid,
-change the list, and send it to the agent for a review again. Do not do more
-than three rounds. Then open the issue or start the work, and write the rounds
-of the check in its body.
+conclusions. The agent finds what the list does not have or has incorrectly. It
+measures each claim with a command. Decide which of its findings are valid.
+Change the list. Send the list to the agent again for a review. Do not do more
+than three rounds. Then open the issue or start the work. Write the rounds of
+the check in the body of the issue or of the pull request.
 
 ## Make a change
 
