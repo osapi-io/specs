@@ -64,8 +64,9 @@ has no `NotLive`. A method that verify does not run has an entry in
   They have no command. Each behavior that requires one calls its provider in
   its own jobs.
 - The disruptive writes of `install` and `power`. `osapi install` and
-  `osapi uninstall` run the provider of `install` in the runs `server` and
-  `services`. A scenario of the run `deployment` reboots the target.
+  `osapi uninstall` run the provider of `install` in the runs `server`,
+  `services` and `extensions`. A scenario of the run `deployment` reboots the
+  target.
 - The methods whose examples each have `NotLive`. A scenario runs each of them.
   The good netplan change pauses the reconciler `pending-confirm`. Then
   `pending get` reads the change. A refresh of the package index checks the
@@ -96,15 +97,26 @@ not of the suite. A job of `go-int.yml` runs the script that the line names, and
 `just int-run` refuses it. The gate fails a run of a script that no step of the
 workflow runs.
 
-| Run              | What it runs                                                                                                                                                                          | Why it is a run of its own                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `server`         | Each test and each write, against the suite's own server, which the suite installs with `osapi install`. The CLI and the SDK client each run it                                       | It is the full suite                                                                                   |
-| `cluster`        | The reads and the join scenarios, against a cluster of three NATS servers                                                                                                             | The writes of the host already ran in `server`. A join of an agent to a cluster is what this run tests |
-| `privileged`     | `TestPrivileged`: it disables and enables behaviors in the enabled list of the root broker                                                                                            | Each other test needs the list that the install set                                                    |
-| `services`       | Only the scenarios that install the services of osapi: the agent's service and the upgrade of each component                                                                          | The suite's own server runs as processes, so the units of the host are the scenario's                  |
-| `deployment`     | Each test and each write, against a deployment: a VM of each system that the lab has in the `vm` job of CI, and each VM of the lab in `just int`. It upgrades the agent of the target | It is the full suite on a host that `osapi install` made, with SELinux or AppArmor on                  |
-| `cluster-hosts`  | The script of the job `cluster (two hosts)`: `osapi cluster apply` from the runner to two hosts of containers, a second apply, an upgrade apply and a reset                           | It needs two hosts with systemd and sshd, which no run of the suite has                                |
-| `install-script` | The script of the job `install-script`: `install.sh` in a container of each supported OS                                                                                              | A container has no systemd, so the job checks what the script gives to `osapi install`                 |
+| Run              | What it runs                                                                                                                                                                                       | Why it is a run of its own                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `server`         | Each test and each write, against the suite's own server, which the suite installs with `osapi install`. The CLI and the SDK client each run it                                                    | It is the full suite                                                                                   |
+| `cluster`        | The reads and the join scenarios, against a cluster of three NATS servers                                                                                                                          | The writes of the host already ran in `server`. A join of an agent to a cluster is what this run tests |
+| `privileged`     | `TestPrivileged`: it disables and enables behaviors in the enabled list of the root broker                                                                                                         | Each other test needs the list that the install set                                                    |
+| `services`       | Only the scenarios that install the services of osapi: the agent's service and the upgrade of each component                                                                                       | The suite's own server runs as processes, so the units of the host are the scenario's                  |
+| `extensions`     | `ExtensionSuite`, against the suite's own server with a build of `osapi xbuild` and the sample of each kind of extension: it approves the build, then calls each part of the sample and its writes | Its binary is not the binary of the other runs                                                         |
+| `deployment`     | Each test and each write, against a deployment: a VM of each system that the lab has in the `vm` job of CI, and each VM of the lab in `just int`. It upgrades the agent of the target              | It is the full suite on a host that `osapi install` made, with SELinux or AppArmor on                  |
+| `cluster-hosts`  | The script of the job `cluster (two hosts)`: `osapi cluster apply` from the runner to two hosts of containers, a second apply, an upgrade apply and a reset                                        | It needs two hosts with systemd and sshd, which no run of the suite has                                |
+| `install-script` | The script of the job `install-script`: `install.sh` in a container of each supported OS                                                                                                           | A container has no systemd, so the job checks what the script gives to `osapi install`                 |
+
+The run `extensions` builds the binary of the suite with `osapi xbuild` and a
+sample of each kind of extension. The sample is the module of
+`internal/cli/commands/extensioncmd/testdata/acme` and the collector that
+`osapi extension create` writes. An approval covers a module only at a version
+with its `go.sum` hash. Thus `TestMain` puts each module in a module proxy at a
+version of the run. `TestKinds` signs the build, approves each request, and
+signs the build again. Then it calls each part and its writes: the collector,
+the behavior, the endpoint, the reconciler, the sink and the vault. It fails a
+kind of extension that no row calls.
 
 A scenario with a `writeOp` runs with `OSAPI_INTEGRATION_WRITES=1`. The join
 scenarios have the `writeOp` `JOIN`, and they also run in the cluster mode.
@@ -184,7 +196,8 @@ runs the suite. `TestEachScenarioPassesInALog` fails a scenario that passed in
 none of them. Thus a scenario that skips on each host of CI fails. The two
 upgrade scenarios are in `scenarioWaits` until they pass (osapi-io/osapi#2444).
 The steps Netplan, Services and Upgrade also fail on a skip of the scenarios
-that no other run tests.
+that no other run tests. The step Extensions fails when `TestKinds` of the run
+`extensions` did not pass.
 
 A case names its checks as values: `goTests`, `inScenario`, `inRun` and
 `recipes`. The gate finds each test in the test files of its package, each
