@@ -432,9 +432,12 @@ writes its keys in `osapi_agent_t`, when it joins over NATS and when it renews
 them, and reads the enabled list.
 
 The install runs `restorecon -R -F` on each file of the trust that the host has,
-after it loads the module, at each install. A component makes some of them after
-the first install of the agent, such as the keys of the signer. A file that a
-component makes later in a labeled directory takes the type of the directory.
+at each install on a host with the module. An install of the agent labels the
+files after it loads the module. The agent is the last component of an install,
+so it labels the directories that NATS and the controller made before it. An
+install with no agent, such as of NATS and the controller on a host that has the
+agent, labels the files at its end. A file that a component makes later in a
+labeled directory takes the type of the directory.
 
 ### Programs with a domain of their own
 
