@@ -1663,9 +1663,17 @@ no parser for TypeScript 7.
 bun preloads happy-dom (`src/test/dom.ts`). Thus a test renders a component or a
 hook with React Testing Library. `src/test/cleanup.ts` unmounts it after each
 test. The tests cover the logic of the pages, the shared hooks and the shared
-components. They do not render a whole page against the API. Thus a
-click-through in the lab is still necessary
-([AGENTS.md](../../AGENTS.md#use-the-lab)).
+components. They do not render a whole page against the API.
+
+The flow tests in `ui/flows` do. Playwright runs them in Chromium against the
+controller and the agent of the integration suite, which serve the UI that the
+binary embeds. `test/integration/ui_test.go` starts the suite. It gives
+Playwright the URL, a token of the role admin, a token of the role read and the
+host of the agent. Its build tag `ui` keeps it out of each run of `runs.txt`.
+`just react-flows` builds the UI and runs them, on Linux only, because the agent
+does not run on macOS. The check `react-flows` of the UI Flows workflow runs
+them on each pull request that changes `ui/`. Each test of
+`ui/flows/flows.flow.ts` names the flow that it covers.
 
 One test compares the result rows with the CLI's. `ui/gen` renders the fleet
 response of each example of each served method through the row printer of the
@@ -1720,8 +1728,9 @@ pages read have their own tests:
 - `admitted`
   ([Observability](observability.md#a-sub-component-has-an-address-and-a-url))
 
-A click-through in the lab checks each flow that changed. A person signs in, and
-then the agent continues ([AGENTS.md](../../AGENTS.md#use-the-lab)):
+A click-through in the lab checks each flow that changed and that the flow tests
+do not cover. A person signs in, and then the agent continues
+([AGENTS.md](../../AGENTS.md#use-the-lab)):
 
 - On the dashboard, each count of Needs you, each row of Health and each line of
   Needs attention opens its page. The filter is in the URL.
