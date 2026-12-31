@@ -569,8 +569,10 @@ git grep -nE '\bpanic\(' -- '*.go' ':!*_test.go' ':!*.gen.go'
 `CONTRIBUTING.md` of each repository shares, with their headings, their order
 and their text. A repository copies them and puts its own sections between them.
 It does not rename, move or remove a shared section. A paragraph that the
-template marks as optional stays only where its condition is true. specs is the
-only exception. It has no code, so its `CONTRIBUTING.md` has its own shape.
+template marks as optional stays only where its condition is true. specs has no
+code, so its `CONTRIBUTING.md` has its own shape. `.github` has no
+`CONTRIBUTING.md`, because GitHub shows that file of `.github` in each
+repository of the organization that has none of its own.
 
 Each repository has these sections: Before you start, Prerequisites with Coding
 agents, Before you commit, Branches, Commit messages, Submit a pull request, AI
