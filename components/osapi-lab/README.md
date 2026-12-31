@@ -790,10 +790,8 @@ output names the VM and the line that shows the fault. The check of `just int`
 also fails when it does not reach a VM of the run, so it never passes with
 nothing checked. A test of the suite can reboot its VM, and the suite can end
 before the VM is up again. Thus the check first gives each VM
-`LAB_INT_BOOT_WAIT` seconds, 300 by default, to answer over SSH. After a reboot,
-debian-lts answered again in 10 seconds. The 300 seconds are for a VM that boots
-slower. A VM that does not answer in that time fails the check, and the message
-names the VM.
+`LAB_INT_BOOT_WAIT` seconds, 300 by default, to answer over SSH. A VM that does
+not answer in that time fails the check, and the message names the VM.
 
 On Ubuntu and Debian, netplan writes the files of `systemd-networkd`. The role
 fails when one of these is true:
