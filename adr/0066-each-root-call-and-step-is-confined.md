@@ -140,4 +140,4 @@ keeps the exception, and the pages that tell the exception link this ADR.
   [ADR 0014](0014-own-security-policy.md),
   [ADR 0039](0039-privileged-means-root.md), [ADR 0042](0042-confined-calls.md),
   [ADR 0048](0048-defaults-in-flags.md)
-- [The units with no domain](../components/osapi/security-policy.md#the-units-with-no-domain)
+- [The policy of a call and of a step](../components/osapi/security-policy.md#the-policy-of-a-call-and-of-a-step)

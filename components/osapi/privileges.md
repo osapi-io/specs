@@ -260,11 +260,13 @@ shows:
   terms of `spec get` give it (osapi-io/osapi#2249). First, work in Go as the
   agent, such as the ICMP socket of connectivity in place of `ping`. Then use a
   call, then a step, then `RootEquivalent()`.
-- A program that changes its SELinux domain when it starts, such as `dnf` or
-  `chronyc`, needs its domain in `transitions` of `internal/securitypolicy`.
-  Without it, SELinux refuses the change under `NoNewPrivileges`. A confined
-  program also cannot use the files of the broker: SELinux denied `ping` its
-  input and output files. Only a host with SELinux shows either fault.
+- A program that changes its SELinux domain when it starts, such as `dnf`, needs
+  its domain in `OwnDomain` of `internal/behavior`. It also needs its type in
+  `programLabels` of `internal/securitypolicy`. Without them, SELinux refuses
+  the change under `NoNewPrivileges`, or the program stays in the domain of the
+  unit. A confined program also cannot use the files of the broker: SELinux
+  denied `ping` its input and output files. Only a host with SELinux shows
+  either fault.
 - Each of the 15 refusals of the broker ends with its fix (osapi-io/osapi#2250).
   The fix is the declaration to add, such as `behavior.Root` and `UsesCalls`, or
   a path in `internal/rootpath`. Else it is the command that makes the request
@@ -385,20 +387,20 @@ declares its own `write` and `remove` steps, with `Writes` of `*`, and they are
   code does not do that yet.
 - The record of the file stays in the file-state bucket, which the agent writes.
   Root writes only the file.
-- The `write` steps of file and service are `RootEquivalent()`. A file at each
-  path, and a unit that a job names, are root.
-  [ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) holds the
-  `write` step of `file` to a write allowlist, and the code does not do that
-  yet.
+- The `write` steps of file and service are `RootEquivalent()`. A file at a path
+  of the write allowlist of file, and a unit that a job names, are root. Thus
+  each step runs in a broad domain
+  ([A broad unit](security-policy.md#a-broad-unit)).
 
 The write of a step goes through a guard: a filesystem that refuses each path
-outside the globs of `Writes`. The guard walks each path from `/`, one component
-at a time, with `openat` and `O_NOFOLLOW|O_NONBLOCK`. It never follows a link,
-and it never opens a FIFO that blocks. It sets the owner and the mode through
-the descriptor, with `fchown` and `fchmod`, never through a path. It refuses a
-file with the set-user-ID, set-group-ID or sticky bit, and a file with more than
-one link. Thus a link that the `osapi` user made cannot send a write of root to
-a different file.
+outside the globs of `Writes`. A glob that ends in `/**` is a directory and each
+path below it, as the write allowlist of file and directory has them. The guard
+walks each path from `/`, one component at a time, with `openat` and
+`O_NOFOLLOW|O_NONBLOCK`. It never follows a link, and it never opens a FIFO that
+blocks. It sets the owner and the mode through the descriptor, with `fchown` and
+`fchmod`, never through a path. It refuses a file with the set-user-ID,
+set-group-ID or sticky bit, and a file with more than one link. Thus a link that
+the `osapi` user made cannot send a write of root to a different file.
 
 A directory can have the set-group-ID bit. Then each new file in the directory
 gets the group of the directory, as the state directories of the components need
