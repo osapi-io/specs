@@ -1048,6 +1048,23 @@ LAB_INT_RUN=TestBehaviorSmokeSuite/TestWrites/hostname_update just int ubuntu-1 
 `go test` passes when the pattern matches no test. `just int` reports that run
 as failed, and prints the line `[no tests to run]` of its log.
 
+Each run has a `go test` timeout of 90 minutes. Five VMs run at the same time
+and share one controller. Thus a full run takes 48 to 57 minutes on each VM. A
+VM of the Go Integration workflow of osapi has its own controller, and its run
+takes 28 minutes. The timeout is the longest run and half of it again. Thus a
+test that does not end cannot hold the lab for more than 90 minutes.
+`LAB_INT_TIMEOUT` sets a different timeout, in the format of `go test -timeout`:
+
+```bash
+LAB_INT_TIMEOUT=2h just int ubuntu-1
+```
+
+The last line of each log gives the time of its run:
+
+```bash
+rg '^(ok|FAIL)\s+github.com/osapi-io/osapi/test/integration' .lab/int/*.log
+```
+
 Each run writes `.lab/int/<vm>-<client>.log`. At its start, `just int` removes
 the logs of the last run for its VMs. It then makes an empty log for each client
 that it runs. Thus each log of those VMs is of this run. `LAB_INT_DIR` names a
