@@ -152,11 +152,11 @@ pkg/sdk/client/
   types.gen.go             the types that more than one service has
   services.gen.go          the struct of the services, which Client embeds
   osapi.go, transport.go   by hand: New, the options, the token
-  request.go               by hand: Send, Request, and send, which each method calls
+  request.go               by hand: Send, Stream, Request, and send, which each method calls
   response.go              by hand: Response[T]
   collection.go            by hand: Collection[T]
   errors.go, check_error.go   by hand: the error types
-  file_upload.go           by hand: the multipart upload of a file
+  file_upload.go           by hand: the streamed upload of a file
 ```
 
 **The rule for generated code.** Generated code that a caller imports is in the
@@ -301,8 +301,10 @@ parameters of the path and the query, and the properties of the body.
 
 It writes the inputs in the `x-osapi-examples` extension of the operation, each
 with its doc. An example with no doc gets the summary of the method. Two
-examples with the same input are one example. The file of a multipart form, such
-as an upload, is the path that its flag names.
+examples with the same input are one example. The file of a multipart form or of
+a stream, such as an upload, is the path that its flag names. The example of a
+stream opens the file and gives it to the method, and the example of a form
+reads the file.
 
 The same `go generate` run writes a program for each service,
 `examples/sdk/client/<service>.go`. The program has a function for each example,

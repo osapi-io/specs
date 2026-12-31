@@ -283,10 +283,13 @@ need that information, the entry does not have it.
 
 ## Redaction is a denylist, and that is the thing to watch
 
-`Summarize` keeps only the content type and the size of a body that is not JSON,
-such as `[multipart/form-data, 436 bytes]`. It parses a JSON body, and goes
-through the maps and slices of the body recursively. If the lowercase name of a
-field is on this list, it replaces the value with `[redacted]`:
+The middleware does not read a body that is not JSON. Its summary is the content
+type and the `Content-Length`, such as
+`[application/octet-stream, 67108864 bytes]`. When the length is not known, it
+is only the type. Thus a streamed upload goes to its handler unread, and the
+entry has none of its content. `Summarize` parses a JSON body, and goes through
+the maps and slices of the body recursively. If the lowercase name of a field is
+on this list, it replaces the value with `[redacted]`:
 
 ```
 password       password_hash    passwordhash  secret

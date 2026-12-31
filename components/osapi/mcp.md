@@ -314,7 +314,7 @@ denials and the pull requests.
 - The other operations of the controller as tools, such as a retry of a job or
   the admission of an agent. Only a method of a behavior becomes a tool
   (osapi-io/osapi#2019). The CLI and the API have the rest. A tool of the
-  `secret` group puts a value through the model, and the file upload is
-  multipart.
+  `secret` group puts a value through the model, and the file upload is a stream
+  of bytes.
 - Prompts, sampling, subscriptions and the stdio transport.
 - The tools of the lab. [osapi-mcp](../osapi-mcp/server.md) has them.

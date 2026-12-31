@@ -579,11 +579,12 @@ The platform, not the schema, reads these tags:
 
   When the input has `content_type`, the rule checks the field only when it is
   `template`. Thus the `content` of `node file update` carries the rule, and raw
-  content with braces passes. The `file` of `file upload` and `file update`,
-  which write the object store, carries the rule with no vars. It checks a
-  template when osapi stores it, but not its vars, because a deploy gives them
-  later. Thus a deploy of an object, as `node file update` with `object_name`
-  and `schedule` do, checks its vars only on the host.
+  content with braces passes. The upload and the update of the object store
+  stream the file. The file endpoint reads a template of at most 1 MiB, and
+  checks it with the rule with no vars. It checks a template when osapi stores
+  it, but not its vars, because a deploy gives them later. Thus a deploy of an
+  object, as `node file update` with `object_name` and `schedule` do, checks its
+  vars only on the host.
 
   The `template` rule of `validate` checks the types. The generated API tests of
   each such method send a template with a missing var and expect a 400. File
