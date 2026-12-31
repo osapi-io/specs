@@ -313,20 +313,23 @@ JSON. Give the name of an example to run it, such as `go run dns.go update`. The
 target of a node is `OSAPI_TARGET`, `_any` by default, not the host of the
 example. `examples-check` compiles each program.
 
-A method that sends a multipart form is written by hand, but its examples are
-generated. The program reads the file with `os.ReadFile`. Then it calls the
-method with the arguments in a fixed order:
+A method that sends a multipart form or a stream is written by hand, but its
+examples are generated. The program of a form reads the file with `os.ReadFile`,
+and the program of a stream opens the file. Then the program calls the method
+with the arguments in a fixed order:
 
 1. the keys of the path
-2. the required fields of the form
-3. the optional fields
+2. the required fields of the form, or the required query parameters of the
+   stream
+3. the optional fields, or the optional query parameters
 4. the file as an `io.Reader`
 
-Each part is in the order of the field names. A field that an example does not
-set gets its default from the spec. Thus the person who writes the method must
-use this order. `examples-check` fails when the method has a different one.
-Before osapi-io/osapi#1294, a person wrote `examples/sdk/client/file_upload.go`,
-and nothing reported when it went stale.
+Each part is in the order of the field names. A stream has no `sha256` argument,
+because the client hashes the file. A field that an example does not set gets
+its default from the spec. Thus the person who writes the method must use this
+order. `examples-check` fails when the method has a different one. Before
+osapi-io/osapi#1294, a person wrote `examples/sdk/client/file_upload.go`, and
+nothing reported when it went stale.
 
 `just sdk-docs-generate` writes a page for each service under
 `docs/docs/sidebar/sdk`, in the folder of its area, such as `fleet/agent.md`.
