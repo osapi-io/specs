@@ -453,9 +453,12 @@ it in three steps:
    `fn` is the error of the command, and it exits 1.
 2. **Run.** `Serve` starts each component, then waits until the context ends.
 3. **Stop.** The context is cancelled, so the stop cannot use it. `Serve` makes
-   `context.WithoutCancel(ctx)` with `command.ShutdownTimeout`, 10 seconds. That
-   context keeps the values of the first, such as the trace, but not its cancel.
-   `Serve` stops the components together with it, then runs `Cleanup` with it.
+   `context.WithoutCancel(ctx)` with `command.ShutdownTimeout`, 10 seconds, and
+   the `Wait` of `command.Running`. That context keeps the values of the first,
+   such as the trace, but not its cancel. `Serve` stops the components together
+   with it, then runs `Cleanup` with it. `Wait` is how long a component waits
+   for its work: the agent sets `agent.shutdown_timeout`, the wait for the jobs
+   that it runs.
 
 A process never makes a context of its own. A second signal does nothing: the
 timeout of the stop limits the shutdown.

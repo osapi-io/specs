@@ -267,9 +267,15 @@ that a job to the target reaches, by `job.Recipients`. A label such as
 `group:web` takes the agents with `group=web.dev` too. A drained or a cordoned
 agent is in the list, because its consumer stays and it gets the job after its
 undrain. A job to `_any` goes to a different agent. A pending agent is not in
-the list. The Plans page asks this list for the hosts of each target of its
-steps, except `_any`, and matches no label itself ([Plans](ui.md#plans)). Thus
-it finds `group=web.dev` for `group:web`.
+the list. An agent that the Cluster reconciler cordoned for its upgrade, with
+the drain flag `upgrade`, keeps its consumers. It skips each job that an API
+token made, with the status `skipped` and the error
+`the host is cordoned for its upgrade`. It runs each job of the system, which no
+token made, such as the `install update`
+([A reconcile of a host](reconcilers.md#a-reconcile-of-a-host)). The Plans page
+asks this list for the hosts of each target of its steps, except `_any`, and
+matches no label itself ([Plans](ui.md#plans)). Thus it finds `group=web.dev`
+for `group:web`.
 
 The target of each method of a behavior of an extension has the rule
 `has_extension=<vendor>.<name>`. The behavior generator writes it for a name

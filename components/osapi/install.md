@@ -178,6 +178,7 @@ UMask=0077
 Environment=HOME=/var/lib/osapi/agent
 SELinuxContext=-system_u:system_r:osapi_agent_t:s0
 AppArmorProfile=-osapi-agent
+TimeoutStopSec=2160
 ```
 
 The unit is the same for each host. It does not change when the admin enables a
@@ -188,6 +189,11 @@ stops each set-user-ID program, sudo too. The empty bounding set stops each
 capability. Thus a taken-over agent has one path to root: a request that the
 broker accepts. `Wants=` and `After=` start the socket of the broker before the
 agent, so the first request of the agent finds it.
+
+`TimeoutStopSec=` is one minute more than `agent.shutdown_timeout` of the config
+of the agent, 35 minutes by default. The stop of the agent waits that long for
+the jobs that it runs. Thus systemd does not kill the agent before the agent
+cuts its jobs. The default of systemd, 90 seconds, is shorter than a step.
 
 `SystemCallFilter=`, `SystemCallErrorNumber=` and `InaccessiblePaths=` do what
 `ProtectClock=yes` and `ProtectKernelLogs=yes` do, in a form that systemd 239
@@ -884,7 +890,26 @@ not restart the agent at once when the agent runs the install. It starts a timer
 of systemd that restarts `osapi-agent` five seconds later, so that the agent
 writes the result of the job first. `osapi install` restarts the agent at once.
 The next `install get`, or the next reconcile of the host, reads the version
-that the new agent reports.
+that the new agent reports. Before the update, the Cluster reconciler cordons
+the host. Thus the agent runs no job of a person in the restart
+([A reconcile of a host](reconcilers.md#a-reconcile-of-a-host)).
+
+A stop of the agent, such as this restart, does these steps:
+
+1. The agent writes the timeline event `stopped`, and stops its consumers. Thus
+   it takes no new job.
+2. It waits for the jobs that run, up to `agent.shutdown_timeout`, a flag of
+   `agent start`. The default, 35 minutes, is longer than the longest step of a
+   behavior, the 30 minutes of a write of `package`. A test of the defaults
+   fails when a step gets longer. A job that ends in the wait sends its answer.
+3. A job that still runs at the end is cut. The agent writes the marker
+   `cut.<job>.<machine id>` in the jobs bucket, in the root span `job.cut`. The
+   `job-cut` reconciler of the controller writes the audit entry `job.cut`, with
+   the actor `agent` and the machine ID as the user. It counts the job in
+   `osapi_jobs_cut_total`. An agent host keeps no audit log. NATS gives the
+   message of the job to the next start of the agent. That agent counts it in
+   `osapi_jobs_redelivered_total`, and runs it when it has no answer.
+4. The agent stops its loops, and deletes its registration.
 
 ### A job that is older than the last one
 
