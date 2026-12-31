@@ -372,9 +372,10 @@ the method's type is an error that names the method and the path.
 
 ## What is still written by hand
 
-`File.Upload` and `File.Update` send a multipart form, and the generator writes
-a method only for a JSON body. `File.GetChanged` compares a SHA-256 on the
-caller's side and calls no operation of its own, so it has no example. The
+`File.Upload` and `File.Update` stream the file, an `io.Reader`, through
+`Client.Stream`, which sends the `sha256` of a file that can seek. The generator
+writes a method only for a JSON body. `File.GetChanged` compares a SHA-256 on
+the caller's side and calls no operation of its own, so it has no example. The
 vocabulary is in `pkg/sdk/types`, not in the client. Each program under
 `examples/sdk/client/` is generated.
 
