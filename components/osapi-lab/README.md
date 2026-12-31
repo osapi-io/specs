@@ -1048,15 +1048,19 @@ LAB_INT_RUN=TestBehaviorSmokeSuite/TestWrites/hostname_update just int ubuntu-1 
 `go test` passes when the pattern matches no test. `just int` reports that run
 as failed, and prints the line `[no tests to run]` of its log.
 
-Each run has a `go test` timeout of 90 minutes. Five VMs run at the same time
-and share one controller. Thus a full run takes 48 to 57 minutes on each VM. A
-VM of the Go Integration workflow of osapi has its own controller, and its run
-takes 28 minutes. The timeout is the longest run and half of it again. Thus a
-test that does not end cannot hold the lab for more than 90 minutes.
-`LAB_INT_TIMEOUT` sets a different timeout, in the format of `go test -timeout`:
+Each VM has 90 minutes for all of its clients. Five VMs run at the same time and
+share one controller. Thus a full run takes 48 to 57 minutes on each VM. A VM of
+the Go Integration workflow of osapi has its own controller, and its run takes
+28 minutes. The 90 minutes are the longest run and half of it again. Each run
+gets the time that is left as its `go test` timeout, also the second client of a
+VM that runs both. A client with no time left does not start. Thus the runs stop
+after 90 minutes, also when a test does not end. `LAB_INT_TIMEOUT` sets a
+different number of minutes. `just int` refuses a value of `lock_session_ttl` or
+more. A session that waits breaks the lock of a session whose last run is older
+than that:
 
 ```bash
-LAB_INT_TIMEOUT=2h just int ubuntu-1
+LAB_INT_TIMEOUT=100 just int ubuntu-1
 ```
 
 The last line of each log gives the time of its run:
