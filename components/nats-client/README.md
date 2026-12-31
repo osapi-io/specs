@@ -299,11 +299,25 @@ tells what osapi shows.
 
 ## The read of an object
 
-`ObjectGetBytes` pulls the chunks of an object, 8 at a time. That is 1 MiB with
-the default chunk size. The `Get` of nats.go makes the server push the object,
-with up to 32 MiB in the memory of the server for each read. A slow link does
-not carry that in time. The server then drops the connection, and the read
-starts again. A link to a different object still uses that `Get`.
+`ObjectGetBytes` and `ObjectGet` pull the chunks of an object, 8 at a time. That
+is 1 MiB with the default chunk size. The `Get` of nats.go makes the server push
+the object, with up to 32 MiB in the memory of the server for each read. A slow
+link does not carry that in time. The server then drops the connection, and the
+read starts again. A link to a different object still uses that `Get`.
+
+`ObjectGet` streams the object, so a consumer that writes a large file does not
+hold it in memory. It keeps at most the 8 chunks of one pull. An object that has
+fewer chunks in the stream than its information fails before the first chunk,
+with an error that wraps `io.ErrUnexpectedEOF`. Thus the read does not wait for
+`ctx` for a chunk that is not there. At the end, the reader checks the size and
+the digest of the object. The reader of nats.go checks only the digest. When the
+content is shorter than the size, the reader gives an error that wraps
+`io.ErrUnexpectedEOF` in place of `io.EOF`. When the content does not agree with
+the digest, it gives `jetstream.ErrDigestMismatch`. `ObjectGetBytes` reads
+through the same reader. The reads use the `ctx` of the call. When `ctx` ends,
+the pull stops, and the reader gives the error of `ctx` after the rest of its
+chunk. The span and the metric of the call end when the consumer closes the
+reader.
 
 A read with a `ctx` that has no deadline has no limit. Thus the consumer gives
 `ctx` a deadline.
@@ -311,7 +325,7 @@ A read with a `ctx` that has no deadline has no limit. Thus the consumer gives
 ## The contract
 
 The contract is the exported API of `pkg/client`: the constructor `New`,
-`MessageContext`, 39 `Client` methods and 11 exported types.
+`MessageContext`, 42 `Client` methods and 12 exported types.
 
 An empty bucket is an empty list from `KVKeys` and from `ObjectList`, not an
 error. The two methods agree, and a consumer needs no special case. Everything
@@ -326,14 +340,14 @@ The contract does not promise these things:
 
 ## How big it is
 
-There are 11 files that are not tests in `pkg/client`, 39 methods on `Client`,
-11 exported types and seven pages under `docs/client/`. These commands count
+There are 11 files that are not tests in `pkg/client`, 42 methods on `Client`,
+12 exported types and seven pages under `docs/client/`. These commands count
 them, in a checkout of nats-client:
 
 ```sh
 git ls-files ':(glob)pkg/client/*.go' | grep -vc '_test\.go$'                              # 11
-git grep -hE '^func \(c \*Client\) [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l  # 39
-git grep -hE '^type [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l               # 11
+git grep -hE '^func \(c \*Client\) [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l  # 42
+git grep -hE '^type [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l               # 12
 git ls-files 'docs/client/*.md' | wc -l                                                   # 7
 ```
 
@@ -345,7 +359,7 @@ counted.
 How NATS works. Streams, consumers, key-value and object stores are upstream
 concepts. This page tells what the wrapper does with them.
 
-What each of the 39 methods does. They are the contract. The seven documentation
+What each of the 42 methods does. They are the contract. The seven documentation
 pages under `docs/client/` describe how they operate.
 
 The generated mocks.
