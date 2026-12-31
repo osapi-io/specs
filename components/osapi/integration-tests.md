@@ -14,33 +14,39 @@ where it runs. Each flow of more than one command also has a scenario. A case is
 a test that a run of CI runs. Else it is a skip with its reason, and with the
 check that runs it in place of the suite.
 
-| Kind                                       | A case                                                                                                                                                                                                        | The gate                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Each command                               | An example or a refusal of its definition, which `CommandSmokeSuite` runs. A skip in `cliPolicies` has a reason and an open issue, or the check that runs it in place of the suite                            | `CLICasesTestSuite`, `clicases_test.go`                 |
-| Each operation of the SDK                  | The typed method of the SDK, which the run with `OSAPI_INTEGRATION_CLIENT=sdk` calls for each request of the CLI                                                                                              | `SDKCallsTestSuite`, `sdkcalls_test.go`                 |
-| Each route                                 | The route of a command, or of a method of a behavior. Else an entry of `routeCases` with the test that sends it, or a skip with its reason                                                                    | `TestEachRouteHasACase`, `coverage_test.go`             |
-| Each method of a behavior on each platform | For each provider that serves the method, a run of the method by verify on a VM of the `vm` job that gets that provider. Else an entry of `methodCases` with the test that runs it, or a skip with its reason | `TestEachMethodRunsOnEachPlatform`, `coverage_test.go`  |
-| Each scenario                              | A run of CI whose host and switches let the scenario run, and whose `-run` selects it                                                                                                                         | `TestEachScenarioRuns`, `coverage_test.go`              |
-| Each switch                                | A run that sets it, or the caller of a run, which gives where the suite runs                                                                                                                                  | `TestEachSwitchIsRead` and `TestTheWorkflowRunsEachRun` |
+| Kind                                       | A case                                                                                                                                                                                                                                                                               | The gate                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Each command                               | An example or a refusal of its definition, which `CommandSmokeSuite` runs. A skip in `cliPolicies` has a reason and an open issue, or the checks that run it in place of the suite. A command of the tree of `cmd` that no definition has is an entry of `treeCases` with its checks | `CLICasesTestSuite`, `clicases_test.go`                                       |
+| Each operation of the SDK                  | The typed method of the SDK, which the run with `OSAPI_INTEGRATION_CLIENT=sdk` calls for each request of the CLI                                                                                                                                                                     | `SDKCallsTestSuite`, `sdkcalls_test.go`                                       |
+| Each route                                 | The route of a command, or of a method of a behavior. Else an entry of `routeCases` with the test that sends it, or a skip with its reason                                                                                                                                           | `TestEachRouteHasACase`, `coverage_test.go`                                   |
+| Each method of a behavior on each platform | For each provider that serves the method, a run of the method by verify on a VM of the `vm` job that gets that provider. Else an entry of `methodCases` for the method and the platform of the provider, with the test that runs it, or a skip with its reason                       | `TestEachMethodRunsOnEachPlatform`, `coverage_test.go`                        |
+| Each scenario                              | A run of CI whose host and switches let the scenario run, and whose `-run` selects it. Then a pass of the scenario in the log of at least one job of the run of CI, or an entry of `scenarioWaits` with its open issue                                                               | `TestEachScenarioRuns` and `TestEachScenarioPassesInALog`, `coverage_test.go` |
+| Each check that a case names               | A Go test of its package, a scenario, a run of `runs.txt` or a recipe of the justfile that is there                                                                                                                                                                                  | `TestEachCheckExists`, `coverage_test.go`                                     |
+| Each switch                                | A run that sets it, or the caller of a run, which gives where the suite runs                                                                                                                                                                                                         | `TestEachSwitchIsRead` and `TestTheWorkflowRunsEachRun`                       |
 
 Full coverage names four kinds of scenario. `scenarioKinds` names the scenario
 of each kind. The gate fails when the scenario is not there, or when no run of
 CI runs it.
 
-| Kind    | The scenario                                                                                                                                                              | The run                           |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| install | `install and uninstall the agent's service`. In the run `server`, `TestMain` also installs NATS, the controller and the agent with `osapi install` before the other tests | `services`, `server`              |
-| join    | `join with a token, then each refusal and each admission change`                                                                                                          | `server`, `cluster`, `deployment` |
-| upgrade | `upgrade from the newest release to this build`, and `upgrade the agent of the target from the newest release to its build`                                               | `services`, `deployment`          |
-| drain   | `a job's life: a job that ended not_found, its retry and delete, and a drained agent`                                                                                     | `server`, `deployment`            |
+| Kind    | The scenario                                                                                                                                                                                                                                                                         | The run                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| install | `install and uninstall the agent's service`. In the run `server`, `TestMain` also installs NATS, the controller and the agent with `osapi install` before the other tests. At its end, `osapi uninstall --purge` fails the run when it fails or leaves a unit, a config or the state | `services`, `server`              |
+| join    | `join with a token, then each refusal and each admission change`                                                                                                                                                                                                                     | `server`, `cluster`, `deployment` |
+| upgrade | `upgrade from the newest release to this build`, and `upgrade the agent of the target from the newest release to its build`                                                                                                                                                          | `services`, `deployment`          |
+| drain   | `a job's life: a job that ended not_found, its retry and delete, and a drained agent`                                                                                                                                                                                                | `server`, `deployment`            |
 
 The route gate gets each operation from the full spec,
 `internal/controller/api/gen/api.yaml`. Most routes are the route of a command,
 which `CLICasesTestSuite` covers, or of a method of a behavior, which the
 behavior gate covers. Three routes have no command: the join of an agent, the
 audit entry of a local command, and the signature of a build. A join scenario
-and `TestAuditLocal` send the first two. The suite does not sign a build, so the
-signature has a skip, and the unit tests of the build routes sign one.
+sends the first. `TestAuditLocal` and `TestBuildSignature` send the other two
+over raw HTTP. `TestBuildSignature` then reads the signature with
+`client build signature get`, and makes a build key after a revocation.
+`TestExtensionDecisions` signs builds with the modules of extensions, so the
+sign route writes real requests of the approval list. The approval commands
+decide on them, and the disable and the enable of an extension change the deny
+list that a sign obeys. Each of the two tests runs on a fixture of its own.
 
 The behavior gate reads the `vm` matrix of `go-int.yml`, and gives each VM its
 family in `vmFamilies`. A provider of `debian` or `suse` needs a VM of that
@@ -60,9 +66,15 @@ has no `NotLive`. A method that verify does not run has an entry in
 - The disruptive writes of `install` and `power`. `osapi install` and
   `osapi uninstall` run the provider of `install` in the runs `server` and
   `services`. A scenario of the run `deployment` reboots the target.
-- The methods whose examples each have `NotLive`, such as `pending get`.
+- The methods whose examples each have `NotLive`. A scenario runs each of them.
+  The good netplan change pauses the reconciler `pending-confirm`. Then
+  `pending get` reads the change. A refresh of the package index checks the
+  status of `updates update`, not `changed`.
 
-An entry for a method that the run runs on each platform fails the gate.
+The key of an entry is the behavior, the method and the platform of the
+provider, such as `updates update suse`. Thus a new provider of a method needs
+an entry of its own. An entry for a method that the run runs on that platform
+fails the gate.
 
 ## The runs
 
@@ -70,7 +82,7 @@ An entry for a method that the run runs on each platform fails the gate.
 it runs, and its switches and the flags of `go test`. A line looks like this:
 
 ```text
-services    root        ci      OSAPI_INTEGRATION_SERVICES=1 -run=TestScenarioSuite/TestScenarios
+services        root        ci      OSAPI_INTEGRATION_SERVICES=1 -run=TestScenarioSuite/TestScenarios
 ```
 
 `just int-run <run>` exports the switches of the run, adds its flags to
@@ -79,15 +91,20 @@ services    root        ci      OSAPI_INTEGRATION_SERVICES=1 -run=TestScenarioSu
 `OSAPI_INTEGRATION_HOST_SHELL`, the client in `OSAPI_INTEGRATION_CLIENT`, and a
 `-timeout` in `GOFLAGS`. A host of `root` is the CI runner as root, with the
 suite's own server. A host of `deployment` is the deployment that
-`OSAPI_INTEGRATION_OSAPIFILE` names.
+`OSAPI_INTEGRATION_OSAPIFILE` names. A host of `script` is a run of a script,
+not of the suite. A job of `go-int.yml` runs the script that the line names, and
+`just int-run` refuses it. The gate fails a run of a script that no step of the
+workflow runs.
 
-| Run          | What it runs                                                                                                                                                                          | Why it is a run of its own                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `server`     | Each test and each write, against the suite's own server, which the suite installs with `osapi install`. The CLI and the SDK client each run it                                       | It is the full suite                                                                                   |
-| `cluster`    | The reads and the join scenarios, against a cluster of three NATS servers                                                                                                             | The writes of the host already ran in `server`. A join of an agent to a cluster is what this run tests |
-| `privileged` | `TestPrivileged`: it disables and enables behaviors in the enabled list of the root broker                                                                                            | Each other test needs the list that the install set                                                    |
-| `services`   | Only the scenarios that install the services of osapi: the agent's service and the upgrade of each component                                                                          | The suite's own server runs as processes, so the units of the host are the scenario's                  |
-| `deployment` | Each test and each write, against a deployment: a VM of each system that the lab has in the `vm` job of CI, and each VM of the lab in `just int`. It upgrades the agent of the target | It is the full suite on a host that `osapi install` made, with SELinux or AppArmor on                  |
+| Run              | What it runs                                                                                                                                                                          | Why it is a run of its own                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `server`         | Each test and each write, against the suite's own server, which the suite installs with `osapi install`. The CLI and the SDK client each run it                                       | It is the full suite                                                                                   |
+| `cluster`        | The reads and the join scenarios, against a cluster of three NATS servers                                                                                                             | The writes of the host already ran in `server`. A join of an agent to a cluster is what this run tests |
+| `privileged`     | `TestPrivileged`: it disables and enables behaviors in the enabled list of the root broker                                                                                            | Each other test needs the list that the install set                                                    |
+| `services`       | Only the scenarios that install the services of osapi: the agent's service and the upgrade of each component                                                                          | The suite's own server runs as processes, so the units of the host are the scenario's                  |
+| `deployment`     | Each test and each write, against a deployment: a VM of each system that the lab has in the `vm` job of CI, and each VM of the lab in `just int`. It upgrades the agent of the target | It is the full suite on a host that `osapi install` made, with SELinux or AppArmor on                  |
+| `cluster-hosts`  | The script of the job `cluster (two hosts)`: `osapi cluster apply` from the runner to two hosts of containers, a second apply, an upgrade apply and a reset                           | It needs two hosts with systemd and sshd, which no run of the suite has                                |
+| `install-script` | The script of the job `install-script`: `install.sh` in a container of each supported OS                                                                                              | A container has no systemd, so the job checks what the script gives to `osapi install`                 |
 
 A scenario with a `writeOp` runs with `OSAPI_INTEGRATION_WRITES=1`. The join
 scenarios have the `writeOp` `JOIN`, and they also run in the cluster mode.
@@ -162,11 +179,22 @@ that a run makes while it runs:
 - The upgrade of the target on a target that runs the controller, or that has no
   systemd.
 
-The steps Netplan, Services and Upgrade of `go-int.yml` fail on a skip of the
-scenarios that no other run tests.
+The job `scenarios` of `go-int.yml` reads the log of each job of its run that
+runs the suite. `TestEachScenarioPassesInALog` fails a scenario that passed in
+none of them. Thus a scenario that skips on each host of CI fails. The two
+upgrade scenarios are in `scenarioWaits` until they pass (osapi-io/osapi#2444).
+The steps Netplan, Services and Upgrade also fail on a skip of the scenarios
+that no other run tests.
 
-The gate does not run the test that an entry of `routeCases` or `methodCases`
-names. It checks only that the entry names one.
+A case names its checks as values: `goTests`, `inScenario`, `inRun` and
+`recipes`. The gate finds each test in the test files of its package, each
+scenario, each run and each recipe, so a renamed test fails it. It does not run
+them.
+
+A read of `CommandSmokeSuite` checks that its `--json` output has each field
+that the output of its method always has. A refusal checks its error document.
+It is a usage error with exit 2, or the `invalid_request` of the API. A usage
+error of its words, such as an unknown flag, fails.
 
 CI cannot read the justfile of osapi-lab. `just int-switch-check` of osapi-lab
 fails a switch in that justfile other than the four that tell where the suite
@@ -178,6 +206,7 @@ runs. `just test` and its Just Lint workflow run it.
 cd ~/git/osapi-io/osapi
 go test -run TestCoverageTestSuite ./test/integration/
 go test -run TestCLICasesTestSuite ./test/integration/
+SCENARIO_LOGS=<a directory of job logs> go test -run 'TestCoverageTestSuite/TestEachScenarioPassesInALog' ./test/integration/
 rg -o 'OSAPI_INTEGRATION_[A-Z_]+' test/integration/*.go | sed 's/.*://' | sort -u
 rg -c 'skip:\s*"' test/integration/clicases_test.go
 ```
