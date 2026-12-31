@@ -172,11 +172,10 @@ osapi-justfiles has their recipes:
   to the lists. Thus a check that is added to a list runs on a laptop and in CI.
 - Unit jobs. `go-unit-plan` weighs each package by its lines of test code, and
   gives each package to the lightest shard, the heaviest package first. It makes
-  one shard for each `go_shard_weight` lines, 20,000 by default, up to ten.
-  osapi sets 13,000: its test code fell to about 133,000 lines as behaviors
-  moved to generated tests, and 20,000 gave seven shards. Each shard is a job,
-  and `go-unit-shard` runs it with the race detector. Thus a new package goes
-  into a shard with no change to the workflow.
+  one shard for each `go_shard_weight` lines, 20,000 by default, up to
+  `go_shard_max`, ten by default. osapi sets `go_shard_max` to four (below).
+  Each shard is a job, and `go-unit-shard` runs it with the race detector. Thus
+  a new package goes into a shard with no change to the workflow.
 - A coverage job. `go-cover-merge` joins the profiles of the shards, and fails
   below the target. Each shard also checks its own profile against the target
   (`go-unit-shard`). With a target of 100 that gives the same answer, because
@@ -210,25 +209,34 @@ runner.
 
 osapi's Go workflow has no plan job, so that each job starts at once
 (osapi-io/osapi#1353). Before, the plan waited for a runner and ran for about a
-minute, and no check or shard started before about 150 seconds:
+minute, and no check or shard started before about 150 seconds. A pull request
+of osapi also starts few jobs, because each job waits for a runner and sets up
+before it does work:
 
-- `go.yml` names each check of `go_slow_checks`, and its quick job fails when
-  the workflow and the list disagree.
-- Each of ten unit shards runs `go-unit-plan` and takes its own packages. A
+- `go.yml` names each check of `go_slow_checks`, and its generated job fails
+  when the workflow and the list disagree. Two check jobs run the slow checks,
+  in groups of about the same time.
+- One `generated` job runs `just generate` and fails on any change, in place of
+  five generation checks that each generated the tree again. Then it runs the
+  quick checks.
+- Each of four unit shards runs `go-unit-plan` and takes its own packages. A
   shard sends its own profile to Codecov, as in gohai, so no coverage job waits
   for the shards. `internal/dslcheck` (about 53 seconds, no statements to cover)
-  runs in a job of its own.
+  runs in the job of the FIPS tests.
 - `go-vet` runs the prebuilt golangci-lint of the version that `go.mod` pins,
   through golangci-lint-action. Through `go tool`, a cold runner compiled
   golangci-lint itself first. `just go-vet` still runs `go tool` on a laptop.
-- One `generated` job runs `just generate` and fails on any change, in place of
-  five generation checks that each generated the tree again.
-- One Go cache, of the modules and the compiled packages, keyed on `go.sum` and
-  the week. A cache job on `main` fills it when the key is new, by compiling
-  each package and each test with the race detector; each job restores it.
-  setup-go's own cache, keyed on `go.sum` alone, was saved once and stayed cold.
-- The integration suite runs on each push to `main`, by hand, and on a pull
-  request with the label `integration`.
+- Each Go job has a build cache of its own, and the modules have one cache,
+  keyed on `go.sum`. A push to `main`, or a run by hand, saves each build cache
+  with only the entries that its job used. A pull request only restores. Thus
+  `go test` takes the result of each package that the change cannot reach from
+  the cache. A push to `main` runs each test again, so that each result in a
+  cache is a result of `main`. One cache for all jobs grew to 6.8 GB, and each
+  job took about 4.5 minutes to restore it.
+- The checks that need no Go build, such as the commit messages, the markdown
+  and the build of the site, are the steps of one job, `lint`. Branch protection
+  requires `lint` and `go-ok`.
+- The integration suite runs each night and by hand. No pull request runs it.
 
 The smallest part of a shard is one package. Thus the package with the most
 tests, or the slowest tests, sets the minimum time of the slowest shard.
