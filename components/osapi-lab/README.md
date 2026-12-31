@@ -1051,17 +1051,23 @@ as failed, and prints the line `[no tests to run]` of its log.
 Each VM has 90 minutes for all of its clients. Five VMs run at the same time and
 share one controller. Thus a full run takes 48 to 57 minutes on each VM. A VM of
 the Go Integration workflow of osapi has its own controller, and its run takes
-28 minutes. The 90 minutes are the longest run and half of it again. Each run
-gets the time that is left as its `go test` timeout, also the second client of a
-VM that runs both. A client with no time left does not start. Thus the runs stop
-after 90 minutes, also when a test does not end. `LAB_INT_TIMEOUT` sets a
-different number of minutes. `just int` refuses a value of `lock_session_ttl` or
-more. A session that waits breaks the lock of a session whose last run is older
-than that:
+28 minutes. The 90 minutes are the longest run and half of it again. The minutes
+start before the build. Each run gets the time that is left as its `go test`
+timeout, also the second client of a VM that runs both. A client with no time
+left does not start. Thus the runs stop after 90 minutes, also when a test does
+not end. `LAB_INT_TIMEOUT` sets a different number of minutes, under 120, the
+minutes of `lock_session_ttl`:
 
 ```bash
 LAB_INT_TIMEOUT=100 just int ubuntu-1
 ```
+
+A session that waits breaks the lock of a session whose start time is older than
+`lock_session_ttl`. Only an ansible run writes that time again, and the runs of
+`just int` are not ansible runs. Thus when `LAB_SESSION` is set, `just int` runs
+`just ansible-run lock` after its minutes start. That run writes the start time
+of the session again, so the runs stop before the lock is stale, also after a
+long `just deploy`. If the lock run fails, `just int` stops before the build.
 
 The last line of each log gives the time of its run:
 
