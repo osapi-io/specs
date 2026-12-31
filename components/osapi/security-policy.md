@@ -281,11 +281,11 @@ the domain and the profile of each call and step of the binary.
 A unit is of one of three kinds. The kind decides what its domain and its
 profile let it do:
 
-| Kind   | Unit                                                                                                        | Domain and profile                                                                                         |
-| ------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| narrow | each other call and step                                                                                    | what it declares                                                                                           |
-| broad  | a call or a step that is `RootEquivalent()`, that writes `*`, that relaxes `ProtectSystem` or that runs `*` | each thing but a read of a secret of the trust, a write of a file of the trust, and a change of the policy |
-| trust  | the steps `install` and `uninstall` of install                                                              | each thing                                                                                                 |
+| Kind   | Unit                                                                                                                                                     | Domain and profile                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| narrow | each other call, step and unit of a migration                                                                                                            | what it declares                                                                                           |
+| broad  | a call or a step that is `RootEquivalent()`, that writes `*`, that relaxes `ProtectSystem` or that runs `*`, and the unit of a migration that writes `*` | each thing but a read of a secret of the trust, a write of a file of the trust, and a change of the policy |
+| trust  | the steps `install` and `uninstall` of install                                                                                                           | each thing                                                                                                 |
 
 The step `compare` of install is narrow, and also reads the files of the trust
 ([The plan of install](#the-plan-of-install)).
