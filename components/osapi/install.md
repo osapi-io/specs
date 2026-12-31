@@ -816,7 +816,10 @@ var Migration = migration.Register(migration.Define(
 The ledger of a host is `/var/lib/osapi/migrations.json`, a file of root with
 the mode 0644. Each row has the name, the number, the module, the time, the
 build and the result. A migration is pending when the ledger has no row of it
-with the result `ok`.
+with the result `ok`. The agent reads the ledger at each registration and sends
+its rows, as it sends its limits. Thus the CLI and the UI read the same rows.
+`osapi client agent get --json` has them in `migrations`. When the agent cannot
+read the ledger, the registration has no rows.
 
 Before step 01 of [the chain](#the-chain), the install runs each pending
 migration one time, as root. The migrations of osapi run first. Then the
@@ -829,10 +832,13 @@ module run by number.
    `osapi agent privileged migrate <name>` of the new binary. The unit has the
    SELinux domain `osapi_call_<vendor>_<name>_migrate_t` and the AppArmor
    profile `osapi-call-<vendor>.<name>-migrate`. It has `ProtectSystem=strict`
-   and a `ReadWritePaths=` for the directory of each path of `Writes`. Its
-   capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_FOWNER`.
-   Before the first migration of an extension, the install loads the policy of
-   the new build, which has these domains. This also holds under
+   and a `ReadWritePaths=` for the directory of each path of `Reads` and
+   `Writes`. The domain and the profile write the same paths, because a move
+   removes the old file that it reads. Before the unit starts, the install makes
+   each directory of `Writes`, because systemd skips a `ReadWritePaths=` that
+   does not exist. Its capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and
+   `CAP_FOWNER`. Before the first migration of an extension, the install loads
+   the policy of the new build, which has these domains. This also holds under
    `sudo osapi install`.
 3. It writes the row of the run to the ledger.
 
