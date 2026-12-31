@@ -482,12 +482,12 @@ An extension declares its calls and its steps in the same DSL. Thus a build of
 call and step with its domain and its profile, in `confined`
 ([The approval of an extension](extensions.md#the-approval-of-an-extension)).
 
-The lab shows each behavior in enforcing mode, with SELinux on Fedora and
-openSUSE and with AppArmor on Ubuntu and Debian. The integration test
-`TestConfinedCalls` checks that the kernel has each profile and the module each
-domain. It also checks that a broad domain cannot write a file of the trust. The
-job of each VM fails on a denial of a domain or a profile of osapi, but the
-denial of that test.
+The integration test runs the write examples of each behavior in enforcing mode.
+It runs on Fedora and openSUSE with SELinux, and on Ubuntu and Debian with
+AppArmor. `TestConfinedCalls` checks that the kernel has each profile and the
+module each domain. It also checks that a broad domain cannot write a file of
+the trust. The job of each VM fails on a denial of a domain or a profile of
+osapi, but the denial of that test.
 
 ## What this page does not cover
 
