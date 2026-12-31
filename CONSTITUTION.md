@@ -587,7 +587,11 @@ shared parts are the summary line, the introduction, Run tools, Where the rules
 come from, Track work in issues, Commit trailer and Design pages.
 [templates/CLAUDE.md](templates/CLAUDE.md) is the whole `CLAUDE.md` of each
 repository: a pointer to `AGENTS.md` and to this constitution. specs has its own
-`AGENTS.md`, for the same reason.
+`AGENTS.md`, for the same reason. The `AGENTS.md` of `.github` has only the
+shared parts that apply to a repository with no code, no tools and no build. It
+leaves out Run tools and Design pages. Its summary line, its introduction and
+Where the rules come from have their own text, because `.github` has no tools
+and no `CONTRIBUTING.md`.
 
 ```sh
 cd ~/git/osapi-io
