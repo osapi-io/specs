@@ -414,12 +414,13 @@ in memory, for the `write` step. A larger file goes to a staged file and the
 ([ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md),
 [Steps that write a file](privileges.md#steps-that-write-a-file)). The settings
 of the staged copy are under `behaviors.managedfile`: `staging`, `max_size`,
-`runtime`, `free_disk`, `max_staged` and `stale_after`. Each is the default of
-an agent flag. The broker reads no config, so the `copy` step uses the defaults
-of `staging`, `free_disk` and `runtime`. A stage and a copy each keep
-`free_disk` free on their disk. The agent removes its staged file when the write
-ends. When it starts and before a stage, it removes each staged file that is
-older than `stale_after`.
+`free_disk`, `max_staged` and `stale_after`. Each is the default of an agent
+flag. The broker reads no config. Thus the agent gives `free_disk` to the `copy`
+step in its input, and `staging` takes only its default, the directory that the
+broker names. The unit of the `copy` step runs for at most
+`agent.broker.runtime`. A stage and a copy each keep `free_disk` free on their
+disk. The agent removes its staged file when the write ends. When it starts and
+before a stage, it removes each staged file that is older than `stale_after`.
 
 The record has the machine ID of the host in its key. For each stale deploy,
 `file stale list` shows the hostname that the agent registry has for that

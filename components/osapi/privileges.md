@@ -386,16 +386,17 @@ declares its own `write` and `remove` steps, with `Writes` of `*`, and they are
   ([ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md)). The
   agent writes the file in `behaviors.managedfile.staging`, with a name of 32
   hex characters. `managedfile.Copy(rootEquivalent, paths...)` declares the
-  `copy` step, held to the same paths. Its input has the name, the size and the
-  SHA-256, never the content, so the record of the broker has them too. The step
-  reads the staging directory of the settings, not a directory of the input. It
-  opens the staged file with no link. It refuses a file that is not regular, and
-  a file with more than one link. The owner of the staging directory must own
-  the file. It copies exactly the size to a temporary file next to the target,
-  then it requires the end of the file. It renames the copy only when the
-  SHA-256 agrees, and never renames the staged file. It does not write a target
-  that already has the SHA-256. A secret is never staged, because the record has
-  the SHA-256.
+  `copy` step, held to the same paths. Its input has the name, the size, the
+  SHA-256 and the free disk to keep. It never has the content. The record of the
+  broker has the same fields. The step reads the staging directory that the
+  broker names, not a directory of the input. It sets no runtime, so its unit
+  runs for `agent.broker.runtime`. It opens the staged file with no link. It
+  refuses a file that is not regular, and a file with more than one link. The
+  owner of the staging directory must own the file. It copies exactly the size
+  to a temporary file next to the target, then it requires the end of the file.
+  It renames the copy only when the SHA-256 agrees, and never renames the staged
+  file. It does not write a target that already has the SHA-256. A secret is
+  never staged, because the record has the SHA-256.
 - The record of the file stays in the file-state bucket, which the agent writes.
   Root writes only the file.
 - The `write` steps of file and service, and the `copy` step of file, are
