@@ -88,11 +88,12 @@ audit log, changes one resource:
 
 A create is a POST, and a replace is a PUT. The files show both:
 
-- `POST /api/file` creates a file. A new name answers 201. A name that exists
-  with the same content answers 200, `changed: false`. A name that exists with
-  other content is a 409.
+- `POST /api/file/{name}` creates a file. A new name answers 201. A name that
+  exists answers before the controller reads the body. When the query has the
+  SHA-256 of the stored file, the answer is 200, `changed: false`. Otherwise it
+  is 409.
 - `PUT /api/file/{name}` replaces a file. It answers 200, and `changed` tells
-  whether the content changed. A new name answers 201.
+  whether the content changed. A name that is not there is a 404.
 
 A flag never turns a create into a replace. Thus the CLI has `file upload` for
 the POST and `file update` for the PUT, one command for each operation.

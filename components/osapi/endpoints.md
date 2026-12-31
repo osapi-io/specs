@@ -58,7 +58,7 @@ command is the current list.
 | agent     | facts, list, get, join, drain, getconfig, setconfig, undrain  | a fixed sub-path beside the key (`/agent/facts`), so the order of the routes is important; a key in the path (`{hostname}`); actions on the key (`/agent/{hostname}/drain`); a public method with no command, which a join token authorizes (`join`); a word in the path and in the command, `.Sub("config")` (`/agent/config/{hostname}`, `config get`) |
 | audit     | list, get, export                                             | pagination (`limit`, `offset`) and a total; an export by a cursor, `.Pages("after", "next")`                                                                                                                                                                                                                                                             |
 | catalog   | get                                                           | one document, not a list; an enum of the spec from a registry, with the pattern of an extension (`Permission`, `OperationID`); the permission `catalog:read`, which each built-in role has                                                                                                                                                               |
-| file      | list, stale, get, upload, update, delete                      | a multipart upload; 201 with `Location`; 200 for a file that exists; 409; 404 for an update of a file that is not there; 503 when no Object Store is set; 507 when the Object Store is full                                                                                                                                                              |
+| file      | list, stale, get, upload, update, delete                      | a streamed upload, the name in the path and the SHA-256 in the query; 201 with `Location`; 200 for a file that exists with the SHA-256; 409; 400 for a body over the limit, an empty body or another SHA-256; 404 for an update of a file that is not there; 503 when no Object Store is set; 507 when the Object Store is full                          |
 | health    | liveness, ready, status                                       | no auth for liveness and ready, which probes call; 503; the permission `health:read`                                                                                                                                                                                                                                                                     |
 | job       | list, deadletters, get, delete, retry                         | a filter (`status`); a limit from 1 to 100 and an offset (`deadletters`); 204 with no body; a JSON body; 201                                                                                                                                                                                                                                             |
 | pki       | list, get, rotation, rotate, natscertrotation, natscertrotate | a word in the path and in the command for each part, `.Sub("cert")` (`/pki/cert`, `cert list`), `key` and `nats`; a filter of the host; a key in the path (`{name}`)                                                                                                                                                                                     |
@@ -629,11 +629,29 @@ Then each group moves in its own pull request, from the easiest:
    `osapi client agent facts list`. The method is `facts`, with `.Sub("facts")`
    and `.Use("list")`, as `file stale list` is (osapi-io/osapi#1257)
 
-6. file: a multipart upload. It is served from its definition. A field tagged
-   `in:"form"` makes the body `multipart/form-data`, and a `[]byte` field is the
-   file. In the CLI, the flag of a `[]byte` field is the path of a local file,
-   and the command sends a multipart body. `endpoint.Forbidden` maps a write to
-   an osapi file to 403.
+6. file: a streamed upload
+   ([ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md)). It
+   is served from its definition. An `io.Reader` field tagged `in:"body"` makes
+   the body `application/octet-stream`. The handler reads the body, and the
+   server holds none of it. The input then has a string field `sha256` tagged
+   `in:"query"`. The name is in the path, and the content type and the SHA-256
+   are in the query. In the CLI, the flag of an `io.Reader` field is the path of
+   a local file. The command opens the file, and it has no flag for `sha256`.
+   The SDK client hashes a file that it can seek, goes back to its start and
+   streams it. A file that it cannot seek, such as a pipe, has no `sha256`.
+   `endpoint.Forbidden` maps a write to an osapi file to 403.
+
+   A create refuses a name that exists before it reads the body. A create or an
+   update with the SHA-256 of the stored file answers that the file is
+   unchanged, and does not read the body. The client asks the server to continue
+   before the body, so it sends none of an unchanged file. The handler gives the
+   body to the Object Store through a reader that counts and hashes the bytes.
+   The reader fails at the first byte over `controller.api.max_upload`, whose
+   default `osapi config default get` prints. At the end, it fails when the body
+   is empty or its SHA-256 is not the SHA-256 of the query. Then `Put` stops,
+   and the file before stays. A template is at most 1 MiB, because its check
+   reads the whole template. A `[]byte` field tagged `in:"form"` stays for a
+   small file that a check reads whole, such as the Cluster spec.
 
    With no Object Store, each file endpoint answers 503, and `file stale list`
    answers 503 with no state bucket. The file group gets the agent registry as

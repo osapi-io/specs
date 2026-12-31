@@ -398,16 +398,34 @@ writes the paths of osapi, such as `/etc/osapi` and `/run/osapi`, through the
 same behaviors in its own process. A path of the allowlist can still be a path
 of osapi, and `not_osapi_path` refuses it.
 
-On each Linux host, a deploy reads the object through the `object` behavior. A
-deploy can give the `content` of the file in the input in place of an object.
-Then it reads no object, and its record has no object
+On each Linux host, a deploy streams the object through `get` of the `object`
+behavior, with `stream`, through `ObjectGet` of nats-client. `ObjectGet` pulls
+the chunks of the object and checks the digest at the end, and its span is
+`objectstore.get`. A deploy can give the `content` of the file in the input in
+place of an object. Then it reads no object, and its record has no object
 ([A host with no cluster](behaviors.md#a-host-with-no-cluster)). It renders a
-template with the facts of the agent, `.Vars` and `.Hostname`, and writes the
-file through `managedfile`. Thus `managedfile` runs on each Linux host, not only
-on the Debian family. Its record keeps the object and the content type, and the
-stale list of the controller reads the object from that record. The `write` step
-of `managedfile` refuses a file of more than 48 KiB until
-[ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md) is built.
+template of at most 1 MiB with the facts of the agent, `.Vars` and `.Hostname`,
+and writes the file through `managedfile`. Thus `managedfile` runs on each Linux
+host, not only on the Debian family. Its record keeps the object and the content
+type, and the stale list of the controller reads the object from that record.
+
+The content goes to a `Spool` of `managedfile`. The spool keeps 48 KiB or less
+in memory, for the `write` step. A larger file goes to a staged file and the
+`copy` step
+([ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md),
+[Steps that write a file](privileges.md#steps-that-write-a-file)). The settings
+of the staged copy are under `behaviors.managedfile`: `staging`, `max_size`,
+`free_disk`, `max_staged` and `stale_after`. Each is the default of an agent
+flag. The broker reads no config. Thus the agent gives `free_disk` to the `copy`
+step in its input. `staging` is a clean directory in `/var/lib/osapi/agent`,
+which the unit of the agent lets it write, so an admin can mount a larger disk
+there. The install writes `staging` into the unit of the broker, and the broker
+names it to the `copy` step ([The root broker](root-broker.md)). The unit of the
+`copy` step runs for at most `agent.broker.runtime`. A stage and a copy each
+keep `free_disk` free on their disk. The agent removes its staged file when the
+write ends. When it starts and before a stage, it removes each staged file that
+is older than `stale_after`. It removes only a regular file whose name is 32 hex
+characters, because the directory can hold other files.
 
 The record has the machine ID of the host in its key. For each stale deploy,
 `file stale list` shows the hostname that the agent registry has for that

@@ -152,11 +152,11 @@ pkg/sdk/client/
   types.gen.go             the types that more than one service has
   services.gen.go          the struct of the services, which Client embeds
   osapi.go, transport.go   by hand: New, the options, the token
-  request.go               by hand: Send, Request, and send, which each method calls
+  request.go               by hand: Send, Stream, Request, and send, which each method calls
   response.go              by hand: Response[T]
   collection.go            by hand: Collection[T]
   errors.go, check_error.go   by hand: the error types
-  file_upload.go           by hand: the multipart upload of a file
+  file_upload.go           by hand: the streamed upload of a file
 ```
 
 **The rule for generated code.** Generated code that a caller imports is in the
@@ -301,8 +301,10 @@ parameters of the path and the query, and the properties of the body.
 
 It writes the inputs in the `x-osapi-examples` extension of the operation, each
 with its doc. An example with no doc gets the summary of the method. Two
-examples with the same input are one example. The file of a multipart form, such
-as an upload, is the path that its flag names.
+examples with the same input are one example. The file of a multipart form or of
+a stream, such as an upload, is the path that its flag names. The example of a
+stream opens the file and gives it to the method, and the example of a form
+reads the file.
 
 The same `go generate` run writes a program for each service,
 `examples/sdk/client/<service>.go`. The program has a function for each example,
@@ -311,20 +313,23 @@ JSON. Give the name of an example to run it, such as `go run dns.go update`. The
 target of a node is `OSAPI_TARGET`, `_any` by default, not the host of the
 example. `examples-check` compiles each program.
 
-A method that sends a multipart form is written by hand, but its examples are
-generated. The program reads the file with `os.ReadFile`. Then it calls the
-method with the arguments in a fixed order:
+A method that sends a multipart form or a stream is written by hand, but its
+examples are generated. The program of a form reads the file with `os.ReadFile`,
+and the program of a stream opens the file. Then the program calls the method
+with the arguments in a fixed order:
 
 1. the keys of the path
-2. the required fields of the form
-3. the optional fields
+2. the required fields of the form, or the required query parameters of the
+   stream
+3. the optional fields, or the optional query parameters
 4. the file as an `io.Reader`
 
-Each part is in the order of the field names. A field that an example does not
-set gets its default from the spec. Thus the person who writes the method must
-use this order. `examples-check` fails when the method has a different one.
-Before osapi-io/osapi#1294, a person wrote `examples/sdk/client/file_upload.go`,
-and nothing reported when it went stale.
+Each part is in the order of the field names. A stream has no `sha256` argument,
+because the client hashes the file. A field that an example does not set gets
+its default from the spec. Thus the person who writes the method must use this
+order. `examples-check` fails when the method has a different one. Before
+osapi-io/osapi#1294, a person wrote `examples/sdk/client/file_upload.go`, and
+nothing reported when it went stale.
 
 `just sdk-docs-generate` writes a page for each service under
 `docs/docs/sidebar/sdk`, in the folder of its area, such as `fleet/agent.md`.
@@ -367,9 +372,10 @@ the method's type is an error that names the method and the path.
 
 ## What is still written by hand
 
-`File.Upload` and `File.Update` send a multipart form, and the generator writes
-a method only for a JSON body. `File.GetChanged` compares a SHA-256 on the
-caller's side and calls no operation of its own, so it has no example. The
+`File.Upload` and `File.Update` stream the file, an `io.Reader`, through
+`Client.Stream`, which sends the `sha256` of a file that can seek. The generator
+writes a method only for a JSON body. `File.GetChanged` compares a SHA-256 on
+the caller's side and calls no operation of its own, so it has no example. The
 vocabulary is in `pkg/sdk/types`, not in the client. Each program under
 `examples/sdk/client/` is generated.
 

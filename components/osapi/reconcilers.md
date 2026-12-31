@@ -871,9 +871,9 @@ The UI has a page for the rollout ([The rollout page](ui.md#the-rollout-page)).
 
 - The middleware of the API writes the entry of each request: `GetCluster`,
   `PutCluster` and `DeleteCluster`, with the user of the token. The body of a
-  `PUT` is a form and not JSON. Thus its summary has only the content type and
-  the size of the form, such as `[multipart/form-data, 436 bytes]`. It has no
-  value of the spec
+  `PUT` is a form and not JSON. Thus the middleware does not read it. Its
+  summary has only the content type and the `Content-Length` of the form, such
+  as `[multipart/form-data, 436 bytes]`. It has no value of the spec
   ([Redaction](audit.md#redaction-is-a-denylist-and-that-is-the-thing-to-watch)).
 - `Fix` writes the entry of each run of `install update` and `install delete`,
   with the principal `reconciler:cluster` and the machine ID as the target.
