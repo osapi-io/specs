@@ -603,24 +603,32 @@ these steps:
    still run ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
 3. It runs `install update`. The agent takes it in its cordon.
 4. It waits for the new process of the agent, as for each update that restarts
-   the agent.
+   the agent. The wait goes on while the old process reports a job that runs.
 5. It deletes the flag, with the audit entry `cluster.uncordon`, and reads the
    registry each second, up to one minute, until the new agent is `Ready`.
 
 A failed update deletes the flag too. A host that a person drained before the
 upgrade keeps the drain. `Cordon` writes the flag only when the host has none,
-and `Uncordon` deletes only the value `upgrade`. An agent of an earlier build
-does not report `running_jobs`, and reads each value of the flag as a drain,
-which stops its consumers. Thus the reconciler does not cordon it, and its
-update runs as before.
+and reads a flag `upgrade` that is there as its own cordon. `Uncordon` deletes
+only the value `upgrade`, and the entry `cluster.uncordon` is written only when
+it deletes one. A stop of the controller, a lost lease or a failed `Uncordon`
+can leave the flag after the binary changed. When an update does not replace the
+binary, and the agent is `Draining` or `Cordoned`, the reconcile first takes
+back such a flag. This occurs at the resync of the host, or at the resume of a
+failed host. An agent of an earlier build does not report `running_jobs`, and
+reads each value of the flag as a drain, which stops its consumers. Thus the
+reconciler does not cordon it, and its update runs as before.
 
 An update that restarts the agent of the host has `osapi-agent` in `restarted`
 of its result. The agent restarts some seconds after the answer of its job, and
 until then the registry has the old process, `Ready`. Thus the reconcile then
-reads the agent in the registry each second, up to one minute. It stops when the
-start time of the agent is not the one from before the update. Only then is the
-host done, so a person who waits for the reconciler gets the `Ready` of the new
-process. A new process that does not come in a minute is an error of the key:
+reads the agent in the registry each second. It waits up to one minute after the
+last read in which the old process reports a job that runs. The stop of the old
+process waits for its jobs, up to `agent.shutdown_timeout`, and its heartbeat
+goes on until then. The wait stops when the start time of the agent is not the
+one from before the update. Only then is the host done, so a person who waits
+for the reconciler gets the `Ready` of the new process. A new process that does
+not come in a minute is an error of the key:
 `the agent did not start again in 1m0s`.
 
 Each reconcile runs `install update`. The input has the binary also when the
