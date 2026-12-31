@@ -24,8 +24,8 @@ the approved commits, and merge the round. You do not review.
 
 ## While the forks work
 
-- **A fork reports a finding outside its issues.** File it as an issue at once
-  ([Rule 2](../SKILL.md#rules)), then give it to the fork whose files it
+- **A fork reports a finding outside its issues.** An independent agent checks it, then
+  you file it as an issue ([Rule 2](../SKILL.md#rules)), then give it to the fork whose files it
   changes. Search the whole repository for the same kind of finding before you
   file, so one issue covers each copy. In the gohai round a fork found one file,
   and the search found ten more.

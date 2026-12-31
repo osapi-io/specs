@@ -39,7 +39,9 @@ skill for a batch.
    round works only if no workflow runs on a push to a branch that is not
    `main`. If one does, ask the owner before you start.
 2. **File first.** Each finding is an issue before a fork writes code. That
-   includes each finding that a fork or a reviewer makes during the round.
+   includes each finding that a fork or a reviewer makes during the round. An
+   independent agent checks each finding that is not from a reviewer before you
+   file it ([AGENTS.md](../../../AGENTS.md#what-you-find-during-the-work)).
 3. **One commit for each issue.** It ends with `Closes #n`, or `Refs #n` when a
    different commit closes the issue. A fix to a review finding is a fixup of
    that commit, never a new commit on top.

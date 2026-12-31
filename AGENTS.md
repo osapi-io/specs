@@ -103,6 +103,17 @@ stop when the session stops, and nobody else can read them. Use a task list only
 for the steps of the change that you do now.
 [Tracking](CONSTITUTION.md#tracking) has the rule.
 
+An independent agent checks your findings before you open the issue or start the
+work. Use a new agent, not a fork, because a fork has your context. Give it the
+goal, the files and your list. Do not give it your reasons. The agent finds what
+the list does not have or has incorrectly. It measures each claim with a
+command. Decide which of its findings are valid. Change the list. Send the list
+to the agent again for a review. Stop when the agent approves the list, or after
+three rounds. Then open the issue or start the work. Write the rounds of the
+check in the body of the issue or of the pull request. Write each finding that
+is still open there too. A finding of a reviewer does not need this check,
+because the reviewer is an independent agent.
+
 ## Make a change
 
 **Work in a worktree from a new `origin/main`.** Rebase it onto `origin/main`
