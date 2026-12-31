@@ -374,8 +374,29 @@ File deploy is the `file` behavior (osapi-io/osapi#1109). Deploy is `update`
 undeploy are writes, not actions, so that their permission is `file:write`. A
 deploy writes each path as root. Thus `file:write` goes to `automation`, not to
 `operator` (osapi-io/osapi#999).
-[ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) holds `file`
-and `directory` to a write allowlist, and the code does not do that yet.
+
+`file` and `directory` write only the paths of their write allowlist
+([ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md)). The
+allowlist is the setting `behaviors.file.writes` or
+`behaviors.directory.writes`. Its default is the default of the flag
+`--file-writes` or `--directory-writes`
+([ADR 0048](../../adr/0048-defaults-in-flags.md)):
+
+```text
+/etc/** /opt/** /srv/** /usr/local/etc/** /usr/local/share/** /var/lib/** /var/www/**
+```
+
+A pattern that ends in `/**` is a directory and each path below it. The steps of
+the two behaviors declare the default as their `Writes`. Thus the guard of each
+step, the sandbox of its unit and its AppArmor profile hold it. The generator
+writes the policy from it ([A broad unit](security-policy.md#a-broad-unit)). The
+controller and the agent refuse a request with a path outside the list of the
+config, with the rule `file_writes` or `directory_writes`. A config can make the
+list shorter, but the steps hold the default. Each rule is a `RequestValidator`:
+it holds only a request, and a call in the same process passes. The install
+writes the paths of osapi, such as `/etc/osapi` and `/run/osapi`, through the
+same behaviors in its own process. A path of the allowlist can still be a path
+of osapi, and `not_osapi_path` refuses it.
 
 On each Linux host, a deploy reads the object through the `object` behavior. A
 deploy can give the `content` of the file in the input in place of an object.

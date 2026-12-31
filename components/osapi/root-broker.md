@@ -266,25 +266,25 @@ program writes, such as a package that apt downloads.
 
 The unit gets these properties:
 
-| Property                                                  | Value                                                                                                                                                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RuntimeMaxSec=`                                          | the runtime of the call or the step: `.MaxRuntime(d)`, or `--runtime`                                                                                                                 |
-| `ProtectSystem=`                                          | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                      |
-| `ReadWritePaths=-<dir>`                                   | the directory of each path in the `Writes` of the call or the step                                                                                                                    |
-| `CapabilityBoundingSet=`                                  | only the capabilities in the `Needs` of the call or the step, else empty. Never `CAP_SYS_TIME` or `CAP_WAKE_ALARM`, unless the behavior, the call or the step relaxes `ProtectClock`  |
-| `NoNewPrivileges=yes`                                     | unless a `RootEquivalent()` declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                    |
-| `ProtectHome=`, `ProtectKernel*`                          | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                             |
-| `PrivateTmp=yes`                                          | always                                                                                                                                                                                |
-| `PrivateDevices=yes`                                      | unless the behavior relaxes it                                                                                                                                                        |
-| `ProtectControlGroups=yes`                                | always                                                                                                                                                                                |
-| `RestrictAddressFamilies=`                                | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                 |
-| `SystemCallFilter=~@clock`, `SystemCallErrorNumber=EPERM` | unless the behavior, the call or the step relaxes `ProtectClock`. A system call that sets a clock then fails with `EPERM`, and the process continues                                  |
-| `Environment=`                                            | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp` |
-| `TemporaryFileSystem=/etc:ro`                             | for a call that is not `RootEquivalent()` and does not open `/etc`: an empty, read-only `/etc`                                                                                        |
-| `BindReadOnlyPaths=`                                      | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                          |
-| `BindPaths=`                                              | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                    |
-| `InaccessiblePaths=`                                      | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                           |
-| `SELinuxContext=`, `AppArmorProfile=`                     | for a call that the policy confines: its domain, and `-` and its profile ([The policy of a call](security-policy.md#the-policy-of-a-call))                                            |
+| Property                                                  | Value                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RuntimeMaxSec=`                                          | the runtime of the call or the step: `.MaxRuntime(d)`, or `--runtime`                                                                                                                                                                                 |
+| `ProtectSystem=`                                          | `strict`, or `no` when the behavior has `Relaxes(ProtectSystem)`                                                                                                                                                                                      |
+| `ReadWritePaths=-<dir>`                                   | the directory of each path in the `Writes` of the call or the step                                                                                                                                                                                    |
+| `CapabilityBoundingSet=`                                  | only the capabilities in the `Needs` of the call or the step, else empty. Never `CAP_SYS_TIME` or `CAP_WAKE_ALARM`, unless the behavior, the call or the step relaxes `ProtectClock`                                                                  |
+| `NoNewPrivileges=yes`                                     | unless a `RootEquivalent()` declaration relaxes it with `Relaxes(NoNewPrivileges)`                                                                                                                                                                    |
+| `ProtectHome=`, `ProtectKernel*`                          | `yes`, unless the behavior relaxes it with `Relaxes(...)`                                                                                                                                                                                             |
+| `PrivateTmp=yes`                                          | always                                                                                                                                                                                                                                                |
+| `PrivateDevices=yes`                                      | unless the behavior relaxes it                                                                                                                                                                                                                        |
+| `ProtectControlGroups=yes`                                | always                                                                                                                                                                                                                                                |
+| `RestrictAddressFamilies=`                                | `AF_UNIX AF_NETLINK AF_INET AF_INET6`                                                                                                                                                                                                                 |
+| `SystemCallFilter=~@clock`, `SystemCallErrorNumber=EPERM` | unless the behavior, the call or the step relaxes `ProtectClock`. A system call that sets a clock then fails with `EPERM`, and the process continues                                                                                                  |
+| `Environment=`                                            | only `HOME=/tmp`: the unit starts with the environment of systemd, not of the agent. The home of root is closed, so a program such as `docker` reads its config in the private `/tmp`                                                                 |
+| `TemporaryFileSystem=/etc:ro`                             | for a call that is not `RootEquivalent()` and does not open `/etc`: an empty, read-only `/etc`                                                                                                                                                        |
+| `BindReadOnlyPaths=`                                      | for the same call: the files of `/etc` that each program reads, the config of its program, and each path under `/etc` that its `Reads` names                                                                                                          |
+| `BindPaths=`                                              | for the same call: the directory of each path under `/etc` that its `Writes` names                                                                                                                                                                    |
+| `InaccessiblePaths=`                                      | for a call that is not `RootEquivalent()`: `/root`, unless its `Writes` or `Reads` names it                                                                                                                                                           |
+| `SELinuxContext=`, `AppArmorProfile=`                     | for each call and each step: its domain, and `-` and its profile. A call of a program with an SELinux domain of its own, such as `dnf`, gets no context ([The policy of a call and of a step](security-policy.md#the-policy-of-a-call-and-of-a-step)) |
 
 The unit of a call runs as uid 0 with a small bounding set. A process with uid 0
 still reads each file that root owns and that has the read bit of its owner. It
@@ -390,12 +390,15 @@ netconfig relaxes `ProtectKernelTunables`, because `netplan apply` runs
 `udevadm`, which writes under `/sys`. The lab confirms that `netplan apply`
 fails without it. If it does not fail, the build removes the setting.
 
-file relaxes `ProtectSystem`. It writes the path that its caller names, so its
-`Writes` is `*`, and no `ReadWritePaths=` can hold it to a directory. Thus file
-is equal to root by design. Its limits are the enabled list and `AdminOnly` on
-each of its writes.
-[ADR 0066](../../adr/0066-each-root-call-and-step-is-confined.md) holds `file`
-to a write allowlist in its domain, and the code does not do that yet.
+file and directory write the path that their caller names, in their write
+allowlist ([Files](built-in-behaviors.md#files)). Their steps declare the
+default of the allowlist as their `Writes`, such as `/etc/**`. Thus the unit
+opens each tree of it with `ReadWritePaths=`, and keeps each other path
+read-only. A file at a path of the allowlist, such as a unit of systemd, can be
+root. Thus the steps are equal to root by design, and run in a broad domain
+([A broad unit](security-policy.md#a-broad-unit)). Their limits are the enabled
+list, `AdminOnly` on each of their writes, the allowlist and the deny list of
+the broad domain.
 
 A step can relax a setting for its own unit only, with `.Relaxes(...)` on the
 step. The `reload` step of sysctl relaxes `PrivateDevices`. That setting removes
@@ -524,7 +527,7 @@ the enabled list. [D-Bus and polkit](dbus-and-polkit.md) tells why the broker
 talks to systemd over D-Bus.
 [The security policy of the agent](security-policy.md) has the SELinux module
 that lets systemd make the mounts of a unit. It also has the domain and the
-profile of each confined call. [The audit trail](audit.md) and
+profile of each call and each step. [The audit trail](audit.md) and
 [Observability](observability.md) have the records of the controller that the
 journal entry and the spans join.
 
