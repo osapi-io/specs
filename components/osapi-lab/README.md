@@ -1052,8 +1052,13 @@ Each run writes `.lab/int/<vm>-<client>.log`. At its start, `just int` removes
 the logs of the last run for its VMs. It then makes an empty log for each client
 that it runs. Thus each log of those VMs is of this run. `LAB_INT_DIR` names a
 different directory for the logs, so that osapi-mcp keeps the logs of each of
-its runs. The lab has no recipe of its own for this: `just go-unit-int` in osapi
-is the one entry point.
+its runs. The lab has no recipe of its own for this: `just int-run deployment`
+in osapi is the one entry point. It sets the switches of the run `deployment` of
+`test/integration/runs.txt`, and `just int` gives only where the suite runs
+([The runs](../osapi/integration-tests.md#the-runs)). The run also upgrades the
+agent of each Linux VM from the newest release to the build of the VM. It puts
+the build back at the end
+([The upgrade](../osapi/integration-tests.md#the-upgrade)).
 
 **The VMs run at the same time.** A full pass in sequence takes some hours. Each
 VM is a different target, so `just int` starts one chain for each VM in the

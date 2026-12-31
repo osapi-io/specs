@@ -748,11 +748,11 @@ same report:
 
 - `osapi dsl behavior verify --name <name>` (osapi-io/osapi#2253), for the
   author of a behavior who has no checkout. It runs on the host of an agent.
-- The integration suite, with `OSAPI_INTEGRATION_BEHAVIOR=<name>`
-  (osapi-io/osapi#2251). Each subtest starts with the name of its behavior, such
-  as `sysctl update`. The suite also runs the refusals of the behavior, and a
-  name of no behavior fails the suite. `BehaviorSmokeSuite` prints the report at
-  the end, as `--json` of the command prints it.
+- The integration suite (osapi-io/osapi#2251). Each subtest starts with the name
+  of its behavior, such as `sysctl update`, so a `-run` with the name selects
+  one behavior: `GOFLAGS=-run=TestBehaviorSmokeSuite/Test.*/sysctl_`. The suite
+  also runs the refusals of the behavior. `BehaviorSmokeSuite` prints the report
+  at the end, as `--json` of the command prints it.
 
 The run has three parts:
 
