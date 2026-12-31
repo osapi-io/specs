@@ -306,12 +306,12 @@ link does not carry that in time. The server then drops the connection, and the
 read starts again. A link to a different object still uses that `Get`.
 
 `ObjectGet` streams the object, so a consumer that writes a large file does not
-hold it in memory. Its reader keeps one chunk. An object that has fewer chunks
-in the stream than its information fails before the first chunk, with an error
-that wraps `io.ErrUnexpectedEOF`. Thus the read does not wait for `ctx` for a
-chunk that is not there. At the end, the reader checks the size and the digest
-of the object. The reader of nats.go checks only the digest. When the content is
-shorter than the size, the reader gives an error that wraps
+hold it in memory. It keeps at most the 8 chunks of one pull. An object that has
+fewer chunks in the stream than its information fails before the first chunk,
+with an error that wraps `io.ErrUnexpectedEOF`. Thus the read does not wait for
+`ctx` for a chunk that is not there. At the end, the reader checks the size and
+the digest of the object. The reader of nats.go checks only the digest. When the
+content is shorter than the size, the reader gives an error that wraps
 `io.ErrUnexpectedEOF` in place of `io.EOF`. When the content does not agree with
 the digest, it gives `jetstream.ErrDigestMismatch`. `ObjectGetBytes` reads
 through the same reader. The reads use the `ctx` of the call. When `ctx` ends,
