@@ -278,14 +278,15 @@ of the calls declares. Thus `systemctl restart chronyd` and
 still has its own bounding set and its own binds. `osapi agent policy get` gives
 the domain and the profile of each call and step of the binary.
 
-A unit is of one of three kinds. The kind decides what its domain and its
-profile let it do:
+A unit is of one of four kinds. The kind decides what its domain and its profile
+let it do:
 
-| Kind   | Unit                                                                                                        | Domain and profile                                                                                         |
-| ------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| narrow | each other call and step                                                                                    | what it declares                                                                                           |
-| broad  | a call or a step that is `RootEquivalent()`, that writes `*`, that relaxes `ProtectSystem` or that runs `*` | each thing but a read of a secret of the trust, a write of a file of the trust, and a change of the policy |
-| trust  | the steps `install` and `uninstall` of install                                                              | each thing                                                                                                 |
+| Kind         | Unit                                                                                                        | Domain and profile                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| narrow       | each other call and step                                                                                    | what it declares                                                                                           |
+| broad        | a call or a step that is `RootEquivalent()`, that writes `*`, that relaxes `ProtectSystem` or that runs `*` | each thing but a read of a secret of the trust, a write of a file of the trust, and a change of the policy |
+| trust reader | the step `plan` of install                                                                                  | each thing that a broad unit can do, and a read of the files of the trust                                  |
+| trust        | the steps `install` and `uninstall` of install                                                              | each thing                                                                                                 |
 
 The broker starts each unit with `SELinuxContext=system_u:system_r:<domain>:s0`
 and `AppArmorProfile=-<profile>`
@@ -360,8 +361,10 @@ keeps its pattern, such as `/run/chrony/*{,/**} rwk`, and a read of each file is
 `timedatectl set-timezone`. Thus the profile of a unit lets each method of a
 service that its program calls. The profile of the agent lets only the read
 methods of `busMethods`. Each profile but the trust profile denies the files of
-the trust, with `deny <secret>{,/**} rwlk` and `deny <config>{,/**} wl`. It also
-denies `/sys/kernel/security/{,**} w`, where a program loads a profile.
+the trust, with `deny <secret>{,/**} rwlk` and `deny <config>{,/**} wl`. The
+trust reader profile has `deny <secret>{,/**} wl` in place of `rwlk`. Each
+profile also denies `/sys/kernel/security/{,**} w`, where a program loads a
+profile.
 
 ### A broad unit
 
@@ -394,6 +397,17 @@ default of the allowlist as their writes. Thus the profile of each step writes
 the trees of the allowlist, such as `/etc{,/**} w`. On SELinux, a type is the
 unit of a write. Thus the broad domain of the step writes each type but the
 types of the trust.
+
+### The plan of install
+
+The step `plan` of install runs each program, as a broad unit does. It also
+reads the keys of the signer, the store of NATS and `nats-auth`. It compares
+them with the files that the install would write. Thus its kind is trust reader.
+Its domain is a broad domain that also reads `osapi_secret_file`. Its profile is
+a broad profile that denies only a write of the files of the trust. The step
+writes no file of the trust, so the trust domain stays the only domain that
+writes them. `TestConfinedCalls` runs `install get` of NATS and the controller
+on an enforcing host, which runs the step.
 
 ### The trust domain
 
@@ -429,11 +443,11 @@ each path that the install gives in `install.AgentFiles`:
 
 The store of NATS holds the audit log of the controller. A type of the policy of
 SELinux, such as `semanage_store_t`, `security_t` and `selinux_config_t`, is in
-the attribute `osapi_trust_file` too. No domain of a unit reads a secret: a
-narrow domain reads `osapi_readable_file`, and a broad domain
-`osapi_broad_readable_file`. Each unit can read `osapi_config_t`. The agent
-writes its keys in `osapi_agent_t`, when it joins over NATS and when it renews
-them, and reads the enabled list.
+the attribute `osapi_trust_file` too. Of the domains of a unit, only the trust
+domain and the trust reader domain read a secret. A narrow domain reads
+`osapi_readable_file`, and a broad domain `osapi_broad_readable_file`. Each unit
+can read `osapi_config_t`. The agent writes its keys in `osapi_agent_t`, when it
+joins over NATS and when it renews them, and reads the enabled list.
 
 The install runs `restorecon -R -F` on each file of the trust that the host has,
 at each install on a host with the module. An install of the agent labels the
