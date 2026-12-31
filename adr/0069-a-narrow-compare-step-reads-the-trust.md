@@ -31,9 +31,9 @@ program and reads each key of the host.
 
 ## Decision
 
-This decision amends ADR 0066 for the step `plan` of install. The step `compare`
-of install is narrow. It is the only unit other than `install` and `uninstall`
-that reads the files of the trust. It reads each file of the trust that the plan
+This decision adds to ADR 0066 and does not change it. The new step `compare` of
+install is narrow. It is the only unit other than `install` and `uninstall` that
+reads the files of the trust. It reads each file of the trust that the plan
 needs. It runs no program, writes nothing, and connects to no other host. It
 gives only the state of each file:
 
