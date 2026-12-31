@@ -788,7 +788,10 @@ the run after the agents are `Ready`. `just int` runs it on each VM that it
 tested, after the last suite. It changes nothing. A fault fails the run, and the
 output names the VM and the line that shows the fault. The check of `just int`
 also fails when it does not reach a VM of the run, so it never passes with
-nothing checked.
+nothing checked. A test of the suite can reboot its VM, and the suite can end
+before the VM is up again. Thus the check first gives each VM
+`LAB_INT_BOOT_WAIT` seconds, 300 by default, to answer over SSH. A VM that does
+not answer in that time fails the check, and the message names the VM.
 
 On Ubuntu and Debian, netplan writes the files of `systemd-networkd`. The role
 fails when one of these is true:
