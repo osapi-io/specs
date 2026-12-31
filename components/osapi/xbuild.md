@@ -116,6 +116,11 @@ The runner sets the flags that `.goreleaser.yaml` sets for a release:
 | `-X github.com/osapi-io/osapi/cmd.version=<version>` | The release that the binary builds from, with its `v`, as the release sets it                                              |
 | `-X main.with=<package>,...`                         | The package of each extension. The build information of the binary keeps it, so a signature of the build names its modules |
 
+The runner also adds `-trimpath` to each `go build`, which a release does not
+set. The work directory is a new temporary directory for each run. Without
+`-trimpath`, its path is in the binary, and two builds of the same source have a
+different SHA-256.
+
 A release records `GOFIPS140` in its build info, from the `[env]` of
 `.mise.toml`. The build info names the snapshot of the module, such as
 `v1.26.0-cd900eea`. A go command before go1.27.5 refuses that value with
