@@ -1728,9 +1728,8 @@ pages read have their own tests:
 - `admitted`
   ([Observability](observability.md#a-sub-component-has-an-address-and-a-url))
 
-A click-through in the lab checks each flow that changed and that the flow tests
-do not cover. A person signs in, and then the agent continues
-([AGENTS.md](../../AGENTS.md#use-the-lab)):
+A click-through in the lab checks each flow that changed. A person signs in, and
+then the agent continues ([AGENTS.md](../../AGENTS.md#use-the-lab)):
 
 - On the dashboard, each count of Needs you, each row of Health and each line of
   Needs attention opens its page. The filter is in the URL.
