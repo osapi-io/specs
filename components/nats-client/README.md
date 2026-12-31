@@ -311,7 +311,7 @@ A read with a `ctx` that has no deadline has no limit. Thus the consumer gives
 ## The contract
 
 The contract is the exported API of `pkg/client`: the constructor `New`,
-`MessageContext`, 39 `Client` methods and 11 exported types.
+`MessageContext`, 41 `Client` methods and 12 exported types.
 
 An empty bucket is an empty list from `KVKeys` and from `ObjectList`, not an
 error. The two methods agree, and a consumer needs no special case. Everything
@@ -326,14 +326,14 @@ The contract does not promise these things:
 
 ## How big it is
 
-There are 11 files that are not tests in `pkg/client`, 39 methods on `Client`,
-11 exported types and seven pages under `docs/client/`. These commands count
+There are 11 files that are not tests in `pkg/client`, 41 methods on `Client`,
+12 exported types and seven pages under `docs/client/`. These commands count
 them, in a checkout of nats-client:
 
 ```sh
 git ls-files ':(glob)pkg/client/*.go' | grep -vc '_test\.go$'                              # 11
-git grep -hE '^func \(c \*Client\) [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l  # 39
-git grep -hE '^type [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l               # 11
+git grep -hE '^func \(c \*Client\) [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l  # 41
+git grep -hE '^type [A-Z]' -- ':(glob)pkg/client/*.go' ':!*_test.go' | wc -l               # 12
 git ls-files 'docs/client/*.md' | wc -l                                                   # 7
 ```
 
@@ -345,7 +345,7 @@ counted.
 How NATS works. Streams, consumers, key-value and object stores are upstream
 concepts. This page tells what the wrapper does with them.
 
-What each of the 39 methods does. They are the contract. The seven documentation
+What each of the 41 methods does. They are the contract. The seven documentation
 pages under `docs/client/` describe how they operate.
 
 The generated mocks.
