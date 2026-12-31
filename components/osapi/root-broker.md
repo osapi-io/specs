@@ -24,7 +24,7 @@ TriggerLimitBurst=200
 
 # /etc/systemd/system/osapi-privileged@.service
 [Service]
-ExecStart=/usr/local/bin/osapi agent privileged serve --runtime 5m
+ExecStart=/usr/local/bin/osapi agent privileged serve --runtime 5m --managedfile-staging /var/lib/osapi/agent/staging
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
@@ -48,9 +48,13 @@ The broker trusts nothing that the `osapi` user can change:
   the UID of the `osapi` user. The mode of the socket lets only the group
   `osapi` connect, and the check of the UID refuses each other member.
 - It reads no config file and no `OSAPI_*` variable. It is in `skipConfigCmds`.
-  The one setting that it gets is `--runtime`, which its unit gives it. The
-  install writes `agent.broker.runtime` of the config of the agent into the
-  unit. The broker refuses a value that is not a duration above zero.
+  Its unit gives it two settings, which the install writes from the config of
+  the agent: `--runtime`, which is `agent.broker.runtime`, and
+  `--managedfile-staging`, which is `behaviors.managedfile.staging`. The second
+  flag is the flag of the agent for the same key, bound to viper
+  ([ADR 0048](../../adr/0048-defaults-in-flags.md)). The broker refuses a
+  runtime that is not a duration above zero, and a staging directory that the
+  setting refuses.
 - It reads one request in at most 5 seconds: one line of at most 80 KiB, with
   the newline. That is the 64 KiB of the input of a step, and 16 KiB for the
   rest of the request. It decodes the line as one JSON value with
@@ -316,9 +320,13 @@ A step does not get the allowlist. A step runs the code of osapi, and the read
 steps of user and sshkey must read the shadow file and the host keys.
 
 A call runs its program, at the absolute path of the table of osapi, with the
-matched arguments. A step runs `osapi agent privileged run <behavior> <step>`
-with the input on standard input. That command checks the input a third time,
-because it is a new process, and runs the step.
+matched arguments. A step runs
+`osapi agent privileged run <behavior> <step> --managedfile-staging <dir>` with
+the input on standard input. Thus the broker names the staging directory to the
+step, and the request does not
+([ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md)). That
+command checks the input a third time, because it is a new process, and runs the
+step.
 
 A sandbox setting applies to one call or one step, for its run only. The cost of
 a relaxed setting thus falls on one program that the behavior declares. It does

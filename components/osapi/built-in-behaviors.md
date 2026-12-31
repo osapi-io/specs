@@ -399,9 +399,10 @@ same behaviors in its own process. A path of the allowlist can still be a path
 of osapi, and `not_osapi_path` refuses it.
 
 On each Linux host, a deploy streams the object through `get` of the `object`
-behavior, with `stream`. The object reader of nats.go checks the digest at the
-end. A deploy can give the `content` of the file in the input in place of an
-object. Then it reads no object, and its record has no object
+behavior, with `stream`, through `ObjectGet` of nats-client. `ObjectGet` pulls
+the chunks of the object and checks the digest at the end, and its span is
+`objectstore.get`. A deploy can give the `content` of the file in the input in
+place of an object. Then it reads no object, and its record has no object
 ([A host with no cluster](behaviors.md#a-host-with-no-cluster)). It renders a
 template of at most 1 MiB with the facts of the agent, `.Vars` and `.Hostname`,
 and writes the file through `managedfile`. Thus `managedfile` runs on each Linux
@@ -416,11 +417,15 @@ in memory, for the `write` step. A larger file goes to a staged file and the
 of the staged copy are under `behaviors.managedfile`: `staging`, `max_size`,
 `free_disk`, `max_staged` and `stale_after`. Each is the default of an agent
 flag. The broker reads no config. Thus the agent gives `free_disk` to the `copy`
-step in its input, and `staging` takes only its default, the directory that the
-broker names. The unit of the `copy` step runs for at most
-`agent.broker.runtime`. A stage and a copy each keep `free_disk` free on their
-disk. The agent removes its staged file when the write ends. When it starts and
-before a stage, it removes each staged file that is older than `stale_after`.
+step in its input. `staging` is a clean directory in `/var/lib/osapi/agent`,
+which the unit of the agent lets it write, so an admin can mount a larger disk
+there. The install writes `staging` into the unit of the broker, and the broker
+names it to the `copy` step ([The root broker](root-broker.md)). The unit of the
+`copy` step runs for at most `agent.broker.runtime`. A stage and a copy each
+keep `free_disk` free on their disk. The agent removes its staged file when the
+write ends. When it starts and before a stage, it removes each staged file that
+is older than `stale_after`. It removes only a regular file whose name is 32 hex
+characters, because the directory can hold other files.
 
 The record has the machine ID of the host in its key. For each stale deploy,
 `file stale list` shows the hostname that the agent registry has for that
