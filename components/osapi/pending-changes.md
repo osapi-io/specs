@@ -170,7 +170,7 @@ these properties:
 
 - the directory is a link
 - root does not own the directory
-- a group or other users can write the directory
+- other users can write the directory, or a group other than root can write it
 
 Thus the agent cannot rename a directory on the path. Root writes each file with
 `atomicfile`: it opens a temporary file with `O_CREATE|O_WRONLY|O_TRUNC` and
