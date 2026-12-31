@@ -833,10 +833,11 @@ module run by number.
    SELinux domain `osapi_call_<vendor>_<name>_migrate_t` and the AppArmor
    profile `osapi-call-<vendor>.<name>-migrate`. It has `ProtectSystem=strict`
    and a `ReadWritePaths=` for the directory of each path of `Reads` and
-   `Writes`. The domain and the profile write the same paths, because a move
-   removes the old file that it reads. Before the unit starts, the install makes
-   each directory of `Writes`, because systemd skips a `ReadWritePaths=` that
-   does not exist. Its capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and
+   `Writes`. A move removes the old file that it reads. Thus the domain, the
+   profile and the approval of the extension name each path of `Reads` as a
+   write too, from one list. Before the unit starts, the install makes each
+   directory of `Writes`, because systemd skips a `ReadWritePaths=` that does
+   not exist. Its capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and
    `CAP_FOWNER`. Before the first migration of an extension, the install loads
    the policy of the new build, which has these domains. This also holds under
    `sudo osapi install`.
