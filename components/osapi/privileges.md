@@ -380,16 +380,27 @@ declares its own `write` and `remove` steps, with `Writes` of `*`, and they are
 `RootEquivalent()`. A behavior that declares its own steps replaces them
 ([Enabled behaviors](#enabled-behaviors)).
 
-- The content is a data field of the input, at most 48 KiB. The step writes it.
-  It never copies a file that the agent names.
-  [ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md) sends a
-  larger file through a staged copy of a file that the agent writes, and the
-  code does not do that yet.
+- The content of a file of 48 KiB or less is a data field of the input of the
+  `write` step. The step writes it.
+- A larger file goes through a staged copy
+  ([ADR 0067](../../adr/0067-a-large-file-goes-through-a-staged-copy.md)). The
+  agent writes the file in `behaviors.managedfile.staging`, with a name of 32
+  hex characters. `managedfile.Copy(rootEquivalent, paths...)` declares the
+  `copy` step, held to the same paths. Its input has the name, the size and the
+  SHA-256, never the content, so the record of the broker has them too. The step
+  reads the staging directory of the settings, not a directory of the input. It
+  opens the staged file with no link. It refuses a file that is not regular, and
+  a file with more than one link. The owner of the staging directory must own
+  the file. It copies exactly the size to a temporary file next to the target,
+  then it requires the end of the file. It renames the copy only when the
+  SHA-256 agrees, and never renames the staged file. It does not write a target
+  that already has the SHA-256. A secret is never staged, because the record has
+  the SHA-256.
 - The record of the file stays in the file-state bucket, which the agent writes.
   Root writes only the file.
-- The `write` steps of file and service are `RootEquivalent()`. A file at a path
-  of the write allowlist of file, and a unit that a job names, are root. Thus
-  each step runs in a broad domain
+- The `write` steps of file and service, and the `copy` step of file, are
+  `RootEquivalent()`. A file at a path of the write allowlist of file, and a
+  unit that a job names, are root. Thus each step runs in a broad domain
   ([A broad unit](security-policy.md#a-broad-unit)).
 
 The write of a step goes through a guard: a filesystem that refuses each path
