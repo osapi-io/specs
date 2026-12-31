@@ -780,14 +780,20 @@ The controller runs the install as a job, on a host that has an agent
   write is `.AdminOnly()`.
 - Each method runs the chain of the install as root, in one privileged step of
   the broker. `update` runs the step `install`, `get` runs `plan`, and `delete`
-  runs `uninstall`. `plan` is a read step, because a read method runs only read
-  steps. Each step of the chain writes a file that root starts, so smaller steps
-  add no limit ([The trust](#the-trust)).
-- Each of the three steps runs each program, and has the capabilities of each
-  step and root call of the behaviors of the chain. `install` and `uninstall`
-  also write each path. They relax `ProtectSystem`, `ProtectKernelTunables` and
-  `NoNewPrivileges`, and are `RootEquivalent()`. `plan` is `Read()`. It writes
-  no path, relaxes no setting and is not root-equivalent.
+  runs `uninstall`. Before `plan`, `get` runs the step `compare`, which gives
+  the state of each file of the trust that the plan needs
+  ([The plan of install](security-policy.md#the-plan-of-install)). `plan` and
+  `compare` are read steps, because a read method runs only read steps. Each
+  step of the chain writes a file that root starts, so smaller steps add no
+  limit ([The trust](#the-trust)).
+- The steps `install`, `plan` and `uninstall` run each program, and have the
+  capabilities of each step and root call of the behaviors of the chain.
+  `compare` runs no program, and has only `CAP_DAC_READ_SEARCH`. `install` and
+  `uninstall` write only the paths of the install that they declare
+  ([The trust domain](security-policy.md#the-trust-domain)). They relax
+  `ProtectSystem`, `ProtectKernelTunables` and `NoNewPrivileges`, and are
+  `RootEquivalent()`. `plan` is `Read()`. It writes no path, relaxes no setting
+  and is not root-equivalent.
 - In the step, the chain runs the steps of `group`, `user`, `directory`, `file`,
   `service` and `sysctl` in its own process, with no second guard. A guard
   inside a guard refuses the sync of a directory that `atomicfile` makes.
@@ -897,7 +903,7 @@ Each step of the install writes a unit, a config or a binary of a service that
 root starts. Thus the behavior is `RootEquivalent()`, and its docs page says so.
 A host takes part in the install through the controller only when it enables the
 behavior, with `sudo osapi agent privileged enable --name install`. The broker
-then runs the three steps of `install`
+then runs the four steps of `install`
 ([Enabled behaviors](privileges.md#enabled-behaviors)). A taken-over agent on
 such a host has root. A host that does not enable it keeps the limits of its
 enabled list.

@@ -278,15 +278,17 @@ of the calls declares. Thus `systemctl restart chronyd` and
 still has its own bounding set and its own binds. `osapi agent policy get` gives
 the domain and the profile of each call and step of the binary.
 
-A unit is of one of four kinds. The kind decides what its domain and its profile
-let it do:
+A unit is of one of three kinds. The kind decides what its domain and its
+profile let it do:
 
-| Kind         | Unit                                                                                                        | Domain and profile                                                                                         |
-| ------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| narrow       | each other call and step                                                                                    | what it declares                                                                                           |
-| broad        | a call or a step that is `RootEquivalent()`, that writes `*`, that relaxes `ProtectSystem` or that runs `*` | each thing but a read of a secret of the trust, a write of a file of the trust, and a change of the policy |
-| trust reader | the step `plan` of install                                                                                  | each thing that a broad unit can do, and a read of the files of the trust                                  |
-| trust        | the steps `install` and `uninstall` of install                                                              | each thing                                                                                                 |
+| Kind   | Unit                                                                                                        | Domain and profile                                                                                         |
+| ------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| narrow | each other call and step                                                                                    | what it declares                                                                                           |
+| broad  | a call or a step that is `RootEquivalent()`, that writes `*`, that relaxes `ProtectSystem` or that runs `*` | each thing but a read of a secret of the trust, a write of a file of the trust, and a change of the policy |
+| trust  | the steps `install` and `uninstall` of install                                                              | each thing                                                                                                 |
+
+The step `compare` of install is narrow, and also reads the files of the trust
+([The plan of install](#the-plan-of-install)).
 
 The broker starts each unit with `SELinuxContext=system_u:system_r:<domain>:s0`
 and `AppArmorProfile=-<profile>`
@@ -362,9 +364,9 @@ keeps its pattern, such as `/run/chrony/*{,/**} rwk`, and a read of each file is
 service that its program calls. The profile of the agent lets only the read
 methods of `busMethods`. Each profile but the trust profile denies the files of
 the trust, with `deny <secret>{,/**} rwlk` and `deny <config>{,/**} wl`. The
-trust reader profile has `deny <secret>{,/**} wl` in place of `rwlk`. Each
-profile also denies `/sys/kernel/security/{,**} w`, where a program loads a
-profile.
+profile of the step `compare` of install has `deny <secret>{,/**} wl` in place
+of `rwlk`. Each profile also denies `/sys/kernel/security/{,**} w`, where a
+program loads a profile.
 
 ### A broad unit
 
@@ -400,14 +402,38 @@ types of the trust.
 
 ### The plan of install
 
-The step `plan` of install runs each program, as a broad unit does. It also
-reads the keys of the signer, the store of NATS and `nats-auth`. It compares
-them with the files that the install would write. Thus its kind is trust reader.
-Its domain is a broad domain that also reads `osapi_secret_file`. Its profile is
-a broad profile that denies only a write of the files of the trust. The step
-writes no file of the trust, so the trust domain stays the only domain that
-writes them. `TestConfinedCalls` runs `install get` of NATS and the controller
-on an enforcing host, which runs the step.
+The step `plan` of install runs each program, so its unit is broad. It reads no
+file of the trust. The step `compare` of install reads the files of the trust
+that the plan needs. It gives the state of each one: `same`, `differs` or
+`absent`. The agent runs `compare`, and then `plan` with each state in the input
+`trust`, as `<path>=<state>`. Thus the plan is exact, and the domain of the
+plan, which runs each program, cannot read a key
+([ADR 0069](../../adr/0069-a-narrow-compare-step-reads-the-trust.md)).
+
+`compare` gives the state of these files:
+
+- each directory of the trust of the components
+- the TLS directory of NATS, because the units of the controller start after
+  NATS when the host has it
+- the copy of `controller.pub` of the signer for NATS, when the host has the key
+  and the key directory of NATS
+- the copies of the credentials of NATS in `nats-auth` of the controller, when
+  NATS made them
+- `account.jwt` of NATS, which is `same` when its signature has the permissions
+  of the binary that runs, so NATS does not sign it again
+
+`compare` runs no program, writes nothing, and has only the unix and netlink
+sockets of each unit. It declares `.Needs("CAP_DAC_READ_SEARCH")` and `.Read()`.
+Its domain `osapi_step_install_compare_t` is a narrow domain that also reads
+`osapi_secret_file`. Its profile `osapi-step-install-compare` is a narrow
+profile with `deny <secret>{,/**} wl`. `trustReaders` in
+`internal/securitypolicy` names it, as `trustSteps` names the two steps of the
+trust domain. Its output has the path and the state of each file, with no
+content and no digest. The record of the broker has only its components.
+
+`osapi install` makes its plan as root outside the broker. That plan reads the
+files of the trust in its own process. `TestConfinedCalls` runs `install get` of
+NATS and the controller on an enforcing host, which runs the two steps.
 
 ### The trust domain
 
@@ -444,10 +470,11 @@ each path that the install gives in `install.AgentFiles`:
 The store of NATS holds the audit log of the controller. A type of the policy of
 SELinux, such as `semanage_store_t`, `security_t` and `selinux_config_t`, is in
 the attribute `osapi_trust_file` too. Of the domains of a unit, only the trust
-domain and the trust reader domain read a secret. A narrow domain reads
-`osapi_readable_file`, and a broad domain `osapi_broad_readable_file`. Each unit
-can read `osapi_config_t`. The agent writes its keys in `osapi_agent_t`, when it
-joins over NATS and when it renews them, and reads the enabled list.
+domain and the domain of the step `compare` of install read a secret. A narrow
+domain reads `osapi_readable_file`, and a broad domain
+`osapi_broad_readable_file`. Each unit can read `osapi_config_t`. The agent
+writes its keys in `osapi_agent_t`, when it joins over NATS and when it renews
+them, and reads the enabled list.
 
 The install runs `restorecon -R -F` on each file of the trust that the host has,
 at each install on a host with the module. An install of the agent labels the

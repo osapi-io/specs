@@ -122,6 +122,10 @@ declare the files of the trust that they write and remove, in place of the two
 starts the unit `osapi-uninstall` with `systemd-run` in the trust domain and its
 profile.
 
+[ADR 0069](0069-a-narrow-compare-step-reads-the-trust.md) amends this decision
+for the step `plan` of `install`. A narrow step `compare` of `install` reads the
+files of the trust for the plan, and the step `plan` stays broad.
+
 The lab shows each behavior in enforcing mode, with SELinux on Fedora and
 openSUSE, and with AppArmor on Ubuntu and Debian. Until this is built, the code
 keeps the exception, and the pages that tell the exception link this ADR.
@@ -139,5 +143,6 @@ keeps the exception, and the pages that tell the exception link this ADR.
 - [ADR 0008](0008-root-broker.md), [ADR 0013](0013-call-unit-allowlist.md),
   [ADR 0014](0014-own-security-policy.md),
   [ADR 0039](0039-privileged-means-root.md), [ADR 0042](0042-confined-calls.md),
-  [ADR 0048](0048-defaults-in-flags.md)
+  [ADR 0048](0048-defaults-in-flags.md),
+  [ADR 0069](0069-a-narrow-compare-step-reads-the-trust.md)
 - [The policy of a call and of a step](../components/osapi/security-policy.md#the-policy-of-a-call-and-of-a-step)
