@@ -76,6 +76,9 @@ step has the checks and the tests of its behavior.
     `service start` on `osapi-privileged.socket`, so that it listens before the
     agent starts and after each boot. Then `service start` on the agent.
 
+Before step 01, the install runs each pending migration of the build
+([The migrations of a release](#the-migrations-of-a-release)).
+
 With `--agent`, the chain does only the steps of the agent:
 
 - the groups `osapi` and `osapi-admin`
@@ -305,11 +308,8 @@ empty `CapabilityBoundingSet=`, `ProtectSystem=strict`,
 takes no directory of NATS and no directory of the signer: the group
 `osapi-signer` lets it reach only the socket. The unit of the signer also has
 `RuntimeDirectory=osapi-signer`, `PrivateNetwork=yes` and `PartOf=` the
-controller. Before each start, root moves the keys of an older install
-([The unit](signer.md#the-unit)). Not built: the install drops that move, and
-runs the migrations of a release before step 5 of [the chain](#the-chain)
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). The
-install writes no `signer.yaml`: with none, the signer runs on the defaults.
+controller ([The unit](signer.md#the-unit)). The install writes no
+`signer.yaml`: with none, the signer runs on the defaults.
 
 `osapi cluster apply` can add the drop-in `osapi-cluster.conf` to the unit of
 NATS and of the controller. The drop-in has a `LoadCredential=` line for each
@@ -768,6 +768,137 @@ prints, with `ErrJoinNotNATS` (osapi-io/osapi#2199).
 
 It prints each step that the install would change. It changes nothing.
 
+## The migrations of a release
+
+A release can move a state of a host, such as a file of a component, to a new
+place. A migration of the release does the move
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). It is
+Go code, as in the migration tools of Go databases, such as goose. The kit is
+the package `pkg/sdk/extension/migration` of the SDK, so osapi and each
+extension write a migration in the same way:
+
+```go
+var plan, apply = migration.Move(migration.File{
+	From: "/var/lib/osapi/audit.log", To: "/var/lib/osapi/audit/audit.log",
+	Owner: "osapi-controller", Group: "osapi-controller", Mode: 0o600,
+})
+
+var Migration = migration.Register(migration.Define(
+	5, "move-audit-log", "v0.7.0",
+	"Move the audit log of the controller to its own directory",
+	plan, apply,
+	migration.Stops("osapi-controller"),
+	migration.Reads("/var/lib/osapi/audit.log"),
+	migration.Writes("/var/lib/osapi/audit/*"),
+))
+```
+
+- The migrations of osapi are in `internal/behaviors/install/migrations/`, one
+  file for each, named by its number, such as `0005_move_audit_log.go`, with its
+  test beside it. `just migration-new <name>` writes the file of the next number
+  and its test, and `just migration-scaffold-check` builds and tests such a
+  file. While [ADR 0031](../../adr/0031-no-backward-compatibility.md) holds, the
+  list is empty: no release with `osapi install` has a state that moved.
+- The name of a migration of osapi has no dot. The name of a migration of an
+  extension is `<vendor>.<name>`. The number gives the order in the Go module of
+  the migration. `migration.Retire` keeps the number and the name of a migration
+  that a change deleted, so no new migration uses them again.
+- `plan` tells what the migration changes on the host, and changes nothing.
+  `apply` makes the change. `migration.Move` copies a file to a temporary file
+  in the new directory, syncs it and renames it into place. Then it sets the
+  owner and the group, and removes the old file. When the two files have the
+  same content, it sets the owner and removes the old file. When they differ, it
+  fails and changes neither.
+- `migrationtest.Run` runs `plan`, `apply` and `apply` again, and fails when the
+  second `apply` changes something. `migrationtest.Check` fails on each rule of
+  `osapi dsl migration validate`, and on a migration file with no test.
+
+The ledger of a host is `/var/lib/osapi/migrations.json`, a file of root with
+the mode 0644. Each row has the name, the number, the module, the time, the
+build and the result. A migration is pending when the ledger has no row of it
+with the result `ok`. The agent reads the ledger at each registration and sends
+its rows, as it sends its limits. Thus the CLI and the UI read the same rows.
+`osapi client agent get --json` has them in `migrations`. When the agent cannot
+read the ledger, the registration has no rows.
+
+Before step 01 of [the chain](#the-chain), the install runs each pending
+migration one time, as root. The migrations of osapi run first. Then the
+migrations of each extension run, by the name of the module. The migrations of a
+module run by number.
+
+1. It stops each active unit that the migration names in `Stops`.
+2. It runs `apply`. A migration of osapi runs in the process of the install. A
+   migration of an extension runs in a transient unit of `systemd-run`, as
+   `osapi agent privileged migrate <name>` of the new binary. The unit has the
+   SELinux domain `osapi_call_<vendor>_<name>_migrate_t` and the AppArmor
+   profile `osapi-call-<vendor>.<name>-migrate`. It has `ProtectSystem=strict`
+   and a `ReadWritePaths=` for the directory of each path of `Reads` and
+   `Writes`. Each path is absolute or `*`, which opens `/`, and the rule `paths`
+   of `osapi extension validate` refuses a different path. A unit that writes
+   `*` is broad
+   ([The policy of a call and of a step](security-policy.md#the-policy-of-a-call-and-of-a-step)).
+   A move removes the old file that it reads. Thus the domain, the profile and
+   the approval of the extension name each path of `Reads` as a write too, from
+   one list. Before the unit starts, the install makes each directory of
+   `Writes`, because systemd skips a `ReadWritePaths=` that does not exist. Its
+   capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_FOWNER`.
+   Before the first migration of an extension, the install loads the policy of
+   the new build, which has these domains. This also holds under
+   `sudo osapi install`.
+3. It writes the row of the run to the ledger.
+
+When a migration fails, the install stops with the error, and its row has the
+error. Each unit that a pending migration names stays stopped. Each other unit
+that a migration stopped starts again. The next run continues from the failed
+migration. The install does not go back to the old build.
+
+A unit does not start while a migration of its build that names it is pending.
+The command of each unit reads the ledger first. A pending migration makes it
+exit with an error that names the migration. These commands are
+`osapi nats start`, `osapi controller start`, `osapi controller signer start`,
+`osapi agent start` and `osapi agent privileged serve`. Thus no unit runs on a
+state that its build did not move yet, also when the binary is in place before
+the install runs.
+
+A migration goes forward only. It has no step that undoes it. A host goes back
+only to a release with the same migrations.
+
+| What a user asks                                                      | Command                                              |
+| --------------------------------------------------------------------- | ---------------------------------------------------- |
+| The migrations of this build                                          | `osapi dsl migration list`, `get --name`, `validate` |
+| The state of each migration on this host, and what a pending one does | `osapi install --dry-run`                            |
+| What each migration did                                               | `osapi install`                                      |
+| The state of each migration on each host                              | `osapi cluster migration status`                     |
+| What one migration changes on each host where it is pending           | `osapi cluster migration get --name move-audit-log`  |
+| What the upgrade of the cluster changes                               | `osapi cluster apply --dry-run`                      |
+
+Each command has `--json`. A migration has the state `ran`, `pending` or
+`failed`. Its `why` is the error of its last run, the error of its plan, or the
+migration that failed before it. `osapi cluster migration status` reads the
+ledger of each host over SSH. `osapi cluster migration get` and
+`osapi cluster apply --dry-run` check the build of each host, as the apply does.
+Then they write this build to `/run/osapi-plan/osapi` on the host, which only
+root can write, run its `install --dry-run`, and remove it. Thus the plan comes
+from the new build, which has the new migrations.
+
+Each migration has the span `install.migrate`, with `osapi.install.migration`,
+`osapi.install.migration_number` and `osapi.install.migration_changes`. It
+writes the audit entry `install.migrate`, of the actor `local`, with its name as
+the target. The summary has the number, the module, the build and the count of
+the changes. A failed migration has the code 500 and the error. The audit log
+does not take the entry when NATS is not up. Then the install keeps it in
+`/var/lib/osapi/install.audit`, and the next install sends it.
+`osapi cluster apply` keeps the entry of each migration of a host beside the
+cluster file, and gives it to `POST /api/audit/local`. No span and no entry has
+the content of a file.
+
+A migration of an extension is a part of the kind `migration`. The request for
+the approval of the extension names each migration, the units that it stops and
+the files that it reads and writes. It also names its capabilities, its domain
+and its profile. A release of the extension is a new version of its module. Thus
+a release that adds a migration waits for a new approval
+([The approval of an extension](extensions.md#the-approval-of-an-extension)).
+
 ## Through the controller
 
 osapi-io/osapi#2264 and osapi-io/osapi#2265 built this, for osapi-io/osapi#1954.
@@ -874,10 +1005,22 @@ time, so an upgrade of many hosts does not fill the memory of NATS.
 
 The agent writes the object at `/var/lib/osapi/agent/osapi.upgrade`. Then the
 step `install` reads that file one time through the guard, and checks the
-SHA-256 of the bytes as root. It writes the same bytes to `binary`. Thus the
-agent cannot change the file between the check and the copy. The binary does not
-go in the input of the step: the content field of a step of managedfile holds at
-most 48 KiB. The agent removes the file after the step.
+SHA-256 of the bytes as root. Thus the agent cannot change the file between the
+check and the copy. The binary does not go in the input of the step: the content
+field of a step of managedfile holds at most 48 KiB. The agent removes the file
+after the step.
+
+The broker of the old build then plans the new build. It writes the same bytes
+to `/run/osapi-plan/osapi`, which only root can write, and runs
+`install --dry-run --json --agent` of that copy. A pending migration of the new
+build can stop the agent, the broker or NATS. These carry the step: the agent
+waits for it, the broker runs it and NATS carries the result. Thus the broker
+refuses such an upgrade with `ErrUpgradeStops`, keeps the old binary, and keeps
+running. Run `sudo osapi install` with the new binary on the host. Else it
+writes the same bytes to `binary`, and the step stops there with `replaced`. The
+agent asks for the step again. For that connection, the socket of the broker
+starts a broker of the new binary. It runs the chain with the migrations of the
+new build.
 
 An upgrade of the agent restarts the agent that runs the job. Thus the step does
 not restart the agent at once when the agent runs the install. It starts a timer
@@ -916,7 +1059,9 @@ each root step of the broker
 ([Root steps in the chain record](root-broker.md#root-steps-in-the-chain-record)).
 The spans are those of a job, of each call of a behavior, and of each request to
 the broker ([The spans of the broker](root-broker.md#the-spans-of-the-broker)).
-The install adds no span of its own.
+Each migration adds the span `install.migrate`, and the step `install migrate`
+with its name in the chain of the job
+([The migrations of a release](#the-migrations-of-a-release)).
 
 ### What a user learns without the source
 

@@ -1506,16 +1506,13 @@ The route refuses the change, and `apply` refuses it before it changes a host:
   spec, which it reads with [the config of the CLI](#the-config-of-the-cli).
   When it cannot read the spec, such as at the first run, it continues.
 - After it connects, it looks for the keys of the two roles. The keys of NATS
-  are in `nats.server.key_dir`. The key of the controller is in `signer.key_dir`
-  or `controller.pki.key_dir`. An older install kept the key in
-  `controller.pki.key_dir`, until the signer takes it
-  ([The move at an upgrade](signer.md#the-move-at-an-upgrade)). First it refuses
-  a host with a key file from before [the suite](crypto.md#the-suite):
-  `controller.key`, `agent.key` or `agent.ekey`. It refuses a key on a host that
-  does not have the role in the file. It also refuses when only the controller
-  has its key, or when NATS has a `controller.pub` and the controller has no
-  key. `osapi uninstall` with no `--purge` keeps the keys, so the next `apply`
-  starts the same cluster again.
+  are in `nats.server.key_dir`. The key of the controller is in
+  `signer.key_dir`. First it refuses a host with a key file from before
+  [the suite](crypto.md#the-suite): `controller.key`, `agent.key` or
+  `agent.ekey`. It refuses a key on a host that does not have the role in the
+  file. It also refuses when only the controller has its key, or when NATS has a
+  `controller.pub` and the controller has no key. `osapi uninstall` with no
+  `--purge` keeps the keys, so the next `apply` starts the same cluster again.
 
 The error names the host that has the role. It says that a different host needs
 a new cluster: `osapi cluster reset` with the old file, then

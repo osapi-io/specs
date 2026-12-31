@@ -5,9 +5,9 @@ text moves to the page of its subject, and this page loses it.
 
 An extension is Go code from outside osapi that a custom osapi binary compiles
 in. It is one part with its own name. The part is a behavior, an endpoint group,
-a reconciler, a sink type of the audit log, a vault type or a
-[gohai extension](../gohai/README.md#extensions). The decisions are in
-[ADR 0035](../../adr/0035-extension-parts.md),
+a reconciler, a sink type of the audit log or a vault type. It can also be a
+migration of a release or a [gohai extension](../gohai/README.md#extensions).
+The decisions are in [ADR 0035](../../adr/0035-extension-parts.md),
 [ADR 0057](../../adr/0057-audit-sinks.md) and
 [ADR 0061](../../adr/0061-vault-types-are-an-extension-kind.md). A gohai
 extension is a collector whose fact the agent keeps next to its built-in facts.
@@ -129,6 +129,10 @@ tag
 ([A sink type is an extension part](audit.md#a-sink-type-is-an-extension-part)).
 A vault type has the same rules, with a sentence that names its backend
 ([A vault type is an extension part](vaults.md#a-vault-type-is-an-extension-part)).
+A migration has the rules of `osapi dsl migration validate`. Its `get` gives
+`privileged`, the units that it stops and the files that it reads and writes. It
+also gives its capabilities, its SELinux domain and its AppArmor profile
+([The migrations of a release](install.md#the-migrations-of-a-release)).
 
 `get` gives `privileged`: whether the extension needs the privileges of root. A
 behavior needs them when it reaches root, and a collector when a read needs
