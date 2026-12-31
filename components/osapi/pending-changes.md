@@ -173,7 +173,7 @@ these properties:
 - a group or other users can write the directory
 
 Thus the agent cannot rename a directory on the path. Root writes each file with
-`atomicfile`: it opens a temporary file with `O_CREATE|O_WRONLY|O_TRUNC` and
+`atomicfile`: it opens a temporary file with `O_CREATE|O_EXCL|O_WRONLY` and
 renames it over the name. Thus the directory, which only root can write, is what
 protects the files: the agent cannot plant a link in it. The agent can read it
 and cannot write it.
