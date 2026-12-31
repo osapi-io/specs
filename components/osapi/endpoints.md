@@ -646,12 +646,12 @@ Then each group moves in its own pull request, from the easiest:
    unchanged, and does not read the body. The client asks the server to continue
    before the body, so it sends none of an unchanged file. The handler gives the
    body to the Object Store through a reader that counts and hashes the bytes.
-   The reader fails at the first byte over `controller.api.max_upload`, 1 GiB by
-   default. At the end, it fails when the body is empty or its SHA-256 is not
-   the SHA-256 of the query. Then `Put` stops, and the file before stays. A
-   template is at most 1 MiB, because its check reads the whole template. A
-   `[]byte` field tagged `in:"form"` stays for a small file that a check reads
-   whole, such as the Cluster spec.
+   The reader fails at the first byte over `controller.api.max_upload`, whose
+   default `osapi config default get` prints. At the end, it fails when the body
+   is empty or its SHA-256 is not the SHA-256 of the query. Then `Put` stops,
+   and the file before stays. A template is at most 1 MiB, because its check
+   reads the whole template. A `[]byte` field tagged `in:"form"` stays for a
+   small file that a check reads whole, such as the Cluster spec.
 
    With no Object Store, each file endpoint answers 503, and `file stale list`
    answers 503 with no state bucket. The file group gets the agent registry as
