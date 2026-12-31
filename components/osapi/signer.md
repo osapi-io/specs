@@ -50,7 +50,6 @@ Description=osapi signer
 PartOf=osapi-controller.service
 
 [Service]
-ExecStartPre=+/usr/local/bin/osapi -f /etc/osapi/controller.yaml controller signer adopt
 ExecStart=/usr/local/bin/osapi -f /etc/osapi/signer.yaml controller signer start
 Type=notify
 User=osapi-signer
@@ -180,21 +179,13 @@ its next call.
 
 ## The move at an upgrade
 
-An older install kept the keys in the state of the controller. Before each start
-of the signer, root runs `controller signer adopt` with the config of the
-controller. It moves each key file of `controller.pki.key_dir` and
-`/var/lib/osapi/controller/secrets.key` to `signer.key_dir`, as
-`vault-default.key`, and gives it the owner `osapi-signer` and the group
-`osapi-admin`. Thus an upgrade keeps the keys, and no agent needs a new
-admission. Not built: the install drops this move and the `ExecStartPre=` of the
-unit, because no release has this state
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)).
-
-A file that is in both places stops the move and the start: the controller can
-read the copy in its own state. A stop between a move and its owner leaves the
-file to the next start, which gives it its owner. `osapi install` and
-`osapi cluster apply` take the key of the controller in each place. Thus the
-first run of an upgrade passes before the move.
+A build before the signer kept the keys in the state of the controller. No
+release has that state, so the install does not move it. Such a host gets a
+fresh install, and each of its agents needs a new admission
+([An agent that was admitted with an older key](agent-identity.md#an-agent-that-was-admitted-with-an-older-key)).
+A release that moves a state has a migration, which `osapi install` runs before
+the services start
+([The migrations of a release](install.md#the-migrations-of-a-release)).
 
 ## Audit and spans
 
@@ -208,11 +199,6 @@ first run of an upgrade passes before the move.
 - The signer writes one record of each request to the journal. It has the
   operation, the key, the user ID of the peer, the code, the trace ID and the
   reason. A refusal is a warning.
-- A move at an upgrade has the span `signer.adopt`, with `osapi.signer.moved`,
-  the count of the files that moved. It writes the local entry `signer.adopt`,
-  with the files that moved. The code is 200. When the move stops, the code is
-  500, and the summary has the error and the files that moved before the stop. A
-  start that moves no file and does not fail writes no entry.
 - No entry, no span and no record has a key, a signature or a value. A test
   checks it with `audittest.Leaks`.
 
