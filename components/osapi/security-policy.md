@@ -417,11 +417,11 @@ kernel refuses each access that it makes.
 The module gives the files of the trust their own types, with a file context for
 each path that the install gives in `install.AgentFiles`:
 
-| Type                | Files                                                                             | Who writes it                   |
-| ------------------- | --------------------------------------------------------------------------------- | ------------------------------- |
-| `osapi_agent_key_t` | `agent.pki.key_dir`                                                               | the agent, and the trust domain |
-| `osapi_secret_t`    | the keys of the signer and of the controller, and the store of NATS with its keys | the trust domain                |
-| `osapi_config_t`    | `/etc/osapi/privileged`, `osapi.cil` and `/etc/apparmor.d/osapi-agent`            | the trust domain                |
+| Type                | Files                                                                                                                                       | Who writes it                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `osapi_agent_key_t` | `agent.pki.key_dir`                                                                                                                         | the agent, and the trust domain                                              |
+| `osapi_secret_t`    | the keys of the signer and of the controller, the credentials of NATS of the controller in `nats-auth`, and the store of NATS with its keys | the trust domain, and the signer, the controller and NATS in their own units |
+| `osapi_config_t`    | `/etc/osapi/privileged`, `osapi.cil` and `/etc/apparmor.d/osapi-agent`                                                                      | the trust domain                                                             |
 
 The store of NATS holds the audit log of the controller. A type of the policy of
 SELinux, such as `semanage_store_t`, `security_t` and `selinux_config_t`, is in
