@@ -320,21 +320,29 @@ call or the step gives rules of the model:
 | The unit itself                                      | `read` of each file, `write` of the private `/tmp` and of the streams in `/run/osapi/privileged`, and `network` of unix and netlink                     |
 
 A step runs the `osapi` binary, so the model of a step also has `run` of
-`osapi`. The code of a step can call a service of D-Bus that no program names.
-An example is the `checkpoint-destroy` step of `netconfig`, which destroys a
-checkpoint of NetworkManager. Thus the step declares
-`.Bus("org.freedesktop.NetworkManager")`.
+`osapi`. A step writes a path through `atomicfile`: it writes a temporary file
+beside the path, `<path>.osapi-<pid>-<n>-<hex>`, and then renames the file over
+the path. Thus the model of a step also has `write` of `<pattern>.osapi-*` for
+each pattern of `Writes`, but not for a tree or for `*`. The exec of `osapi`
+runs each program in its own process group. Thus the model of a step that runs a
+program also has `process` of `setpgid`. The code of a step can call a service
+of D-Bus that no program names. An example is the `checkpoint-destroy` step of
+`netconfig`, which destroys a checkpoint of NetworkManager. Thus the step
+declares `.Bus("org.freedesktop.NetworkManager")`.
 
 `rootNeeds` is what a program does as root for a call or a step, past what it
 does for the agent. `systemctl` connects to the private socket of systemd,
-`/run/systemd/private`. `manage` lets it start and stop each unit, because
-systemd checks the `service` class on the type of the file of the unit. `ip`
-changes a link through netlink, and `netplan apply` runs `ethtool`, `ip`,
-`systemctl` and `udevadm`. `udevadm` asks udev on its control socket and on its
-Varlink socket, and sets a link through an inet datagram socket. `shutdown` is a
-link to `systemctl`, and it asks logind to shut the host down at a time.
-`CAP_KILL` is also a signal of each process. SELinux checks a signal on the
-domain of the process that gets it, and AppArmor on its profile.
+`/run/systemd/private`, and `docker` connects to the socket of dockerd,
+`/run/docker.sock`. `manage` lets it start and stop each unit, because systemd
+checks the `service` class on the type of the file of the unit. `ip` changes a
+link through netlink, and `netplan apply` runs `ethtool`, `ip`, `systemctl` and
+`udevadm`. `udevadm` asks udev on its control socket and on its Varlink socket,
+and sets a link through an inet datagram socket. `shutdown` is a link to
+`systemctl`, and it asks logind to shut the host down at a time. `CAP_KILL` is
+also a signal of each process. SELinux checks a signal on the domain of the
+process that gets it, and AppArmor on its profile. On SELinux, `CAP_KILL` is
+also a read of the `/proc/<pid>` of each process. That directory has the domain
+of the process, and the signal step reads the process that it signals.
 
 The domain does not limit a read of a file that is not a secret of the trust. A
 call declares only the files that its program reads as input, and the program
@@ -359,14 +367,16 @@ shows it. The unit keeps each other path read-only.
 The AppArmor renderer writes a profile with `<abstractions/base>`,
 `attach_disconnected` and the signal to its own label, as for the agent. A write
 keeps its pattern, such as `/run/chrony/*{,/**} rwk`, and a read of each file is
-`/** r`. The program of a call asks a service of D-Bus as root, such as
-`timedatectl set-timezone`. Thus the profile of a unit lets each method of a
-service that its program calls. The profile of the agent lets only the read
-methods of `busMethods`. Each profile but the trust profile denies the files of
-the trust, with `deny <secret>{,/**} rwlk` and `deny <config>{,/**} wl`. The
-profile of the step `compare` of install has `deny <secret>{,/**} wl` in place
-of `rwlk`. Each profile also denies `/sys/kernel/security/{,**} w`, where a
-program loads a profile.
+`/{,**} r`. A `*` that follows a `/` matches one character or more, so `/**`
+does not match `/`. The filesystem of a step walks to a path from `/`, one
+directory at a time, so it opens `/` first. The program of a call asks a service
+of D-Bus as root, such as `timedatectl set-timezone`. Thus the profile of a unit
+lets each method of a service that its program calls. The profile of the agent
+lets only the read methods of `busMethods`. Each profile but the trust profile
+denies the files of the trust, with `deny <secret>{,/**} rwlk` and
+`deny <config>{,/**} wl`. The profile of the step `compare` of install has
+`deny <secret>{,/**} wl` in place of `rwlk`. Each profile also denies
+`/sys/kernel/security/{,**} w`, where a program loads a profile.
 
 ### A broad unit
 
@@ -377,21 +387,30 @@ A broad domain is in the attribute `osapi_broad_domain`, and the module has the
 rules of the attribute one time:
 
 - each permission of each class of a file on `osapi_broad_file`: each
-  `file_type`, `filesystem_type`, `sysctl_type` and `device_node` but the types
-  of the trust
+  `file_type`, `filesystem_type`, `sysctl_type`, `proc_type` and `device_node`
+  but the types of the trust
 - a read of `osapi_broad_readable_file`, the same types but a secret, so it
   reads the config of the broker
 - each capability, each socket, a signal and a read of each process, each
   service of systemd and each service of D-Bus
-- no permission of the class `security`, so it cannot load a policy, change the
-  mode of SELinux or set a boolean
+- only the queries of the class `security`, such as `compute_av`. Thus it cannot
+  load a policy, change the mode of SELinux or set a boolean
+- a read and a write of the files of selinuxfs, through which a program such as
+  `useradd` asks a query
+- the class `passwd` on itself, which `chpasswd` asks about in `passwd_t`
+- the attribute `can_change_object_identity`, so `useradd` makes the home of a
+  user with the SELinux user of that user, such as `unconfined_u`
 
 A broad profile reads and runs each file, with `/{,**} mrlkix`, and has each
 capability, each socket, `dbus`, `signal` and `ptrace (read)`. It writes the
 directories that the sandbox of its unit opens: the `WriteDir` of each pattern
 of `Writes`. A unit that writes `*` or relaxes `ProtectSystem` writes each path.
-Thus a profile does not refuse a write that the sandbox lets. The deny list
-comes after the rules, and a deny of AppArmor wins over an allow.
+Thus a profile does not refuse a write that the sandbox lets. A connect to a
+socket is a write of its path to AppArmor, and the sandbox does not refuse a
+connect. Thus a broad profile also writes `/run/**`, where the host has its
+sockets, such as the private socket of systemd for the plan of install. The
+sandbox keeps `/run` read-only, except for the trees that it opens. The deny
+list comes after the rules, and a deny of AppArmor wins over an allow.
 
 `file` and `directory` are broad, and write only the paths of their write
 allowlist ([Files](built-in-behaviors.md#files)). Their steps declare the
@@ -474,7 +493,9 @@ domain and the domain of the step `compare` of install read a secret. A narrow
 domain reads `osapi_readable_file`, and a broad domain
 `osapi_broad_readable_file`. Each unit can read `osapi_config_t`. The agent
 writes its keys in `osapi_agent_t`, when it joins over NATS and when it renews
-them, and reads the enabled list.
+them, and reads the enabled list. At each start of a unit, systemd binds each
+directory of the trust that the unit writes into its namespace, such as
+`/var/lib/osapi/nats` for NATS. Thus `init_t` mounts on `osapi_trust_file`.
 
 The install runs `restorecon -R -F` on each file of the trust that the host has,
 at each install on a host with the module. An install of the agent labels the
