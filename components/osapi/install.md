@@ -910,11 +910,14 @@ one entry, or only a line of the log:
   `POST /api/audit/local`. It keeps no entry for the host of the controller,
   because the install of that host writes it.
 
-A failed install prints no result, so `osapi cluster apply` gets no migration
-from it. On a host with no config of the controller, the failed migration is
-then only a line of the log. Each migration that ran before it in that run is
-also only a line of the log. A first install of the controller that fails before
-it writes the config of the controller has the same result.
+A failed install prints no result. Thus, on a host with no config of the
+controller, `osapi cluster apply` counts the rows of the ledger of the host
+before the install. After an install that failed, it reads the ledger again.
+Each row that the install added is a migration that ran or that failed in that
+run, and `apply` keeps its entry. The ledger has no changes of a migration, so
+the count of the changes in such an entry is 0. A first install of the
+controller that fails before it writes the config of the controller keeps no
+entry. Its migrations are only a line of the log.
 
 Through the controller, the job client writes the entry of each migration in the
 answer of `install update`. Its summary also has the host. The entry has the

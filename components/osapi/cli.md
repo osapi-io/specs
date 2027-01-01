@@ -1011,9 +1011,11 @@ sends the migration that failed and each one that waits. The wait sends the
 ([The record of a rollout](reconcilers.md#the-record-of-a-rollout)). For a spec
 with no plan, it reads the list of the agents, and sends the `build_migrations`
 of each host
-([The migrations of a release](install.md#the-migrations-of-a-release)). A host,
-a rollout or a migration that did not change sends no event. Thus a wait gives
-the state of each host at each read, and only a change prints.
+([The migrations of a release](install.md#the-migrations-of-a-release)). A list
+that does not read keeps the last migrations, and does not stop the wait.
+`osapi cluster status` with no `--watch` has no live view, so it does not read
+the list. A host, a rollout or a migration that did not change sends no event.
+Thus a wait gives the state of each host at each read, and only a change prints.
 
 The view has three forms:
 
