@@ -20,9 +20,11 @@ sudo osapi uninstall --purge                         # also remove the configs a
 Without `--agent` or `--nats`, the install requires `--url`, such as
 `https://ops.example.com`. With no `--url` it refuses, and names the flag. The
 new config of the controller gets the URL as `controller.api.url` and
-`controller.ui.url`. An `https` URL also sets `controller.api.tls.enabled`. The
-controller then makes a self-signed certificate that names the host of the URL,
-beside its hostname and `localhost`.
+`controller.ui.url`. The scheme of the URL sets `controller.api.tls.enabled`:
+`true` for `https`, and `false` for `http`. The default of the controller is
+TLS, so an `http` URL turns it off. With `https`, the controller makes a
+self-signed certificate that names the host of the URL, beside its hostname and
+`localhost`.
 
 The host of the URL, on port 4222, is also where an agent reaches NATS with TLS.
 With `--nats` or `--controller`, `--nats-url` gives that address. The install
@@ -107,11 +109,11 @@ TLS keys of the configs of NATS and the controller to the copies in
 `/run/credentials/<unit>/`. These replace a self-signed certificate. With `nats`
 on the host of the controller, the controller connects to NATS at the host of
 `--url`, which the certificate names. The install refuses a server other than
-`api` and `nats`. No privileged step takes the servers. Thus with the flag, the
-install runs its chain in its own process, as root, as it does with
-`--nats-url`. Thus a config that the host has gets the TLS keys too, and the
-install reports the change. `osapi cluster apply` writes the drop-ins and gives
-the flag
+`api` and `nats`, and `api` with an `http` URL, which turns off the TLS of the
+API. No privileged step takes the servers. Thus with the flag, the install runs
+its chain in its own process, as root, as it does with `--nats-url`. Thus a
+config that the host has gets the TLS keys too, and the install reports the
+change. `osapi cluster apply` writes the drop-ins and gives the flag
 ([The certificates of the API and NATS](reconcilers.md#the-certificates-of-the-api-and-nats)).
 
 `--json` prints the result of the install, with `changed`. `osapi cluster apply`
