@@ -20,9 +20,11 @@ sudo osapi uninstall --purge                         # also remove the configs a
 Without `--agent` or `--nats`, the install requires `--url`, such as
 `https://ops.example.com`. With no `--url` it refuses, and names the flag. The
 new config of the controller gets the URL as `controller.api.url` and
-`controller.ui.url`. An `https` URL also sets `controller.api.tls.enabled`. The
-controller then makes a self-signed certificate that names the host of the URL,
-beside its hostname and `localhost`.
+`controller.ui.url`. The scheme of the URL sets `controller.api.tls.enabled`:
+`true` for `https`, and `false` for `http`. The default of the controller is
+TLS, so an `http` URL turns it off. With `https`, the controller makes a
+self-signed certificate that names the host of the URL, beside its hostname and
+`localhost`.
 
 The host of the URL, on port 4222, is also where an agent reaches NATS with TLS.
 With `--nats` or `--controller`, `--nats-url` gives that address. The install
