@@ -1,7 +1,7 @@
 # 0005. The embedded NATS server stays one server
 
 - Date: 2026-11-27
-- Status: accepted
+- Status: superseded by [0072](0072-apply-installs-a-nats-cluster.md)
 
 ## Context
 
