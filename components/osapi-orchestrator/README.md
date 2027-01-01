@@ -162,13 +162,14 @@ func(ctx context.Context, target string, input In, params P) (*osapi.Response[os
 the call waits for the rows of its hosts. A `NoWait` call gives no rows to a
 step.
 
-The typed client of an extension uses the transport of `pkg/sdk/client`
-([What a part gets](../osapi/extensions.md#what-a-part-gets)). Its methods have
-the same signature. The extension makes its client from `o.Client()`, the client
-of the plan. Thus a step of an extension gets what a built-in step gets. It has
-a kind and a host result for each row. A read gets the `not_found` rule, and an
-unsafe write gets the retry rule. The step gets an automatic name, and it uses
-the client, the transport and the token of the plan.
+`osapi extension generate` writes a step function for each method of a behavior
+of an extension, in `gen/step` of the extension module
+([The typed steps](../osapi/extension-kit.md#the-typed-steps)). Its call is a
+`HostCall` with `struct{}` as `P`, and sends its request with `o.Client()`, the
+client of the plan. Thus a step of an extension gets what a built-in step gets.
+It has a kind and a host result for each row. A read gets the `not_found` rule,
+and an unsafe write gets the retry rule. The step gets an automatic name, and it
+uses the client, the transport and the token of the plan.
 
 `HostCall` has no client parameter, so that a method value of the SDK is a
 `HostCall` with no closure. The step gets the client when the plan is built. The
@@ -214,6 +215,13 @@ outgoing connection.
 It pins a released tag of osapi. Thus an SDK change does not get here until
 somebody updates the pin. A rename in osapi passes there and fails here at the
 pin update.
+
+The generator of osapi writes `gen/step` of an extension module, which imports
+this repository. osapi does not build that code. This repository builds it and
+runs it, with the osapi that it pins
+([The typed steps](../osapi/extension-kit.md#the-typed-steps)). Thus a change to
+`HostStep` changes the generator of osapi first. Then the pin update and the
+change go here in one pull request.
 
 Its build gets [osapi-justfiles](../osapi-justfiles/README.md) through a
 justfile recipe, from `main`. No `go.mod` shows that connection.
@@ -292,10 +300,6 @@ To count them, do not match on `) *Step {`. Most signatures wrap, and that
 pattern returns 2.
 
 ## Known limitations
-
-**osapi does not generate the step of an extension.** An extension module writes
-the step function of each method by hand, with `HostStep`. The osapi part of
-osapi-io/osapi-orchestrator#231 makes `osapi extension generate` write it.
 
 **Nothing verifies the documentation mapping.** It is true now, and a person
 checked it by hand. Somebody can add the 101st operation without a page, and no

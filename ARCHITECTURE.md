@@ -92,6 +92,13 @@ somebody updates the pin. The rule is: **merge a rename and its version update
 together**. This is the only coordination rule in this organization that applies
 to more than one repository.
 
+The generator of osapi also writes code for the orchestrator: `gen/step` of an
+extension module calls `HostStep`
+([The typed steps](components/osapi/extension-kit.md#the-typed-steps)). osapi
+does not build that code. The orchestrator builds it and runs it, with the osapi
+that it pins. Thus a change to `HostStep` goes into the generator of osapi
+first. The orchestrator then takes it with its version update, by the same rule.
+
 The connection goes further than the layer for it. The `internal/engine` of the
 orchestrator imports the SDK of osapi directly. Thus `internal` there controls
 visibility, but it does not make the engine independent. The engine declares no
