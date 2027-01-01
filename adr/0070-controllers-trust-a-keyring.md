@@ -39,7 +39,7 @@ member adds its entry.
 - An agent verifies a job against each controller key of the keyring. Each
   controller rotates its own key in its own entry.
 - An API token is an EdDSA JWT, and the controller that issues it signs it. Each
-  controller verifies it against the keyring. Phase 1 removes HS256.
+  controller verifies it against the keyring. Phase 2 removes HS256.
 - The keyring is the set of the trusted build keys.
 - The vault wraps the data key of each secret to the X25519 public key of each
   member, as `age` does for each recipient.
@@ -79,7 +79,7 @@ the loss of its keys only.
   secret.
 - An admin's NATS server with the auth callout in config mode names one issuer
   key. Thus that mode serves one controller.
-- Phase 1 of
+- Phase 2 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the pages of agent identity, the signer, vaults, the builds of the
   fleet and the message bus. HS256 tokens get no period of compatibility

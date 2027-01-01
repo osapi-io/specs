@@ -17,8 +17,8 @@ time. No controller is a standby. The decisions are in
   reconcile work.
 - With two or more controllers on a NATS cluster of three, the work continues
   after the loss of one controller or one NATS server. No person does a step.
-- NATS JetStream is the only store of record, with three replicas on a NATS
-  cluster. A controller keeps only caches that it makes again from NATS.
+- NATS JetStream is the only store of record, with a replica on each server of a
+  NATS cluster. A controller keeps only caches that it makes again from NATS.
 - A new controller does a share of the work, and the other controllers do not
   restart.
 
@@ -124,7 +124,7 @@ signs that version with its current key.
 
 An API token is an EdDSA JWT. The token key of the controller that issues it
 signs it, and its `kid` is the `id` of that member. Each controller verifies a
-token against the keyring, so a token from one controller works on each. Phase 1
+token against the keyring, so a token from one controller works on each. Phase 2
 removes the HS256 keys and `controller.api.security.signing_keys`, with no
 period of compatibility
 ([ADR 0031](../../adr/0031-no-backward-compatibility.md)).
@@ -176,10 +176,10 @@ user JWT from each member.
 
 Today each controller connects with the one static `controller.creds`, which the
 own key of the account signs. Each controller also has the same name,
-`osapi-controller`. A revocation of that user cuts each controller. Thus each
-member gets a fourth scoped key, `controller_user`, with the template of the
-controller role. It signs the NATS user of that member only, and the name of the
-connection is `osapi-controller <id>`.
+`osapi-controller`. A revocation of that user disconnects each controller. Thus
+each member gets a fourth scoped key, `controller_user`, with the template of
+the controller role. It signs the NATS user of that member only, and the name of
+the connection is `osapi-controller <id>`.
 
 The auth callout of nats-server v2.15.4 also accepts a response from each
 unscoped signing key of the callout account (`auth_callout.go`). An admin's
@@ -212,7 +212,7 @@ members writes a new operator JWT and a new `resolver.conf` on each NATS host
 Else a server that starts again trusts the keys of a removed member.
 
 The NATS process answers `controller.key` for each controller key of the
-keyring, in place of one `controller.pub`. The build of phase 1 measures how a
+keyring, in place of one `controller.pub`. The build of phase 2 measures how a
 new account JWT reaches each server, and each server that starts again.
 
 ## The slices and the assigner
@@ -230,7 +230,7 @@ A reconciler with one slice has one lease. These are `nats-cert`,
 sweep each 10 minutes. Thus it keeps one slice.
 
 `assigner` has the lease `lease.assigner.0`, outside the map. Each controller
-contends for it, as for a reconciler in mode `leader` today.
+tries to take it, as for a reconciler in mode `leader` today.
 
 The keys of the rollout record are the hosts of its open batches
 (`Progress.Queue` in `internal/clusterspec/rollout.go`). Thus the hosts of one
@@ -260,7 +260,9 @@ the holder of the lease of `assigner` writes it, with a CAS:
 flag ([ADR 0048](../../adr/0048-defaults-in-flags.md)). The assigner changes the
 count only when the spec changes it, and a new holder of `assigner` keeps the
 count of the current map. Each controller reads the count from the map, so each
-member uses the same count. A key is in slice `hash(key) mod count`.
+member uses the same count. A key is in slice `hash(key) mod count`. The spec
+check refuses `controller.reconcilers.slices` in the config of one host
+(`clusterspec/types.go`), because a host can override a key of the config.
 
 A change of the count is two maps. The first map gives no owner to a slice. The
 assigner writes the second map only when no member reports a slice lease. Thus
@@ -287,11 +289,15 @@ advisory is only a hint. A server that stops closes each client, and each
 controller on it connects again to a different server at once. A server that
 crashes sends no advisory.
 
-When an advisory names a member, the assigner sends a CONNZ request of the
-account, `$SYS.REQ.ACCOUNT.<account>.CONNZ`. Each server answers for its own
-connections. The assigner removes the member from the map only when no server
-has a connection of it, or when its registration misses. The advisory and the
-CONNZ name a member by the key of its own NATS user
+When an advisory names a member, the assigner waits at least the reconnect wait
+of nats.go, 2 seconds. Then it sends a CONNZ request of the account,
+`$SYS.REQ.ACCOUNT.<account>.CONNZ`. Each server answers for its own connections,
+and a NATS request returns only the first answer. Thus the assigner collects an
+answer from each server until its timeout. It removes the member from the map
+only when each server answered, and no server has a connection of it. A server
+with no answer does not count as a server with no connection. It also removes a
+member whose registration did not change in the last 15 seconds. The advisory
+and the CONNZ name a member by the key of its own NATS user
 ([the keys of NATS](#the-keys-of-nats)).
 
 The registration also lists the slices whose lease the member holds. An owner
@@ -325,10 +331,12 @@ takes and releases the leases
 When the holder of `assigner` stops, another controller takes `lease.assigner.0`
 after the expiry. The new holder counts each member of the current map as live
 for 15 seconds from the time that it took the lease. It removes a member only
-when its watch of the registrations is current. Thus the slices of a crashed
-holder of `assigner` move after 30 seconds: 15 for the lease, and 15 for the
-liveness. The map stays valid during that time, so each controller continues its
-slices.
+when its watch of the registrations is current. A new owner measures the expiry
+of a lease from the time that it first saw the lease. Thus the work of a crashed
+member continues after about 30 seconds: 15 for the liveness, and 15 for the
+lease. When the crashed member also held `assigner`, the work continues after
+about 45 seconds. The map stays valid during that time, so each controller
+continues its slices.
 
 Each slice also has its own status and its own timeline ring. Today a reconciler
 in mode `leader` has one writer of `status.<name>` and of
@@ -359,10 +367,11 @@ A renewal that finds a CAS conflict, or a different holder, fences the holder at
 once. The holder cancels the context of each handler of that slice, as a lost
 lease does today.
 
-The lease step reads the lease from the leader of its stream, not with a direct
-get. The KV of nats.go has `AllowDirect`, so a follower answers a direct get
-(`kv.go` of nats.go v1.56.0). A follower that lags can give an old revision. The
-CAS conflict then fences a holder that is correct.
+A holder renews at the revision that its own last write returned, and does not
+read the lease first. The KV of nats.go has `AllowDirect`, so a follower answers
+a read. The client has no read from the leader (`kv.go` and `stream.go` of
+nats.go v1.56.0). A follower that lags can give an old revision. Thus only a
+write of a different controller makes a conflict for the holder.
 
 A renewal that gets no answer does not fence at once. The holder records the
 time at which it sent each renewal that succeeded, by its monotonic clock. When
@@ -382,12 +391,13 @@ deadline of one renewal interval, so a renewal that hangs does not delay the
 next one. A handler that does not read its context can still run after the
 fence. The idempotency keys cover that case.
 
-The value of the lease keeps the revision of the write that took the lease, the
-fencing token. A record that only one slice writes keeps the token of its
-writer, such as `status.<name>.<slice>`. A write to it is a CAS at the revision
-that it read, and it does not replace a record with a higher token. Thus an old
-holder cannot replace the work of a new holder. No write compares the tokens of
-two slices. Thus a record that many slices write is a CAS with no token.
+The fencing token is the revision of the write that took the lease. The holder
+gets it from the answer of that write, and a reader gets it from the entry of
+the lease. A record that only one slice writes keeps the token of its writer,
+such as `status.<name>.<slice>`. A write to it is a CAS at the revision that it
+read, and it does not replace a record with a higher token. Thus an old holder
+cannot replace the work of a new holder. No write compares the tokens of two
+slices. Thus a record that many slices write is a CAS with no token.
 
 ### The idempotency keys
 
@@ -412,6 +422,12 @@ record. The reconciler deletes each marker with the record of its generation. A
 KVCreate succeeds again after that delete, but step 2 then finds a higher
 generation. Thus an old holder does no effect of an old generation.
 
+A holder can still pause between step 2 and step 3, and then do the effect of an
+old generation. Each effect carries its generation for that case. An agent keeps
+the highest generation that it ran for each idempotency source, and refuses a
+job of a lower one. An audit entry names its generation, so a reader sees an
+entry of an old generation.
+
 | Effect                                 | A second try adds nothing, because                                                                                                                           |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A job of `Fix`, such as an install job | the job ID is a version 5 UUID of the idempotency key. When KVCreate finds `jobs.<id>`, the holder sends the notification again with the same `Nats-Msg-Id`. |
@@ -420,10 +436,17 @@ generation. Thus an old holder does no effect of an old generation.
 | A notification                         | the notification has the idempotency key, so its receiver can drop a second one.                                                                             |
 
 Before an agent runs a job, it makes a start marker for that job and its host
-with KVCreate. It skips a job whose start marker is there. Today an agent skips
-only a job that it answered (`HasJobResponse` in `internal/agent/handler.go`),
-and it runs at most 10 jobs at the same time. Thus today a second notification
-during the first run runs the job again.
+with KVCreate. The marker names the process of the agent. The agent acknowledges
+a message after the run, so NATS delivers it again after a crash
+(`internal/agent/handler.go`):
+
+- A start marker of this process means that the job runs now. The agent skips
+  the message.
+- A start marker of an earlier process, with no answer, means that the agent
+  stopped during the run. The agent writes a failed answer, and terminates the
+  message. Today an agent skips only a job that it answered (`HasJobResponse` in
+  `internal/agent/handler.go`), and it runs at most 10 jobs at the same time.
+  Thus today a second notification during the first run runs the job again.
 
 The duplicate window of a stream is 2 minutes by default in the NATS server. A
 new holder takes a lease 15 seconds after the last renewal, so its second
@@ -443,26 +466,31 @@ High availability has two layers, and the admin selects each one apart
 ([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)):
 
 - The NATS layer. `osapi cluster apply` installs one NATS server, or a cluster
-  of 3 or 5 servers. It can also connect to a NATS cluster that an admin runs.
+  of 3 or 5 servers. It can also connect to a NATS that osapi does not own: a
+  server that already runs, or a cluster that an admin runs.
 - The osapi layer. `apply` installs one or more controllers, each with its own
   signer, on any of those NATS layers.
 
-| NATS layer                   | Controllers | The work continues after the loss of                    | Single points that are left        |
-| ---------------------------- | ----------- | ------------------------------------------------------- | ---------------------------------- |
-| one server                   | one         | nothing                                                 | the NATS host, the controller host |
-| one server                   | two or more | a controller host that does not run NATS                | the NATS host                      |
-| a cluster of 3 or 5          | one         | one NATS server                                         | the controller host                |
-| a cluster of 3 or 5          | two or more | one control host                                        | none                               |
-| a cluster that an admin runs | two or more | a controller host, and what the admin's cluster permits | as the admin's cluster             |
+| NATS layer                     | Controllers | The work continues after the loss of                    | Single points that remain          |
+| ------------------------------ | ----------- | ------------------------------------------------------- | ---------------------------------- |
+| one server                     | one         | nothing                                                 | the NATS host, the controller host |
+| one server                     | two or more | a controller host that does not run NATS                | the NATS host                      |
+| a cluster of 3 or 5            | one         | one NATS server of 3, or two of 5                       | the controller host                |
+| a cluster of 3 or 5            | two or more | one control host of 3, or two of 5                      | none                               |
+| a NATS that osapi does not own | two or more | a controller host, and what the admin's cluster permits | as the admin's cluster             |
 
 Several controllers on one NATS server survive the loss of a controller host,
 and let a rollout upgrade the controllers one at a time. The NATS host is then
-still a single point. Health names each single point that is left
-([what each controller shows](#what-each-controller-shows)).
+still a single point. Health names each single point that remains
+([what the UI and the CLI show](#what-the-ui-and-the-cli-show)).
 
-With 3 replicas, the RAFT group of each stream has three servers, with a quorum
-of two (`raft.go` of nats-server v2.15.4). Thus a cluster of five also continues
-after the loss of one server only, as a cluster of three does.
+The RAFT group of each stream is its replicas, with a quorum of more than half
+(`raft.go` of nats-server v2.15.4). Thus three servers use 3 replicas and
+continue after the loss of one server. Five servers use 5 replicas and continue
+after the loss of two
+([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). Five
+replicas put each stream on each server, so they use more disk. Three servers
+with 3 replicas are the recommended shape.
 
 The recommended shape is three control hosts, each with `nats` and `controller`,
 as Kubernetes puts etcd and the API server on its control hosts. The role `nats`
@@ -485,10 +513,10 @@ hosts:
 
 The count of servers is odd, for the RAFT quorum of JetStream. Each server is
 the NATS server of osapi, `osapi-nats`, with routes to the others. `apply` sets
-`nats.replicas` to 3 for three or five servers, and to 1 for one server. The
-admin of a NATS cluster of their own sets it
-([a NATS cluster that an admin runs](transport.md#a-nats-cluster-that-an-admin-runs)).
-It is the default of each stream and bucket of osapi
+`nats.replicas` to the count of servers: 1, 3 or 5. On a NATS that osapi does
+not own, `apply` sets it from the count of the servers
+([a NATS that osapi does not own](#a-nats-that-osapi-does-not-own)). It is the
+default of each stream and bucket of osapi
 ([the replicas](transport.md#the-replicas-of-each-stream-and-bucket)), and of
 the bucket `keyring`.
 
@@ -497,6 +525,61 @@ the operator JWT and the system account on each NATS host over SSH, as it
 already passes credentials at the first apply. The operator's own key stays with
 the admin, beside the cluster file, as `osapi nats auth operator create` keeps
 it. Each server keeps its own JetStream key and its own TLS key.
+
+### A NATS that osapi does not own
+
+The cluster file names a NATS that already runs in its `nats` block, one server
+or a cluster. No host then has the role `nats`. A server that already runs and a
+cluster that an admin runs use this one path:
+
+```yaml
+nats:
+  urls:
+    - tls://nats-1.example.com:4222
+    - tls://nats-2.example.com:4222
+    - tls://nats-3.example.com:4222
+  ca_file: ./nats/ca.pem
+  account: OSAPI
+  setup_creds_file: ./nats/setup.creds
+```
+
+- `urls` are the servers. Their count gives `nats.replicas`: 1, 3 or 5.
+- `ca_file` is the CA of the servers. It is in the join string as `ca`, and in
+  `controller.nats.tls.ca_file`.
+- `account` is the account of osapi on that NATS.
+- `setup_creds_file` is a user of that account that can make the streams and the
+  buckets of osapi.
+
+osapi needs these from that NATS
+([what each NATS setup needs](agent-join.md#what-each-nats-setup-needs)):
+
+- JetStream, with room for the streams and the buckets of osapi.
+- An account of its own.
+- For the users of osapi, the scoped signing keys of each member in that
+  account. An auth callout for that account also works. In operator mode, the
+  callout accepts a response from an unscoped signing key of each member. In
+  config mode, it names one issuer key, so it serves one controller.
+
+`apply` does these steps:
+
+1. It checks that each URL answers over TLS with `ca_file`, that JetStream is
+   on, and that the account has the keys of each member. Else it prints the
+   steps of the admin, with the exact changes of the account and the public
+   keys, and ends with no change.
+2. It runs `osapi nats setup` with `setup_creds_file`, with `nats.replicas` from
+   the count of `urls`.
+3. It installs the controllers and the agents, with `urls` and `ca_file`.
+
+Thus the four shapes of NATS are two paths. `apply` installs NATS on the hosts
+with the role `nats`: one server, or a cluster of 3 or 5. Or it connects to a
+NATS that it does not own: a server that already runs, or a cluster that an
+admin runs.
+
+Today `apply` needs one host with the role `nats`. Thus the lab returns to the
+NATS of osapi before each apply. Then it points the controller at its cluster by
+hand, and runs `osapi nats setup` with `setup.creds`
+(`ansible/playbooks/lab.yml` and the role `nats_cluster` of osapi-lab). The
+`nats` block makes that one apply.
 
 ### The routes and the trust
 
@@ -524,10 +607,18 @@ server today
 After the first apply, no apply adds or removes a NATS server. A later apply
 adds and removes controllers, over SSH:
 
-- To add a controller, `apply` installs it and admits it to the keyring. It
-  signs a new operator JWT that lists the operator signing key of the new
-  member, and puts that JWT on each NATS host. It also issues a system user to
-  the new member.
+- To add a controller, `apply` does these steps in this order:
+  1. It installs the controller, and the signer of that controller makes its
+     keys. The new controller has no NATS user yet, so `apply` reads its public
+     keys over SSH.
+  2. It signs a new operator JWT with the operator signing key of the new
+     member. It puts that JWT and a new `resolver.conf` on each NATS host. It
+     also issues a system user to the new member.
+  3. A member that stays signs the account JWT of osapi again, with the four
+     scoped keys of the new member.
+  4. The new controller signs its own NATS user with `controller_user`, and
+     connects. `apply` admits it, and a member writes the keyring version with
+     its entry.
 - To remove a controller with `remove: true`, `apply` stops the controller,
   which then releases its leases. The steps after that are in this order:
   1. A member that stays signs the two account JWTs again with its own operator
@@ -541,21 +632,35 @@ adds and removes controllers, over SSH:
 A revocation belongs to one account (`accounts.go` of nats-server v2.15.4). Thus
 only the JWT of the system account can revoke a user of the system account. When
 a scoped key leaves the account JWT, each server closes each connection that the
-key signed (`accounts.go`). Thus step 1 cuts the controller user of the removed
-member at once.
+key signed (`accounts.go`). Thus step 1 disconnects the controller user of the
+removed member at once.
 
-Step 1 also cuts each agent whose NATS user a key of the removed member signed.
-Such an agent renews over NATS, so it cannot renew after the cut. How those
-agents get a new JWT from a member that stays is not yet decided.
+Step 1 also disconnects each agent whose NATS user a key of the removed member
+signed. Such an agent renews over NATS, so it cannot renew after step 1. Thus a
+removal first moves those agents
+([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)):
+
+- The registration of an agent names the member whose key signed its NATS user.
+- `apply` stops the removed controller first, so only a member that stays
+  answers a renewal. Each such agent renews now, through a member that stays.
+- The removal waits until no agent has a NATS user that the removed member
+  signed. Then it does step 1.
+
+A forced removal, for a controller that an attacker holds, does step 1 at once.
+It disconnects each agent that the removed member signed, and each of those
+agents joins again.
 
 Step 1 comes before step 2 for a second reason. If the key of the removed member
 signed the current account JWT, an operator JWT without that key makes
 nats-server expire the account. The server then closes each connection of the
 account (`reload.go` of nats-server v2.15.4).
 
-On a NATS cluster that an admin runs, the admin holds the operator. Thus `apply`
-cannot do step 2 there, or issue an operator signing key. The steps of an
-admission and a removal on such a cluster are not yet decided.
+On a NATS that osapi does not own, the admin holds the operator. Thus `apply`
+cannot do step 2 there, or issue an operator signing key. It refuses an add or a
+removal of a controller. It prints the exact changes of the accounts and the
+keys for the admin
+([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). It
+continues when the servers serve the accounts with those changes.
 
 A host still leaves the cluster only with `remove: true`
 ([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). A host
@@ -588,7 +693,7 @@ becomes `controller.client.urls`, as `agent.nats.urls` is a list.
 the members. The CLI has no NATS connection, so `apply` writes that set from the
 keyring. `client.New` of the SDK has a list of base URLs.
 
-A client tries the next URL only when no byte of the request left. That is a
+A client tries the next URL only when it sent no byte of the request. That is a
 dial error, a TLS handshake error, or an error before the `WroteHeaders` hook of
 `httptrace`. Then the controller did not read the request, so a retry does not
 do a write two times. Each other error returns to the caller.
@@ -597,40 +702,95 @@ A controller that stops closes its listener first, so a new connection to it
 gets a dial error. An SDK client can also use an idle connection that the
 controller closed. Go does not retry a POST on it, because it cannot replay the
 body of a POST (`shouldRetryRequest` in `net/http/transport.go`). The
-`WroteHeaders` hook shows that no header left, so the client tries the next URL.
+`WroteHeaders` hook shows that the client sent no header, so it tries the next
+URL.
 
 A load balancer or a DNS name for the controllers also works. The UI uses its
 own origin already. The certificate of the API is then the admin's, as `tls.api`
 of the cluster file. Each controller serves MCP.
 
-## What each controller shows
+## What the UI and the CLI show
 
-`osapi client health status` shows each controller and each NATS server:
+The API gives each value below, and the UI and the CLI only show it. Today
+`osapi client health status` reports the checks of the controller that answered,
+and its NATS server. The dashboard has a card for the controller and for NATS.
+`/controller/:host` and `/nats/:host` show one process each. The parts below are
+new.
 
-- For a controller: live or not, its entry in the keyring, the slices that it
-  holds, and the age of its registration.
-- For a NATS server: its peer, its lag, and the RAFT leader of each stream.
+### Health
 
-Health is `degraded` when a member is not live, or when NATS has no quorum. It
-also names each single point that is left, by its host: the one NATS server, or
-the one controller. The admin can select such a shape, so a single point alone
-does not make health `degraded`. The UI shows the same on the dashboard and on
-the pages `/controller/<host>` and `/nats/<host>`. `osapi client reconciler get`
-shows the owner and the holder of each slice.
+`osapi client health status` and the dashboard add these values:
 
-| Audit entry            | When                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------ |
-| `controller.admit`     | a controller joins the keyring                                                                   |
-| `controller.remove`    | a member leaves the keyring                                                                      |
-| `keyring.update`       | a member writes a version of the keyring                                                         |
-| `slices.assign`        | the assigner writes a version of the slice map                                                   |
-| `lease.take`           | a controller takes the lease of a slice, also an event of the timeline                           |
-| `lease.release`        | a controller releases a lease, also an event of the timeline                                     |
-| `secret.rewrap`        | the `secret-rewrap` reconciler wraps or encrypts the values again                                |
-| `nats.account.update`  | a member signs osapi's account JWT or the JWT of the system account again, and writes its record |
-| `nats.operator.create` | `apply` makes the operator and the system account at the first apply, a local entry              |
-| `nats.user.issue`      | `apply` issues a system user or an operator signing key to a new member, a local entry           |
-| `natsauth.copy`        | the install on a NATS host writes an operator JWT, `resolver.conf` or a system user              |
+- each controller: live or not, and the age of its registration;
+- each NATS server: its peer, its lag, the RAFT leader of each stream, and
+  whether each stream is current;
+- the single points that remain, by host;
+- the holder of `assigner`, the version of the slice map, and each slice that
+  has no holder;
+- the current version of the keyring.
+
+Health is `degraded` when a member is not live, when NATS has no quorum, or when
+a slice has no holder for one lease expiry. A single point alone does not make
+health `degraded`, because the admin can select that shape.
+
+### The controllers
+
+A new endpoint group, `controller`, gives `osapi client controller list` and
+`osapi client controller get`. The new UI page `/controllers` has a row for each
+controller, and `/controller/:host` shows the same values:
+
+- live or not, and its last registration;
+- its build and its version;
+- its key in the keyring, and the version of the keyring that it verified;
+- the slices that it holds, for each reconciler;
+- a drain or a removal in progress, with the count of agents that still have a
+  NATS user that it signed.
+
+### The reconcilers
+
+`osapi client reconciler get` and the UI page of a reconciler show the owner and
+the holder of each slice. The move of a slice from one controller to a different
+one is two events in the timeline of the reconciler, `lease.release` and
+`lease.take`.
+
+### The keyring
+
+`osapi client pki keyring list` and `osapi client pki keyring get` show each
+version of the keyring. They show its members, and the member and the key that
+signed it. The UI page `/crypto` gets the same values.
+
+### Which controller answered
+
+Each answer of the API has the header `Osapi-Controller`, with the ID and the
+host of the controller that answered. Today the SDK reads only `traceresponse`
+from an answer (`pkg/sdk/client/response.go`). The SDK also returns the new
+header, and `--json` shows it. The UI shows the controller that serves the page.
+
+### The live view of `cluster apply`
+
+The live view of `osapi cluster apply`
+([ADR 0064](../../adr/0064-a-long-command-shows-a-live-view.md)) shows the
+control hosts one at a time. For each one, it shows the wait for the
+registration of the controller and for the health of NATS. During a removal, it
+shows each agent that moves, and the count that is still to move.
+
+Each new command and endpoint is in the `osapi` skill, with its `--json` use.
+
+### Audit and spans
+
+| Audit entry            | When                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `controller.admit`     | a controller joins the keyring                                                                                              |
+| `controller.remove`    | a member leaves the keyring                                                                                                 |
+| `keyring.update`       | a member writes a version of the keyring                                                                                    |
+| `slices.assign`        | the assigner writes a version of the slice map                                                                              |
+| `lease.take`           | a controller takes the lease of a slice, also an event of the timeline                                                      |
+| `lease.release`        | a controller releases a lease, also an event of the timeline                                                                |
+| `secret.rewrap`        | the `secret-rewrap` reconciler wraps or encrypts the values again                                                           |
+| `nats.account.update`  | a member signs osapi's account JWT or the JWT of the system account again, and writes its record                            |
+| `nats.operator.create` | `apply` makes the operator and the system account at the first apply, a local entry                                         |
+| `nats.user.issue`      | `apply` issues a system user or an operator signing key to a new member, a local entry, or a member signs its own NATS user |
+| `natsauth.copy`        | the install on a NATS host writes an operator JWT, `resolver.conf` or a system user                                         |
 
 `natsauth.copy` is the local entry of the install of today, with the fingerprint
 of each file ([install](install.md)). The entry of an effect, such as
@@ -639,10 +799,12 @@ of each file ([install](install.md)). The entry of an effect, such as
 | Span                  | Around                                                          |
 | --------------------- | --------------------------------------------------------------- |
 | `lease.step`          | each renewal of a lease, and each write that takes one          |
-| `slices.assign`       | each compute and write of the slice map                         |
+| `slices.assign`       | each computation and write of the slice map                     |
 | `keyring.verify`      | each check of a version of the keyring                          |
 | `keyring.write`       | each KVCreate of a version of the keyring                       |
 | `effect.mark`         | each KVCreate and each CAS of a marker                          |
+| `job.start_marker`    | each KVCreate of the start marker of a job on an agent          |
+| `slices.connz`        | each CONNZ request of the assigner                              |
 | `secret.rewrap`       | each wrap or new encryption of a value                          |
 | `nats.account.sign`   | each new signature of an account JWT, and the CAS of its record |
 | `nats.operator.write` | each write over SSH of an operator JWT or `resolver.conf`       |
@@ -666,14 +828,26 @@ scenarios:
 - Stop the controller of the first URL of the CLI. The CLI uses the next URL.
 - Run two controllers on one NATS server, and stop one controller. The work
   continues, and health names the NATS host as a single point.
+- Apply a cluster file with three control hosts. The audit log has
+  `nats.operator.create`, and `natsauth.copy` for each NATS host.
 - Admit a controller, then remove it. The audit log has `controller.admit`,
   `nats.user.issue`, `natsauth.copy`, `keyring.update`, `slices.assign`,
   `lease.take`, `lease.release`, `nats.account.update`, `secret.rewrap` and
   `controller.remove`. The trace has each span of the table above. No entry and
   no span has a key, a data key or a token.
 
-The lab has one control VM with 4 GB today. Three control VMs need more capacity
-on the hub.
+A second CI job runs two controllers on one NATS server, in containers. It tests
+the shape with several controllers on one NATS.
+
+The lab runs two clusters, with one cluster file each, and `osapi cluster apply`
+manages the two:
+
+- An all-in-one cluster with no high availability: `controller-1` and two
+  agents.
+- A cluster with full high availability. It has three new control VMs of 3 GB,
+  each with `nats` and `controller`, and three of the agent VMs of today.
+
+Today the lab has one control VM with 4 GB.
 
 ## What this page does not cover
 
@@ -681,6 +855,9 @@ on the hub.
 - NATS gateways or leaf nodes between sites.
 - A CA of osapi.
 - A load balancer that osapi installs.
+- An OTel stack. `cluster apply` connects each component to a collector that
+  exists, with `tracing.otlp_endpoint`, as it does today. A stack for traces and
+  metrics is a new subsystem, and osapi adds no new subsystem now.
 
 ## The build order
 
@@ -702,22 +879,27 @@ The phases are in this order. Each phase is safe on one controller:
      also with one controller.
    - `Fix` and the other effects get their
      [idempotency keys and markers](#the-idempotency-keys).
-1. [The keyring](#the-keyring): the jobs, the tokens, the builds, the envelope
-   of the vault, and the scoped and operator signing keys of NATS. Phase 1 also
-   gives `natsvault.Keyring`, the keys of the vault key file, a different name.
-2. [The slices and the assigner](#the-slices-and-the-assigner), the slice map,
+1. [A NATS that osapi does not own](#a-nats-that-osapi-does-not-own): the `nats`
+   block of the cluster file, and the steps of `apply` for it. This phase works
+   with one controller, so it does not wait for the keyring. The account then
+   needs the keys of that one controller only.
+2. [The keyring](#the-keyring): the jobs, the tokens, the builds, the envelope
+   of the vault, and the scoped and operator signing keys of NATS. This phase
+   also gives `natsvault.Keyring`, the keys of the vault key file, a different
+   name.
+3. [The slices and the assigner](#the-slices-and-the-assigner), the slice map,
    the status and the timeline of each slice, and the registration each 5
    seconds. Then [the fence](#the-fence) and the idempotency keys. The agent
    gets its start marker for each job. Each CAS write finds a conflict with
    `kvconflict.Is`, because a replicated bucket answers a conflict with the code
    10164 in place of 10071.
-3. [The two layers](#the-two-layers): the NATS cluster, the install of several
+4. [The two layers](#the-two-layers): the NATS cluster, the install of several
    controllers, and the [clients](#the-clients) with a list of URLs.
-4. The proof: the [CI job](#how-the-tests-show-it) and the three control VMs of
-   the lab. Then the text of this page moves to the pages of its subjects, and a
-   change deletes this page.
+5. The proof: the [CI jobs](#how-the-tests-show-it), and the two clusters of the
+   lab. The lab changes are a phase of osapi-lab of their own. Then the text of
+   this page moves to the pages of its subjects, and a change deletes this page.
 
-These commands show the code that phases 0 and 3 change:
+These commands show the code that phases 0, 1 and 4 change:
 
 ```sh
 cd ~/git/osapi-io/osapi

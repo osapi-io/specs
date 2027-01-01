@@ -28,13 +28,14 @@ A holder fences itself, and each effect has an idempotency key
 ([ADR 0071](0071-an-assigner-gives-the-slices.md) has the leases).
 
 - A renewal that finds a CAS conflict, or a different holder, cancels the
-  handlers of the slice at once. The lease step reads the lease from the leader
-  of its stream.
+  handlers of the slice at once. A holder renews at the revision that its own
+  last write returned, so only the write of a different controller makes a
+  conflict.
 - When no renewal got an answer for 10 seconds, the holder cancels the handlers.
   That is 5 seconds before another controller can take the lease.
-- The lease keeps the revision of the write that took it, as a fencing token. A
-  record that one slice writes keeps the token of its writer. A CAS does not
-  replace a record with a higher token.
+- The fencing token is the revision of the write that took the lease. The holder
+  gets it from the answer of that write. A record that one slice writes keeps
+  the token of its writer. A CAS does not replace a record with a higher token.
 - A record that many slices write, such as the rollout record, is a CAS with no
   token.
 - Each effect has an idempotency key, from the reconciler, the key and the
@@ -42,11 +43,14 @@ A holder fences itself, and each effect has an idempotency key
 - A marker keeps the token of its writer and a done state. A holder with a
   higher or the same token completes a marker that is not done.
 - After the KVCreate of its marker, a holder reads the current generation of the
-  desired record. When its own generation is lower, it does no effect.
+  desired record. When its own generation is lower, it does no effect. Each
+  effect also carries its generation, and an agent refuses a job of a lower
+  generation than one that it ran.
 - The ID of a job comes from its idempotency key. When the job record is there,
   the holder sends the notification again with the same `Nats-Msg-Id`.
-- An agent makes a start marker for each job and host with KVCreate, and skips a
-  job whose start marker is there.
+- An agent makes a start marker for each job and host with KVCreate, with its
+  process. It skips a job whose marker its own process wrote. For a marker of an
+  earlier process with no answer, it writes a failed answer.
 
 The reason is that a lease alone cannot end the work of the old holder at once,
 and a stream publish cannot check a lease.
@@ -61,13 +65,14 @@ and a stream publish cannot check a lease.
 ## Consequences
 
 - An overlap of two holders gives one install job for each host.
-- After the duplicate window, two cases can add a second audit entry. A holder
-  stopped after the effect and before its done state, or a holder paused before
-  the effect. The reader of the audit log drops a second entry with the same ID.
+- After the duplicate window, two cases can add a second audit entry. The two
+  cases are a holder that stopped after the effect and before its done state,
+  and a holder that paused before the effect. The reader of the audit log drops
+  a second entry with the same ID.
 - A notification has its idempotency key, so its receiver can drop a second one.
 - The reconciler deletes each marker with the record of its generation.
 - A test pauses a holder past the expiry, and shows no second effect.
-- Phase 2 of
+- Phase 3 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the page of the reconcilers and the job client.
 

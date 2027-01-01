@@ -24,14 +24,16 @@ node with `ErrCluster`.
 
 High availability has two layers, and the admin selects each one apart.
 
-- The NATS layer: `osapi cluster apply` installs one NATS server, or a cluster
-  of 3 or 5 servers with 3 replicas. It can also connect to a NATS cluster that
-  an admin runs.
+- The NATS layer: `osapi cluster apply` installs one NATS server, or a cluster.
+  A cluster is 3 servers with 3 replicas, or 5 servers with 5 replicas. `apply`
+  can also connect to a NATS that osapi does not own, one server or a cluster,
+  with the `nats` block of the cluster file. Thus the shapes of NATS are two
+  paths: NATS that `apply` installs, and NATS that it does not own.
 - The osapi layer: `apply` installs one or more controllers, each with its own
   signer, on any of those NATS layers.
 - Several controllers on one NATS server survive the loss of a controller host,
   and let a rollout upgrade them one at a time. The NATS host is then still a
-  single point, and health names each single point that is left.
+  single point, and health names each single point that remains.
 - The routes of a NATS cluster use TLS with no CA of osapi. The trust is the
   bundle of the self-signed certificates of the servers.
 - At the first apply, `apply` makes one operator and one system account. It puts
@@ -46,11 +48,21 @@ High availability has two layers, and the admin selects each one apart.
   NATS user, which its own scoped key signs. When a controller joins or leaves,
   `apply` signs a new operator JWT with the operator's own key. It puts that JWT
   and a new `resolver.conf` on each NATS host over SSH.
+- At an addition, `apply` reads the public keys of the new controller over SSH,
+  and puts the new operator JWT on each NATS host. A member signs the account
+  JWT of osapi with the four scoped keys of the new controller. Then the new
+  controller connects.
 - At a removal, a member that stays first signs the two account JWTs again. They
   have no key of the removed member, and they revoke its users. Then `apply`
   puts the new operator JWT on each NATS host.
-- On a NATS cluster that an admin runs, the admin holds the operator. The steps
-  of an admission and a removal there are not yet decided.
+- On a NATS that osapi does not own, the admin holds the operator. `apply`
+  refuses an add or a removal of a controller there. It prints the exact changes
+  of the accounts and the keys for the admin, and continues when the servers
+  serve them.
+- A removal first moves the agents whose NATS user the removed member signed.
+  They renew through a member that stays, and the removal waits for them. A
+  forced removal, for a controller that an attacker holds, disconnects them at
+  once, and they join again.
 - A host still leaves the cluster only with `remove: true`. A host whose line is
   not in the cluster file keeps what it runs, as in ADR 0025.
 
@@ -78,16 +90,17 @@ and routes, and several controllers need only a second controller host.
 - A fleet with three control hosts continues when one of them stops.
 - The certificate of each NATS server has the client use too, because
   nats-server verifies the two sides of a route.
-- With 3 replicas, a cluster of five also continues after the loss of one NATS
-  server only, as a cluster of three does.
-- A removal cuts each agent whose NATS user a key of the removed member signed.
-  How those agents get a new JWT first is not yet decided.
+- Three servers with 3 replicas continue after the loss of one server, and are
+  the recommended shape. Five servers with 5 replicas continue after the loss of
+  two, and put each stream on each server, so they use more disk.
+- A removal takes as long as the renewal of each agent that the removed member
+  signed.
 - A rollout changes the control hosts one at a time. With a NATS cluster, it
   waits until the health of the NATS server that started again passes, with each
   stream and consumer current. The `nats-heartbeat` reconciler reports that
   health, because `osapi-nats` serves no monitor port.
 - The lab needs three control VMs, and CI gets a job with three control hosts.
-- Phase 3 of
+- Phase 4 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the pages of the message bus, install and the reconcilers. This ADR
   supersedes ADR 0005 and ADR 0025.

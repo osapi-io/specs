@@ -28,17 +28,19 @@ Each controller runs only the slices that the map gives it.
 - The map has the count of slices. The count comes from
   `controller.reconcilers.slices` in the cluster spec, with the default 32 of
   its flag ([ADR 0048](0048-defaults-in-flags.md)). Thus each member uses one
-  count, and a failover of `assigner` keeps it.
+  count, and a failover of `assigner` keeps it. The spec check refuses the key
+  in the config of one host.
 - The assigner reads the live members and the reconcilers that each one runs. A
   member that does not run a reconciler gets none of its slices.
 - A member is live when its registration changed in the last 15 seconds, by the
   monotonic clock of the assigner. The registration changes each 5 seconds.
 - The NATS disconnect advisory of the system account is a hint. The assigner
-  removes a member when a CONNZ request finds no connection of it, or when its
-  registration misses.
+  waits 2 seconds, then collects the CONNZ answer of each server. It removes a
+  member when each server answered with no connection of it. It also removes a
+  member whose registration did not change in the last 15 seconds.
 - Each slice has its own lease, `lease.<name>.<slice>`, its own status and its
   own timeline ring. The lease is the safety, not the map.
-- Each controller contends for the lease of `assigner`, outside the map. A new
+- Each controller tries to take the lease of `assigner`, outside the map. A new
   holder counts each member of the map as live for 15 seconds.
 - A controller cancels the handlers of a slice that the map removes from it, and
   releases the lease at most 5 seconds later. A clean stop releases each lease
@@ -63,9 +65,9 @@ Each member uses the same count, and no member gets a slice that it cannot run.
 
 - With a count of 32, the controllers renew 165 leases, with 33 writes each
   second in total.
-- When the holder of `assigner` stops, the map stays valid. The slices of a
-  crashed holder move after 30 seconds: 15 for the lease of `assigner`, and 15
-  for the liveness.
+- When the holder of `assigner` stops, the map stays valid. The work of a
+  crashed member continues after about 30 seconds, and after about 45 seconds
+  when it also held `assigner`.
 - A change of the count is two maps, so one key never has two leases.
 - The hosts of one rollout are in many slices, so the controllers share the
   rollout record with a CAS.
@@ -75,7 +77,7 @@ Each member uses the same count, and no member gets a slice that it cannot run.
   safe.
 - The `slice-follow` reconciler, in mode `each`, takes and releases the leases
   ([ADR 0027](0027-loops-are-reconcilers.md)).
-- Phase 2 of
+- Phase 3 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the page of the reconcilers.
 
