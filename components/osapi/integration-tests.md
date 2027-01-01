@@ -169,24 +169,26 @@ keeps the build that the target runs and the config of its agent, and puts the
 release in place of the build. Then it runs `osapi install --agent` of the
 release, puts the build back, and runs `osapi install --agent --allow-unsigned`.
 The agent must run the build, be active and answer a job. The cleanup puts the
-build and the config back, also when a step fails. It installs the build again,
-with `--restart`, only when the agent does not run it. A new copy of the same
-build would leave the agent on a deleted file. The install sets the labels and
-the tracing of the config, so the target gets its own config back. A target that
-also runs the controller skips, such as the VMs of Fedora and openSUSE in CI. A
-host with no systemd also skips. The step Upgrade of `go-int.yml` fails a skip
-on the VMs of Ubuntu and Debian, which run only the agent.
+build and the config back, also when a step fails. It first waits, at most 60 s,
+for an uninstall of the agent that a delete started. It installs the build
+again, with `--restart`, only when the agent does not run it. A new copy of the
+same build would leave the agent on a deleted file. The install sets the labels
+and the tracing of the config, so the target gets its own config back. A target
+that also runs the controller skips, such as the VMs of Fedora and openSUSE in
+CI. A host with no systemd also skips. The step Upgrade of `go-int.yml` fails a
+skip on the VMs of Ubuntu and Debian, which run only the agent.
 
 A third scenario is "install update and install delete of the agent of the
 target". It sends the two methods through the controller, so the agent runs each
 job on its own host. `install update` with `restart` must start the agent again
 in a new process, and the agent must be active and answer a job.
-`install delete` must remove the unit of the agent. Then the scenario runs
+`install delete` starts the unit `osapi-uninstall`, which removes the agent and
+then its root broker. When that unit is done, the scenario runs
 `osapi install --agent --allow-unsigned` on the target. The delete does not
 purge, so the agent keeps its config and its keys. The agent must be active and
-answer a job. The scenario keeps and puts back the build and the config as the
-upgrade of the target does, and skips on the same targets. The step Upgrade
-fails a skip of it too.
+answer a job, and the socket of the root broker must be active. The scenario
+keeps and puts back the build and the config as the upgrade of the target does,
+and skips on the same targets. The step Upgrade fails a skip of it too.
 
 The agent keeps its config and its keys, because the controller knows the target
 by them. Thus the release runs over the state of the build. That is correct only
