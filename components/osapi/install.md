@@ -854,10 +854,10 @@ module run by number.
    one list. Before the unit starts, the install makes each directory of
    `Writes`, because systemd skips a `ReadWritePaths=` that does not exist. The
    step `install` gets these directories from the migrations of the build when
-   it runs. Thus its guard lets it make them, and no file below them. Its
-   capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_FOWNER`.
-   Before the first migration of an extension, the install loads the policy of
-   the new build, which has these domains. This also holds under
+   it runs. Thus its guard lets it make them, and no file below them. The
+   capabilities of the unit are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and
+   `CAP_FOWNER`. Before the first migration of an extension, the install loads
+   the policy of the new build, which has these domains. This also holds under
    `sudo osapi install`.
 3. It writes the row of the run to the ledger.
 
