@@ -28,29 +28,35 @@ controllers. The recommended shape is three control hosts, each with `nats` and
 
 - Each server is the NATS server of osapi, with routes to the others. `apply`
   sets `nats.replicas` to the lower of 3 and the count of servers.
-- At the first apply, `apply` makes one operator and one system account, and
-  puts them on each NATS host over SSH. Each server keeps its own JetStream key
-  and TLS key.
+- At the first apply, `apply` makes one operator and one system account. It puts
+  the operator JWT and the system account on each NATS host over SSH. The
+  operator's own key stays with the admin. Each server keeps its own JetStream
+  key and TLS key.
 - The routes use TLS with no CA of osapi. Each server keeps its self-signed
   certificate, and the trust is the bundle of the certificates of the servers.
 - The NATS servers do not change after the first apply. A later apply adds a
   controller, which it admits to the keyring
   ([ADR 0070](0070-controllers-trust-a-keyring.md)). It also removes a
-  controller with `remove: true`, after it drains it.
+  controller with `remove: true`: it stops the controller, which then releases
+  its leases.
+- Each member has its own operator signing key. When a controller joins or
+  leaves, `apply` signs a new operator JWT with the operator's own key. It puts
+  that JWT on each NATS host over SSH.
 - A host still leaves the cluster only with `remove: true`. A host whose line is
-  gone keeps what it runs, as in ADR 0025.
+  not in the cluster file keeps what it runs, as in ADR 0025.
 
 The reason is the goal of osapi-io/osapi#2298: high availability is a thing that
 osapi installs, not a thing that each admin builds.
 
 ## Rejected alternatives
 
-- The NATS server of osapi stays one server, and an admin runs a cluster (ADR
-  0005). One server then stops each controller when it stops. osapi does not
-  install high availability, and each admin must build the same cluster.
-- The controller goes only on the host of the first apply (ADR 0025). A fleet
-  then cannot add a controller. A new controller needs no credential from the
-  first apply, because an admission puts its keys in the keyring.
+- The NATS server of osapi stays one server, and an admin runs a cluster, as ADR
+  0005 decided. When that one server stops, each controller stops its work.
+  osapi does not install high availability, and each admin must build the same
+  cluster.
+- The controller runs only on the host of the first apply (ADR 0025). A fleet
+  then cannot add a controller. A later apply has SSH to each host, so it can
+  put a new operator JWT on each NATS host when a controller joins.
 - A NATS server in the process of each controller. It puts the two in one
   failure domain, and an upgrade of one is an upgrade of the two.
 
@@ -59,7 +65,9 @@ osapi installs, not a thing that each admin builds.
 - A fleet with three control hosts continues when one of them stops.
 - The certificate of each NATS server has the client use too, because
   nats-server verifies the two sides of a route.
-- A rollout changes the control hosts one at a time, so NATS keeps its quorum.
+- A rollout changes the control hosts one at a time. Before the next host, it
+  waits until `/healthz` of the NATS server that started again passes, with each
+  stream and consumer current.
 - The lab needs three control VMs, and CI gets a job with three control hosts.
 - Phase 3 of
   [the build order](../components/osapi/high-availability.md#the-build-order)

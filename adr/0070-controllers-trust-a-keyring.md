@@ -19,25 +19,31 @@ the fleet. On osapi `main` at `cc519d7ac3`:
 - An API token is an HS256 JWT. Without `controller.api.security.signing_keys`,
   each controller makes its own key, so a token from one fails on another.
 - The `nats` vault encrypts with one AES-256-GCM key in the signer of one host.
+- A controller signs the JWTs of NATS users with three scoped signing keys, and
+  osapi's account JWT with one operator signing key.
 - Each controller already has its own build key, in a list in NATS.
 
 ## Decision
 
 Each controller keeps its own keys in its own signer, and no key leaves its
-host. The fleet trusts the keyring: a record in NATS with the public keys of
-each member controller. A controller becomes a member as an agent joins: an
-admin or `osapi cluster apply` admits it, then a member adds its entry. A member
-signs each version with a key of the version before it, and the first version
-has the key of the first controller.
+host. The fleet trusts the keyring: a chain of signed versions in NATS with the
+public keys of each member controller. A controller joins the keyring as an
+agent joins the fleet: an admin or `osapi cluster apply` admits it, then a
+member adds its entry.
 
+- The first version has the key of the first controller. The `current`
+  controller key of a member of version N signs version N+1.
+- Each version is its own key, and its KVCreate is its only write. No controller
+  deletes a version, and a reader refuses a version key with a second entry.
 - An agent verifies a job against each controller key of the keyring. Each
   controller rotates its own key in its own entry.
 - An API token is an EdDSA JWT, and the controller that issues it signs it. Each
-  controller verifies it against the keyring. HS256 goes.
+  controller verifies it against the keyring. Phase 1 removes HS256.
 - The keyring is the set of the trusted build keys.
-- Each secret of the `nats` vault has its own data key. The data key is wrapped
-  to the X25519 public key of each member, as `age` does for each recipient.
-- osapi's NATS account lists the signing keys of each member.
+- The vault wraps the data key of each secret to the X25519 public key of each
+  member, as `age` does for each recipient.
+- osapi's account JWT lists the three scoped signing keys of each member, and
+  the operator JWT lists the operator signing key of each member.
 
 The reason is the signer rule: a key stays on one host, so the loss of a host is
 the loss of its keys only.
@@ -46,8 +52,7 @@ the loss of its keys only.
 
 - One set of keys that the install copies to each controller. A key is then on
   many hosts, a rotation must reach each host, and the rule of ADR 0044 breaks.
-- One signing service that each controller calls. It is one point of failure
-  again.
+- One service that signs for each controller. It is one point of failure again.
 
 ## Consequences
 
@@ -55,11 +60,12 @@ the loss of its keys only.
   of keys.
 - A member that an attacker holds can add a key to the keyring. A controller key
   already has that trust, because it signs each job.
-- Each version of the keyring is its own key, made with KVCreate. An agent that
-  missed a version verifies each version after its own, in order. Thus a removed
-  member cannot sign a version that an agent takes.
+- An agent that missed a version verifies each version after its own, in order.
+  A member revokes the NATS users of a removed member before the version that
+  removes it. Thus a removed member cannot sign a version that an agent accepts.
 - The admission of a member wraps each data key for it. The removal of a member
-  encrypts each value again under a new data key.
+  encrypts each value again under a new data key, and the admin rotates each
+  secret.
 - An admin's NATS server with the auth callout in config mode names one issuer
   key. Thus that mode serves one controller.
 - Phase 1 of
