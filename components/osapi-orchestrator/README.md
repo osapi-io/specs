@@ -38,8 +38,8 @@ below.
 **Retry.** Put `Retry` on a step. The consumer does not need a loop.
 
 **Results from many hosts.** One step that targets twenty machines returns
-twenty results. Each one succeeded, failed, changed, was skipped or found no
-item, independently.
+twenty results. Each one succeeded, failed, changed, was skipped, found no item,
+or waits for the confirm of a change, independently.
 
 ## Guards ask what happened; predicates ask what a host is
 
@@ -64,11 +64,13 @@ results. The cases "any host failed" and "all hosts failed" need different next
 steps.
 
 A host failed when its `Status` is `failed` or `timeout`. It also failed when it
-has an `Error` and its `Status` is not `skipped` or `not_found` (`HostFailed` in
-`internal/engine/bridge.go`). A skipped host with an error is not a failure. A
-`not_found` host is not a failure either: it is a read that found no item on the
-host. Thus `OnlyIfAnyHostFailed` does not start for them. A host that timed out
-did not answer, so nobody knows if the operation ran there.
+has an `Error` and its `Status` is not `skipped`, `not_found` or `pending`
+(`HostFailed` in `internal/engine/bridge.go`). A skipped host with an error is
+not a failure. A `not_found` host is not a failure either: it is a read that
+found no item on the host. A `pending` host ran a change that can cut it off,
+such as a DNS write, and waits for the controller to confirm it. Thus
+`OnlyIfAnyHostFailed` does not start for them. A host that timed out did not
+answer, so nobody knows if the operation ran there.
 
 Only a read gives `not_found`, as in the job list of osapi
 ([The status not_found](../osapi/job-system.md#the-status-not_found)). Each host
@@ -139,7 +141,7 @@ one with a cycle, gives no report.
 
 ## One constructor for each host step
 
-`HostStep[In, Out]` in `pkg/orchestrator/ops.go` makes each step that targets
+`HostStep[In, P, Out]` in `pkg/orchestrator/ops.go` makes each step that targets
 hosts. A built-in operation and a method of an extension use it in the same way:
 
 ```go
@@ -148,12 +150,17 @@ func (o *Orchestrator) HostnameUpdate(target string, input osapi.HostnameUpdateI
 }
 ```
 
-The last argument is a `HostCall[In, Out]`. It has the signature of a method of
-a service of the SDK:
+The last argument is a `HostCall[In, P, Out]`. It has the signature of a method
+of a service of the SDK:
 
 ```go
-func(ctx context.Context, target string, input In) (*osapi.Response[osapi.Collection[Out]], error)
+func(ctx context.Context, target string, input In, params P) (*osapi.Response[osapi.Collection[Out]], error)
 ```
+
+`P` is the type of the optional parameters of the call, such as
+`osapi.HostnameUpdateParams`. `HostStep` sends the zero value of `P`, so that
+the call waits for the rows of its hosts. A `NoWait` call gives no rows to a
+step.
 
 The typed client of an extension uses the transport of `pkg/sdk/client`
 ([What a part gets](../osapi/extensions.md#what-a-part-gets)). Its methods have
@@ -169,9 +176,13 @@ engine gives each task the same client when it runs (`Plan.Client` in
 `internal/engine/plan.go`). Thus `Orchestrator.Client` is part of the contract.
 
 A call with no input, such as `c.Hostname.Get`, becomes a `HostCall` through the
-unexported `noInput`, with `struct{}{}` as the input. The two command steps use
-`rowStep`, which is `HostStep` with a different mapping of a row: a non-zero
-exit code fails the host.
+unexported `noInput`, with `struct{}{}` as the input. A call whose only input is
+its params, such as `c.Docker.List`, becomes a `HostCall` through the unexported
+`paramsInput`. The params of the operation are its input. Thus each list takes
+the params of its SDK call, such as `Match` and `Limit`. A call that takes an
+input and params, such as `c.UserSSHKey.List`, goes through the unexported
+`withParams`. The two command steps use `rowStep`, which is `HostStep` with a
+different mapping of a row: a non-zero exit code fails the host.
 
 ## Two layers, and a plan between them
 
