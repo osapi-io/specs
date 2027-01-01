@@ -73,7 +73,7 @@ a re-export: it is the main of the program of the generators
 | `endpoint`    | `internal/controller/endpoint`                                                                                                       | the endpoint group of a behavior, and `endpoint.Lookup` |
 | `dispatch`    | `internal/behavior/dispatch`, with `Lookup`, `RegisterGroup` and the errors of `internal/behavior`, and `WithList` of `internal/job` | the handlers of a behavior, and the init of its group   |
 | `command`     | `internal/cli/command`, with the annotations of `internal/cli/reference` and `BindFlags` of `internal/config`                        | the commands                                            |
-| `apicommand`  | `internal/controller/endpoint/command`                                                                                               | the command of a method of the API                      |
+| `apicommand`  | `internal/controller/endpoint/command`                                                                                               | the command of a method of the API, and a typed step    |
 | `servertest`  | `internal/behavior/dispatch/servertest`                                                                                              | the test of the routes                                  |
 | `commandtest` | `internal/behavior/command/commandtest`                                                                                              | the test of the commands                                |
 
@@ -121,6 +121,7 @@ The command runs two passes, as `go generate` of osapi runs
 1. The first program links each package of the module that imports no gen
    package of the module. Its pass writes the gen package of each endpoint
    group, and the endpoint group of each behavior with the test of its routes.
+   It also writes the typed steps.
 2. The second program also links the gen packages that the first pass wrote. Its
    pass reads the endpoint group of each behavior. It writes the spec, the
    routes, the decoders, the commands and the test of the commands.
@@ -132,9 +133,10 @@ package registers.
 
 The generated code of a part is in the `gen` directory of its package, as the
 generated code of a built-in is in `internal/behaviors/<name>/gen/`. The command
-writes nothing else: the registries and the full spec of the API are only for
-osapi. A `gen` directory has only generated files. The runtime is not in one,
-because its packages are written by hand.
+also writes `gen/step` and the requirements of the module
+([The typed steps](#the-typed-steps)), and nothing else. The registries and the
+full spec of the API are only for osapi. A `gen` directory has only generated
+files. The runtime is not in one, because its packages are written by hand.
 
 A part cannot import its own gen package, because the gen package imports the
 part. Thus a package of the module imports each gen package and each reconciler,
@@ -144,6 +146,7 @@ and `osapi xbuild --with` names that package:
 acme/
   go.mod          tool github.com/osapi-io/osapi
   extension.go    imports greet/gen, hello/gen and tick
+  gen/step/       step.go, the typed steps of acme.hello
   hello/          the behavior acme.hello
     gen/          group.go, api.go, decode.go, cli.go, api.yaml and their tests
   greet/          the endpoint group acme.greet
@@ -165,15 +168,60 @@ and the step of `osapi xbuild`, and runs no second pass.
 
 `just extension-generate-check` of osapi runs on the module
 `internal/cli/commands/extensioncmd/testdata/acme`. It generates the module, and
-fails unless the run wrote only the files of `hello/gen/` and `greet/gen/`. Then
-it runs `go vet` and `go test`. It writes a module of each kind of osapi with
-`osapi extension create`, and generates and tests each one. Then it builds a
-binary with the modules with `osapi xbuild`, and validates the parts in the
-binary.
+fails unless the run wrote only the files of `hello/gen/`, `greet/gen/` and
+`gen/step/`. Then it runs `go vet` and `go test` on each package but `gen/step`.
+It writes a module of each kind of osapi with `osapi extension create`, and
+generates and tests each one. Then it builds a binary with the modules with
+`osapi xbuild`, and validates the parts in the binary.
 
 The run writes no audit entry, because it changes no host and no store of osapi.
 It is a root span `extension.generate`, with a span `extension.go` for each run
 of the go command and a span `extension.pass` for each pass.
+
+### The typed steps
+
+The first pass also writes `gen/step` of the module. It has a step of
+osapi-orchestrator for each method of each behavior with an API. Each step has
+the shape of a built-in step
+([One constructor for each host step](../osapi-orchestrator/README.md#one-constructor-for-each-host-step)):
+
+```go
+func AcmeHelloGet(o *orchestrator.Orchestrator, target string, input hello.GetInput) *orchestrator.Step
+```
+
+The name is the Go name of the behavior and the name of the method. The input is
+the input type of the method, and the row is the row type of the gen package of
+the behavior. A read is `Read`. A write that `.Always` or `.Disrupts` marks is
+`UnsafeWrite`, and each other write is `Write`. The step is
+`<method>-<behavior>`, such as `get-acme.hello`. Its call makes the request type
+of the gen package from the input, and sends it with `apicommand.Rows` and the
+client of the plan. Thus the step sends the request that the route of the method
+takes, and decodes the rows that it gives.
+
+The step of a list also takes the params of the list, such as
+`AcmeItemListParams`: `Limit`, and `Match` when the items have a field that the
+match reads. The zero value of each leaves it out, so the route uses its
+default.
+
+One package has the steps of each behavior of the module, so a plan imports one
+package for the module. The package is under a `gen` directory at the root of
+the module, where no part is. No part imports it, and the package that
+`osapi xbuild --with` names does not import it. Thus a binary of osapi does not
+link osapi-orchestrator. `osapi extension create` refuses a part named `o`,
+`target`, `input` or `params`, the parameters of a step.
+
+`gen/step` imports osapi-orchestrator. Thus the command runs `go mod tidy` in
+the module after the passes, on each run, and the module then requires
+osapi-orchestrator. The tidy takes the latest release of osapi-orchestrator.
+When that release requires a newer osapi, the module then requires that osapi
+too, and the author generates the module again with it.
+
+osapi does not build `gen/step`. `extension-generate-check` runs `go vet` and
+`go test` on each other package of a module. The CI of osapi-orchestrator builds
+the generated steps and runs them, with the osapi that it pins. Thus a change to
+the SDK of osapi does not wait on a release of osapi-orchestrator, and the
+dependency stays from osapi-orchestrator to osapi
+([Where it sits](../osapi-orchestrator/README.md#where-it-sits)).
 
 ## What each package has
 
@@ -506,6 +554,9 @@ and makes the spans of the internal DSL. The kit adds no path:
 - A method of a behavior makes the span of `dispatch.Run` on the controller and
   the spans of the job on the agent.
 - A run of a reconciler makes the spans of the manager.
+- A typed step sends the request of a route, so the request gets the audit entry
+  and the spans of the route. The step is a task of the plan of
+  osapi-orchestrator.
 
 The tests of these paths pass with no change after each move of a built-in:
 `internal/controller/audit_public_test.go`,
