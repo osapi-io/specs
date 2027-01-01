@@ -1244,15 +1244,17 @@ Raw is last.
 
 A row opens `/jobs/<id>`, the page of the job. Overview is the job as
 `osapi client job get` prints it, with the target, Done, Changed and each host
-that answered, with its Changed. Changed is `yes`, `no`, or `-` when the API
-gives null. The page has no count of the agent states of its own: Done is the
-count of the API. Timeline has the events of the job, the request that made it,
-and its retries and deletes by people ([The timeline](#the-timeline)). Raw is
-last. The header has Retry, for a job that failed or a dead letter, and Delete,
-for a job that failed. Each asks first, and shows only to a role that can call
-it. `GET /api/job/{id}` answers `dead_letter`, so the page shows Retry for a
-dead letter of any age, and reads no dead letter list for it. The result of a
-step on the Plans page links to the page of its job.
+that answered. Changed is `yes`, `no`, or `-` when the API gives null. The table
+of the hosts has a Changed column only when a host has a value. The cell of a
+host with null is empty. The page has no count of the agent states of its own:
+Done is the count of the API. Timeline has the events of the job, the request
+that made it, and its retries and deletes by people
+([The timeline](#the-timeline)). Raw is last. The header has Retry, for a job
+that failed or a dead letter, and Delete, for a job that failed. Each asks
+first, and shows only to a role that can call it. `GET /api/job/{id}` answers
+`dead_letter`, so the page shows Retry for a dead letter of any age, and reads
+no dead letter list for it. The result of a step on the Plans page links to the
+page of its job.
 
 ## The timeline
 
@@ -1598,7 +1600,7 @@ log, and for `nats` the rotations that people ask (`POST /api/pki/nats`). An
 agent host keeps no audit log, so the certificate of an agent has no event.
 
 The TLS line of a card reads `expiry` and `days_left` of the TLS section:
-`cert 62d`, `cert expired`, or `no certificate` when `days_left` is absent. The
+`cert 62d`, `cert expired`, or `no certificate` when `days_left` is null. The
 page of a process shows it too. Its color is the color of `expiry`. The page of
 an agent has a Certificate row. It shows `soonest` of
 `GET /api/pki/cert?hostname=<host>`, the certificate of its host that expires

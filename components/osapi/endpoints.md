@@ -195,9 +195,10 @@ var Group = endpoint.Register(endpoint.Define(
   The API sends null for it, and its SDK field is a pointer. Thus a `false` or a
   `0` stays a value. Under the rule `nullable`, `endpoint validate` refuses such
   a pointer with `omitempty` or `omitzero`. It examines each pointer to a bool,
-  a number or a string in an output type, at each depth. A row of a behavior
-  keeps `omitempty` on its pointers, because its `status` tells a row that has
-  no values. `time.Time` is a `date-time`. A `float64` is a `number` of format
+  a number or a string in an output type, at each depth. A pointer to a named
+  type is a `$ref`, and the rule does not examine it. A row of a behavior keeps
+  `omitempty` on its pointers, because its `status` tells a row that has no
+  values. `time.Time` is a `date-time`. A `float64` is a `number` of format
   `double`, and a `float32` a `number` with no format, as oapi-codegen maps them
   back.
 

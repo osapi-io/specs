@@ -104,10 +104,10 @@ Each certificate of `pki cert list` and `pki cert get` has `expiry`: `ok`,
 `soon` at 30 days or less, `expired`, or `unknown`.
 
 `pki cert list` gives the certificates in order, the first to expire first. A
-certificate that osapi could not read has no `days_left`, and is last. The list
-also answers `expiry_counts`, the count of each expiry, and `soonest`, the
-certificate that osapi read that expires first. With `hostname`, the counts and
-`soonest` are of that host. The CLI prints each.
+certificate that osapi could not read has a `days_left` of null, and is last.
+The list also answers `expiry_counts`, the count of each expiry, and `soonest`,
+the certificate that osapi read that expires first. With `hostname`, the counts
+and `soonest` are of that host. The CLI prints each.
 
 The TLS line of the UI reads `expiry` and `days_left` of a section. The
 Certificates page shows the list in its order, with the chips of
