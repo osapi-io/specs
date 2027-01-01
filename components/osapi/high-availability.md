@@ -320,7 +320,10 @@ The `assigner` reconciler reads the live members and the reconcilers that each
 one runs. The registration of a controller lists its reconcilers. A member that
 does not run a reconciler gets none of its slices. The assigner gives each
 member an equal share of the slices of each reconciler. When a member joins or
-leaves, it moves only the slices that it must move.
+leaves, it moves only the slices that it must move. A registration can also ask
+for the hand-off of one slice, for the update of the host of that member.
+[The rollout of the control hosts](#the-rollout-of-the-control-hosts) tells
+when.
 
 A member is live when its registration changed in the last 15 seconds, the lease
 expiry. The assigner measures the age from the revision that it saw change, with
@@ -811,8 +814,11 @@ first, because only `apply` has the operator's own key.
 
 The Cluster reconciler does not update the host that it runs on. One slice can
 hold the keys of several control hosts. Thus the holder of that slice updates
-the other control hosts first. Then it releases the slice, and the assigner
-gives it to a member on a different host, which updates the last one.
+the other control hosts first, in the order of the plan. When its own host is
+next, it asks for a hand-off in its registration, with the slice and its own
+host. The assigner then writes a map that gives the slice to a member on a
+different host. That member takes the lease, and updates the host of the first
+holder.
 
 A rollout changes the control hosts one at a time. Before the next host, it
 waits for the registration of the controller. With a NATS cluster, it also waits

@@ -29,7 +29,9 @@ audit entries and its spans do not change.
 - With several controllers and a NATS cluster, the control hosts that stay
   update each control host through the Cluster reconciler, one at a time. The
   reconciler waits for the registration of the controller and for the health of
-  the NATS server before the next host.
+  the NATS server before the next host. A controller does not update its own
+  host. It asks for a hand-off, and the assigner gives that slice to a member on
+  a different host.
 - When a new build changes the NATS credentials, `apply` still writes them on
   each NATS host over SSH first. Only `apply` has the operator's own key.
 
