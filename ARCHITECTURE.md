@@ -227,15 +227,17 @@ before it does work:
   through golangci-lint-action. Through `go tool`, a cold runner compiled
   golangci-lint itself first. `just go-vet` still runs `go tool` on a laptop.
 - Each Go job has a build cache of its own, and the modules have one cache,
-  keyed on `go.sum`. A push to `main`, or a run by hand, saves each build cache
-  with only the entries that its job used. A pull request only restores. Thus
-  `go test` takes the result of each package that the change cannot reach from
-  the cache. A push to `main` runs each test again, so that each result in a
-  cache is a result of `main`. One cache for all jobs grew to 6.8 GB, and each
+  keyed on `go.sum`. A run on `main` saves each build cache with only the
+  entries that its job used. A run on a different ref, such as a pull request,
+  only restores, so that its caches do not evict those of `main`. Thus `go test`
+  takes the result of each package that the change cannot reach from the cache.
+  A push to `main` and a run by hand run each test again, so that each result in
+  a cache is a result of `main`. One cache for all jobs grew to 6.8 GB, and each
   job took about 4.5 minutes to restore it.
 - The checks that need no Go build, such as the commit messages, the markdown
-  and the build of the site, are the steps of one job, `lint`. Branch protection
-  requires `lint` and `go-ok`.
+  and the build of the site, are the steps of one job, `lint`. The labeler has a
+  job of its own, because only it needs a token that can write to the pull
+  request. Branch protection requires `lint` and `go-ok`.
 - The integration suite runs each night and by hand. No pull request runs it.
 
 The smallest part of a shard is one package. Thus the package with the most
