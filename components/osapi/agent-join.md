@@ -727,16 +727,15 @@ records or the object store. A scoped signing key's template and the static
 agent user take the agent's set. The join's bootstrap set is part of
 osapi-io/osapi#1416.
 
-Each NATS user of an agent or of a join has an inbox of its own,
-`_INBOX_<role>_<id>` (osapi-io/osapi#2256). It subscribes only to that inbox,
-not to `_INBOX.>`. The ID is the username of the user, the public key of its
-nkey or of its JWT, or the ID of its join token. The controller and setup keep
-`_INBOX`.
+Each ID of an agent or of a join has an inbox of its own, `_INBOX_<role>_<id>`
+(osapi-io/osapi#2256). A connection subscribes only to the inbox of its ID, not
+to `_INBOX.>`. The ID is the username of the user, the public key of its nkey or
+of its JWT, or the ID of its join token. The controller and setup keep `_INBOX`.
 
-Agents or joins that connect as one NATS user share the inbox of that user. Thus
-with static users, all agents share one inbox, and all joins share one inbox.
-Only a JWT that the controller mints for an agent, or a callout user, gives each
-agent an inbox of its own.
+Agents or joins that have the same ID share one inbox. Thus with static users,
+all agents share one inbox, and all joins share one inbox. In each setup, the
+joins of one token share one inbox. Only a JWT that the controller mints for an
+agent, or a callout user, gives each agent an inbox of its own.
 
 - The template of a scoped signing key has `_INBOX_<role>_{{subject()}}.>`. The
   server puts in the public key of each user that the key signs.
