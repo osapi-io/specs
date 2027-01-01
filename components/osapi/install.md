@@ -109,11 +109,11 @@ TLS keys of the configs of NATS and the controller to the copies in
 `/run/credentials/<unit>/`. These replace a self-signed certificate. With `nats`
 on the host of the controller, the controller connects to NATS at the host of
 `--url`, which the certificate names. The install refuses a server other than
-`api` and `nats`. No privileged step takes the servers. Thus with the flag, the
-install runs its chain in its own process, as root, as it does with
-`--nats-url`. Thus a config that the host has gets the TLS keys too, and the
-install reports the change. `osapi cluster apply` writes the drop-ins and gives
-the flag
+`api` and `nats`, and `api` with an `http` URL, which turns off the TLS of the
+API. No privileged step takes the servers. Thus with the flag, the install runs
+its chain in its own process, as root, as it does with `--nats-url`. Thus a
+config that the host has gets the TLS keys too, and the install reports the
+change. `osapi cluster apply` writes the drop-ins and gives the flag
 ([The certificates of the API and NATS](reconcilers.md#the-certificates-of-the-api-and-nats)).
 
 `--json` prints the result of the install, with `changed`. `osapi cluster apply`
