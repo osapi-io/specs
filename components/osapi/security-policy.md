@@ -375,8 +375,8 @@ lets each method of a service that its program calls. The profile of the agent
 lets only the read methods of `busMethods`. Each profile but the trust profile
 denies the files of the trust, with `deny <secret>{,/**} rwlk` and
 `deny <config>{,/**} wl`. The profile of the step `compare` of install has
-`deny <secret>{,/**} wl` in place of `rwlk`. Each profile also denies
-`/sys/kernel/security/{,**} w`, where a program loads a profile.
+`deny <secret>{,/**} wl` in place of `rwlk`. Each profile but the trust profile
+also denies `/sys/kernel/security/{,**} w`, where a program loads a profile.
 
 ### A broad unit
 
