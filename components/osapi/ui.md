@@ -1243,8 +1243,9 @@ time. The job is a link to the page of the job while the API gives `job_status`.
 Raw is last.
 
 A row opens `/jobs/<id>`, the page of the job. Overview is the job as
-`osapi client job get` prints it, with the target, Done and each host that
-answered. The page has no count of the agent states of its own: Done is the
+`osapi client job get` prints it, with the target, Done, Changed and each host
+that answered, with its Changed. Changed is `yes`, `no`, or `-` when the API
+gives null. The page has no count of the agent states of its own: Done is the
 count of the API. Timeline has the events of the job, the request that made it,
 and its retries and deletes by people ([The timeline](#the-timeline)). Raw is
 last. The header has Retry, for a job that failed or a dead letter, and Delete,

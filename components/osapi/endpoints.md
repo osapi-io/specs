@@ -190,9 +190,16 @@ var Group = endpoint.Register(endpoint.Define(
   place. A field is required when its json tag has no `omitempty`. A required
   pointer to a schema in place is also `nullable`, because the server writes
   null for nil. A pointer to a named schema is a `$ref`, and OpenAPI 3.0 ignores
-  each key beside a `$ref`, so it stays as it is. `time.Time` is a `date-time`.
-  A `float64` is a `number` of format `double`, and a `float32` a `number` with
-  no format, as oapi-codegen maps them back.
+  each key beside a `$ref`, so it stays as it is. A value that can be not known,
+  such as the `days_left` of a certificate, is a pointer with no `omitempty`.
+  The API sends null for it, and its SDK field is a pointer. Thus a `false` or a
+  `0` stays a value. Under the rule `nullable`, `endpoint validate` refuses such
+  a pointer with `omitempty` or `omitzero`. It examines each pointer to a bool,
+  a number or a string in an output type, at each depth. A row of a behavior
+  keeps `omitempty` on its pointers, because its `status` tells a row that has
+  no values. `time.Time` is a `date-time`. A `float64` is a `number` of format
+  `double`, and a `float32` a `number` with no format, as oapi-codegen maps them
+  back.
 
   A `pattern:"..."` tag gives a string a regular expression, and the route
   answers 400 for a value that does not match. The controller compiles each

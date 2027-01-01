@@ -523,7 +523,9 @@ These rules have no options:
 
 - The columns and the keys have the order of the fields. To change the order,
   change the order of the fields.
-- A field with `omitempty` and no value is not shown.
+- A field with `omitempty` and no value is not shown. The zero that JSON leaves
+  out of a value type, such as `false` for a `bool`, is not shown either. The
+  `false` or `0` of a pointer is a value, and shows as `no` or `0`.
 - A `bool` is `yes` or `no`. A `[]string` is its values, joined with `, `. A
   `float32` or `float64` has two decimals, such as `0.00`, so a column lines up.
 - A label is the json name in sentence case: `last_seen` is `Last seen`. A
