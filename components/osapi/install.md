@@ -888,8 +888,8 @@ root can write, run its `install --dry-run`, and remove it. Thus the plan comes
 from the new build, which has the new migrations.
 
 Each migration has the span `install.migrate`, with `osapi.install.migration`,
-`osapi.install.migration_number` and `osapi.install.migration_changes`. It
-writes the audit entry `install.migrate`, with its name as the target. Under
+`osapi.install.migration_number` and `osapi.install.migration_changes`. Its
+audit entry is `install.migrate`, with its name as the target. Under
 `osapi install` and `osapi cluster apply`, the actor is `local`. The summary has
 the number, the module, the build and the count of the changes. A migration has
 one entry, or only a line of the log:
@@ -900,12 +900,11 @@ one entry, or only a line of the log:
   `/var/lib/osapi/install.audit`, and the next install sends it.
 - A host with no config of the controller, such as the host of an agent or of
   NATS, keeps no audit log. Its install writes no entry and keeps none. It logs
-  the action. An earlier `install.audit` on such a host goes away at its next
-  install.
-- `osapi cluster apply` keeps the entry of each migration of a host with no
-  controller beside the cluster file, and gives it to `POST /api/audit/local`.
-  It keeps no entry for the host of the controller, because the install of that
-  host writes it.
+  the action. Its next install removes an earlier `install.audit` of the host.
+- For a host with no config of the controller, `osapi cluster apply` keeps the
+  entry of each migration beside the cluster file. It gives each entry to
+  `POST /api/audit/local`. It keeps no entry for the host of the controller,
+  because the install of that host writes it.
 
 A failed install prints no result, so `osapi cluster apply` gets no migration
 from it. On a host with no config of the controller, the failed migration is
