@@ -1015,8 +1015,10 @@ The view has three forms:
 | `--json`                                                         | one JSON object on its own line for each event, then the result |
 
 The board has a line for each phase, with its state. The line also has the count
-of its hosts that have an end, the rollout, or its error. Under the phases, a
-line counts the hosts in each state. Then each host that failed, is held or is
+of its hosts that have an end, the rollout with the time of its batch, or its
+error. Under the phases, a line counts the hosts in each state. Then each host
+that upgrades has its name, its versions, its step and its time. The hosts are
+in the order of their first event. Then each host that failed, is held or is
 late has its name, its state and its reason, in name order:
 
 ```text
@@ -1025,32 +1027,50 @@ Cluster apply:
   connect  done     3 of 3 hosts
   install  done     3 of 3 hosts
   spec     done
-  wait     running  batch 2 of 3, waiting for the approval of gate 7-2
-  1000 hosts: 412 done, 580 waiting, 3 failed, 5 held
+  wait     running  batch 2 of 3, running, for 4m10s
+  1000 hosts: 412 done, 4 running, 576 waiting, 3 failed, 5 held
+
+Upgrading (4):
+  192.0.2.21  0.2.0 to 0.3.0, waits for 2 jobs, for 40s
+  192.0.2.22  0.2.0 to 0.3.0, install update sent, for 12s
+  192.0.2.23  0.2.0 to 0.3.0, waits for the new agent, for 20s
+  and 1 more
 
 Attention (8):
   192.0.2.14  failed  install update exited 1: the unit did not start
   192.0.2.15  held    the registry had no admitted agent for it one minute after its batch started
 ```
 
+A time is the time at the last event: the view has no timer
+([ADR 0064](../../adr/0064-a-long-command-shows-a-live-view.md)). The install
+over SSH of a host of NATS or of the controller says that it restarts them at
+once.
+
 The board draws only when each line of its phases and its counts fits the width
 of the terminal. The board also has fewer lines than the height. It cuts the
-reason of a host to the width. It shows the hosts that fit the height, and then
-`and 4 more`. A terminal that becomes too small during a run gets the plain
-lines from that event on. Thus a line never wraps, and the board that it draws
-again covers the last one.
+reason and the upgrade of a host to the width. It shows the hosts that fit the
+height, and then `and 4 more`. The hosts that upgrade leave room for one host
+that needs attention. A terminal that becomes too small during a run gets the
+plain lines from that event on. Thus a line never wraps, and the board that it
+draws again covers the last one.
 
 A plain line has the phase, then the host or the rollout, its state and its
 reason:
 
 ```text
+install: 192.0.2.10 running, restarts nats and controller at once
 install: 192.0.2.11 installed
+wait: rollout running, batch 1 of 3, for 7s
+wait: 192.0.2.12 running, 0.2.0 to 0.3.0, waits for 2 jobs, for 12s
+wait: 192.0.2.14 failed, 0.2.0 to 0.3.0, in 1m30s: install update exited 1: the unit did not start
 wait: rollout waiting, batch 2 of 3, gate 7-2
-wait: 192.0.2.14 failed: install update exited 1: the unit did not start
 ```
 
 A JSON event has `event`, `time`, `phase` and `state`. It also has `host`,
-`error`, `hosts`, `batch`, `batches` and `gate` when they apply:
+`error`, `hosts`, `batch`, `batches` and `gate` when they apply. An event of a
+host also has `restarts`, `from`, `to`, `step`, `jobs`, `started` and `ended`
+when they apply. An event of the rollout has the `started` and `ended` of its
+batch:
 
 ```json
 {"event":"host","time":"2026-12-30T09:00:21Z","phase":"wait","host":"192.0.2.14","state":"failed","error":"install update exited 1"}

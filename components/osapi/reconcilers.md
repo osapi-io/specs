@@ -583,13 +583,52 @@ A reconcile of a key does these steps:
    host where `install` is not enabled, such as after a person disabled it,
    refuses the job. Its result has the refusal.
 
+An update that replaces the binary of the agent quiets the host first. Such an
+update has a binary that the agent does not report. The agent also reports
+`running_jobs`, the count of the jobs that it runs. The reconcile then does
+these steps:
+
+1. It cordons the host: it writes the drain flag of the agent with the value
+   `upgrade`, with the audit entry `cluster.cordon`. A cordon keeps the
+   consumers of the agent, so the stream keeps two consumers for each agent
+   ([ADR 0052](../../adr/0052-shared-any-consumer.md)). The agent skips each job
+   that an API token made, with the error
+   `the host is cordoned for its upgrade`. It gives back each job of `_any`, so
+   that a different agent runs it. It runs each job of the system, which no
+   token made, such as the `install update`.
+2. It reads the agent in the registry each second, until the agent is
+   `Cordoned`: the jobs that ran before the cordon ended. It waits up to
+   `controller.cluster.quiet_timeout`, 5 minutes by default. A wait that ends
+   first is not an error. The stop of the old agent waits for the jobs that
+   still run ([The binary of an upgrade](install.md#the-binary-of-an-upgrade)).
+3. It runs `install update`. The agent takes it in its cordon.
+4. It waits for the new process of the agent, as for each update that restarts
+   the agent. The wait goes on while the old process reports a job that runs.
+5. It deletes the flag, with the audit entry `cluster.uncordon`, and reads the
+   registry each second, up to one minute, until the new agent is `Ready`.
+
+A failed update deletes the flag too. A host that a person drained before the
+upgrade keeps the drain. `Cordon` writes the flag only when the host has none,
+and reads a flag `upgrade` that is there as its own cordon. `Uncordon` deletes
+only the value `upgrade`, and the entry `cluster.uncordon` is written only when
+it deletes one. A stop of the controller, a lost lease or a failed `Uncordon`
+can leave the flag after the binary changed. When an update does not replace the
+binary, and the agent is `Draining` or `Cordoned`, the reconcile first takes
+back such a flag. This occurs at the resync of the host, or at the resume of a
+failed host. An agent of an earlier build does not report `running_jobs`, and
+reads each value of the flag as a drain, which stops its consumers. Thus the
+reconciler does not cordon it, and its update runs as before.
+
 An update that restarts the agent of the host has `osapi-agent` in `restarted`
 of its result. The agent restarts some seconds after the answer of its job, and
 until then the registry has the old process, `Ready`. Thus the reconcile then
-reads the agent in the registry each second, up to one minute. It stops when the
-start time of the agent is not the one from before the update. Only then is the
-host done, so a person who waits for the reconciler gets the `Ready` of the new
-process. A new process that does not come in a minute is an error of the key:
+reads the agent in the registry each second. It waits up to one minute after the
+last read in which the old process reports a job that runs. The stop of the old
+process waits for its jobs, up to `agent.shutdown_timeout`, and its heartbeat
+goes on until then. The wait stops when the start time of the agent is not the
+one from before the update. Only then is the host done, so a person who waits
+for the reconciler gets the `Ready` of the new process. A new process that does
+not come in a minute is an error of the key:
 `the agent did not start again in 1m0s`.
 
 Each reconcile runs `install update`. The input has the binary also when the
@@ -718,7 +757,11 @@ through an agent. Such a host gets the build before its batch, and its config in
 its batch. The hosts of NATS and of the controller are not in the plan. `apply`
 updates them first over SSH, because the reconciler runs in the new controller,
 and only `apply` carries the NATS credentials of a new build. The reconciler
-gives them their config at once. A host with `remove` is not in the plan, and
+gives them their config at once. Their install restarts NATS and the controller
+at once. Each agent then loses its connection. Its acks and its writes to KV
+fail until it connects again. osapi has no high availability of NATS and of the
+controller yet (osapi-io/osapi#2298). The live view says that the install of
+such a host restarts them at once. A host with `remove` is not in the plan, and
 leaves at once.
 
 A host with only the role `agent` that is not in the plan waits for the next
@@ -730,10 +773,13 @@ comes from `osapi client cluster update`.
 
 The state of a rollout is the key `rollout` of the `cluster` bucket. Only the
 controller writes it. It has the revision of the spec of its plan and the start
-of each batch. It also has the state of each gate and the end of each host. The
-first reconcile of a host at a new revision with a plan writes a new record in
-place of the old one. Each write names the revision of the record that it read,
-so two workers, or two holders of the lease, do not lose a change.
+of each batch. It also has the state of each gate and the end of each host. A
+host that upgrades has its run in `runs`. The run has its step, the version of
+its agent before, the version of the spec, and its start. Its end takes the
+versions and the start of its run. The first reconcile of a host at a new
+revision with a plan writes a new record in place of the old one. Each write
+names the revision of the record that it read, so two workers, or two holders of
+the lease, do not lose a change.
 
 `GET /api/cluster/rollout` gives the rollout, with the state of each part from
 the record and the plan. The CLI and the UI print these states, and do not make
@@ -766,8 +812,20 @@ The answer also has `failures`, the count of failed hosts, and `max_failures`.
 `gate` is the ID of the pending gate, and `state_counts` is the count of the
 hosts in each state. `resumable` is true when a host is `failed` or `held`, or a
 gate is denied. A batch has its number, its state, its start, its gates and its
-hosts. A host has its machine ID, its address and the hostname of its agent in
-the registry. It also has its state, its error and the time of its end.
+hosts. A done batch also has `ended`, the end of its last host. A host has its
+machine ID, its address and the hostname of its agent in the registry. It also
+has its state, its error and the time of its end. A host that upgrades has
+`from` and `to`, the versions of osapi, and `started`. While it runs, it has
+`step`:
+
+| A step    | When                                                          |
+| --------- | ------------------------------------------------------------- |
+| `quiet`   | the host is cordoned, and waits for the jobs that run on it   |
+| `sent`    | the `install update` is sent                                  |
+| `restart` | the update answered, and the reconciler waits for a new agent |
+
+In the step `quiet`, `jobs` is the count of the jobs that its agent runs, from
+the registry.
 
 #### A reconcile of a host of the plan
 
@@ -788,8 +846,10 @@ A reconcile of a host of the plan does these steps:
 5. In a batch that started, a host with no admitted agent in the registry waits
    up to one minute after the start of the batch. Then it is `held`. Else it
    runs `install update`, as in [A reconcile of a host](#a-reconcile-of-a-host).
-   An error makes the host `failed`, and ends the key. A success makes it
-   `done`.
+   An update that replaces the binary writes each step of the host in the
+   record. A step that does not write stops no update, and the span of the write
+   has the error. An error makes the host `failed`, and ends the key. A success
+   makes it `done`.
 
 A host that waits requeues after one hour. Thus
 `osapi client reconciler get --name cluster` shows it as `requeue` with its
@@ -840,7 +900,8 @@ time.
   `cluster.rollout.gate` have the ID of the batch. `cluster.rollout.hold` has
   the machine ID, and `cluster.rollout.stop` has the revision and the count of
   failures. `Fix` writes the entry of the `install update` of each host, as
-  before.
+  before. The cordon of an upgrade writes `cluster.cordon` and
+  `cluster.uncordon`, with the machine ID, for each host, also with no plan.
 - Each reconcile of a host of the plan opens the span `cluster.rollout.step`. It
   has `osapi.cluster.revision`, `osapi.cluster.batch` and
   `osapi.agent.machine_id`. It also has `osapi.cluster.rollout.state`, the state
@@ -853,10 +914,22 @@ time.
   request, a decision is the span `cluster.rollout.decide`, with
   `osapi.cluster.gate` and `osapi.cluster.gate.state`. A resume is the span
   `cluster.rollout.resume`, with `osapi.cluster.revision` and
-  `osapi.cluster.hosts`.
+  `osapi.cluster.hosts`. A host that failed or is held has
+  `osapi.cluster.reason` on `cluster.rollout.step`: where its upgrade stopped.
+- The cordon of an upgrade is the span `cluster.quiet`, with
+  `osapi.agent.machine_id`. `osapi.cluster.cordon.own` is whether the cordon is
+  its own. `osapi.cluster.quiet.done` is whether the jobs ended in
+  `controller.cluster.quiet_timeout`. The wait for the new agent is the span
+  `cluster.restart`, with `osapi.agent.machine_id` and `osapi.agent.version`,
+  the version of the new agent. It has a link to the trace of the first
+  heartbeat of the new agent: the registration has its W3C `traceparent` in
+  `trace`.
 - The controller records the gauge `osapi_cluster_rollout_hosts`, with the label
   `state`: the hosts of the rollout of the stored spec in each state. A scrape
-  reads the record.
+  reads the record. It also records the revision, the batch that runs or waits,
+  and how long the pending gate waited. A count and two histograms measure the
+  upgrades
+  ([Metrics run on their own port](observability.md#metrics-run-on-their-own-port)).
 - The health check `rollout` of `GET /api/health/status` is `ok` with no
   rollout, or while a rollout runs or is done. It is `waiting` while a gate is
   pending, and the overall status stays `ok`, as for a pause. It is `error` when
@@ -1269,9 +1342,10 @@ with exit code 1, as above.
 Each read gives the live view the state of each host that stays. A host that the
 reconciler did not run at the revision is `waiting`. A host with a result at the
 revision that is not done is `late`, with its reason, and an `ended` host is
-`failed`. A host of the plan has its state in the rollout. The read also gives
-the state of the rollout, its batch of its count of batches, and the gate that
-waits.
+`failed`. A host of the plan has its state in the rollout, with its upgrade. The
+upgrade has its versions, its step, the jobs that its cordon waits for, and its
+times. The read also gives the state of the rollout, its batch of its count of
+batches, and the gate that waits. The batch has its start and its end.
 
 The span is `cluster.wait`, with `osapi.cluster.revision` and
 `osapi.cluster.late`, the count of late hosts. Each read has the audit entry of
@@ -1762,6 +1836,7 @@ Each loop moves in its own change:
 | Controller key        | built: the `controller-key` reconciler, in mode `each`, because the key files are on the host of each controller. Its one key, `tick`, comes from an `Every(10s)` source, because the resync of the framework is one minute at the least (osapi-io/osapi#2122)                                                                                                       |
 | NATS certificate      | built: the `nats-cert` reconciler, in the leader only. It watches the record and the offer of NATS in the state bucket, with an `Every(10s)` source for the grace period (osapi-io/osapi#2259). Each step is a span `nats_cert.step` with `osapi.nats_cert.switched` ([The rotation](agent-join.md#a-rotation-of-the-nats-servers-certificate), osapi-io/osapi#2123) |
 | Pending confirm       | built: the `pending-confirm` reconciler of the marker of each pending change, which the agent writes. It runs in the leader only, with 32 workers ([Pending changes](pending-changes.md#audit-and-spans), osapi-io/osapi#2124)                                                                                                                                       |
+| Job cut               | built: the `job-cut` reconciler of the marker `cut.<job>.<host>` of each job that an agent cut at its stop. It runs in the leader only, writes the audit entry `job.cut` with the actor `agent`, counts `osapi_jobs_cut_total`, and deletes the marker ([The binary of an upgrade](install.md#the-binary-of-an-upgrade), osapi-io/osapi#2459)                        |
 | Hostname follow       | built: the `hostname` reconciler, which renames the record of each admitted machine to the hostname of its signed registration                                                                                                                                                                                                                                       |
 | Key cache             | built: the `keycache` reconciler, in mode `each`, because each controller keeps the records of the admitted machines in memory. It watches `accepted.>` in the enrollment bucket, and drops the cached record of each machine whose record changes or goes. The next lookup reads the bucket again (osapi-io/osapi#2125)                                             |
 

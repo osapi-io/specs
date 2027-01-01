@@ -353,14 +353,16 @@ Three metrics are about liveness:
 | `osapi_subsystem_up`          | the same, one level down, per `SubsystemStatus` |
 | `osapi_heartbeat_age_seconds` | how long since an agent last checked in         |
 
-Four metrics count jobs:
+Six metrics count jobs:
 
-| Metric                       | Recorded by | Is                                                     |
-| ---------------------------- | ----------- | ------------------------------------------------------ |
-| `osapi_jobs_created_total`   | controller  | each job that the controller published, one per target |
-| `osapi_jobs_processed_total` | agent       | each job that the agent finished, by `status`          |
-| `osapi_jobs_active`          | agent       | the jobs that the agent runs now                       |
-| `osapi_job_duration_seconds` | agent       | how long each job ran on the agent, as a histogram     |
+| Metric                         | Recorded by | Is                                                                         |
+| ------------------------------ | ----------- | -------------------------------------------------------------------------- |
+| `osapi_jobs_created_total`     | controller  | each job that the controller published, one per target                     |
+| `osapi_jobs_cut_total`         | controller  | each job that an agent cut at its stop, by `operation`, at its audit entry |
+| `osapi_jobs_processed_total`   | agent       | each job that the agent finished, by `status`                              |
+| `osapi_jobs_redelivered_total` | agent       | each message of a job that NATS gave the agent again, such as a cut job    |
+| `osapi_jobs_active`            | agent       | the jobs that the agent runs now                                           |
+| `osapi_job_duration_seconds`   | agent       | how long each job ran on the agent, as a histogram                         |
 
 Eight metrics of the controller measure what each sink of the audit log sends,
 by sink and by type. They start with `osapi_audit_sink_`
@@ -389,9 +391,26 @@ the use next to the limits
 `window` is `avg10`, `avg60` or `avg300`. The tasks of a slice are its
 `pids.current`. A host with no cgroups has none of these points.
 
-The controller records `osapi_cluster_rollout_hosts`, a gauge of the hosts of
-the rollout of the Cluster spec. Its label `state` is `waiting`, `running`,
-`done`, `failed` or `held` ([The rollout](reconcilers.md#the-rollout)).
+The controller records the rollout of the Cluster spec, and the upgrade of each
+host ([The rollout](reconcilers.md#the-rollout)):
+
+| Metric                                    | Labels                           | Is                                                                |
+| ----------------------------------------- | -------------------------------- | ----------------------------------------------------------------- |
+| `osapi_cluster_rollout_hosts`             | `state`                          | a gauge of the hosts of the rollout in each state                 |
+| `osapi_cluster_rollout_revision`          |                                  | a gauge of the revision of the spec of the rollout                |
+| `osapi_cluster_rollout_batch`             |                                  | a gauge of the batch that runs or waits, from 1                   |
+| `osapi_cluster_rollout_gate_wait_seconds` |                                  | a gauge of how long the pending gate waited, 0 with none          |
+| `osapi_cluster_upgrades_total`            | `result`, `from`, `to`, `reason` | each upgrade of the binary of a host                              |
+| `osapi_cluster_upgrade_host_seconds`      | `result`                         | a histogram of the time from the cordon to the new agent `Ready`  |
+| `osapi_cluster_rollout_batch_seconds`     |                                  | a histogram of the time from the start of a batch to its last end |
+
+`state` is `waiting`, `running`, `done`, `failed` or `held`. `result` is `done`,
+`failed` or `held`, and `from` and `to` are versions of osapi. `from` is
+`unknown` for a held host, because its agent is offline. `reason` tells where a
+failed upgrade stopped: `quiet`, `install`, `restart`, `uncordon`, `ready` or
+`version`. It is `agent` for a held host. A scrape reads the gauges from the
+record. The reconciler records the count and the histograms. No label has a key,
+a secret or a hostname.
 
 No metric measures the queue depth: the jobs that the API queued and that no
 agent has taken. If you need it now, read it from the job status events in
