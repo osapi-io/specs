@@ -85,7 +85,7 @@ joined. The NATS settings of an agent still come only from its join and its
 renewal ([ADR 0004](0004-nats-settings-from-join.md)).
 
 The rule of ADR 0058 for the control hosts stays with one controller or one NATS
-server ([ADR 0075](0075-the-survivors-update-each-control-host.md)). Then
+server ([ADR 0075](0075-control-hosts-that-stay-update-each-one.md)). Then
 `apply` still updates the hosts of NATS and of the controller first over SSH,
 because the reconciler runs in the new controller. Only `apply` carries the NATS
 credentials of a new build.

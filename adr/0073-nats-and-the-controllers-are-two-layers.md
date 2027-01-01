@@ -66,12 +66,14 @@ High availability has two layers, and the admin selects each one apart.
 - On a NATS that osapi does not own, `apply` refuses a NATS that asks each
   client for a certificate, because a joined agent has none. With `user_pass` or
   `nkey`, it offers a user for each agent, the default, or the one shared user,
-  which health marks. A removed agent there loses its NATS access when its JWT
-  expires.
+  which health marks. NATS there cuts a removed agent at once with an operator
+  signing key of the admin. With none, it cuts the agent when its JWT expires.
+  With `user_pass` or `nkey`, it never cuts the agent. Each more controller
+  there gets its own keys, and `apply` prints the steps of the admin for it.
 - With one controller or one NATS server, `apply` updates the control hosts
   first over SSH. With several controllers and a NATS cluster, the control hosts
   that stay update each control host through the reconciler
-  ([ADR 0075](0075-the-survivors-update-each-control-host.md)).
+  ([ADR 0075](0075-control-hosts-that-stay-update-each-one.md)).
 - A host still leaves the cluster only with `remove: true`. A host whose line is
   not in the cluster file keeps what it runs, as in ADR 0025.
 

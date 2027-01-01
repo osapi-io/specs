@@ -42,9 +42,11 @@ member adds its entry.
   controller verifies it against the keyring. Phase 3 removes HS256.
 - The keyring is the set of the trusted build keys.
 - The vault wraps the data key of each secret to the public key of each member,
-  as `age` does for each recipient. The wrap is ECDH on P-256, HKDF with SHA-256
-  and AES-256-GCM, which the FIPS build approves
+  as `age` does for each recipient. The wrap is the seal of the suite `hybrid`
+  of today: HPKE MLKEM768-P256, then AES-256-GCM. The FIPS build approves it
   ([ADR 0028](0028-one-fips-binary.md)).
+- The keys of each member are of that suite. Each signature is Ed25519 and
+  ML-DSA-65.
 - osapi's account JWT lists the four scoped signing keys of each member, and the
   operator JWT lists the operator signing key of each member. The account JWT is
   one record in NATS, which a member changes with a CAS.

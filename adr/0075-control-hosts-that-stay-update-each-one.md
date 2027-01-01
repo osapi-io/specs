@@ -1,4 +1,4 @@
-# 0075. A rollout runs in batches, and with high availability the survivors update each control host
+# 0075. A rollout runs in batches, and with high availability the control hosts that stay update each one
 
 - Date: 2027-01-01
 - Status: accepted
@@ -24,14 +24,14 @@ as ADR 0058 decided. Its batches, its gates, its held hosts, its resume, its
 audit entries and its spans do not change.
 
 - With one controller or one NATS server, `apply` updates the control hosts
-  first, over SSH, as ADR 0058 decided. A control plane that is broken cannot
-  repair itself.
+  first, over SSH, as ADR 0058 decided. A single control host that is broken
+  cannot repair itself.
 - With several controllers and a NATS cluster, the control hosts that stay
   update each control host through the Cluster reconciler, one at a time. The
   reconciler waits for the registration of the controller and for the health of
   the NATS server before the next host.
 - When a new build changes the NATS credentials, `apply` still writes them on
-  each NATS host over SSH first. Only `apply` has the own key of the operator.
+  each NATS host over SSH first. Only `apply` has the operator's own key.
 
 The reason is that a set of control hosts can update one of its members, and a
 single control host cannot update itself.
@@ -42,7 +42,7 @@ single control host cannot update itself.
   ADR 0058 decided. The update then needs SSH to each control host at each
   upgrade, and it does not use the control hosts that serve.
 - The reconciler updates each control host, also with one controller or one NATS
-  server. A broken control plane then cannot repair itself.
+  server. A single control host that is broken then cannot repair itself.
 
 ## Consequences
 
