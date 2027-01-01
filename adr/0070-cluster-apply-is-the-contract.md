@@ -9,21 +9,28 @@
 Then it writes the Cluster spec, and the Cluster reconciler installs through the
 agent of each host ([ADR 0017](0017-roles-through-reconciler.md)). The config of
 each component comes from the spec
-([ADR 0019](0019-config-from-cluster-spec.md)), and the file takes each key of
-the config ([ADR 0049](0049-cluster-file-takes-each-key.md)).
+([ADR 0019](0019-config-from-cluster-spec.md)). The file takes each key of the
+config that cannot cut a host from the cluster
+([ADR 0049](0049-cluster-file-takes-each-key.md)).
 
-The design of high availability (osapi-io/osapi#2298) asked, case by case,
+The design of high availability (osapi-io/osapi#2298) asked, for each shape,
 whether `apply` does a step or a person does it. On osapi `main`, `apply` cannot
 reach these shapes:
 
 - Several controllers, or several NATS servers. `Hosts.Problem` of
   `internal/cli/commands/cluster/file.go` refuses them:
   `2 hosts have the role controller: give it to one`.
-- A NATS that osapi does not install. One host of the file has the role `nats`,
-  and `config` refuses `nats.server.auth.*`, `agent.nats.*` and
+- A NATS that osapi does not install, such as
+  [a NATS cluster that an admin runs](../components/osapi/transport.md#a-nats-cluster-that-an-admin-runs)
+  ([ADR 0005](0005-embedded-nats-one-server.md)). One host of the file has the
+  role `nats`, and `config` refuses `nats.server.auth.*`, `agent.nats.*` and
   `controller.nats.*`.
 - A FIPS 140-3 mode other than the default. A process reads `GODEBUG=fips140` at
-  its start, and the file has no key for it.
+  its start ([ADR 0028](0028-one-fips-binary.md)), and the file has no key for
+  it.
+
+Each `apply` also installs again over SSH on each host that has an agent. Only a
+host of a rollout plan gets nothing over SSH.
 
 ## Decision
 
@@ -42,9 +49,9 @@ data of the file controls each step.
 - Only the bootstrap runs as steps with no desired state: the first install over
   SSH, and the copy of each secret to its host. After that, a change goes
   through the spec.
-- `apply` refuses a case only when no reconciler and no SSH step can do it. The
-  refusal gives the exact steps for a person, such as a change on a NATS that
-  osapi does not own.
+- `apply` refuses a change only when no reconciler and no SSH step can do it.
+  The refusal gives the exact steps for a person, such as a change on a NATS
+  that osapi does not install.
 - A shape is not supported until `apply` can reach it.
 
 A person gives data, and osapi does the steps. Thus each shape operates the same
@@ -53,23 +60,31 @@ way, and the spec records each option.
 ## Rejected alternatives
 
 - A supported option that a person makes by hand, outside `apply`. The spec does
-  not record it, so a new host does not get it. An edit of a file that the
-  reconciler manages is also lost at the next reconcile (ADR 0019).
-- A refusal of a difficult case that `apply` can do with SSH and the inputs of a
-  person. An example is a file that each agent needs. Then a person does the
+  not record it, so a new host does not get it. The next reconcile also replaces
+  an edit of a file that the reconciler manages (ADR 0019).
+- A refusal of a difficult change that `apply` can do with SSH and the inputs of
+  a person. An example is a file that each agent needs. Then a person does the
   steps by hand, with the problems of the first alternative.
 
 ## Consequences
 
-A new option comes in one change: a key of the file and of the spec, its check
-in `osapi cluster validate`, and its reconciler. The cases of
-osapi-io/osapi#2298 become keys of the file, each with a reconciler. A page or a
-skill names a shape as supported only when `apply` reaches it.
+One change adds a new option: a key of the file and of the spec, its check in
+`osapi cluster validate`, and its reconciler. The shapes of osapi-io/osapi#2298
+become keys of the file, each with a reconciler. A page or a skill names a shape
+as supported only when `apply` reaches it.
+
+A NATS cluster that an admin runs stays outside osapi (ADR 0005). It becomes a
+supported shape when a key of the file connects the controller and the agents to
+it.
 
 `config` still refuses a key that can cut a host from the cluster (ADR 0049). An
 option of that kind gets a key of its own, and its reconciler keeps each agent
-joined. The NATS settings of an agent still come only from its join
-([ADR 0004](0004-nats-settings-from-join.md)).
+joined. The NATS settings of an agent still come only from its join and its
+renewal ([ADR 0004](0004-nats-settings-from-join.md)).
+
+SSH is for the bootstrap: a host with no agent, and the secrets. The reconciler
+does each later install. Thus `apply` stops the second install over SSH on a
+host that has an agent.
 
 An accepted ADR can refuse a change, and that refusal stays. Such a change is
 not a shape that osapi supports. After a person does the steps of a refusal, the
@@ -79,4 +94,5 @@ next `apply` continues. Each new reconciler declares its audit actions
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
+- https://github.com/osapi-io/specs/pull/1071
 - [osapi cluster apply](../components/osapi/reconcilers.md#osapi-cluster-apply)

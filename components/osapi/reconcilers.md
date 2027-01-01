@@ -1033,9 +1033,13 @@ osapi-io/osapi#2267. The config of the CLI and the `config` of the file are from
 osapi-io/osapi#1955. `osapi cluster apply` puts an agent on each host of its
 cluster file that has none, over SSH. Then it writes the spec to the controller.
 SSH is the path only before a host has an agent. After that, the reconciler
-works through the agent. The model is k0sctl. Each option that osapi supports is
-a key of the file, because `apply` is the contract of each supported shape
-([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)).
+works through the agent. The model is k0sctl. `apply` is the contract of each
+shape that osapi supports. Thus each option of such a shape becomes a key of the
+file, and the spec records it for each new host
+([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The file does not
+yet take three such options. They are several controllers or NATS servers
+(osapi-io/osapi#2298), a NATS that osapi does not install, and a FIPS mode other
+than `on`.
 
 `--file` names the cluster file. With no `--file`, `apply` reads
 `osapi-cluster.yaml` in the directory of the osapi config file, which `-f` or
