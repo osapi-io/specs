@@ -158,21 +158,35 @@ build. The readiness probe of the controller must answer `ready`.
 A release can add a unit that a running service waits on. The install must start
 that unit before the wait, or this scenario fails.
 
-The scenario downloads the binary of the release from GitHub, and checks its
-SHA-256 against the `checksums.txt` of the release. No release before v0.4.0 has
-`osapi install`. Until v0.4.0, the scenario skips with that reason, and the step
-Services of `go-int.yml` accepts only that skip.
+The scenario downloads the binary of the release for the CPU of the host,
+`osapi_<version>_linux_<cpu>`, from GitHub. It checks its SHA-256 against the
+`checksums.txt` of the release. The step Services of `go-int.yml` fails a skip
+of the scenario.
 
 The upgrade of the target runs in the run `deployment`. Its steps with
 `onTarget` run as root on the target, over `OSAPI_INTEGRATION_HOST_SHELL`. It
-keeps the build that the target runs, and puts the release in its place. Then it
-runs `osapi install --agent` of the release, puts the build back, and runs
-`osapi install --agent --allow-unsigned`. The agent must run the build, be
-active and answer a job. The cleanup puts the build back, also when a step
-fails. A target that also runs the controller skips, such as the VMs of Fedora
-and openSUSE in CI. A host with no systemd also skips. The step Upgrade of
-`go-int.yml` fails a skip on the VMs of Ubuntu and Debian, which run only the
-agent.
+keeps the build that the target runs and the config of its agent, and puts the
+release in place of the build. Then it runs `osapi install --agent` of the
+release, puts the build back, and runs `osapi install --agent --allow-unsigned`.
+The agent must run the build, be active and answer a job. The cleanup puts the
+build and the config back, also when a step fails. It installs the build again,
+with `--restart`, only when the agent does not run it. A new copy of the same
+build would leave the agent on a deleted file. The install sets the labels and
+the tracing of the config, so the target gets its own config back. A target that
+also runs the controller skips, such as the VMs of Fedora and openSUSE in CI. A
+host with no systemd also skips. The step Upgrade of `go-int.yml` fails a skip
+on the VMs of Ubuntu and Debian, which run only the agent.
+
+A third scenario is "install update and install delete of the agent of the
+target". It sends the two methods through the controller, so the agent runs each
+job on its own host. `install update` with `restart` must start the agent again
+in a new process, and the agent must be active and answer a job.
+`install delete` must remove the unit of the agent. Then the scenario runs
+`osapi install --agent --allow-unsigned` on the target. The delete does not
+purge, so the agent keeps its config and its keys. The agent must be active and
+answer a job. The scenario keeps and puts back the build and the config as the
+upgrade of the target does, and skips on the same targets. The step Upgrade
+fails a skip of it too.
 
 The agent keeps its config and its keys, because the controller knows the target
 by them. Thus the release runs over the state of the build. That is correct only
@@ -188,15 +202,16 @@ that a run makes while it runs:
 - A row of a write example that the host skips, such as docker on a host with no
   container runtime. The suite logs a tally of each behavior.
 - A scenario of `root` on a host with no `systemctl`.
-- The upgrade of the target on a target that runs the controller, or that has no
-  systemd.
+- The two scenarios of the target on a target that runs the controller, or that
+  has no systemd.
 
 The job `scenarios` of `go-int.yml` reads the log of each job of its run that
 runs the suite. `TestEachScenarioPassesInALog` fails a scenario that passed in
-none of them. Thus a scenario that skips on each host of CI fails. The two
-upgrade scenarios are in `scenarioWaits` until they pass (osapi-io/osapi#2444).
-The steps Netplan, Services and Upgrade also fail on a skip of the scenarios
-that no other run tests. The step Extensions fails when `TestKinds` of the run
+none of them. Thus a scenario that skips on each host of CI fails. A scenario
+that no host of CI can pass yet is in `scenarioWaits`, with the open issue that
+makes it pass. The test fails a scenario of `scenarioWaits` that passed. The
+steps Netplan, Services and Upgrade also fail on a skip of the scenarios that no
+other run tests. The step Extensions fails when `TestKinds` of the run
 `extensions` did not pass.
 
 A case names its checks as values: `goTests`, `inScenario`, `inRun` and

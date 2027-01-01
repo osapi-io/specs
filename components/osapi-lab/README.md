@@ -1086,9 +1086,10 @@ its runs. The lab has no recipe of its own for this: `just int-run deployment`
 in osapi is the one entry point. It sets the switches of the run `deployment` of
 `test/integration/runs.txt`, and `just int` gives only where the suite runs
 ([The runs](../osapi/integration-tests.md#the-runs)). The run also upgrades the
-agent of each Linux VM from the newest release to the build of the VM. It puts
-the build back at the end
-([The upgrade](../osapi/integration-tests.md#the-upgrade)).
+agent of each Linux VM that runs only the agent, from the newest release to the
+build of the VM. It also sends `install update` and `install delete` of that
+agent through the controller. It puts the build and the config of the agent back
+at the end ([The upgrade](../osapi/integration-tests.md#the-upgrade)).
 
 **The VMs run at the same time.** A full pass in sequence takes some hours. Each
 VM is a different target, so `just int` starts one chain for each VM in the
