@@ -621,9 +621,16 @@ steps:
    name of each account directory of the store, with one user of the command.
 4. It takes the snapshot of each stream, which includes each KV bucket, with its
    consumers from the old server. It restores it on the new server as it reads
-   it.
+   it. In NATS v2.15.4, the stop of a server waits until each restore on the
+   server ends. Thus, when the copy fails after the new server accepts a
+   restore, the command ends the restore first.
 5. It compares the counts of messages and of consumers of each stream on the two
-   servers, and stops them.
+   servers, and stops them. The command cannot end a restore when the request of
+   the restore failed, and then the stop can wait forever. Thus a stop of the
+   new server that does not end in 30 seconds after its JetStream stopped is an
+   error of the rotation. While JetStream of the new server runs, the command
+   waits, because JetStream writes at the path where the undo puts the old
+   store.
 6. It gives the new store the owner and the mode of the old store. Then it syncs
    each file and directory of the new store and of `rotate/` to the disk. A
    clean stop of NATS does not sync the blocks. Without the sync, a loss of
