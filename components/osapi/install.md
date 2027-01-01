@@ -852,7 +852,9 @@ module run by number.
    A move removes the old file that it reads. Thus the domain, the profile and
    the approval of the extension name each path of `Reads` as a write too, from
    one list. Before the unit starts, the install makes each directory of
-   `Writes`, because systemd skips a `ReadWritePaths=` that does not exist. Its
+   `Writes`, because systemd skips a `ReadWritePaths=` that does not exist. The
+   step `install` gets these directories from the migrations of the build when
+   it runs. Thus its guard lets it make them, and no file below them. Its
    capabilities are only `CAP_CHOWN`, `CAP_DAC_OVERRIDE` and `CAP_FOWNER`.
    Before the first migration of an extension, the install loads the policy of
    the new build, which has these domains. This also holds under
