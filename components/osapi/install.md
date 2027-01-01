@@ -891,13 +891,27 @@ Each migration has the span `install.migrate`, with `osapi.install.migration`,
 `osapi.install.migration_number` and `osapi.install.migration_changes`. It
 writes the audit entry `install.migrate`, with its name as the target. Under
 `osapi install` and `osapi cluster apply`, the actor is `local`. The summary has
-the number, the module, the build and the count of the changes. A failed
-migration has the code 500 and the error. The audit log does not take the entry
-when NATS is not up. Then the install keeps it in
-`/var/lib/osapi/install.audit`, and the next install sends it.
-`osapi cluster apply` keeps the entry of each migration of a host beside the
-cluster file, and gives it to `POST /api/audit/local`. Its summary also has the
-host.
+the number, the module, the build and the count of the changes. A migration has
+one entry, or only a line of the log:
+
+- On a host with the config of the controller, the install writes the entry. A
+  failed migration has the code 500 and the error. The audit log does not take
+  the entry when NATS is not up. Then the install keeps it in
+  `/var/lib/osapi/install.audit`, and the next install sends it.
+- A host with no config of the controller, such as the host of an agent or of
+  NATS, keeps no audit log. Its install writes no entry and keeps none. It logs
+  the action. An earlier `install.audit` on such a host goes away at its next
+  install.
+- `osapi cluster apply` keeps the entry of each migration of a host with no
+  controller beside the cluster file, and gives it to `POST /api/audit/local`.
+  It keeps no entry for the host of the controller, because the install of that
+  host writes it.
+
+A failed install prints no result, so `osapi cluster apply` gets no migration
+from it. On a host with no config of the controller, the failed migration is
+then only a line of the log. Each migration that ran before it in that run is
+also only a line of the log. A first install of the controller that fails before
+it writes the config of the controller has the same result.
 
 Through the controller, the job client writes the entry of each migration in the
 answer of `install update`. Its summary also has the host. The entry has the
@@ -907,8 +921,9 @@ result, and its error names the migration that failed. Thus the entry of a
 failed migration has the code 500, and its summary has the host, the number and
 the error. The migrations that ran before it in the same run have no entry. The
 controller writes only from an answer that it collects. A request with
-`no_wait`, and an answer that comes after the timeout, have no entry. No span
-and no entry has the content of a file.
+`no_wait`, and an answer that comes after the timeout, have no entry.
+
+No span and no entry has the content of a file.
 
 A migration of an extension is a part of the kind `migration`. The request for
 the approval of the extension names each migration, the units that it stops and
