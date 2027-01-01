@@ -767,6 +767,14 @@ whose line is not in the cluster file keeps what it runs
 
 ### The rollout of the control hosts
 
+With one controller or one NATS server, `apply` updates the control hosts first,
+over SSH, because a control plane that is broken cannot repair itself. With
+several controllers and a NATS cluster, the control hosts that stay update each
+control host through the Cluster reconciler. The autopilot of k0s does the same
+([ADR 0075](../../adr/0075-the-survivors-update-each-control-host.md)). When a
+new build changes the NATS credentials, `apply` still writes them over SSH
+first, because only `apply` has the own key of the operator.
+
 A rollout changes the control hosts one at a time. Before the next host, it
 waits for the registration of the controller. With a NATS cluster, it also waits
 for the health of the NATS server that started again. That health passes only
@@ -983,9 +991,13 @@ The phases are in this order. Each phase is safe on one controller:
    of a NATS that osapi does not own and the phases of high availability come
    after it.
 2. [A NATS that osapi does not own](#a-nats-that-osapi-does-not-own): the `nats`
-   block of the cluster file, and the steps of `apply` for it. This phase works
-   with one controller, so it does not wait for the keyring. The account then
-   needs the keys of that one controller only.
+   block of the cluster file, and the steps of `apply` for it. This phase also
+   adds the keys for each NATS auth type, and the key `fips` of the cluster
+   file. `apply` also stops its second install over SSH on a host with only the
+   role `agent` outside a rollout plan. The Cluster reconciler updates that host
+   ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). This phase
+   works with one controller, so it does not wait for the keyring. The account
+   then needs the keys of that one controller only.
 3. [The keyring](#the-keyring): the jobs, the tokens, the builds, the envelope
    of the vault, and the scoped and operator signing keys of NATS. This phase
    also gives `natsvault.Keyring`, the keys of the vault key file, a different
@@ -997,7 +1009,8 @@ The phases are in this order. Each phase is safe on one controller:
    `kvconflict.Is`, because a replicated bucket answers a conflict with the code
    10164 in place of 10071.
 5. [The two layers](#the-two-layers): the NATS cluster, the install of several
-   controllers, and the [clients](#the-clients) with a list of URLs.
+   controllers, and the [clients](#the-clients) with a list of URLs. This phase
+   also updates the control hosts through the reconciler.
 6. The proof: the [CI jobs](#how-the-tests-show-it), and the two clusters of the
    lab. The lab changes are a phase of osapi-lab of their own. Then the text of
    this page moves to the pages of its subjects, and a change deletes this page.

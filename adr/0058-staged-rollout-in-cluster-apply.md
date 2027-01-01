@@ -1,7 +1,7 @@
 # 0058. A rollout of the Cluster spec runs in batches, from a plan that apply fixes
 
 - Date: 2026-12-29
-- Status: accepted
+- Status: superseded by [0075](0075-the-survivors-update-each-control-host.md)
 
 ## Context
 
