@@ -66,7 +66,7 @@ It adds the date, the rejected alternatives and the sources:
 - A new ADR gets the next free number: one more than the highest number that
   `adr/` ever had. Nobody uses a number again, also the number of an ADR that
   moved out of `adr/`. This command gives the highest number:
-  `git log --name-only --format= -- adr/ | rg -o '^adr/[0-9]{4}' | sort -u | tail -1`.
+  `git log --name-only --format= -- adr/ | rg -o '^adr/([0-9]{4})' -r '$1' | sort -u | tail -1`.
 - The title is the decision as a statement, not a question.
 - The date is the date of the decision, not the date of the file.
 - Rejected alternatives is optional. Remove it when no other option was real.
@@ -108,15 +108,21 @@ decision.
   it, do not write it again. An ADR that supersedes a different ADR, or that a
   different ADR supersedes, stays in `adr/`.
 
-After a split or a move, change each link and each `ADR NNNN` citation of the
-ADR to the new location. Do this in specs and in each other repository.
-`just test` finds a link and a citation in specs only. This command finds a
-citation in the other repositories:
+After a move out of `adr/`, change each link and each `ADR NNNN` citation of the
+ADR. Point it to the location of the decision or the rule. `just test` fails on
+each one in specs that you do not change. After a split, change each link and
+each citation of the second decision to the second ADR. The first ADR still
+exists, so no check finds such a citation. Read each line that the command below
+gives for the number of the first ADR.
+
+Do this in specs and in each other repository. This command finds a link and a
+citation in each repository:
 
 ```sh
 cd ~/git/osapi-io
 for r in $(gh repo list osapi-io --no-archived --visibility public --json name -q '.[].name'); do
-  git -C "$r" grep -nE 'ADR NNNN([^0-9]|$)|adr/NNNN-' origin/main -- . 2>/dev/null | sed "s|^origin/main|$r|"
+  git -C "$r" fetch -q origin main &&
+    git -C "$r" grep -nE 'ADR NNNN([^0-9]|$)|adr/NNNN-' origin/main -- . | sed "s|^origin/main|$r|"
 done
 ```
 
