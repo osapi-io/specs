@@ -647,7 +647,9 @@ hosts:
    directory of `.lab`, and writes there the host keys that it read through the
    hub.
 2. The command writes the URL, the pin of the certificate and an admin token to
-   `.lab/config/osapi.yaml`, with mode 0600. The run does not print the token.
+   `.lab/config/osapi.yaml`, with mode 0600. The run does not print the token,
+   also when the apply fails. It then prints the error of each host that needs
+   attention, or the error of the phase that failed.
 3. With `--wait`, the command returns when the Cluster reconciler did each host,
    and the agent of each host is `Ready`
    ([The wait for the hosts](../osapi/reconcilers.md#the-wait-for-the-hosts)).
