@@ -285,8 +285,10 @@ reconciler runs it again when that time ends. The reason is that a join, an
 admit or a rename writes its admitted record after its create. A claim of a name
 that the machine holds already writes the record again, at the revision that it
 read. Thus that record is young again, and a free that read it before fails.
-Each free writes the audit entry `agent.name.free`, in an
-`admission.name_cleanup` span.
+When the record of the name or the admitted record does not read, the reconciler
+frees nothing, and runs the key again after a backoff. Each free writes one
+audit entry, `agent.name.free`, in an `admission.name_cleanup` span
+([Changes with no request](audit.md#changes-with-no-request)).
 
 Each controller keeps its list of agents for 5 seconds (`cacheTTL` in
 `internal/validation/target.go`). Thus for up to 5 seconds after a name moves, a
