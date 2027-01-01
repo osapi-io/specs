@@ -198,10 +198,10 @@ On Linux, the machine ID is lower-case hexadecimal, so only the keys that named
 the hostname change. On a host whose machine ID has upper case or `-`, such as
 macOS, each key of the machine changes. The agent does not read its old keys
 again ([ADR 0031](../../adr/0031-no-backward-compatibility.md)), and the
-controller deletes them with the other records that have no signature. It writes
-each record at its new key at its next heartbeat, interval of facts or job. A
-managed file gets its state at the new key at the next job that writes the file,
-as on a new host.
+controller deletes them with the other agent records that have no signature. The
+agent writes each record at its new key at its next heartbeat, interval of facts
+or job. A managed file gets its state at the new key at the next job that writes
+the file, as on a new host.
 
 The signature covers the domain prefix `osapi-record-v1`, the bucket, the key,
 the machine ID, a sequence number, the time and the value. Thus a value that
@@ -230,11 +230,15 @@ problem, with the kind of the record and the reason.
 A record from before the signature has no signature. The TTL of 1 hour of
 `job-queue` removes the old status events and answers. The next heartbeat writes
 the registration and the time last seen again. The state bucket has no TTL. Thus
-at each start, the controller deletes each record with no signature in the state
-bucket and in the file-state bucket, whatever its key. This also removes the old
+at each start, the controller deletes each agent record with no signature,
+whatever its machine part. These are the keys `timeline.` and `seen.` of the
+state bucket, and each key of the file-state bucket. This also removes the old
 keys of a host whose machine ID has upper case, which the NATS user of its agent
 cannot touch. A file then gets its state at the next job that writes it, as on a
-new host.
+new host. The delete does not touch the other keys of the state bucket, such as
+the timeline of each component, `component.<component>.<host>.<event>.<time>`. A
+record with a signature of its own form, such as `pki.controller` and
+`pki.cert.nats`, is not a record with no signature.
 
 The controller also writes records under the key of a machine, and signs each
 with a controller key:
