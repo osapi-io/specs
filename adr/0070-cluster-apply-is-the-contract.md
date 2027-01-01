@@ -40,10 +40,11 @@ operates as Kubernetes does. It moves the system to the desired state, and the
 data of the file controls each step.
 
 - Each option that osapi supports is a key of the cluster file and of the
-  Cluster spec. A reconciler makes each host agree with it. Examples are a NATS
-  that osapi does not install, its auth type, the FIPS mode and several
-  controllers. The join and the identity of an agent under each NATS auth type
-  are options too.
+  Cluster spec. A reconciler makes each host agree with it. Examples are:
+  - a NATS that osapi does not install, and its auth type
+  - the FIPS mode
+  - several controllers
+  - the join and the identity of an agent under each NATS auth type
 - Each shape has the same result. Each agent joins, the controller identifies
   the machine of each agent, and a person can revoke one agent alone
   ([Admission](../components/osapi/admission.md)).
@@ -83,9 +84,9 @@ option of that kind gets a key of its own, and its reconciler keeps each agent
 joined. The NATS settings of an agent still come only from its join and its
 renewal ([ADR 0004](0004-nats-settings-from-join.md)).
 
-SSH is for the bootstrap: a host with no agent, and the secrets. ADR 0058 stays
-whole, so `apply` still updates the hosts of NATS and of the controller first
-over SSH. Each other later install goes through the reconciler.
+ADR 0058 stays whole. `apply` still updates the hosts of NATS and of the
+controller first over SSH, because the reconciler runs in the new controller.
+Only `apply` carries the NATS credentials of a new build.
 
 An accepted ADR can refuse a change, and that refusal stays. Such a change is
 not a shape that osapi supports. After a person does the steps of a refusal, the

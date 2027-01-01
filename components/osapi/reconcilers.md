@@ -1037,9 +1037,11 @@ works through the agent. The model is k0sctl. `apply` is the contract of each
 shape that osapi supports. Thus each option of such a shape becomes a key of the
 file, and the spec records it for each new host
 ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The file does not
-yet take some of these options. Examples are several controllers or NATS servers
-(osapi-io/osapi#2298), a NATS that osapi does not install, and a FIPS mode other
-than `on`.
+yet take some of these options. Examples are:
+
+- several controllers (osapi-io/osapi#2298)
+- a NATS that osapi does not install
+- a FIPS mode other than `on`
 
 `--file` names the cluster file. With no `--file`, `apply` reads
 `osapi-cluster.yaml` in the directory of the osapi config file, which `-f` or
