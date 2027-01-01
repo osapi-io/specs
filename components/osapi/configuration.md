@@ -133,8 +133,12 @@ The controller signs each config with its key, with the domain prefix
 than the highest version that the controller wrote for the agent. The controller
 keeps that version at `agent-config-version.<machine-id>` in the `reconcile`
 bucket, with a compare and set. Thus a config that somebody writes back cannot
-lower the next version. The agent applies a config only when each of these is
-true:
+lower the next version. The controller writes the config at the revision that it
+read (`writeAgentConfig` in `internal/job/client/agent_config.go`). When the
+bucket has a config of a higher version, the controller does not write. A write
+that took its version later replaced this one already. Thus a slow write does
+not put a lower version over a higher one. The agent applies a config only when
+each of these is true:
 
 - a key of the controller signed it
 - it names the machine of the agent
