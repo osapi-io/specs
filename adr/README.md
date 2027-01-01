@@ -73,14 +73,38 @@ It adds the date, the rejected alternatives and the sources:
 
 ## Status and supersede
 
-An ADR is `accepted` when it merges. After that it does not change, except to
-correct a fact or a link.
+An ADR is `accepted` when it merges. After that, its decision does not change.
+[Change an accepted ADR](#change-an-accepted-adr) tells what you can change in
+the record.
 
 To change a decision, write a new ADR. Its context names the old ADR, and its
 rejected alternatives give the old decision and the reason that it no longer
 holds. In the same change, set the status of the old ADR to
 `superseded by [NNNN](NNNN-slug.md)`, with the number of the new ADR. Thus the
 history of a decision is in `adr/`, and a page keeps no history.
+
+## Change an accepted ADR
+
+You can make only these changes to an accepted ADR. None of them changes a
+decision.
+
+- Correct a fact or a link.
+- Move the design detail of the ADR to the page of its subject. Merge it with
+  the text that is there. The ADR keeps its decision, the context of that
+  decision, its rejected alternatives and its sources.
+- Split an ADR that has two decisions into two ADRs. The first ADR keeps its
+  number and the first decision. The second ADR gets the next free number, the
+  date and the sources of the first ADR, and the second decision. The title of
+  each ADR is its own decision. Move each link to the second decision to the
+  second ADR.
+- Move an ADR out of `adr/` when it does not meet the bar of
+  [When to write an ADR](#when-to-write-an-adr). Its rule goes to the location
+  where it belongs: the page of its subject, a `CONTRIBUTING.md` or `AGENTS.md`.
+  If that location already states the rule, do not write it again. Move each
+  link to the ADR to that location. Nobody uses its number again.
+
+The pull request of the change tells what moved, and where it went. `just test`
+fails on a link that still points to an ADR that is not in `adr/`.
 
 ## How a page links an ADR
 
