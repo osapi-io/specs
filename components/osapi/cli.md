@@ -995,16 +995,25 @@ its steps to it, and has no printer of its own. These commands use it:
 
 `osapi install` on one host, also with `--join`, prints only its result.
 
-A command sends three kinds of event:
+A command sends four kinds of event:
 
-| Event     | When                                                              |
-| --------- | ----------------------------------------------------------------- |
-| `phase`   | a step starts (`running`), or ends (`done` or `failed`)           |
-| `host`    | the state of a host changes in the phase that runs                |
-| `rollout` | the state of the rollout, its batch or the gate that waits change |
+| Event       | When                                                              |
+| ----------- | ----------------------------------------------------------------- |
+| `phase`     | a step starts (`running`), or ends (`done` or `failed`)           |
+| `host`      | the state of a host changes in the phase that runs                |
+| `rollout`   | the state of the rollout, its batch or the gate that waits change |
+| `migration` | the state of a migration of a host, or why it did not run, change |
 
-A host or a rollout that did not change sends no event. Thus a wait gives the
-state of each host at each read, and only a change prints.
+The install over SSH of `apply` sends each migration that the install of a host
+ran. After an install that failed, `apply` reads the ledger of the host. It
+sends the migration that failed and each one that waits. The wait sends the
+`migrations` of each host of the rollout
+([The record of a rollout](reconcilers.md#the-record-of-a-rollout)). For a spec
+with no plan, it reads the list of the agents, and sends the `build_migrations`
+of each host
+([The migrations of a release](install.md#the-migrations-of-a-release)). A host,
+a rollout or a migration that did not change sends no event. Thus a wait gives
+the state of each host at each read, and only a change prints.
 
 The view has three forms:
 
@@ -1018,8 +1027,10 @@ The board has a line for each phase, with its state. The line also has the count
 of its hosts that have an end, the rollout with the time of its batch, or its
 error. Under the phases, a line counts the hosts in each state. Then each host
 that upgrades has its name, its versions, its step and its time. The hosts are
-in the order of their first event. Then each host that failed, is held or is
-late has its name, its state and its reason, in name order:
+in the order of their first event. Then each migration of a host that runs or
+needs attention has its host, its number and name, and its state. It also has
+why it did not run. Then each host that failed, is held or is late has its name,
+its state and its reason, in name order:
 
 ```text
 Cluster apply:
@@ -1036,6 +1047,11 @@ Upgrading (4):
   192.0.2.23  0.2.0 to 0.3.0, waits for the new agent, for 20s
   and 1 more
 
+Migrations (3):
+  192.0.2.21  0005 move-audit-log  pending  the install did not run it yet
+  192.0.2.23  0005 move-audit-log  ran
+  192.0.2.14  0005 move-audit-log  failed   the files of /var/lib/osapi/audit differ
+
 Attention (8):
   192.0.2.14  failed  install update exited 1: the unit did not start
   192.0.2.15  held    the registry had no admitted agent for it one minute after its batch started
@@ -1049,7 +1065,8 @@ once.
 The board draws only when each line of its phases and its counts fits the width
 of the terminal. The board also has fewer lines than the height. It cuts the
 reason and the upgrade of a host to the width. It shows the hosts that fit the
-height, and then `and 4 more`. The hosts that upgrade leave room for one host
+height, and then `and 4 more`. The hosts that upgrade leave room for one
+migration and one host that needs attention, and the migrations for one host
 that needs attention. A terminal that becomes too small during a run gets the
 plain lines from that event on. Thus a line never wraps, and the board that it
 draws again covers the last one.
@@ -1062,6 +1079,7 @@ install: 192.0.2.10 running, restarts nats and controller at once
 install: 192.0.2.11 installed
 wait: rollout running, batch 1 of 3, for 7s
 wait: 192.0.2.12 running, 0.2.0 to 0.3.0, waits for 2 jobs, for 12s
+wait: 192.0.2.12 migration 0005 move-audit-log pending: the install did not run it yet
 wait: 192.0.2.14 failed, 0.2.0 to 0.3.0, in 1m30s: install update exited 1: the unit did not start
 wait: rollout waiting, batch 2 of 3, gate 7-2
 ```
@@ -1070,10 +1088,12 @@ A JSON event has `event`, `time`, `phase` and `state`. It also has `host`,
 `error`, `hosts`, `batch`, `batches` and `gate` when they apply. An event of a
 host also has `restarts`, `from`, `to`, `step`, `jobs`, `started` and `ended`
 when they apply. An event of the rollout has the `started` and `ended` of its
-batch:
+batch. An event of a migration has `host`, `migration`, its name, and `number`,
+and `error` is why it did not run:
 
 ```json
 {"event":"host","time":"2026-12-30T09:00:21Z","phase":"wait","host":"192.0.2.14","state":"failed","error":"install update exited 1"}
+{"event":"migration","time":"2026-12-30T09:00:22Z","phase":"wait","host":"192.0.2.14","state":"failed","error":"the files differ","migration":"move-audit-log","number":5}
 ```
 
 A script reads the result on the last line, such as with `tail -n 1`.
