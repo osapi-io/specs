@@ -77,12 +77,10 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   (`auth_callout.go` and `events.go` of nats-server v2.15.3). Thus one
   controller decides each connection and writes its entry
 
-The parts that are not built: the config in KV (osapi-io/osapi#1379), and the
-account's revocation list for an instant cut on osapi's embedded server
-(osapi-io/osapi#1380). The identity on each NATS auth type is a design too
+The part that is not built is the identity on each NATS auth type. It is a
+design
 ([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)).
-osapi-io/osapi#2298 builds it as its own phase, right after phase 0. This page
-tells its join, its users and its cut.
+osapi-io/osapi#2298 builds it. This page tells its join, its users and its cut.
 
 ## Why NATS is the transport
 
@@ -114,10 +112,15 @@ has. The two transports send the same signed request and get the same answer.
 
 - `token` is the join token. It admits the agent.
 - `ck` pins the controller. It is the fingerprint of the controller key, or of
-  the version of the keyring of osapi-io/specs#1068 when the keyring exists. The
-  agent takes a join reply or an enrollment response only when a key of the pin
-  signed it. Thus on a NATS with no auth, a different publisher cannot give the
-  agent a false controller key.
+  the version of the keyring when there are several controllers. The agent takes
+  a join reply or an enrollment response only when a key of the pin signed it.
+  Thus on a NATS with no auth, a different publisher cannot give the agent a
+  false controller key. The agent reads its inbox until a reply verifies, or
+  until the request times out, because a different client can answer first.
+  After a rotation of the controller key, the reply carries each rotation record
+  from the pinned key to the current key. The key before each record signed it,
+  and the agent takes the current key only at the end of that chain. Thus a join
+  string from before a rotation still joins.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
   API's. The agent refuses a server whose certificate does not match it. Thus a
   host in the path cannot answer for the server. A `nats://` string, with no
@@ -227,9 +230,9 @@ The agent does these steps one time, at its first start:
 6. The agent saves the key as `enrolled-controller.pub`, and the user and the
    server's certificate in `nats-join.json` (mode 0600), in `agent.pki.key_dir`.
    It connects again with its own user. With a static user for each agent, the
-   server takes the user only after the admin adds its entry. Until then the
-   agent tries again with a backoff, and health shows that the machine waits for
-   its NATS user. Each later start with the same `agent.join` reads
+   server takes the user only after the administrator adds its entry. Until then
+   the agent tries again with a backoff, and health shows that the machine waits
+   for its NATS user. Each later start with the same `agent.join` reads
    `nats-join.json` and does not join again. The file has the SHA-256 of the
    join string, never the string. With a different `agent.join`, the agent
    [joins again](#a-move-to-a-different-nats-server). The agent writes
@@ -756,14 +759,18 @@ NATS keep each agent to its own keys and cut one agent
 ([ADR 0076](../../adr/0076-an-agent-is-known-by-its-key-on-each-auth-type.md)).
 
 - The administrator makes the join user, or the join nkey, and gives it to the
-  controller's config as `controller.join.user`. The join string carries it.
+  controller's config as `controller.join.user`. The join string carries it. For
+  an nkey, `controller.join.user.nkey_file` is the path of its seed file, as
+  `nats.client.auth.nkey_file` is. The config holds only the path, so the key
+  needs no mask.
 - With `own`, the controller makes the agent user of each machine at its join
   ([One NATS user for each machine](#one-nats-user-for-each-machine)).
   `osapi cluster apply` says that the users are `own`. It prints the server
   entry of each agent user, and each entry to remove. The administrator adds and
   removes the entries, and reloads the server.
 - With `shared`, the administrator also makes the agent user, and gives it to
-  the controller's config as `controller.join.agent`. The join reply carries it.
+  the controller's config as `controller.join.agent`, with
+  `controller.join.agent.nkey_file` for an nkey. The join reply carries it.
   `osapi cluster apply` says that the user is `shared`, and health shows the
   NATS users of the agents as `shared`.
 

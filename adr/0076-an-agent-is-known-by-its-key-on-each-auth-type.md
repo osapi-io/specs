@@ -70,18 +70,21 @@ gives osapi, so `apply` gives one result on each type.
 - One model holds for each auth type. A shared user and `none` still keep the
   content of a job and of an answer from a different agent. On those types, one
   agent can still delete or take a job of a different agent, and health says so.
-- Each record is 3,374 bytes larger for its signature. A broadcast seals one job
-  key for each agent, of 1,214 bytes. The sealed keys go in their own entries,
-  not in the job record, so a broadcast has no limit of about 450 agents.
-- A key of a status, an answer and a pending change names the machine ID in
-  lower case, not the hostname. Thus a NATS permission can name it.
+- Each record has a signature of 3,374 bytes, which it stores as about 4,500
+  characters. A broadcast seals one job key of 1,214 bytes for each agent. The
+  sealed keys go in their own entries, not in the job record, so a broadcast has
+  no limit of about 450 agents. A broadcast to 10,000 agents stores about 260
+  MB, so a large fleet needs a larger bucket of the jobs.
+- Each key of a machine names its machine ID in lower case, not its hostname.
+  Thus a NATS permission can name it. On a host whose machine ID has upper case,
+  such as macOS, each key of the machine changes.
 - A job of `_any` can run two times when an operator removes a machine during
   the job.
 - With a user for each agent on a server that osapi does not own, the NATS
   administrator adds an entry for each agent.
-- osapi-io/osapi#2298 builds it as its own phase, right after phase 0. It comes
-  before the join to a NATS that osapi does not own, and before the phases of
-  several controllers.
+- osapi-io/osapi#2298 builds it as its own phase, after phase 0. That phase
+  comes before the join to a NATS that osapi does not own, and before the phases
+  of several controllers.
 
 ## Sources
 
