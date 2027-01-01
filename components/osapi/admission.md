@@ -174,10 +174,12 @@ admission when it never reported, plus `delete_after`. `DeleteStale` in
 it is not in the registry and its deadline is past. Only admitted machines are
 deleted. A pending, rejected or revoked record stays.
 
-When `delete_after` is not above zero, the reconciler deletes nothing.
+When `delete_after` is not above zero, the reconciler deletes no machine. It
+still frees the record of each name that no admitted machine has
+([A name is for one machine](agent-identity.md#a-name-is-for-one-machine)).
 
-When the registry or the last reports do not read, the controller deletes
-nothing. A machine that the controller cannot see is not a machine that is gone,
+When the registry or the last reports do not read, the controller deletes no
+machine. A machine that the controller cannot see is not a machine that is gone,
 and an outage of the bus must not delete the fleet. A machine that was offline
 for less than `delete_after` keeps its key. The reason is that its last report
 stays in the state bucket while the registry entry expires.

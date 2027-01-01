@@ -179,6 +179,14 @@ actor `system` and the user `delete_after` for a machine that
 A delete that fails writes the entry too, with the code 500 and the error,
 because it can have removed the key already.
 
+The `stale-machine` reconciler also frees the record of a name that no admitted
+machine has
+([A name is for one machine](agent-identity.md#a-name-is-for-one-machine)). Each
+free writes `agent.name.free`, of the actor `reconciler` and the user
+`reconciler:stale-machine`. Its target is the machine ID that the record gave,
+and its summary is `name=<the name>`. A free that fails writes no entry, because
+it changed nothing.
+
 ### An install and a removal
 
 `osapi cluster apply` and `osapi cluster reset` run on the computer of a person,
