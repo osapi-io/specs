@@ -5,6 +5,12 @@ addressed. A machine that claims a hostname holds that hostname: no other
 admitted machine has it. The two facts come from one stored signing key for each
 agent. The identity is the machine ID and the key. The hostname can change.
 
+The identity is the same on each NATS auth type, because the NATS user is not
+the identity
+([ADR 0076](../../adr/0076-an-agent-is-known-by-its-key-on-each-auth-type.md)).
+[The identity on each NATS auth type](#the-identity-on-each-nats-auth-type) has
+the design.
+
 ## Two things write a key
 
 osapi keeps the public key of an accepted agent after the enrollment handshake.
@@ -34,7 +40,9 @@ Only two events destroy a key:
 - an operator revokes an admitted machine
 
 The two take effect immediately. There is no time when the signature of a
-removed agent still verifies.
+removed agent still verifies. From that time, osapi seals no job to the machine,
+and each reader ignores each record that it writes.
+[A removal in osapi](#a-removal-in-osapi) has the jobs that it took.
 
 The revocation is `POST /api/admission/{machine_id}/revoke`, or
 `osapi client admission revoke`. It deletes the admitted record and removes the
@@ -82,7 +90,7 @@ Each agent has two keys in `agent.pki.key_dir`:
 
 | File         | Key                   | Use                                      |
 | ------------ | --------------------- | ---------------------------------------- |
-| `agent.skey` | Ed25519 and ML-DSA-65 | signs job responses and registrations    |
+| `agent.skey` | Ed25519 and ML-DSA-65 | signs each record that the agent writes  |
 | `agent.pub`  | Ed25519 and ML-DSA-65 | the public half of the signing key       |
 | `agent.kkey` | MLKEM768-P256         | opens a value that the controller sealed |
 | `agent.epub` | MLKEM768-P256         | the public half of the encryption key    |
@@ -115,20 +123,28 @@ registration show the same fingerprint.
 The agent takes an enrollment response only while it is pending. A response to
 an agent that is admitted, cordoned or draining does not change its controller
 key or its state. The agent also ignores a response whose controller key is not
-a public signing key of a suite in the suite table (`pki.CheckPublicKey`). It
-waits for a response with a key it can use.
+a public signing key of a suite in the suite table (`pki.CheckPublicKey`). An
+agent with a join string also ignores a response that the key of its pin `ck`
+did not sign ([The join string](agent-join.md#the-join-string)). It waits for a
+response with a key it can use.
+
+The agent signs its enrollment request, as it signs its join request. The
+controller keeps a request only when the keys in it signed it.
 
 The controller does not keep an enrollment request without a valid encryption
 key: a public encryption key of a suite in the suite table. It writes a warning
 to its log. It refuses a join request of this type with
 `admission.ErrJoinEncryptionKey`, a 400, before the join token loses a use.
 
-The controller has no encryption key. Its fingerprint is the SHA-256 hash of its
-public signing key only, with its suite ID (`pki.FingerprintOf`).
+Each controller also has an encryption key, in its signer, in the suite of the
+process. An agent seals each answer to it
+([A whole job is sealed](#a-whole-job-is-sealed)). The controller's fingerprint
+is the SHA-256 hash of its public signing key only, with its suite ID
+(`pki.FingerprintOf`). Its signing key signs its public encryption key, in the
+join reply and in the record `pki.controller`.
 
-The job client seals the job key of each job with secrets to this key, and the
-agent opens it
-([Job system](job-system.md#a-secret-in-the-definition-is-sealed)).
+The job client seals the job key of each job to this key of each target agent.
+The agent opens it ([A whole job is sealed](#a-whole-job-is-sealed)).
 
 ### An agent that was admitted with an older key
 
@@ -150,7 +166,55 @@ controller. The agent cannot parse that file. Thus it stops with the error
 
 ## What gets verified
 
-osapi verifies two things. They answer different questions.
+The agent signs each record that it writes, and each reader verifies it. Two of
+the records answer a question of their own: a job response and a registration.
+
+### Each record that the agent writes
+
+The agent signs these records with its admitted key:
+
+| Record                                 | Key                                                         | Bucket     |
+| -------------------------------------- | ----------------------------------------------------------- | ---------- |
+| a status event                         | `status.<job>.<event>.<M>.<time>`                           | jobs       |
+| a job response                         | `responses.<job>.<M>.<time>`                                | jobs       |
+| a pending change                       | `pending.<job>.<M>`                                         | jobs       |
+| a cut                                  | `cut.<job>.<M>`                                             | jobs       |
+| the registration                       | `agents.<M>`                                                | registry   |
+| the facts                              | `facts.<M>`                                                 | facts      |
+| an event of a timeline                 | `timeline.<M>.<event>.<time>`                               | state      |
+| the time last seen                     | `seen.<M>`                                                  | state      |
+| the state of a file                    | `<M>.<hash of the path>`                                    | file state |
+| the enrollment request                 | the subject `enroll.request`                                | none       |
+| the join, the renewal and the rotation | the subjects `join.request`, `join.renew` and `join.rotate` | none       |
+
+`<M>` is the machine ID in lower case, with each character that is not a letter,
+a digit or `_` as `_`. A key names the machine ID, not the hostname, because a
+NATS permission can name the machine ID
+([The NATS user of each agent](#the-nats-user-of-each-agent)).
+
+The signature covers the domain prefix `osapi-record-v1`, the bucket, the key,
+the machine ID, a sequence number, the time and the value. Thus a value that
+somebody copies to a different key, or to a different machine, does not verify.
+The sequence number starts at the time of the start of the agent, in
+nanoseconds, and goes up by one at each write. A reader keeps the highest
+sequence of each key, and ignores a record with a lower or the same sequence. A
+reader also ignores a registration, facts and a time last seen that are older
+than their interval of writes. Thus a reader that restarts does not take an old
+copy either.
+
+Each reader ignores a record that the admitted key of its machine did not sign.
+The controller reads each of these records, and the agent reads its own file
+state. A registration of a machine that is not admitted shows as not verified,
+and gets no work. The controller counts each record that it ignores, by machine
+and kind. `osapi client health` shows such a machine as a problem, with the kind
+of the record and the reason.
+
+The controller signs each record that it writes for an agent: the job, the
+config of the agent, `pki.controller` and the drain flag `drain.<M>`. The agent
+obeys only a record that a controller key signed. Thus a different agent cannot
+drain it, also on a shared NATS user.
+
+### A job response and a registration
 
 **A job response.** The controller verifies it against the key that it recorded
 at acceptance. This makes a result trustworthy: the controller knows which
@@ -330,9 +394,9 @@ two machines then report one hostname. These rules apply:
 - A job to `_all`, `_any` or a label can still reach the renamed host, and an
   agent whose registration the admitted key did not sign. Each agent reads the
   jobs of those targets itself (`jobConsumers` in `internal/agent/consumer.go`).
-  By a label, the job client seals the job key of a secret only to an agent
-  whose registration the admitted key signed. Thus the renamed host gets it, and
-  the other agent does not.
+  The job client seals the job key only to an agent whose registration the
+  admitted key signed. Thus the renamed host opens the job, and the other agent
+  does not.
 - A token scope that names the hostname does not cover the renamed host.
 
 When more than one registration claims a target, a verified registration comes
@@ -449,10 +513,203 @@ waits for. An agent that is away for the whole grace period does not trust the
 record of the switch, and needs a new admission.
 
 The record goes in the state bucket, which each agent already reads, so the
-rotation needs no new NATS subject or permission. An agent can also write that
-bucket. Thus the controller takes a record only when its own key signed it. An
-agent cannot start a rotation or cause a switch, but it can remove the record.
-Only the controller whose signer has the key files rotates the key.
+rotation needs no new NATS subject or permission. An agent with its own NATS
+user cannot write the record. An agent on a shared user can. Thus the controller
+takes a record only when its own key signed it. An agent cannot start a rotation
+or cause a switch. On a shared user it can remove the record. Only the
+controller whose signer has the key files rotates the key.
+
+## The identity on each NATS auth type
+
+osapi connects to NATS with one of five auth types. They are `none`,
+`user_pass`, `nkey`, `creds` and the auth callout. osapi's own NATS uses
+operator mode, as `creds` does. The design of this section holds on each type
+([ADR 0076](../../adr/0076-an-agent-is-known-by-its-key-on-each-auth-type.md)).
+osapi-io/osapi#2298 builds it as its own phase, right after phase 0. It comes
+before the join to a NATS that osapi does not own, and before the phases of
+several controllers.
+
+- The agent signs each record that it writes
+  ([Each record that the agent writes](#each-record-that-the-agent-writes)).
+- The controller seals the whole job to its target agents, and each agent seals
+  each answer to the controllers.
+- NATS keeps each agent to its own keys, where the agent has its own NATS user.
+- The join with a token operates over NATS on each type
+  ([The join over NATS](agent-join.md#the-join-over-nats)).
+- A removal operates in osapi on each type, and cuts the NATS user where the
+  type lets it.
+
+### A whole job is sealed
+
+The job client seals each job before it stores the job:
+
+1. It makes a new random job key. It encrypts the operation and the data of the
+   job with the key, with AES-256-GCM. The signed envelope of the controller
+   covers the result.
+2. It seals the job key to each recipient, with HPKE in the suite of the key
+   ([A secret in the definition is sealed](job-system.md#a-secret-in-the-definition-is-sealed)).
+   The recipients are the agents that `job.Recipients` gives, and each
+   controller. A controller opens a stored job for `job get` and for a retry.
+3. It writes each sealed key as its own entry, `keys.<job>.<M>`, in the jobs
+   bucket, before it sends the job. The agent reads only its own entry.
+
+The ID, the target, the time and the recipients of the job stay readable. NATS
+routes the job by them, and the controller indexes the job by them. The GCM tag
+binds the job key to the signed ciphertext, so a different key does not open the
+job. Thus an entry needs no signature.
+
+The secret values of the data keep a key of their own, and the job client seals
+that key to the agents only. Thus a controller that opens a stored job still
+sees no secret value.
+
+A sealed key in the job record would limit a job to about 450 agents, under the
+1 MiB maximum payload of NATS. Thus each sealed key is its own entry.
+
+The agent seals the data and the error of each answer with a new key. It also
+seals the data of a status event in this way. It seals that key to the
+encryption key of each controller. These are the members of the keyring of
+osapi-io/specs#1068, or the one controller until that keyring exists. The
+controllers are few, so these sealed keys go in the answer. The signature of the
+agent covers the sealed answer.
+
+These are the costs, from a Go benchmark of `Sealer.KeyFor`, `pki.Sign` and
+`pki.Verify` at `cc519d7ac3`, on an Apple M1 Pro:
+
+| Item           | Size                                       | Time                              |
+| -------------- | ------------------------------------------ | --------------------------------- |
+| one sealed key | 1,214 bytes, or 1,619 characters base64url | 0.12 ms to seal                   |
+| one signature  | 3,374 bytes                                | 1.2 ms to sign, 0.17 ms to verify |
+
+A broadcast to 1,000 agents seals 1,000 keys in about 0.12 s, and writes about
+1.6 MB of entries. A broadcast to 10,000 agents takes about 1.2 s and 16 MB. A
+job of `_any` has the same cost, because each agent that takes jobs is a
+recipient. Each agent signs about four records for each job: its status events
+and its answer. Thus a broadcast to 1,000 agents gives the controller about
+4,000 signatures to verify, or 0.7 s of work. These signatures add about 13.5 MB
+to the jobs bucket.
+
+### The NATS user of each agent
+
+NATS keeps an agent to its own keys, consumers and job subjects where the agent
+has its own NATS user. These are the types:
+
+- osapi's NATS and `creds`, in operator mode, with the JWT that the join gives
+  each agent. With a scoped signing key, the controller puts the tag
+  `machine:<M>` in the user JWT, at the join and at each renewal. The template
+  of the signing key of the agents has `{{tag(machine)}}` in each subject of one
+  machine. With a signing key that is not scoped, the JWT has the subjects of
+  the machine itself.
+- The auth callout. The answer of the callout has the subjects of the machine of
+  the agent's nkey.
+- `user_pass` and `nkey` with a user for each agent. The server entry that
+  `osapi cluster apply` prints has the subjects of the machine
+  ([What each NATS setup needs](agent-join.md#what-each-nats-setup-needs)).
+
+The server puts the value of the tag in each subject of the template. It refuses
+a user whose JWT does not have the tag. NATS makes each tag lower case, so `<M>`
+is the machine ID in lower case. `osapi nats permissions get --role agent`
+prints the template. With `--machine-id`, it prints the subjects of one machine.
+
+In operator mode, `agent.creds` is one user for each agent that connects with
+it, as a static user is. Thus health shows such an agent as `shared`.
+`osapi cluster apply` gives each agent a join string, so each agent of `apply`
+has a JWT of its own.
+
+| Key or subject                                                | The agent can                  | NATS keeps it to the machine                                       |
+| ------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------ |
+| each key of [its records](#each-record-that-the-agent-writes) | write and read                 | yes                                                                |
+| `keys.<job>.<M>` in the jobs bucket                           | read                           | yes                                                                |
+| `jobs.<job>` in the jobs bucket                               | read                           | no: a job ID does not name a machine, and the job is sealed        |
+| `drain.<M>` and `agent-config.<M>`                            | read                           | yes                                                                |
+| `pki.controller`, the build keys, the extension approvals     | read                           | no: each agent reads the same record, which a controller key signs |
+| its consumers `<name>_query_<M>` and `<name>_modify_<M>`      | make, change, pull, ack        | yes                                                                |
+| the consumers `<name>_query_any` and `<name>_modify_any`      | pull, ack                      | no: each agent shares them                                         |
+| the job subjects                                              | read, through its own consumer | no: see below                                                      |
+| the file objects                                              | read                           | no: see below                                                      |
+| `enroll.response.<M>` and its own inbox                       | subscribe                      | yes                                                                |
+| `enroll.request`, `join.request`, `join.renew`, `join.rotate` | send                           | no: the controller verifies the signature of the machine           |
+
+`<name>` is `agent.consumer.name`, which is the same on each host of a fleet. A
+read of a key names the key in the subject of NATS. A direct get has it, and so
+does the create of a consumer with one filter,
+`$JS.API.CONSUMER.CREATE.<stream>.<name>.<filter>`. The server refuses a
+consumer whose filter is not the one of the subject. Thus NATS keeps each such
+read to the keys of the machine.
+
+A consumer with more than one filter, such as the consumer of an agent, is made
+on `$JS.API.CONSUMER.CREATE.<stream>.<name>`. That subject names the consumer,
+not its filters. Thus a permission cannot keep its filters to `host.<M>`, and an
+agent can read each job subject through its own consumer. It gets only
+ciphertext, because the job is sealed. It cannot pull from the consumer of a
+different agent, so it cannot take the job of that agent.
+
+A job to a label goes on a subject of the label. An agent can read the subject
+of a label that it does not have. It cannot open the job, because the job client
+seals the job key only to the agents with the label
+([The labels that count](agent-join.md#the-labels-that-count)).
+
+The controller makes the two consumers of `_any`. An agent can only pull from
+them and ack, so it cannot delete or change them. Each agent can take each job
+of `_any` ([ADR 0052](../../adr/0052-shared-any-consumer.md)).
+
+A job names a file object by its name and its SHA-256, inside the sealed job.
+Each agent can read each file object, because a job that names a file can go to
+each host. A value that must stay secret goes in a secret of the definition, not
+in a file object.
+
+### What each auth type gives
+
+| Auth type                                    | NATS keeps the agent to its own keys | The cut from NATS at a removal                                                            |
+| -------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------- |
+| osapi's NATS, in operator mode               | yes                                  | at once                                                                                   |
+| `creds`, another server in operator mode     | yes                                  | at once with an operator signing key, else at the expiry of the JWT, with `agent_ttl` set |
+| the auth callout                             | yes                                  | at the next connection, and with `agent_ttl` set, at most that time later                 |
+| `user_pass` or `nkey`, a user for each agent | yes                                  | when the admin removes the entry that `apply` prints                                      |
+| `user_pass` or `nkey`, a shared user         | no: health shows `shared`            | no                                                                                        |
+| `none`                                       | no                                   | no                                                                                        |
+
+A JWT or a callout decision with an empty `controller.join.agent_ttl` does not
+expire. Thus on `creds` with no operator signing key, and on the callout, the
+cut at expiry needs `agent_ttl`.
+
+On each type, each record verifies and each job is sealed. Where NATS does not
+keep an agent to its own keys, one agent can still delete the records of a
+different agent. It can also pull from its consumer. It cannot read what it
+takes, and it cannot write a record that verifies. A job of one host that it
+takes ends with no valid answer, as `timeout`.
+[What each NATS setup needs](agent-join.md#what-each-nats-setup-needs) has the
+users of each type.
+
+### A removal in osapi
+
+A removal of a machine operates in osapi on each type. It is a revoke, a delete,
+or a reject of an admitted machine ([Admission](admission.md)). A host with
+`remove: true` in the cluster file ends in the same delete
+([A host that leaves the cluster](reconcilers.md#a-host-that-leaves-the-cluster)).
+From the first write of the removal:
+
+- The job client seals no job to the machine.
+- Each reader ignores each record that the machine signs.
+- The controller sends again each job of `_any` that the machine took, and that
+  has no valid answer. A status event of the machine shows that it took the job.
+  The controller seals the job again to the agents that are admitted. It writes
+  the status event `resent`.
+
+The machine can have run the job before the removal. Thus a job of `_any` can
+run two times when an operator removes a machine during the job. The controller
+also cuts the NATS user where the type lets it
+([Revocation](agent-join.md#revocation)).
+
+### The audit and the spans of the identity
+
+- A new send of a job of `_any` writes the audit entry `job.resend`, with the
+  actor `system`, the job ID and the machine ID. It has the span `job.resend`.
+- The audit entry `agent.join` names the NATS user of the machine. It never has
+  a password or a seed.
+- The span of each read of a record has `osapi.record.verified` and the reason
+  of a refusal. It never has a signature, a key or a sealed value.
+- The seal of a job is in the span `job.publish`, and the open of a job is in
+  the span of the job.
 
 ## Failure is never silent
 
@@ -494,9 +751,10 @@ the keys of an older release needs a new admission
 ## What this is not
 
 **Transport credentials are not identity.** NATS credentials control who can
-connect. This mechanism controls which messages osapi believes after the
-connection. An attacker with valid NATS credentials still cannot make a false
-response.
+connect, and where each agent has its own user, which keys it can touch. This
+mechanism controls which messages osapi believes after the connection. A holder
+of valid NATS credentials still cannot make a false record, or open a job that
+is not sealed to it.
 
 A hostname is not an identity, but it is for one machine
 ([A name is for one machine](#a-name-is-for-one-machine)). When two machines
