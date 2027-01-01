@@ -736,8 +736,7 @@ agent's unit, the units of the broker and the security module. These runs put
 each write example on a real host, as the agent runs it:
 
 - The integration job of CI, on its Ubuntu runner, as the checks above tell. It
-  runs on each push to main, and on a pull request only with the `integration`
-  label.
+  runs each night, and by hand.
 - The job `vm` of the same workflow (osapi-io/osapi#2252). It starts a VM of
   Fedora, openSUSE, Ubuntu 24.04 and Debian 13 under KVM, from pinned cloud
   images. On Fedora and openSUSE, `osapi install` puts NATS, the controller and
