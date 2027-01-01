@@ -884,6 +884,25 @@ span and the metric of a read and of a write with the cause `not_found`.
   status. `operate/troubleshoot.md` has a row for it.
   `operate/observe/distributed-tracing.md` tells the spans.
 
+### The changed of a job
+
+The `changed` of a job tells whether the job modified system state. `jobStatus`
+in `internal/job/client/jobs.go` gives it from the responses of the hosts. A
+host reports `changed` when its result has it. A read reports no `changed`.
+
+| The responses                                     | The `changed` of the job |
+| ------------------------------------------------- | ------------------------ |
+| one response                                      | the `changed` of it      |
+| more than one, and a host changed                 | `true`                   |
+| more than one, and each host that reports did not | `false`                  |
+| no response, or no host reports `changed`         | null                     |
+
+The answer of job get always has `changed`, and each of its responses has it
+too. The value is null when no host reported it. The SDK type is a `*bool`, so
+null and `false` stay two different answers
+([Types are values](sdk.md#types-are-values)). A job of the list has null,
+because only job get reads the responses.
+
 ## Bucket lifetimes
 
 One setting, `nats.kv.ttl`, goes to `job-queue`, to `job-responses` and to the
