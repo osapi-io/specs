@@ -199,9 +199,9 @@ client of the plan. Thus the step sends the request that the route of the method
 takes, and decodes the rows that it gives.
 
 The step of a list also takes the params of the list, such as
-`AcmeItemListParams`: `Limit`, and `Match` when the items have a field that the
-match reads. The zero value of each leaves it out, so the route uses its
-default.
+`AcmeItemListParams`. They are `Limit`, and `Match` when the items have a field
+that the match reads. The zero value of each leaves it out, so the route uses
+its default.
 
 One package has the steps of each behavior of the module, so a plan imports one
 package for the module. The package is under a `gen` directory at the root of
@@ -219,7 +219,7 @@ too, and the author generates the module again with it.
 osapi does not build `gen/step`. `extension-generate-check` runs `go vet` and
 `go test` on each other package of a module. The CI of osapi-orchestrator builds
 the generated steps and runs them, with the osapi that it pins. Thus a change to
-the SDK of osapi does not wait on a release of osapi-orchestrator, and the
+the SDK of osapi does not wait on a release of osapi-orchestrator. The
 dependency stays from osapi-orchestrator to osapi
 ([Where it sits](../osapi-orchestrator/README.md#where-it-sits)).
 
