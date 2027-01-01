@@ -1034,11 +1034,10 @@ osapi-io/osapi#1955.
 
 `osapi cluster apply` puts an agent on each host of its cluster file that has
 none, over SSH. It also runs the install again over SSH on each host that has an
-agent ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). Of these, a
-host of a `rollout` plan ([The plan](#the-plan)) and a host with `remove: true`
-([The hosts that leave](#the-hosts-that-leave)) get no install. Then it writes
-the spec to the controller. The reconciler works through the agent. The model is
-k0sctl.
+agent. Of these, a host of a `rollout` plan ([The plan](#the-plan)) and a host
+with `remove: true` ([The hosts that leave](#the-hosts-that-leave)) get no
+install. Then it writes the spec to the controller. The reconciler works through
+the agent. The model is k0sctl.
 
 `apply` is the contract of each shape that osapi supports. Thus each option of
 such a shape becomes a key of the file, and the spec records it for each new
