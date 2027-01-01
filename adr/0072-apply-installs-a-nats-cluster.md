@@ -38,10 +38,11 @@ controllers. The recommended shape is three control hosts, each with `nats` and
   controller, which it admits to the keyring
   ([ADR 0070](0070-controllers-trust-a-keyring.md)). It also removes a
   controller with `remove: true`: it stops the controller, which then releases
-  its leases.
-- Each member has its own operator signing key. When a controller joins or
-  leaves, `apply` signs a new operator JWT with the operator's own key. It puts
-  that JWT on each NATS host over SSH.
+  its leases. A member that stays signs the account JWT again with no key of the
+  removed member. Then `apply` puts the new operator JWT on each NATS host.
+- Each member has its own operator signing key and its own system user. When a
+  controller joins or leaves, `apply` signs a new operator JWT with the
+  operator's own key. It puts that JWT on each NATS host over SSH.
 - A host still leaves the cluster only with `remove: true`. A host whose line is
   not in the cluster file keeps what it runs, as in ADR 0025.
 

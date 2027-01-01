@@ -35,8 +35,8 @@ key, or with a sweep of each key, has P = 1.
   not the owner, decides who runs a partition.
 - A controller cancels the handlers of a partition that it does not own, and
   releases the lease at most 5 seconds later.
-- When a lease has no change for 30 seconds, the next member in the rendezvous
-  order takes it.
+- The registration reports the count of the lease steps that succeeded. A member
+  whose count did not change in 15 seconds is not in the rendezvous set.
 
 The reason is the goal of osapi-io/osapi#2298: each controller does a share of
 the work, and a new controller gets a share with no coordinator.

@@ -39,7 +39,7 @@ A holder fences itself, and each effect has an idempotency key
 - Each effect has an idempotency key, from the reconciler, the key and the
   generation of the desired record.
 - A marker keeps the token of its writer and a done state. A holder with a
-  higher token completes a marker that is not done.
+  higher or the same token completes a marker that is not done.
 - The ID of a job comes from its idempotency key. When the job record is there,
   the holder sends the notification again with the same `Nats-Msg-Id`.
 

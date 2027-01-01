@@ -43,7 +43,8 @@ member adds its entry.
 - The vault wraps the data key of each secret to the X25519 public key of each
   member, as `age` does for each recipient.
 - osapi's account JWT lists the three scoped signing keys of each member, and
-  the operator JWT lists the operator signing key of each member.
+  the operator JWT lists the operator signing key of each member. The account
+  JWT is one record in NATS, which a member changes with a CAS.
 
 The reason is the signer rule: a key stays on one host, so the loss of a host is
 the loss of its keys only.

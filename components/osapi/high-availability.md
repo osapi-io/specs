@@ -64,6 +64,7 @@ each member controller:
       "vault": "<x25519>",
       "nats": { "agent": "<nkey>", "join": "<nkey>", "controller_key": "<nkey>" },
       "operator": "<nkey of an operator signing key>",
+      "system": "<nkey of a user of the system account>",
       "api_fingerprint": "<sha256 of the API certificate>"
     }
   ]
@@ -79,6 +80,11 @@ Each version is its own key, `keyring.<version>`, and its KVCreate is its only
 write. No controller deletes a version. The bucket keeps two entries of each
 key, so a reader sees each second write. A reader refuses a version key with a
 second entry, such as a delete or a new create.
+
+nats.go makes the stream of a KV bucket with `AllowRollup` true, and a publish
+with `Nats-Rollup` leaves one entry (`kv.go` of nats.go v1.56.0). Thus osapi
+makes the stream of the `keyring` bucket with `allow_rollup_hdrs: false` and
+`deny_purge: true`.
 
 1. The first controller makes version 1 with its own entry, and signs it with
    its controller key.
@@ -105,6 +111,7 @@ trust, because it signs each job.
 | Values of the `nats` vault  | `vault`, an X25519 key pair                          | the signer of each member |
 | The users of osapi on NATS  | `nats`, three scoped signing keys of osapi's account | each NATS server          |
 | The account JWT of osapi    | `operator`, an operator signing key                  | each NATS server          |
+| The send of the account     | `system`, a user of the system account               | each NATS server          |
 | The API certificate, on TLS | `api_fingerprint`                                    | the CLI                   |
 
 A controller signs each job with its current key. An agent verifies a job
@@ -172,10 +179,17 @@ ADR 0070 does not permit that. Thus that mode serves one controller.
 
 A controller signs osapi's account JWT again at each
 [revocation](agent-join.md#revocation), with an operator signing key,
-`operator-signing.nk`. Each member has its own operator signing key, and the
-operator JWT lists the key of each member. Each NATS server loads the operator
-JWT from its config. Thus a change of the members puts a new operator JWT on
-each NATS host
+`operator-signing.nk`. It sends the account with a user of the system account,
+`system_creds_file`. Each member has its own operator signing key and its own
+system user. The operator JWT lists the operator signing key of each member.
+
+Today `Revoker.Send` starts each send from the local `account_jwt_file`, and the
+`revocation` reconciler runs in mode `each`. With several members, the members
+then send different account JWTs. Thus osapi's account JWT is one record in
+NATS. A member changes it with a CAS, and each send starts from that record.
+
+Each NATS server loads the operator JWT from its config. Thus a change of the
+members puts a new operator JWT on each NATS host
 ([the members after the first apply](#the-members-after-the-first-apply)).
 
 The NATS process answers `controller.key` for each controller key of the
@@ -248,8 +262,9 @@ manager waits today. The lease decides who runs a partition, not the owner. Thus
 two controllers that see different live members do not both run one partition.
 
 An owner can be live and still not take its lease, for example when its lease
-step is stuck. When a lease has no change for two expiries, 30 seconds, the next
-member in the rendezvous order of that partition takes it.
+step is stuck. Thus the registration also reports the count of the lease steps
+that succeeded. A member whose count did not change in the last 15 seconds is
+not in the rendezvous set, so the owners of its partitions change.
 
 When a controller stops, it deletes its registration and releases each lease, so
 the new owners take the leases of its partitions at once. After a crash, the new
@@ -316,10 +331,10 @@ The marker keeps the token of its writer and a done state:
 2. It does the effect.
 3. It sets `done: true` with a CAS.
 
-A holder that finds a marker with `done: false` and a lower token does the
-effect again, and sets `done: true`. A done marker prevents a second effect,
-also after `job-cut` deletes the job record of the effect. The reconciler
-deletes each marker with the record of its generation.
+A holder that finds a marker with `done: false` and a lower or the same token
+does the effect again, and sets `done: true`. A done marker prevents a second
+effect, also after `DeleteJob` or the eviction of a full store deletes the job
+record. The reconciler deletes each marker with the record of its generation.
 
 | Effect                                 | A second try adds nothing, because                                                                                                                           |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -396,11 +411,20 @@ later apply adds and removes controllers, over SSH:
 - To add a controller, `apply` installs it and admits it to the keyring. It
   signs a new operator JWT that lists the operator signing key of the new
   member, and puts that JWT on each NATS host.
+- To add a controller, `apply` also issues a system user to the new member.
 - To remove a controller with `remove: true`, `apply` stops the controller,
-  which then releases its leases. It puts an operator JWT without the key of
-  that member on each NATS host. A member removes the scoped keys of that member
-  from the account JWT, and revokes its NATS users on each server. Then a member
-  writes the keyring version without it.
+  which then releases its leases. The steps after that are in this order:
+  1. A member that stays signs the account JWT again with its own operator
+     signing key. The new account JWT has no scoped key of the removed member,
+     and revokes its NATS users and its system user.
+  2. `apply` puts an operator JWT without the key of that member on each NATS
+     host.
+  3. A member writes the keyring version without it.
+
+Step 1 comes before step 2 for this reason. If the key of the removed member
+signed the current account JWT, an operator JWT without that key makes
+nats-server expire the account. The server then closes each connection of the
+account (`reload.go` of nats-server v2.15.4).
 
 A host still leaves the cluster only with `remove: true`
 ([ADR 0072](../../adr/0072-apply-installs-a-nats-cluster.md)). A host whose line
