@@ -607,6 +607,17 @@ these steps:
 5. It deletes the flag, with the audit entry `cluster.uncordon`, and reads the
    registry each second, up to one minute, until the new agent is `Ready`.
 
+The install of the new build runs the pending migrations of the host. The agent
+sends the ledger of its host with its registration
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). The
+reconcile writes the audit entry `install.migrate` of each row that the ledger
+did not have before the update. The entry has the name of the migration as the
+target, and the result of its run. The entry has the actor of the job, the
+Cluster reconciler. After a new process of the agent, the rows are in its
+registration. After an update that failed, the reconcile waits up to one minute
+for the next heartbeat of the agent. Only that heartbeat has the row of a
+migration that failed. An entry that does not write is an error of the update.
+
 A failed update deletes the flag too. A host that a person drained before the
 upgrade keeps the drain. `Cordon` writes the flag only when the host has none,
 and reads a flag `upgrade` that is there as its own cordon. `Uncordon` deletes
@@ -775,11 +786,12 @@ The state of a rollout is the key `rollout` of the `cluster` bucket. Only the
 controller writes it. It has the revision of the spec of its plan and the start
 of each batch. It also has the state of each gate and the end of each host. A
 host that upgrades has its run in `runs`. The run has its step, the version of
-its agent before, the version of the spec, and its start. Its end takes the
-versions and the start of its run. The first reconcile of a host at a new
-revision with a plan writes a new record in place of the old one. Each write
-names the revision of the record that it read, so two workers, or two holders of
-the lease, do not lose a change.
+its agent before, the version of the spec, and its start. It also has `ledger`,
+the count of the rows of the ledger of its host at the start. Its end takes the
+versions, the start and the `ledger` of its run. The first reconcile of a host
+at a new revision with a plan writes a new record in place of the old one. Each
+write names the revision of the record that it read, so two workers, or two
+holders of the lease, do not lose a change.
 
 `GET /api/cluster/rollout` gives the rollout, with the state of each part from
 the record and the plan. The CLI and the UI print these states, and do not make
@@ -825,7 +837,13 @@ has its state, its error and the time of its end. A host that upgrades has
 | `restart` | the update answered, and the reconciler waits for a new agent |
 
 In the step `quiet`, `jobs` is the count of the jobs that its agent runs, from
-the registry.
+the registry. A host that upgrades, or did, has `migrations`, the migrations of
+its upgrade. Each one is a migration of the build of the controller that the
+first `ledger` rows of the ledger of the host did not run. The whole ledger that
+the agent sends gives its state: `ran`, `failed` with `why`, or `pending` with
+`why`. An example of `why` is `waits for 0005 move-audit-log, which failed`. The
+controller runs the build of the spec after `apply` installs it. A migration
+that only a different build has is not in the list.
 
 #### A reconcile of a host of the plan
 
@@ -901,7 +919,10 @@ time.
   the machine ID, and `cluster.rollout.stop` has the revision and the count of
   failures. `Fix` writes the entry of the `install update` of each host, as
   before. The cordon of an upgrade writes `cluster.cordon` and
-  `cluster.uncordon`, with the machine ID, for each host, also with no plan.
+  `cluster.uncordon`, with the machine ID, for each host, also with no plan. An
+  upgrade writes `install.migrate` for each migration that its install update
+  ran. The summary has the machine ID, the number, the module, the build, and
+  the error of a failed migration.
 - Each reconcile of a host of the plan opens the span `cluster.rollout.step`. It
   has `osapi.cluster.revision`, `osapi.cluster.batch` and
   `osapi.agent.machine_id`. It also has `osapi.cluster.rollout.state`, the state
