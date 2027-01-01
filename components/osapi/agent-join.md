@@ -114,12 +114,14 @@ has. The two transports send the same signed request and get the same answer.
 - `ck` pins the controller. It is the fingerprint of the controller key, or of
   the version of the keyring when there are several controllers. The agent takes
   a join reply or an enrollment response only when a key of the pin signed it.
-  Thus on a NATS with no auth, a different publisher cannot give the agent a
-  false controller key. The agent reads its inbox until a reply verifies, or
-  until the request times out, because a different client can answer first. The
-  first record of each rotation names the next key, and the current key signs
-  it. The controller keeps each such record at `pki.controller.rotation.<n>` in
-  the state bucket. It keeps each for `controller.pki.retired_key_lifetime`. The
+  `osapi cluster apply` also writes the pin in the config of each agent, as
+  `agent.pki.controller_pin`, for an enrollment with no join string. Thus on a
+  NATS with no auth, a different publisher cannot give the agent a false
+  controller key. The agent reads its inbox until a reply verifies, or until the
+  request times out, because a different client can answer first. The first
+  record of each rotation names the next key, and the current key signs it. The
+  controller keeps each such record at `pki.controller.rotation.<n>` in the
+  state bucket. It keeps each for `controller.pki.retired_key_lifetime`. The
   reply carries the records from the pinned key to the current key. The agent
   takes the current key only at the end of that chain. A join string older than
   that lifetime fails its pin, and needs a new token.
@@ -608,6 +610,8 @@ tells the signature and the version. The config has:
 - the maximum number of jobs
 - the log level
 - the interval of the facts
+- the version of the fleet key
+  ([The fleet key](agent-identity.md#the-fleet-key))
 
 The `agent-config` loop of the agent reads its key every 10 seconds, with
 `GetAgentConfig` (`internal/agent/config.go`). A change thus applies up to 10

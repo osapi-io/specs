@@ -34,15 +34,20 @@ is not. The design has six parts:
 1. The agent signs each record that it writes, with its admitted key and a
    sequence number. Each reader ignores a record that the admitted key of that
    machine did not sign, and health shows it as a problem.
-2. The controller seals the whole job to its target agents, with a job key for
-   each recipient. Each agent seals each answer to the controllers: to the
-   keyring of osapi-io/specs#1068, or to the one controller key until the
-   keyring exists.
+2. The controller seals the whole job. A job to one host has a job key, which
+   the controller seals to the agent. A broadcast, to `_all`, `_any` or a label,
+   is sealed one time with the fleet key. Each admitted agent gets the fleet
+   key, sealed to its own key, and the fleet key rotates at each removal. Each
+   agent seals each answer to the controllers: to the keyring of
+   [ADR 0071](0071-controllers-trust-a-keyring.md), or to the one controller
+   key.
 3. NATS keeps each agent to its own keys, consumers and job subjects where each
    agent has its own NATS user. These are osapi's NATS, `creds`, the callout,
    and a user or an nkey for each agent.
 4. The join with the token operates over NATS on each type, with the user that
    the agent has. The join string pins the controller key or the keyring.
+   `apply` writes the pin in the config of each agent too, so an enrollment with
+   no join string is pinned ([ADR 0070](0070-cluster-apply-is-the-contract.md)).
 5. A removal operates in osapi on each type. osapi seals nothing to the machine
    and accepts no write of it. It sends again each job of `_any` that the
    machine took with no valid answer. The controller also cuts the NATS user
@@ -60,6 +65,10 @@ gives osapi, so `apply` gives one result on each type.
 - Signing only. Each record then verifies, but each agent can still read each
   job and each answer. On a shared user and on `none`, nothing else keeps the
   content of a job from a different agent.
+- A job key sealed to each recipient of a broadcast. For 10,000 agents, each
+  broadcast then has 10,000 seals, about 1.1 s, and 10,000 entries, about 16 MB.
+  The answers of such a broadcast store about 270 MB with either choice. The
+  fleet key seals one key for each agent only at a rotation.
 - The NATS user as the identity. Only some types give a user for each agent. A
   shared user, `none` and the callout do not name one machine. The NATS
   administrator, not osapi, controls the user, so osapi cannot make it agree
@@ -71,10 +80,13 @@ gives osapi, so `apply` gives one result on each type.
   content of a job and of an answer from a different agent. On those types, one
   agent can still delete or take a job of a different agent, and health says so.
 - Each record has a signature of 3,374 bytes, which it stores as about 4,500
-  characters. A broadcast seals one job key of 1,214 bytes for each agent. The
-  sealed keys go in their own entries, not in the job record, so a broadcast has
-  no limit of about 450 agents. A broadcast to 10,000 agents stores about 280
-  MB, so a large fleet needs a larger bucket of the jobs.
+  characters. The answers of a broadcast to 10,000 agents store about 270 MB, so
+  a large fleet needs a larger bucket of the jobs. A sealed key goes in its own
+  entry, not in the job record, so a job has no limit of about 450 agents.
+- A removed machine can read each broadcast until the rotation of the fleet key
+  reaches the other agents. It can also read each broadcast of the old version
+  that is still in the bucket. An admitted agent can read a job to a label that
+  it does not have, but not its secret values.
 - Each key of a machine names its machine ID in lower case, not its hostname.
   Thus a NATS permission can name it. On a host whose machine ID has upper case,
   such as macOS, each key of the machine changes.
