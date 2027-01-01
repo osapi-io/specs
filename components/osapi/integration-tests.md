@@ -115,8 +115,11 @@ sample of each kind of extension. The sample is the module of
 with its `go.sum` hash. Thus `TestMain` puts each module in a module proxy at a
 version of the run. `TestKinds` signs the build, approves each request, and
 signs the build again. Then it calls each part and its writes: the collector,
-the behavior, the endpoint, the reconciler, the sink and the vault. It fails a
-kind of extension that no row calls.
+the behavior, the endpoint, the reconciler, the sink and the vault. The install
+of the suite runs the migration of the sample before it starts the services.
+Thus `TestKinds` reads the row of the migration in the ledger of the host, and
+the file that the migration moved. It fails a kind of extension that no row
+calls.
 
 A scenario with a `writeOp` runs with `OSAPI_INTEGRATION_WRITES=1`. The join
 scenarios have the `writeOp` `JOIN`, and they also run in the cluster mode.
