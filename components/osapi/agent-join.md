@@ -727,10 +727,14 @@ records or the object store. A scoped signing key's template and the static
 agent user take the agent's set. The join's bootstrap set is part of
 osapi-io/osapi#1416.
 
-Each agent and each join user has an inbox of its own, `_INBOX_<role>_<id>`
-(osapi-io/osapi#2256). It subscribes only to that inbox, not to `_INBOX.>`. The
-ID is the username of the user, the public key of its nkey or of its JWT, or the
-ID of its join token. The controller and setup keep `_INBOX`.
+Each NATS user of an agent or of a join has an inbox of its own,
+`_INBOX_<role>_<id>` (osapi-io/osapi#2256). It subscribes only to that inbox,
+not to `_INBOX.>`. The ID is the username of the user, the public key of its
+nkey or of its JWT, or the ID of its join token. Agents or joins that connect as
+one NATS user share the inbox of that user. Thus with static users, all agents
+share one inbox, and all joins share one inbox. Only a JWT that the controller
+mints for an agent, or a callout user, gives each agent an inbox of its own. The
+controller and setup keep `_INBOX`.
 
 - The template of a scoped signing key has `_INBOX_<role>_{{subject()}}.>`. The
   server puts in the public key of each user that the key signs.
@@ -769,9 +773,11 @@ restart the controller. On a server that osapi does not run,
 
 In each setup, the NATS credential is not the identity of the agent. The
 controller verifies each answer and each registration with the key that it
-admitted ([Agent identity](agent-identity.md)). Thus a revoked agent gets no job
-and cannot answer for a host in each setup. The table's last column is only the
-cut from the bus.
+admitted ([Agent identity](agent-identity.md)). Thus in each setup, the
+controller refuses each answer of a revoked agent, and seals no secret to it.
+Until the bus cuts it, a revoked agent still receives jobs, such as the jobs for
+`_any` and `_all`. With static users, the bus never cuts it. The table's last
+column is only the cut from the bus.
 
 A host that has the join string can send the join request. Without a valid token
 and the agent's signature, the controller admits nothing.
