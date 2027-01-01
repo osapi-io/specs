@@ -41,8 +41,10 @@ member adds its entry.
 - An API token is an EdDSA JWT, and the controller that issues it signs it. Each
   controller verifies it against the keyring. Phase 2 removes HS256.
 - The keyring is the set of the trusted build keys.
-- The vault wraps the data key of each secret to the X25519 public key of each
-  member, as `age` does for each recipient.
+- The vault wraps the data key of each secret to the public key of each member,
+  as `age` does for each recipient. The wrap is ECDH on P-256, HKDF with SHA-256
+  and AES-256-GCM, which the FIPS build approves
+  ([ADR 0028](0028-one-fips-binary.md)).
 - osapi's account JWT lists the four scoped signing keys of each member, and the
   operator JWT lists the operator signing key of each member. The account JWT is
   one record in NATS, which a member changes with a CAS.

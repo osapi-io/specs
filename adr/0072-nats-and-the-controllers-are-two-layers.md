@@ -50,15 +50,15 @@ High availability has two layers, and the admin selects each one apart.
   and a new `resolver.conf` on each NATS host over SSH.
 - At an addition, `apply` reads the public keys of the new controller over SSH,
   and puts the new operator JWT on each NATS host. A member signs the account
-  JWT of osapi with the four scoped keys of the new controller. Then the new
-  controller connects.
+  JWT of osapi with the four scoped keys of the new controller. `apply` then
+  writes `resolver.conf` on each NATS host, and the new controller connects.
 - At a removal, a member that stays first signs the two account JWTs again. They
   have no key of the removed member, and they revoke its users. Then `apply`
   puts the new operator JWT on each NATS host.
 - On a NATS that osapi does not own, the admin holds the operator. `apply`
-  refuses an add or a removal of a controller there. It prints the exact changes
-  of the accounts and the keys for the admin, and continues when the servers
-  serve them.
+  refuses an addition or a removal of a controller there. It prints the exact
+  changes of the accounts and the keys for the admin, and continues when the
+  servers serve them.
 - A removal first moves the agents whose NATS user the removed member signed.
   They renew through a member that stays, and the removal waits for them. A
   forced removal, for a controller that an attacker holds, disconnects them at
@@ -80,6 +80,8 @@ and routes, and several controllers need only a second controller host.
 - The controller runs only on the host of the first apply (ADR 0025). A fleet
   then cannot add a controller. A later apply has SSH to each host, so it can
   put a new operator JWT on each NATS host when a controller joins.
+- Five servers with 3 replicas. They use less disk, but they continue after the
+  loss of one server only, as three servers do.
 - One layer: several controllers only with a NATS cluster. A fleet that accepts
   one NATS host then cannot survive the loss of a controller host.
 - A NATS server in the process of each controller. It puts the two in one

@@ -61,7 +61,7 @@ each member controller:
       "controller": { "current": "<ed25519>", "next": "<ed25519>", "previous": "<ed25519>" },
       "token": "<ed25519>",
       "build": "<ed25519>",
-      "vault": "<x25519>",
+      "vault": "<ecdh p-256>",
       "nats": { "agent": "<nkey>", "join": "<nkey>", "controller_key": "<nkey>", "controller_user": "<nkey>" },
       "operator": "<nkey of an operator signing key>",
       "system": "<nkey of a user of the system account>",
@@ -108,7 +108,7 @@ has that trust, because it signs each job.
 | Jobs                          | `controller`, with its next and previous key        | each agent                |
 | API tokens                    | `token`                                             | each controller           |
 | Builds                        | `build`                                             | each agent and controller |
-| Values of the `nats` vault    | `vault`, an X25519 key pair                         | the signer of each member |
+| Values of the `nats` vault    | `vault`, an ECDH key pair on P-256                  | the signer of each member |
 | The users of osapi on NATS    | `nats`, four scoped signing keys of osapi's account | each NATS server          |
 | The account JWT of osapi      | `operator`, an operator signing key                 | each NATS server          |
 | The update of the account JWT | `system`, a user of the system account              | each NATS server          |
@@ -140,10 +140,11 @@ has it.
 Today the `nats` vault encrypts each value with one AES-256-GCM key, in the
 signer of one host ([the vault key](vaults.md#the-vault-key)). In the design,
 each value has its own data key, and AES-256-GCM encrypts the value with it. The
-vault wraps the data key to the X25519 public key of each member, as `age` wraps
-a file key for each recipient. The envelope records the keyring version that it
-wraps to. The signer of each member keeps the private key, and unwraps a data
-key on request.
+vault wraps the data key to the public key of each member, as `age` wraps a file
+key for each recipient. The wrap is ECDH on P-256, HKDF with SHA-256, and
+AES-256-GCM ([the algorithms](#the-algorithms)). The envelope records the
+keyring version that it wraps to. The signer of each member keeps the private
+key, and unwraps a data key on request.
 
 A writer wraps to the newest keyring version that it verified. The
 `secret-rewrap` reconciler watches the vault bucket and the keyring. It wraps
@@ -214,6 +215,31 @@ Else a server that starts again trusts the keys of a removed member.
 The NATS process answers `controller.key` for each controller key of the
 keyring, in place of one `controller.pub`. The build of phase 2 measures how a
 new account JWT reaches each server, and each server that starts again.
+
+### The algorithms
+
+The binary is a FIPS build ([ADR 0028](../../adr/0028-one-fips-binary.md)), so
+each algorithm of the design is in the Go Cryptographic Module of Go 1.26:
+
+| Use                                         | Algorithm                                                        | In the module                                                   |
+| ------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| The signatures of the keyring, jobs, builds | Ed25519                                                          | `fips140/ed25519`                                               |
+| API tokens                                  | EdDSA with Ed25519                                               | `fips140/ed25519`                                               |
+| The wrap of a data key of the vault         | ECDH on P-256, HKDF with SHA-256, AES-256-GCM                    | `fips140/ecdh`, `fips140/hkdf`, `fips140/aes/gcm`               |
+| The routes of NATS, and each client of NATS | TLS 1.2 or 1.3, AES-GCM suites, the NIST curves or ML-KEM groups | `crypto/tls/defaults_fips140.go`, with ECDSA P-256 certificates |
+
+X25519 is not an approved key exchange. In the mode `fips140=only`,
+`crypto/ecdh` refuses it (`x25519.go`), so the vault does not use it. The mode
+`only` refuses only Ed25519ctx of Ed25519 (`crypto/ed25519/ed25519.go`), and the
+design uses pure Ed25519. It also refuses `cipher.NewGCM` with a nonce of the
+caller. Thus the wrap uses `cipher.NewGCMWithRandomNonce`, as the vault does
+today.
+
+When FIPS mode is on, Go TLS allows only the settings of that table
+(`crypto/tls/internal/fips140tls`). `osapi-nats` is the osapi binary, so its
+routes use them. A NATS that osapi does not own must offer an approved suite, or
+the handshake fails
+([a NATS that osapi does not own](#a-nats-that-osapi-does-not-own)).
 
 ## The slices and the assigner
 
@@ -291,13 +317,14 @@ crashes sends no advisory.
 
 When an advisory names a member, the assigner waits at least the reconnect wait
 of nats.go, 2 seconds. Then it sends a CONNZ request of the account,
-`$SYS.REQ.ACCOUNT.<account>.CONNZ`. Each server answers for its own connections,
-and a NATS request returns only the first answer. Thus the assigner collects an
-answer from each server until its timeout. It removes the member from the map
-only when each server answered, and no server has a connection of it. A server
-with no answer does not count as a server with no connection. It also removes a
-member whose registration did not change in the last 15 seconds. The advisory
-and the CONNZ name a member by the key of its own NATS user
+`$SYS.REQ.ACCOUNT.<account>.CONNZ`, with `auth: true`. Only then does each
+answer name the user of each connection. Each server answers for its own
+connections, and a NATS request returns only the first answer. Thus the assigner
+collects an answer from each server until its timeout. It removes the member
+from the map only when each server answered, and no server has a connection of
+it. A server with no answer does not count as a server with no connection. It
+also removes a member whose registration did not change in the last 15 seconds.
+The advisory and the CONNZ name a member by the key of its own NATS user
 ([the keys of NATS](#the-keys-of-nats)).
 
 The registration also lists the slices whose lease the member holds. An owner
@@ -538,37 +565,52 @@ nats:
     - tls://nats-1.example.com:4222
     - tls://nats-2.example.com:4222
     - tls://nats-3.example.com:4222
-  ca_file: ./nats/ca.pem
-  account: OSAPI
-  setup_creds_file: ./nats/setup.creds
+  auth:
+    type: creds
+    creds_file: ./nats/controller.creds
+  setup_auth:
+    type: creds
+    creds_file: ./nats/setup.creds
+  join:
+    signing_key_file: ./nats/agent-signing.nk
+    join_signing_key_file: ./nats/join-signing.nk
+  tls:
+    ca_file: ./nats/ca.pem
+    cert_file: ./nats/client.pem
+    key_file: ./nats/client-key.pem
 ```
 
-- `urls` are the servers. Their count gives `nats.replicas`: 1, 3 or 5.
-- `ca_file` is the CA of the servers. It is in the join string as `ca`, and in
-  `controller.nats.tls.ca_file`.
-- `account` is the account of osapi on that NATS.
-- `setup_creds_file` is a user of that account that can make the streams and the
-  buckets of osapi.
-
-osapi needs these from that NATS
-([what each NATS setup needs](agent-join.md#what-each-nats-setup-needs)):
-
-- JetStream, with room for the streams and the buckets of osapi.
-- An account of its own.
-- For the users of osapi, the scoped signing keys of each member in that
-  account. An auth callout for that account also works. In operator mode, the
-  callout accepts a response from an unscoped signing key of each member. In
-  config mode, it names one issuer key, so it serves one controller.
+- `urls` are the servers. Their count gives `nats.replicas`: 1, 3 or 5. When one
+  URL names several servers, such as a DNS name, set `nats.replicas` in
+  `config`.
+- `auth` is the user of the controller. It has the keys of
+  `controller.nats.auth`: the type `none`, `user_pass`, `nkey` or `creds`, and
+  the keys of that type (`NATSAuth` in `internal/config/types.go`).
+- `setup_auth` is the user of `osapi nats setup`, with the same keys. It is a
+  user of its own, because only the role `setup` makes and changes the streams
+  and the buckets (`RoleSetup` in `internal/bus/permissions.go`).
+- `join` has the keys of `controller.join` for the way that the NATS uses. These
+  are the scoped signing keys of operator mode, the issuer key of an auth
+  callout, or the users of static users.
+  [What each NATS setup needs](agent-join.md#what-each-nats-setup-needs) has
+  each way.
+- `tls` has the keys of `controller.nats.tls`: `ca_file` or `fingerprint`, and
+  `cert_file` and `key_file` when the NATS asks for mutual TLS. The join string
+  carries the CA as `ca`.
 
 `apply` does these steps:
 
-1. It checks that each URL answers over TLS with `ca_file`, that JetStream is
-   on, and that the account has the keys of each member. Else it prints the
-   steps of the admin, with the exact changes of the account and the public
-   keys, and ends with no change.
-2. It runs `osapi nats setup` with `setup_creds_file`, with `nats.replicas` from
-   the count of `urls`.
-3. It installs the controllers and the agents, with `urls` and `ca_file`.
+1. It connects to each URL with the TLS settings of osapi. It prints the TLS
+   version, the suite and the group that it negotiated. It checks that JetStream
+   is on, and that `auth` and `setup_auth` connect. When a check fails, it
+   prints the steps of the admin, and ends with no change.
+2. It runs `osapi nats setup` with `setup_auth`, with `nats.replicas` from the
+   count of `urls`.
+3. It installs the controllers and the agents, with `urls`, `auth`, `join` and
+   `tls`.
+
+Health shows the FIPS state of such a NATS as `unknown`, because osapi does not
+ship its binary.
 
 Thus the four shapes of NATS are two paths. `apply` installs NATS on the hosts
 with the role `nats`: one server, or a cluster of 3 or 5. Or it connects to a
@@ -580,6 +622,32 @@ NATS of osapi before each apply. Then it points the controller at its cluster by
 hand, and runs `osapi nats setup` with `setup.creds`
 (`ansible/playbooks/lab.yml` and the role `nats_cluster` of osapi-lab). The
 `nats` block makes that one apply.
+
+#### What the admin of the NATS does
+
+The section
+[Your NATS](https://github.com/osapi-io/osapi/blob/main/docs/docs/sidebar/operate/nats.md#your-nats)
+of the docs of osapi has the first three items. The admin of a NATS that osapi
+does not own does these steps:
+
+- Turn on JetStream for the account of osapi, with storage for its streams and
+  its buckets.
+- Make a user for each role, with the subjects that
+  `osapi nats permissions get --role <role>` prints.
+- Give the CA or the fingerprint of the servers, and a client certificate and
+  its key for mutual TLS.
+- Offer an approved TLS suite ([the algorithms](#the-algorithms)).
+- Run enough JetStream servers for `nats.replicas`.
+- Do the steps that `apply` prints for what it cannot do, such as the addition
+  or the removal of a controller.
+
+#### What else a person does
+
+- Make a DNS name or a load balancer for the API of the controllers.
+- Give its certificate as `tls.api` of the cluster file.
+
+The user docs of the build extend the section "Your NATS" and the page of
+`osapi cluster apply` with these steps. They add no new page.
 
 ### The routes and the trust
 
@@ -611,12 +679,15 @@ adds and removes controllers, over SSH:
   1. It installs the controller, and the signer of that controller makes its
      keys. The new controller has no NATS user yet, so `apply` reads its public
      keys over SSH.
-  2. It signs a new operator JWT with the operator signing key of the new
-     member. It puts that JWT and a new `resolver.conf` on each NATS host. It
-     also issues a system user to the new member.
+  2. It signs a new operator JWT with the own key of the operator. A server
+     loads only an operator JWT that signs itself (`reload.go` of nats-server
+     v2.15.4). The JWT lists the operator signing key of the new member. `apply`
+     puts it on each NATS host, and issues a system user to the new member.
   3. A member that stays signs the account JWT of osapi again, with the four
      scoped keys of the new member.
-  4. The new controller signs its own NATS user with `controller_user`, and
+  4. `apply` writes a new `resolver.conf` with that account JWT on each NATS
+     host. Thus a server that starts again accepts the new controller.
+  5. The new controller signs its own NATS user with `controller_user`, and
      connects. `apply` admits it, and a member writes the keyring version with
      its entry.
 - To remove a controller with `remove: true`, `apply` stops the controller,
@@ -642,13 +713,16 @@ removal first moves those agents
 
 - The registration of an agent names the member whose key signed its NATS user.
 - `apply` stops the removed controller first, so only a member that stays
-  answers a renewal. Each such agent renews now, through a member that stays.
+  answers a renewal. Each such agent renews through a member that stays.
+- Today an agent renews when a third of the life of its JWT remains, and a JWT
+  with no expiry never renews (`agentrenew.go`). How a removal makes an agent
+  renew at once, and the rule for a JWT with no expiry, are not yet decided.
 - The removal waits until no agent has a NATS user that the removed member
   signed. Then it does step 1.
 
 A forced removal, for a controller that an attacker holds, does step 1 at once.
 It disconnects each agent that the removed member signed, and each of those
-agents joins again.
+agents joins again, with a new join token from a person.
 
 Step 1 comes before step 2 for a second reason. If the key of the removed member
 signed the current account JWT, an operator JWT without that key makes
@@ -656,9 +730,9 @@ nats-server expire the account. The server then closes each connection of the
 account (`reload.go` of nats-server v2.15.4).
 
 On a NATS that osapi does not own, the admin holds the operator. Thus `apply`
-cannot do step 2 there, or issue an operator signing key. It refuses an add or a
-removal of a controller. It prints the exact changes of the accounts and the
-keys for the admin
+cannot do step 2 there, or issue an operator signing key. It refuses an addition
+or a removal of a controller. It prints the exact changes of the accounts and
+the keys for the admin
 ([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). It
 continues when the servers serve the accounts with those changes.
 
@@ -743,8 +817,8 @@ controller, and `/controller/:host` shows the same values:
 - its build and its version;
 - its key in the keyring, and the version of the keyring that it verified;
 - the slices that it holds, for each reconciler;
-- a drain or a removal in progress, with the count of agents that still have a
-  NATS user that it signed.
+- a removal in progress, with the count of agents that still have a NATS user
+  that it signed.
 
 ### The reconcilers
 
