@@ -29,8 +29,9 @@ reach these shapes:
   its start ([ADR 0028](0028-one-fips-binary.md)), and the file has no key for
   it.
 
-Each `apply` also installs again over SSH on each host that has an agent. Only a
-host of a rollout plan gets nothing over SSH.
+Each `apply` also installs again over SSH on each host that has an agent. A host
+with `remove` gets no connection. A host of a rollout plan gets no copy and no
+install ([ADR 0058](0058-staged-rollout-in-cluster-apply.md)).
 
 ## Decision
 
@@ -82,9 +83,9 @@ option of that kind gets a key of its own, and its reconciler keeps each agent
 joined. The NATS settings of an agent still come only from its join and its
 renewal ([ADR 0004](0004-nats-settings-from-join.md)).
 
-SSH is for the bootstrap: a host with no agent, and the secrets. The reconciler
-does each later install. Thus `apply` stops the second install over SSH on a
-host that has an agent.
+SSH is for the bootstrap: a host with no agent, and the secrets. ADR 0058 stays
+whole, so `apply` still updates the hosts of NATS and of the controller first
+over SSH. Each other later install goes through the reconciler.
 
 An accepted ADR can refuse a change, and that refusal stays. Such a change is
 not a shape that osapi supports. After a person does the steps of a refusal, the
