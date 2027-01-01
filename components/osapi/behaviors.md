@@ -602,12 +602,13 @@ A behavior runs through three generic parts. Each is written one time.
 
 - `group.go` has the behavior as an endpoint group, and a handler for each
   method.
-- `api.go` has the route table: the HTTP method, path and permission of each
-  route. Its `init` registers them with the endpoint server. `decode.go` has the
-  decoder of each method, which makes its typed request from the path, query and
-  body and checks its tags. Both come from the group, with the endpoint layer's
-  route writer, `internal/controller/endpoint/gen/routegen`. Thus a behavior's
-  route is the same code as an endpoint's.
+- `api.go` has the route table: the HTTP method, path, operationId, permission
+  and handler of each route. Its `init` registers them with the endpoint server.
+  `decode.go` has the decoder of each method, which makes its typed request from
+  the path, query and body and checks its tags. Both come from the group, with
+  the endpoint layer's route writer,
+  `internal/controller/endpoint/gen/routegen`. Thus a behavior's route is the
+  same code as an endpoint's.
 
 The endpoint server checks the token against the permission of the route. The
 target is a field of the request, so the route checks it with the other tags.

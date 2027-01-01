@@ -1425,11 +1425,11 @@ The page has no field for a key that is not in the results.
 The page adds no route and no change of state on the controller. Each call goes
 through a route that exists, so the audit entries and the spans are the ones of
 that route. The audit middleware, `internal/controller/api/middleware_audit.go`,
-writes one entry for each request outside `/api/health` and `/metrics`. The
-entry has the user, the roles, the method, the path, the request, the status,
-the duration and the trace ID. It has no operation ID, so the Audit page shows
-the path, such as `POST /api/reconciler/hostname/pause`. The manager of the
-reconcilers starts a span under the span of the request:
+writes one entry for each request outside `/api/health`, `/metrics` and `/mcp`.
+The entry has the user, the roles, the method, the path and the operation ID of
+the route, such as `PauseReconciler`. It also has the request, the status, the
+duration and the trace ID. The manager of the reconcilers starts a span under
+the span of the request:
 
 | Request                              | Span                                                     |
 | ------------------------------------ | -------------------------------------------------------- |
