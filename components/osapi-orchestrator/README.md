@@ -139,7 +139,7 @@ one with a cycle, gives no report.
 
 ## One constructor for each host step
 
-`HostStep[In, Out]` in `pkg/orchestrator/ops.go` makes each step that targets
+`HostStep[In, P, Out]` in `pkg/orchestrator/ops.go` makes each step that targets
 hosts. A built-in operation and a method of an extension use it in the same way:
 
 ```go
@@ -148,12 +148,17 @@ func (o *Orchestrator) HostnameUpdate(target string, input osapi.HostnameUpdateI
 }
 ```
 
-The last argument is a `HostCall[In, Out]`. It has the signature of a method of
-a service of the SDK:
+The last argument is a `HostCall[In, P, Out]`. It has the signature of a method
+of a service of the SDK:
 
 ```go
-func(ctx context.Context, target string, input In) (*osapi.Response[osapi.Collection[Out]], error)
+func(ctx context.Context, target string, input In, params P) (*osapi.Response[osapi.Collection[Out]], error)
 ```
+
+`P` is the type of the optional parameters of the call, such as
+`osapi.HostnameUpdateParams`. `HostStep` sends the zero value of `P`, so that
+the call waits for the rows of its hosts. A `NoWait` call gives no rows to a
+step.
 
 The typed client of an extension uses the transport of `pkg/sdk/client`
 ([What a part gets](../osapi/extensions.md#what-a-part-gets)). Its methods have
@@ -169,8 +174,10 @@ engine gives each task the same client when it runs (`Plan.Client` in
 `internal/engine/plan.go`). Thus `Orchestrator.Client` is part of the contract.
 
 A call with no input, such as `c.Hostname.Get`, becomes a `HostCall` through the
-unexported `noInput`, with `struct{}{}` as the input. The two command steps use
-`rowStep`, which is `HostStep` with a different mapping of a row: a non-zero
+unexported `noInput`, with `struct{}{}` as the input. A call whose only input is
+its params, such as `c.Docker.List`, becomes a `HostCall` through the unexported
+`paramsInput`. The params of the operation are its input. The two command steps
+use `rowStep`, which is `HostStep` with a different mapping of a row: a non-zero
 exit code fails the host.
 
 ## Two layers, and a plan between them
