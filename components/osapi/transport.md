@@ -627,7 +627,10 @@ steps:
 5. It compares the counts of messages and of consumers of each stream on the two
    servers, and stops them. The command cannot end a restore when the request of
    the restore failed, and then the stop can wait forever. Thus a stop of the
-   new server that does not end in 30 seconds is an error of the rotation.
+   new server that does not end in 30 seconds after its JetStream stopped is an
+   error of the rotation. While JetStream of the new server runs, the command
+   waits, because JetStream writes at the path where the undo puts the old
+   store.
 6. It gives the new store the owner and the mode of the old store. Then it syncs
    each file and directory of the new store and of `rotate/` to the disk. A
    clean stop of NATS does not sync the blocks. Without the sync, a loss of
