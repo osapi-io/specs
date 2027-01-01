@@ -25,17 +25,17 @@ at `cc519d7ac3`:
 ## Decision
 
 A holder fences itself, and each effect has an idempotency key
-([ADR 0071](0071-reconcilers-share-keys-by-partitions.md) has the leases).
+([ADR 0071](0071-an-assigner-gives-the-slices.md) has the leases).
 
 - A renew that finds a CAS conflict, or a different holder, cancels the handlers
-  of the partition at once.
+  of the slice at once.
 - When no renew got an answer for 10 seconds, the holder cancels the handlers.
   That is 5 seconds before another controller can take the lease.
 - The lease keeps the revision of the take as a fencing token. A record that one
-  partition writes keeps the token of its writer. A CAS does not replace a
-  record with a higher token.
-- A record that many partitions write, such as the rollout record, is a CAS with
-  no token.
+  slice writes keeps the token of its writer. A CAS does not replace a record
+  with a higher token.
+- A record that many slices write, such as the rollout record, is a CAS with no
+  token.
 - Each effect has an idempotency key, from the reconciler, the key and the
   generation of the desired record.
 - A marker keeps the token of its writer and a done state. A holder with a
@@ -68,4 +68,5 @@ and a stream publish cannot check a lease.
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
+- https://github.com/osapi-io/specs/pull/1068
 - [High availability](../components/osapi/high-availability.md#the-fence-and-the-effects-that-happen-once)

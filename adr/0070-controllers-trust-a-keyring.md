@@ -51,12 +51,20 @@ the loss of its keys only.
 
 ## Rejected alternatives
 
-- One set of keys that the install copies to each controller. A key is then on
-  many hosts, a rotation must reach each host, and the rule of ADR 0044 breaks.
-- One service that signs for each controller. It is one point of failure again.
+- A root key that certifies each controller. The home of the root key makes one
+  controller special, or it makes the addition of a controller a manual step.
+  The removal of a controller also needs a list of revoked certificates.
+- Shared keys: one set of keys that the install copies to each controller. A
+  rotation must reach each host, and a removal rotates the keys on each host. A
+  signature also does not tell which controller signed.
+- An external KMS. It is a new dependency, and an outage of the KMS stops each
+  signature of the fleet.
 
 ## Consequences
 
+- In each model, a controller that an attacker holds can sign until a removal.
+  Thus the keyring gives a clean removal and a signature that names its
+  controller. It does not make the damage of one controller smaller.
 - A new controller is an admission and a new version of the keyring, not a copy
   of keys.
 - A member that an attacker holds can add a key to the keyring. A controller key
@@ -78,4 +86,5 @@ the loss of its keys only.
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
+- https://github.com/osapi-io/specs/pull/1068
 - [High availability](../components/osapi/high-availability.md#the-keyring)
