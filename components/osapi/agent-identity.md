@@ -197,10 +197,11 @@ use `<M>` too.
 On Linux, the machine ID is lower-case hexadecimal, so only the keys that named
 the hostname change. On a host whose machine ID has upper case or `-`, such as
 macOS, each key of the machine changes. The agent does not read its old keys
-again ([ADR 0031](../../adr/0031-no-backward-compatibility.md)). It writes each
-record at its new key at its next heartbeat, interval of facts or job. A managed
-file gets its state at the new key at the next job that writes the file, as on a
-new host.
+again ([ADR 0031](../../adr/0031-no-backward-compatibility.md)), and the
+controller deletes them with the other records that have no signature. It writes
+each record at its new key at its next heartbeat, interval of facts or job. A
+managed file gets its state at the new key at the next job that writes the file,
+as on a new host.
 
 The signature covers the domain prefix `osapi-record-v1`, the bucket, the key,
 the machine ID, a sequence number, the time and the value. Thus a value that
@@ -229,10 +230,11 @@ problem, with the kind of the record and the reason.
 A record from before the signature has no signature. The TTL of 1 hour of
 `job-queue` removes the old status events and answers. The next heartbeat writes
 the registration and the time last seen again. The state bucket has no TTL. Thus
-at its first start with the signature, the agent deletes its own timeline events
-and file state that have no signature. The controller deletes the timeline
-events with no signature that it wrote. A file then gets its state at the next
-job that writes it, as on a new host.
+at each start, the controller deletes each record with no signature in the state
+bucket and in the file-state bucket, whatever its key. This also removes the old
+keys of a host whose machine ID has upper case, which the NATS user of its agent
+cannot touch. A file then gets its state at the next job that writes it, as on a
+new host.
 
 The controller also writes records under the key of a machine, and signs each
 with a controller key:
@@ -770,9 +772,11 @@ seals the job key only to the agents with the label
 
 The controller makes the two consumers of `_any`. It takes their settings from
 the values of `agent.consumer.*` of the cluster in the Cluster spec. A value of
-a host for these keys applies only to the consumer of that agent. An agent can
-only pull from them and ack, so it cannot delete or change them. Each agent can
-take each job of `_any` ([ADR 0052](../../adr/0052-shared-any-consumer.md)).
+a host for these keys applies only to the consumer of that agent. The Cluster
+spec refuses a value of a host for `agent.consumer.name`, because each agent
+finds `_any` by the name of the cluster. An agent can only pull from them and
+ack, so it cannot delete or change them. Each agent can take each job of `_any`
+([ADR 0052](../../adr/0052-shared-any-consumer.md)).
 
 A job names a file object by its name and its SHA-256, inside the sealed job.
 Each agent can read each file object, because a job that names a file can go to
@@ -816,7 +820,7 @@ From the first write of the removal:
   has no valid answer. A status event under the key of the machine,
   `status.<job>.<event>.<M>.<time>`, shows that it took the job. The removal
   deleted the key of the machine, so the event does not verify. The controller
-  uses it all the same, because a false event can only cause one more send. The
+  still uses it, because a false event can only cause one more send. The
   controller seals the job again to the agents that are admitted. It writes the
   status event `resent`.
 - An agent that finds no `keys.<job>.<M>` for a job of `_any` gives the job back
@@ -824,7 +828,7 @@ From the first write of the removal:
   still pulls from the consumer of `_any` does not keep its jobs. Each Nak
   counts against `agent.consumer.max_deliver`, 5 by default. Thus a removed
   agent that pulls again and again can use up the deliveries of a job. The cut
-  of its NATS user stops it.
+  of its NATS user stops it, where the type cuts it.
 
 The machine can have run the job before the removal. Thus a job of `_any` can
 run two times when an operator removes a machine during the job. The controller

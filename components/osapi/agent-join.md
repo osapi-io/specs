@@ -117,12 +117,12 @@ has. The two transports send the same signed request and get the same answer.
   Thus on a NATS with no auth, a different publisher cannot give the agent a
   false controller key. The agent reads its inbox until a reply verifies, or
   until the request times out, because a different client can answer first. The
-  controller keeps the record of each switch of its key, which the key before it
-  signed, at `pki.controller.switch.<n>` in the state bucket. It keeps each for
-  `controller.pki.retired_key_lifetime`. The reply carries the records from the
-  pinned key to the current key. The agent takes the current key only at the end
-  of that chain. A join string older than that lifetime fails its pin, and needs
-  a new token.
+  first record of each rotation names the next key, and the current key signs
+  it. The controller keeps each such record at `pki.controller.rotation.<n>` in
+  the state bucket. It keeps each for `controller.pki.retired_key_lifetime`. The
+  reply carries the records from the pinned key to the current key. The agent
+  takes the current key only at the end of that chain. A join string older than
+  that lifetime fails its pin, and needs a new token.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
   API's. The agent refuses a server whose certificate does not match it. Thus a
   host in the path cannot answer for the server. A `nats://` string, with no
