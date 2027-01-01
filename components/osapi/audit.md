@@ -157,12 +157,13 @@ writes none (osapi-io/osapi#2224).
 Each request of the controller to its signer writes `signer.<op>`, such as
 `signer.sign`, of the actor `system` and the user `controller`. Its target is
 the key, and its code is the result. A request that makes a key writes
-`key.create`. Each migration that an install runs writes `install.migrate`, with
+`key.create`. A migration that an install runs writes `install.migrate`, with
 its name as the target. From `osapi install` and `osapi cluster apply`, it has
-the actor `local`. `POST /api/audit/local` takes it from `osapi cluster apply`,
-together with `cluster.apply` and `cluster.reset`. Through the controller, the
-controller writes it from the answer of `install update`, with the actor of the
-job ([The migrations of a release](install.md#the-migrations-of-a-release)).
+the actor `local`. `POST /api/audit/local` takes the entries of
+`osapi cluster apply`, with `cluster.apply` and `cluster.reset`. Through the
+controller, the controller writes it from the answer of `install update`, with
+the actor of the job. Which host keeps which entry is in
+[The migrations of a release](install.md#the-migrations-of-a-release).
 
 After a switch or a start, the controller signs the stored configs of the agents
 again with its current key
