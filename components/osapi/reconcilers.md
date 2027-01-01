@@ -608,13 +608,14 @@ these steps:
    registry each second, up to one minute, until the new agent is `Ready`.
 
 The install of the new build runs the pending migrations of the host
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). The
-answer of the install update has each migration that ran. The job client writes
-the audit entry `install.migrate` of each, with the actor of the job, the
-Cluster reconciler.
+([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). For
+each migration in the answer of the install update, the job client writes the
+audit entry `install.migrate`. Its actor is the actor of the job, the Cluster
+reconciler. The reconcile writes no entry of a migration. The answer of a failed
+install names only the migration that failed, so the migrations that ran before
+it in that run have no entry.
 [The migrations of a release](install.md#the-migrations-of-a-release) has the
-fields of the entry. The reconcile does not write an entry of a migration. Thus
-each migration has one entry.
+fields of the entry.
 
 A failed update deletes the flag too. A host that a person drained before the
 upgrade keeps the drain. `Cordon` writes the flag only when the host has none,
