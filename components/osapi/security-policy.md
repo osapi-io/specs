@@ -375,8 +375,8 @@ lets each method of a service that its program calls. The profile of the agent
 lets only the read methods of `busMethods`. Each profile but the trust profile
 denies the files of the trust, with `deny <secret>{,/**} rwlk` and
 `deny <config>{,/**} wl`. The profile of the step `compare` of install has
-`deny <secret>{,/**} wl` in place of `rwlk`. Each profile also denies
-`/sys/kernel/security/{,**} w`, where a program loads a profile.
+`deny <secret>{,/**} wl` in place of `rwlk`. Each profile but the trust profile
+also denies `/sys/kernel/security/{,**} w`, where a program loads a profile.
 
 ### A broad unit
 
@@ -459,14 +459,19 @@ NATS and the controller on an enforcing host, which runs the two steps.
 The steps `install` and `uninstall` of install get the trust domain. It is the
 only domain of a call or a step that writes the files of the trust. The install
 puts them on the host and loads the policy, and the uninstall removes them. The
-domain is in `unconfined_domain_type`, and the profile has the flag
-`unconfined`. The kernel does not stop the two steps, because the trust domain
-loads and removes the policy. Their limits are the enabled list of the broker
-and `AdminOnly` on `update` and `delete` of install. The two steps write and
-remove only the paths that they declare. These are the files of the trust, the
-state and the configs of each component, and the binary `/usr/local/bin/osapi`.
-They are also the units of osapi and the conf files of osapi in `/etc/sysctl.d`.
-The guard of the step refuses each other path.
+domain is in `osapi_broad_domain` and in `osapi_trust_domain`. With the second
+attribute, the domain writes each file of the trust, and it has `load_policy` on
+`security_t` and the attribute `can_load_policy`. Thus `semodule` in the domain
+loads and removes the module. The domain has no `setenforce`, no `setbool` and
+no `ptrace` of another process. The profile has the rules of a broad profile and
+no deny list, so `apparmor_parser` in the profile loads and removes the
+profiles. Neither one is unconfined. The kernel does not stop the two steps,
+because the trust domain loads and removes the policy. Their limits are the
+enabled list of the broker and `AdminOnly` on `update` and `delete` of install.
+The two steps write and remove only the paths that they declare. These are the
+files of the trust, the state and the configs of each component, and the binary
+`/usr/local/bin/osapi`. They are also the units of osapi and the conf files of
+osapi in `/etc/sysctl.d`. The guard of the step refuses each other path.
 
 When the agent removes itself, the transient unit `osapi-uninstall` of
 `systemd-run` runs the step `uninstall` later, outside the broker. The install
