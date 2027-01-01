@@ -607,18 +607,14 @@ these steps:
 5. It deletes the flag, with the audit entry `cluster.uncordon`, and reads the
    registry each second, up to one minute, until the new agent is `Ready`.
 
-The install of the new build runs the pending migrations of the host. The agent
-sends the ledger of its host with its registration
+The install of the new build runs the pending migrations of the host
 ([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). The
-reconcile writes the audit entry `install.migrate` of each row that the ledger
-did not have before the update. The entry has the name of the migration as the
-target, and the result of its run. The entry has the actor of the job, the
-Cluster reconciler. After a new process of the agent, the rows are in its
-registration. After an update that failed, the reconcile waits for the second
-heartbeat of the agent, up to one minute for each. The first heartbeat can read
-the ledger before the install writes the row of the migration that failed. A
-registry that does not read, or an agent that does not register again, is an
-error of the update. An entry that does not write is an error of the update.
+answer of the install update has each migration that ran. The job client writes
+the audit entry `install.migrate` of each, with the actor of the job, the
+Cluster reconciler.
+[The migrations of a release](install.md#the-migrations-of-a-release) has the
+fields of the entry. The reconcile does not write an entry of a migration. Thus
+each migration has one entry.
 
 A failed update deletes the flag too. A host that a person drained before the
 upgrade keeps the drain. `Cordon` writes the flag only when the host has none,
@@ -923,10 +919,9 @@ time.
   the machine ID, and `cluster.rollout.stop` has the revision and the count of
   failures. `Fix` writes the entry of the `install update` of each host, as
   before. The cordon of an upgrade writes `cluster.cordon` and
-  `cluster.uncordon`, with the machine ID, for each host, also with no plan. An
-  upgrade writes `install.migrate` for each migration that its install update
-  ran. The summary has the machine ID, the number, the module, the build, and
-  the error of a failed migration.
+  `cluster.uncordon`, with the machine ID, for each host, also with no plan. The
+  job client writes `install.migrate` for each migration in the answer of the
+  install update of an upgrade.
 - Each reconcile of a host of the plan opens the span `cluster.rollout.step`. It
   has `osapi.cluster.revision`, `osapi.cluster.batch` and
   `osapi.agent.machine_id`. It also has `osapi.cluster.rollout.state`, the state
