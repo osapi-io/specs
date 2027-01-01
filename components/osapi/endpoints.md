@@ -350,7 +350,7 @@ It writes these:
 | File                                                  | Has                                                           |
 | ----------------------------------------------------- | ------------------------------------------------------------- |
 | `internal/controller/endpoints/<group>/gen/api.yaml`  | the part of the spec for the group                            |
-| `internal/controller/endpoints/<group>/gen/api.go`    | the routes: verb, path, permission and handler                |
+| `internal/controller/endpoints/<group>/gen/api.go`    | the routes: verb, path, operationId, permission and handler   |
 | `internal/controller/endpoints/<group>/gen/decode.go` | a decoder for each method: path, query, body and validation   |
 | `internal/controller/endpoints/<group>/gen/cli.go`    | a CLI command for each method, its flags, help and permission |
 | `docs/docs/sidebar/usage/cli/client/<group>/`         | the CLI pages, from cobra                                     |
