@@ -234,8 +234,9 @@ The approved AES suites are the GCM suites, and two CBC suites of TLS 1.2. The
 vault wraps a data key as the suite seals a secret to an agent today, so it uses
 code that osapi has. X25519 is not an approved key exchange. In the mode
 `fips140=only`, `crypto/ecdh` refuses it (`x25519.go`), and the design does not
-use it. The mode `only` refuses only Ed25519ctx of Ed25519
-(`crypto/ed25519/ed25519.go`), and the design uses pure Ed25519. It also refuses
+use it. The mode `only` refuses Ed25519ctx, and a key that `ed25519.GenerateKey`
+makes from a reader other than `crypto/rand` (`crypto/ed25519/ed25519.go`). The
+design uses pure Ed25519, with keys from `crypto/rand`. It also refuses
 `cipher.NewGCM` with a nonce of the caller, so the vault uses
 `cipher.NewGCMWithRandomNonce`, as it does today.
 
@@ -248,8 +249,8 @@ install. `osapi install` writes the audit entry `install.fips`, with each unit
 as the target and the mode. Today a person sets the mode by hand in the unit.
 
 The algorithms of the design do not change with the mode, because each one is
-approved. One part of NATS changes. The NATS server picks its own GCM nonce for
-its encrypted JetStream store (`filestore.go`). The mode `only` refuses that
+approved. One part of NATS changes. The NATS server selects its own GCM nonce
+for its encrypted JetStream store (`filestore.go`). The mode `only` refuses that
 nonce. Thus osapi already refuses `nats.server.jetstream.key_file` in that mode
 (`internal/cryptoreport/uses.go`). Thus with `fips: only`, a host with the role
 `nats` has a JetStream store with no encryption, and health shows it.
@@ -618,10 +619,10 @@ nats:
 - `tls` has the keys of `controller.nats.tls`: `ca_file` or `fingerprint`. The
   join string carries the CA as `ca`.
 
-`auth` and `join` serve the first controller. For each more controller, its
-signer makes its own keys: the key of its NATS user and its scoped signing keys.
-The admin holds the operator, so `apply` prints the steps of the admin for that
-member.
+`auth` and `join` serve the first controller. For each controller after the
+first, its signer makes its own keys: the key of its NATS user and its scoped
+signing keys. The admin holds the operator, so `apply` prints the steps of the
+admin for that member.
 [The controllers after the first apply](#the-controllers-after-the-first-apply)
 has the steps of an addition.
 
@@ -633,8 +634,8 @@ has the steps of an addition.
    prints the steps of the admin, and ends with no change.
 2. It runs `osapi nats setup` with `setup_auth`, with `nats.replicas` from the
    count of `urls`, or from `config` when it sets the key.
-3. It installs the controllers and the agents, with `urls`, `auth`, `join` and
-   `tls`.
+3. It installs the first controller with `urls`, `auth`, `join` and `tls`, and
+   then the agents.
 
 A joined agent has no client certificate. Thus a NATS that asks each client for
 a certificate (`verify: true`) refuses each agent. The check of step 1 finds
@@ -648,10 +649,10 @@ ways:
   server for the admin. This is the default, because it keeps each agent apart.
 - The one shared user. Health then marks the NATS users as shared.
 
-On such a NATS, the time at which NATS cuts a removed agent depends on its auth
-type:
+On such a NATS, the time at which NATS disconnects a removed agent depends on
+its auth type:
 
-| Auth type                                          | NATS cuts a removed agent                                           |
+| Auth type                                          | NATS disconnects a removed agent                                    |
 | -------------------------------------------------- | ------------------------------------------------------------------- |
 | `creds`, with an operator signing key of the admin | at once, with a revocation in the account JWT                       |
 | `creds`, with no operator signing key              | when its JWT expires, after `controller.join.agent_ttl`             |
@@ -808,8 +809,10 @@ control host through the Cluster reconciler. The autopilot of k0s does the same
 new build changes the NATS credentials, `apply` still writes them over SSH
 first, because only `apply` has the operator's own key.
 
-The assigner gives the key of each control host of a rollout to a member on a
-different host. Thus no controller updates its own host.
+The Cluster reconciler does not update the host that it runs on. One slice can
+hold the keys of several control hosts. Thus the holder of that slice updates
+the other control hosts first. Then it releases the slice, and the assigner
+gives it to a member on a different host, which updates the last one.
 
 A rollout changes the control hosts one at a time. Before the next host, it
 waits for the registration of the controller. With a NATS cluster, it also waits
@@ -929,6 +932,7 @@ Each new command and endpoint is in the `osapi` skill, with its `--json` use.
 | `lease.take`           | a controller takes the lease of a slice, also an event of the timeline                                                      |
 | `lease.release`        | a controller releases a lease, also an event of the timeline                                                                |
 | `secret.rewrap`        | the `secret-rewrap` reconciler wraps or encrypts the values again                                                           |
+| `install.fips`         | the install writes the FIPS mode into the unit of a component                                                               |
 | `nats.account.update`  | a member signs osapi's account JWT or the JWT of the system account again, and writes its record                            |
 | `nats.operator.create` | `apply` makes the operator and the system account at the first apply, a local entry                                         |
 | `nats.user.issue`      | `apply` issues a system user or an operator signing key to a new member, a local entry, or a member signs its own NATS user |
@@ -971,7 +975,8 @@ scenarios:
 - Run two controllers on one NATS server, and stop one controller. The work
   continues, and health names the NATS host as a single point.
 - Apply a cluster file with three control hosts. The audit log has
-  `nats.operator.create`, and `natsauth.copy` for each NATS host.
+  `nats.operator.create`, and `natsauth.copy` for each NATS host. With
+  `fips: only`, it also has `install.fips` for each unit.
 - Admit a controller, then remove it. The audit log has `controller.admit`,
   `nats.user.issue`, `natsauth.copy`, `keyring.update`, `slices.assign`,
   `lease.take`, `lease.release`, `nats.account.update`, `secret.rewrap` and
@@ -1032,10 +1037,11 @@ The phases are in this order. Each phase is safe on one controller:
    file. `apply` also stops its second install over SSH on a host with only the
    role `agent` outside a rollout plan. The Cluster reconciler updates that host
    ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). A host with
-   `remove: true` and no agent gets an uninstall over SSH from `apply`. Today
-   `apply` opens no connection to it, and no reconciler reaches it, so osapi
-   stays on it. This phase works with one controller, so it does not wait for
-   the keyring. The account then needs the keys of that one controller only.
+   `remove: true` and no agent gets an uninstall over SSH from `apply`. The
+   uninstall writes the entry `osapi.uninstall`, with its spans. Today `apply`
+   opens no connection to it, and no reconciler reaches it, so osapi stays on
+   it. This phase works with one controller, so it does not wait for the
+   keyring. The account then needs the keys of that one controller only.
 3. [The keyring](#the-keyring): the jobs, the tokens, the builds, the envelope
    of the vault, and the scoped and operator signing keys of NATS. This phase
    also gives `natsvault.Keyring`, the keys of the vault key file, a different
