@@ -99,6 +99,7 @@ operating system.
 | [The security policy of the agent](security-policy.md) | The SELinux module and the AppArmor profile that osapi loads, one model for both, and how a person finds a declaration that is not there                                                                                               |
 | [D-Bus and polkit](dbus-and-polkit.md)                 | Why the broker talks to systemd over D-Bus, and which root operations a system D-Bus service with polkit can do instead of the broker                                                                                                  |
 | [Reconcilers](reconcilers.md)                          | The loops of the controller that make the observed state equal the desired state: the framework, the reconciler DSL, Cluster, and how `osapi install` runs it                                                                          |
+| [High availability](high-availability.md)              | A design: each controller serves the API and does reconcile work at the same time, on one NATS server or a NATS cluster, the two layers of high availability, and the order of the build                                               |
 | [Workflows](workflows.md)                              | A proposal: named, ordered behavior calls in a file, checked against the registry, and run again with the same result                                                                                                                  |
 
 ## Where it sits

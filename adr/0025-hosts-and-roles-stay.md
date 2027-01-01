@@ -1,7 +1,7 @@
 # 0025. A host leaves only on request, and the roles do not move
 
 - Date: 2026-12-19
-- Status: accepted
+- Status: superseded by [0073](0073-nats-and-the-controllers-are-two-layers.md)
 
 ## Context
 
