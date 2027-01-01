@@ -1,4 +1,4 @@
-# 0073. A lease holder fences itself, and each effect has an idempotency key
+# 0074. A lease holder fences itself, and each effect has an idempotency key
 
 - Date: 2027-01-01
 - Status: accepted
@@ -25,7 +25,7 @@ at `cc519d7ac3`:
 ## Decision
 
 A holder fences itself, and each effect has an idempotency key
-([ADR 0071](0071-an-assigner-gives-the-slices.md) has the leases).
+([ADR 0072](0072-an-assigner-gives-the-slices.md) has the leases).
 
 - A renewal that finds a CAS conflict, or a different holder, cancels the
   handlers of the slice at once. A holder renews at the revision that its own
@@ -72,7 +72,7 @@ and a stream publish cannot check a lease.
 - A notification has its idempotency key, so its receiver can drop a second one.
 - The reconciler deletes each marker with the record of its generation.
 - A test pauses a holder past the expiry, and shows no second effect.
-- Phase 3 of
+- Phase 4 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the page of the reconcilers and the job client.
 

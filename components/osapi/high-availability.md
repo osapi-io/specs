@@ -6,10 +6,10 @@ text moves to the page of its subject, and this page loses it.
 osapi runs as a set of controllers on one NATS server, or on a cluster of NATS
 servers. Each controller serves the API and does reconcile work at the same
 time. No controller is a standby. The decisions are in
-[ADR 0070](../../adr/0070-controllers-trust-a-keyring.md),
-[ADR 0071](../../adr/0071-an-assigner-gives-the-slices.md),
-[ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md) and
-[ADR 0073](../../adr/0073-a-holder-fences-itself-and-effects-have-keys.md).
+[ADR 0071](../../adr/0071-controllers-trust-a-keyring.md),
+[ADR 0072](../../adr/0072-an-assigner-gives-the-slices.md),
+[ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md) and
+[ADR 0074](../../adr/0074-a-holder-fences-itself-and-effects-have-keys.md).
 
 ## The goal
 
@@ -43,7 +43,7 @@ Each controller keeps its own keys in its own signer, and no key leaves its host
 [the keys of the signer](signer.md#the-keys)). The fleet trusts a set of keys,
 the keyring. A new controller joins the keyring as an agent joins the fleet. An
 admin or `osapi cluster apply` admits it, then a member adds its entry
-([ADR 0070](../../adr/0070-controllers-trust-a-keyring.md)).
+([ADR 0071](../../adr/0071-controllers-trust-a-keyring.md)).
 
 The keyring is a chain of signed versions in the bucket `keyring`. It replaces
 the record `pki.controller` of the state bucket. Each version has one entry for
@@ -124,7 +124,7 @@ signs that version with its current key.
 
 An API token is an EdDSA JWT. The token key of the controller that issues it
 signs it, and its `kid` is the `id` of that member. Each controller verifies a
-token against the keyring, so a token from one controller works on each. Phase 2
+token against the keyring, so a token from one controller works on each. Phase 3
 removes the HS256 keys and `controller.api.security.signing_keys`, with no
 period of compatibility
 ([ADR 0031](../../adr/0031-no-backward-compatibility.md)).
@@ -186,7 +186,7 @@ The auth callout of nats-server v2.15.4 also accepts a response from each
 unscoped signing key of the callout account (`auth_callout.go`). An admin's
 server with the auth callout in config mode names one issuer key, in
 `issuer_key_file`. Several controllers then need that one key on each host, and
-ADR 0070 does not permit that. Thus that mode serves one controller.
+ADR 0071 does not permit that. Thus that mode serves one controller.
 
 A controller signs osapi's account JWT again at each
 [revocation](agent-join.md#revocation), with an operator signing key,
@@ -213,7 +213,7 @@ members writes a new operator JWT and a new `resolver.conf` on each NATS host
 Else a server that starts again trusts the keys of a removed member.
 
 The NATS process answers `controller.key` for each controller key of the
-keyring, in place of one `controller.pub`. The build of phase 2 measures how a
+keyring, in place of one `controller.pub`. The build of phase 3 measures how a
 new account JWT reaches each server, and each server that starts again.
 
 ### The algorithms
@@ -235,6 +235,14 @@ design uses pure Ed25519. It also refuses `cipher.NewGCM` with a nonce of the
 caller. Thus the wrap uses `cipher.NewGCMWithRandomNonce`, as the vault does
 today.
 
+The cluster file has the key `fips`, with the value `on`, `off` or `only`, and a
+host can override it. `osapi install` has the flag `--fips`, with the default
+`on` ([ADR 0048](../../adr/0048-defaults-in-flags.md)). The install writes
+`GODEBUG=fips140=<mode>` into the unit of each component, and health reports the
+mode of each process. Today a person sets the mode by hand in the unit. The
+algorithms of the design do not change with the mode, because each one is
+approved.
+
 When FIPS mode is on, Go TLS allows only the settings of that table
 (`crypto/tls/internal/fips140tls`). `osapi-nats` is the osapi binary, so its
 routes use them. A NATS that osapi does not own must offer an approved suite, or
@@ -248,7 +256,7 @@ hash of the key. These reconcilers are `cluster`, `hostname`, `pending-confirm`,
 `stale-machine` and `job-cut`. One reconciler, `assigner`, gives each slice to
 one controller. It writes the result as the slice map, and each controller runs
 only the slices that the map gives it
-([ADR 0071](../../adr/0071-an-assigner-gives-the-slices.md)).
+([ADR 0072](../../adr/0072-an-assigner-gives-the-slices.md)).
 
 A reconciler with one slice has one lease. These are `nats-cert`,
 `secret-rewrap`, the eviction of a full job store, and `conditions`.
@@ -386,7 +394,7 @@ renew them with 33 writes each second, for all controllers together.
 A holder can pause, for example after `SIGSTOP` or on a slow disk. Then two
 controllers hold the lease for a short time. The holder fences itself, and each
 effect happens one time
-([ADR 0073](../../adr/0073-a-holder-fences-itself-and-effects-have-keys.md)).
+([ADR 0074](../../adr/0074-a-holder-fences-itself-and-effects-have-keys.md)).
 
 ### The fence
 
@@ -489,8 +497,12 @@ The reader of the audit log drops a second entry with the same ID.
 
 ## The two layers
 
-High availability has two layers, and the admin selects each one apart
-([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)):
+`osapi cluster apply` is the contract of each shape that osapi supports
+([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). Each shape ends
+with the agents joined, identified and removable, and `apply` refuses only a
+shape that cannot work. High availability has two layers, and the admin selects
+each one apart
+([ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md)):
 
 - The NATS layer. `osapi cluster apply` installs one NATS server, or a cluster
   of 3 or 5 servers. It can also connect to a NATS that osapi does not own: a
@@ -515,7 +527,7 @@ The RAFT group of each stream is its replicas, with a quorum of more than half
 (`raft.go` of nats-server v2.15.4). Thus three servers use 3 replicas and
 continue after the loss of one server. Five servers use 5 replicas and continue
 after the loss of two
-([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). Five
+([ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md)). Five
 replicas put each stream on each server, so they use more disk. Three servers
 with 3 replicas are the recommended shape.
 
@@ -576,8 +588,6 @@ nats:
     join_signing_key_file: ./nats/join-signing.nk
   tls:
     ca_file: ./nats/ca.pem
-    cert_file: ./nats/client.pem
-    key_file: ./nats/client-key.pem
 ```
 
 - `urls` are the servers. Their count gives `nats.replicas`: 1, 3 or 5. When one
@@ -594,9 +604,8 @@ nats:
   callout, or the users of static users.
   [What each NATS setup needs](agent-join.md#what-each-nats-setup-needs) has
   each way.
-- `tls` has the keys of `controller.nats.tls`: `ca_file` or `fingerprint`, and
-  `cert_file` and `key_file` when the NATS asks for mutual TLS. The join string
-  carries the CA as `ca`.
+- `tls` has the keys of `controller.nats.tls`: `ca_file` or `fingerprint`. The
+  join string carries the CA as `ca`.
 
 `apply` does these steps:
 
@@ -608,6 +617,21 @@ nats:
    count of `urls`.
 3. It installs the controllers and the agents, with `urls`, `auth`, `join` and
    `tls`.
+
+A joined agent has no client certificate. Thus a NATS that asks each client for
+a certificate (`verify: true`) refuses each agent. The check of step 1 finds
+such a NATS, and `apply` refuses it with a message that says why.
+
+With `user_pass` or `nkey`, the agents can share one NATS user. Then NATS cannot
+keep one agent from the jobs of another. `apply` offers two ways:
+
+- A user or an nkey for each agent. `apply` prints the exact entries of the
+  server for the admin. This is the default, because it keeps each agent apart.
+- The one shared user. Health then marks the NATS users as shared.
+
+On a NATS that osapi does not own, osapi has no operator signing key. Thus a
+removed agent loses its NATS access when its JWT expires, after
+`controller.join.agent_ttl`.
 
 Health shows the FIPS state of such a NATS as `unknown`, because osapi does not
 ship its binary.
@@ -634,8 +658,8 @@ does not own does these steps:
   its buckets.
 - Make a user for each role, with the subjects that
   `osapi nats permissions get --role <role>` prints.
-- Give the CA or the fingerprint of the servers, and a client certificate and
-  its key for mutual TLS.
+- Give the CA or the fingerprint of the servers. Do not ask the clients for a
+  certificate.
 - Offer an approved TLS suite ([the algorithms](#the-algorithms)).
 - Run enough JetStream servers for `nats.replicas`.
 - Do the steps that `apply` prints for what it cannot do, such as the addition
@@ -709,7 +733,7 @@ removed member at once.
 Step 1 also disconnects each agent whose NATS user a key of the removed member
 signed. Such an agent renews over NATS, so it cannot renew after step 1. Thus a
 removal first moves those agents
-([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)):
+([ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md)):
 
 - The registration of an agent names the member whose key signed its NATS user.
 - `apply` stops the removed controller first, so only a member that stays
@@ -733,11 +757,11 @@ On a NATS that osapi does not own, the admin holds the operator. Thus `apply`
 cannot do step 2 there, or issue an operator signing key. It refuses an addition
 or a removal of a controller. It prints the exact changes of the accounts and
 the keys for the admin
-([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). It
+([ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md)). It
 continues when the servers serve the accounts with those changes.
 
 A host still leaves the cluster only with `remove: true`
-([ADR 0072](../../adr/0072-nats-and-the-controllers-are-two-layers.md)). A host
+([ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md)). A host
 whose line is not in the cluster file keeps what it runs
 ([a host that leaves the cluster](reconcilers.md#a-host-that-leaves-the-cluster)).
 
@@ -918,7 +942,7 @@ manages the two:
 
 - An all-in-one cluster with no high availability: `controller-1` and two
   agents.
-- A cluster with full high availability. It has three new control VMs of 3 GB,
+- A cluster with full high availability. It has three new control VMs of 4 GB,
   each with `nats` and `controller`, and three of the agent VMs of today.
 
 Today the lab has one control VM with 4 GB.
@@ -953,27 +977,32 @@ The phases are in this order. Each phase is safe on one controller:
      also with one controller.
    - `Fix` and the other effects get their
      [idempotency keys and markers](#the-idempotency-keys).
-1. [A NATS that osapi does not own](#a-nats-that-osapi-does-not-own): the `nats`
+1. Agent identity for each NATS auth type. With each type, osapi knows which
+   agent wrote each record, joins the agent over NATS, and can remove it. Its
+   own design describes it, beside [agent identity](agent-identity.md). The join
+   of a NATS that osapi does not own and the phases of high availability come
+   after it.
+2. [A NATS that osapi does not own](#a-nats-that-osapi-does-not-own): the `nats`
    block of the cluster file, and the steps of `apply` for it. This phase works
    with one controller, so it does not wait for the keyring. The account then
    needs the keys of that one controller only.
-2. [The keyring](#the-keyring): the jobs, the tokens, the builds, the envelope
+3. [The keyring](#the-keyring): the jobs, the tokens, the builds, the envelope
    of the vault, and the scoped and operator signing keys of NATS. This phase
    also gives `natsvault.Keyring`, the keys of the vault key file, a different
    name.
-3. [The slices and the assigner](#the-slices-and-the-assigner), the slice map,
+4. [The slices and the assigner](#the-slices-and-the-assigner), the slice map,
    the status and the timeline of each slice, and the registration each 5
    seconds. Then [the fence](#the-fence) and the idempotency keys. The agent
    gets its start marker for each job. Each CAS write finds a conflict with
    `kvconflict.Is`, because a replicated bucket answers a conflict with the code
    10164 in place of 10071.
-4. [The two layers](#the-two-layers): the NATS cluster, the install of several
+5. [The two layers](#the-two-layers): the NATS cluster, the install of several
    controllers, and the [clients](#the-clients) with a list of URLs.
-5. The proof: the [CI jobs](#how-the-tests-show-it), and the two clusters of the
+6. The proof: the [CI jobs](#how-the-tests-show-it), and the two clusters of the
    lab. The lab changes are a phase of osapi-lab of their own. Then the text of
    this page moves to the pages of its subjects, and a change deletes this page.
 
-These commands show the code that phases 0, 1 and 4 change:
+These commands show the code that phases 0, 2 and 5 change:
 
 ```sh
 cd ~/git/osapi-io/osapi

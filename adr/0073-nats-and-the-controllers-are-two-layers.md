@@ -1,4 +1,4 @@
-# 0072. NATS and the controllers are two layers of high availability, selected apart
+# 0073. NATS and the controllers are two layers of high availability, selected apart
 
 - Date: 2027-01-01
 - Status: accepted
@@ -41,7 +41,7 @@ High availability has two layers, and the admin selects each one apart.
   operator's own key stays with the admin.
 - After the first apply, no apply adds or removes a NATS server. A later apply
   adds a controller, which it admits to the keyring
-  ([ADR 0070](0070-controllers-trust-a-keyring.md)). It also removes a
+  ([ADR 0071](0071-controllers-trust-a-keyring.md)). It also removes a
   controller with `remove: true`: it stops the controller, which then releases
   its leases.
 - Each member has its own operator signing key, its own system user, and its own
@@ -63,6 +63,11 @@ High availability has two layers, and the admin selects each one apart.
   They renew through a member that stays, and the removal waits for them. A
   forced removal, for a controller that an attacker holds, disconnects them at
   once, and they join again.
+- On a NATS that osapi does not own, `apply` refuses a NATS that asks each
+  client for a certificate, because a joined agent has none. With `user_pass` or
+  `nkey`, it offers a user for each agent, the default, or the one shared user,
+  which health marks. A removed agent there loses its NATS access when its JWT
+  expires.
 - A host still leaves the cluster only with `remove: true`. A host whose line is
   not in the cluster file keeps what it runs, as in ADR 0025.
 
@@ -72,7 +77,7 @@ and routes, and several controllers need only a second controller host.
 ## Rejected alternatives
 
 - A CA of osapi that signs the certificate of each NATS server. The CA key is
-  then one more key with a home, as a root key is in ADR 0070. A rotation of the
+  then one more key with a home, as a root key is in ADR 0071. A rotation of the
   CA also changes each server.
 - The NATS server of osapi stays one server, and an admin runs a cluster (ADR
   0005). Then osapi does not install high availability of NATS, and each admin
@@ -101,8 +106,9 @@ and routes, and several controllers need only a second controller host.
   waits until the health of the NATS server that started again passes, with each
   stream and consumer current. The `nats-heartbeat` reconciler reports that
   health, because `osapi-nats` serves no monitor port.
-- The lab needs three control VMs, and CI gets a job with three control hosts.
-- Phase 4 of
+- The lab gets a cluster with three control VMs of 4 GB, and CI gets a job with
+  three control hosts.
+- Phase 5 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the pages of the message bus, install and the reconcilers. This ADR
   supersedes ADR 0005 and ADR 0025.

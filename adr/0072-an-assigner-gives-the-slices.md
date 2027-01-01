@@ -1,4 +1,4 @@
-# 0071. An assigner gives the slices of each reconciler to the controllers
+# 0072. An assigner gives the slices of each reconciler to the controllers
 
 - Date: 2027-01-01
 - Status: accepted
@@ -73,11 +73,11 @@ Each member uses the same count, and no member gets a slice that it cannot run.
   rollout record with a CAS.
 - Two holders of one slice for a short time are still possible. The fence and
   the idempotency keys of
-  [ADR 0073](0073-a-holder-fences-itself-and-effects-have-keys.md) make that
+  [ADR 0074](0074-a-holder-fences-itself-and-effects-have-keys.md) make that
   safe.
 - The `slice-follow` reconciler, in mode `each`, takes and releases the leases
   ([ADR 0027](0027-loops-are-reconcilers.md)).
-- Phase 3 of
+- Phase 4 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the page of the reconcilers.
 
