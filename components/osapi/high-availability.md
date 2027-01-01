@@ -658,7 +658,8 @@ type:
 | an auth callout                                    | at its next connection. The current connection lasts to its expiry. |
 | `user_pass` or `nkey`                              | never, because there is no JWT                                      |
 
-The admin can give osapi an operator signing key in `join`, as
+By default, osapi gets no operator signing key, because such a key can sign each
+account of the operator. The admin can give osapi one in `join`, as
 `controller.join.revocation` has it today
 ([revocation](agent-join.md#revocation)). With `user_pass` or `nkey` and a user
 for each agent, the admin removes the user of the agent, with the steps that
