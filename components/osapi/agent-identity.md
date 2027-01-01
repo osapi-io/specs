@@ -226,6 +226,14 @@ as not verified, and gets no work. The controller counts each record that it
 ignores, by machine and kind. `osapi client health` shows such a machine as a
 problem, with the kind of the record and the reason.
 
+A record from before the signature has no signature. The TTL of 1 hour of
+`job-queue` removes the old status events and answers. The next heartbeat writes
+the registration and the time last seen again. The state bucket has no TTL. Thus
+at its first start with the signature, the agent deletes its own timeline events
+and file state that have no signature. The controller deletes the timeline
+events with no signature that it wrote. A file then gets its state at the next
+job that writes it, as on a new host.
+
 The controller also writes records under the key of a machine, and signs each
 with a controller key:
 
@@ -670,14 +678,15 @@ broadcast to 1,000 agents with one controller, the jobs bucket gets:
 | --------------------------------------------------------- | ----- | ------------ |
 | the entries `keys.<job>.<M>`                              | 1,000 | 1.6 MB       |
 | the signatures of about four records of each agent        | 4,000 | 18 MB        |
-| the sealed keys to the controller in answers and statuses | 4,000 | up to 6.5 MB |
+| the sealed keys to the controller in answers and statuses | 4,000 | up to 8.6 MB |
 
-The answer seal adds 6.5 MB more for each other controller. The seals of the job
-take about 0.11 s, and the 1,000 writes of the entries take more. The controller
-verifies 4,000 signatures in about 0.6 s. A job of `_any` has the same cost,
-because each agent that takes jobs is a recipient.
+The answer seal adds 8.6 MB more for each other controller. The envelope encodes
+a sealed key in an answer as base64 again, as about 2,160 characters. The seals
+of the job take about 0.11 s, and the 1,000 writes of the entries take more. The
+controller verifies 4,000 signatures in about 0.6 s. A job of `_any` has the
+same cost, because each agent that takes jobs is a recipient.
 
-A broadcast to 10,000 agents is thus about 260 MB. The default bucket of the
+A broadcast to 10,000 agents is thus about 280 MB. The default bucket of the
 jobs, `job-queue`, is 512 MiB with a TTL of 1 hour
 (`internal/cli/commands/natsserver/defaults.go`). A large fleet needs a larger
 bucket.
@@ -704,8 +713,8 @@ each allowed subject whose tag the JWT does not have, and keeps the others. Thus
 an agent whose JWT has no tag still connects. It has only the subjects with no
 tag, such as its inbox and the pulls of `_any`. It cannot write its records. At
 its start, such an agent asks for a renewal on `join.renew`, and the controller
-gives it a JWT with the tag. Until then, health shows that the machine waits for
-its NATS user.
+gives it a JWT with the tag. The agent starts no consumer of jobs until its JWT
+has the tag. Until then, health shows that the machine waits for its NATS user.
 
 The controller adds the tag with `jwt.TagList.Add`, which makes it lower case,
 and the server matches the tag as it is. Thus `<M>` is the machine ID in lower
@@ -760,10 +769,10 @@ seals the job key only to the agents with the label
 ([The labels that count](agent-join.md#the-labels-that-count)).
 
 The controller makes the two consumers of `_any`. It takes their settings from
-`agent.consumer.*` of the Cluster spec, which are the same for each agent. An
-agent can only pull from them and ack, so it cannot delete or change them. Each
-agent can take each job of `_any`
-([ADR 0052](../../adr/0052-shared-any-consumer.md)).
+the values of `agent.consumer.*` of the cluster in the Cluster spec. A value of
+a host for these keys applies only to the consumer of that agent. An agent can
+only pull from them and ack, so it cannot delete or change them. Each agent can
+take each job of `_any` ([ADR 0052](../../adr/0052-shared-any-consumer.md)).
 
 A job names a file object by its name and its SHA-256, inside the sealed job.
 Each agent can read each file object, because a job that names a file can go to
@@ -812,7 +821,10 @@ From the first write of the removal:
   status event `resent`.
 - An agent that finds no `keys.<job>.<M>` for a job of `_any` gives the job back
   (Nak). NATS then gives it to a different agent. Thus a removed agent that
-  still pulls from the consumer of `_any` does not keep its jobs.
+  still pulls from the consumer of `_any` does not keep its jobs. Each Nak
+  counts against `agent.consumer.max_deliver`, 5 by default. Thus a removed
+  agent that pulls again and again can use up the deliveries of a job. The cut
+  of its NATS user stops it.
 
 The machine can have run the job before the removal. Thus a job of `_any` can
 run two times when an operator removes a machine during the job. The controller

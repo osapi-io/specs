@@ -73,7 +73,7 @@ gives osapi, so `apply` gives one result on each type.
 - Each record has a signature of 3,374 bytes, which it stores as about 4,500
   characters. A broadcast seals one job key of 1,214 bytes for each agent. The
   sealed keys go in their own entries, not in the job record, so a broadcast has
-  no limit of about 450 agents. A broadcast to 10,000 agents stores about 260
+  no limit of about 450 agents. A broadcast to 10,000 agents stores about 280
   MB, so a large fleet needs a larger bucket of the jobs.
 - Each key of a machine names its machine ID in lower case, not its hostname.
   Thus a NATS permission can name it. On a host whose machine ID has upper case,

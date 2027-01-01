@@ -116,11 +116,13 @@ has. The two transports send the same signed request and get the same answer.
   a join reply or an enrollment response only when a key of the pin signed it.
   Thus on a NATS with no auth, a different publisher cannot give the agent a
   false controller key. The agent reads its inbox until a reply verifies, or
-  until the request times out, because a different client can answer first.
-  After a rotation of the controller key, the reply carries each rotation record
-  from the pinned key to the current key. The key before each record signed it,
-  and the agent takes the current key only at the end of that chain. Thus a join
-  string from before a rotation still joins.
+  until the request times out, because a different client can answer first. The
+  controller keeps the record of each switch of its key, which the key before it
+  signed, at `pki.controller.switch.<n>` in the state bucket. It keeps each for
+  `controller.pki.retired_key_lifetime`. The reply carries the records from the
+  pinned key to the current key. The agent takes the current key only at the end
+  of that chain. A join string older than that lifetime fails its pin, and needs
+  a new token.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
   API's. The agent refuses a server whose certificate does not match it. Thus a
   host in the path cannot answer for the server. A `nats://` string, with no
@@ -761,7 +763,7 @@ NATS keep each agent to its own keys and cut one agent
 - The administrator makes the join user, or the join nkey, and gives it to the
   controller's config as `controller.join.user`. The join string carries it. For
   an nkey, `controller.join.user.nkey_file` is the path of its seed file, as
-  `nats.client.auth.nkey_file` is. The config holds only the path, so the key
+  `agent.nats.auth.nkey_file` is. The config holds only the path, so the key
   needs no mask.
 - With `own`, the controller makes the agent user of each machine at its join
   ([One NATS user for each machine](#one-nats-user-for-each-machine)).
