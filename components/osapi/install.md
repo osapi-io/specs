@@ -889,14 +889,26 @@ from the new build, which has the new migrations.
 
 Each migration has the span `install.migrate`, with `osapi.install.migration`,
 `osapi.install.migration_number` and `osapi.install.migration_changes`. It
-writes the audit entry `install.migrate`, of the actor `local`, with its name as
-the target. The summary has the number, the module, the build and the count of
-the changes. A failed migration has the code 500 and the error. The audit log
-does not take the entry when NATS is not up. Then the install keeps it in
+writes the audit entry `install.migrate`, with its name as the target. Under
+`osapi install` and `osapi cluster apply`, the actor is `local`. The summary has
+the number, the module, the build and the count of the changes. A failed
+migration has the code 500 and the error. The audit log does not take the entry
+when NATS is not up. Then the install keeps it in
 `/var/lib/osapi/install.audit`, and the next install sends it.
 `osapi cluster apply` keeps the entry of each migration of a host beside the
-cluster file, and gives it to `POST /api/audit/local`. No span and no entry has
-the content of a file.
+cluster file, and gives it to `POST /api/audit/local`. Its summary also has the
+host.
+
+Through the controller, the job client writes the entry of each migration in the
+answer of `install update`. Its summary also has the host. The entry has the
+actor of the job: the subject of the token of the request, or the reconciler
+`reconciler:cluster` for a rollout. The answer of a failed install has no
+result, and its error names the migration that failed. Thus the entry of a
+failed migration has the code 500, and its summary has the host, the number and
+the error. The migrations that ran before it in the same run have no entry. The
+controller writes only from an answer that it collects. A request with
+`no_wait`, and an answer that comes after the timeout, have no entry. No span
+and no entry has the content of a file.
 
 A migration of an extension is a part of the kind `migration`. The request for
 the approval of the extension names each migration, the units that it stops and
