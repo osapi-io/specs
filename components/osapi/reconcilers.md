@@ -840,7 +840,10 @@ that the agent sends gives its state: `ran`, `failed` with `why`, or `pending`
 with `why`. An example of `why` is
 `waits for 0005 move-audit-log, which failed`. The controller runs the build of
 the spec after `apply` installs it. A migration that only a different build has
-is not in the list.
+is not in the list. Apart from a rollout, `osapi client cluster migration list`
+gives the state of each migration of that build on each host. `get` gives what
+one migration changes where it is pending
+([The migrations of a release](install.md#the-migrations-of-a-release)).
 
 #### A reconcile of a host of the plan
 

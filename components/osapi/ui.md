@@ -1499,6 +1499,26 @@ decided and when, and the reason of a denial. Then it has a table of its hosts:
 | Ended      | the age of `at`, the end of the host                                           |
 | Migrations | each migration of `migrations`, with its number, its name, its state and `why` |
 
+The Migrations tab shows `GET /api/cluster/migration` under
+`canCall("ListClusterMigrations")`, each 10 seconds, as
+`osapi client cluster migration list` prints it
+([The migrations of a release](install.md#the-migrations-of-a-release)).
+`ClusterMigrations` (`components/domain/cluster-migrations.tsx`) has a table of
+the hosts:
+
+| Column     | Value                                                                          |
+| ---------- | ------------------------------------------------------------------------------ |
+| Host       | a `Host` with `host`, and a link to its agent when `agent` is true             |
+| Agent      | `agent`, `yes` or `no`                                                         |
+| Migrations | each migration of `migrations`, with its number, its name, its state and `why` |
+| Note       | `note`, why the host has no state, or `none`                                   |
+
+For a role with `canCall("GetClusterMigration")`, a host with an agent and a
+migration that did not run expands. The row shows each such migration, with what
+it changes on the host, from `GET /api/cluster/migration/{name}`, or the `note`
+of the host in the plan. The page reads the plan of each migration one time, and
+a refusal shows its error in the row.
+
 Raw is the last tab.
 
 Above the batches, a card of the gate that waits for an admin has its batch, its

@@ -880,23 +880,44 @@ the install runs.
 A migration goes forward only. It has no step that undoes it. A host goes back
 only to a release with the same migrations.
 
-| What a user asks                                                      | Command                                              |
-| --------------------------------------------------------------------- | ---------------------------------------------------- |
-| The migrations of this build                                          | `osapi dsl migration list`, `get --name`, `validate` |
-| The state of each migration on this host, and what a pending one does | `osapi install --dry-run`                            |
-| What each migration did                                               | `osapi install`                                      |
-| The state of each migration on each host                              | `osapi cluster migration status`                     |
-| What one migration changes on each host where it is pending           | `osapi cluster migration get --name move-audit-log`  |
-| What the upgrade of the cluster changes                               | `osapi cluster apply --dry-run`                      |
+| What a user asks                                                      | Command                                                    |
+| --------------------------------------------------------------------- | ---------------------------------------------------------- |
+| The migrations of this build                                          | `osapi dsl migration list`, `get --name`, `validate`       |
+| The state of each migration on this host, and what a pending one does | `osapi install --dry-run`                                  |
+| What each migration did                                               | `osapi install`                                            |
+| The state of each migration on each host                              | `osapi client cluster migration list`                      |
+| What one migration changes on each host where it is pending           | `osapi client cluster migration get --name move-audit-log` |
+| What the upgrade of the cluster changes                               | `osapi cluster apply --dry-run`                            |
 
 Each command has `--json`. A migration has the state `ran`, `pending` or
 `failed`. Its `why` is the error of its last run, the error of its plan, or the
-migration that failed before it. `osapi cluster migration status` reads the
-ledger of each host over SSH. `osapi cluster migration get` and
-`osapi cluster apply --dry-run` check the build of each host, as the apply does.
-Then they write this build to `/run/osapi-plan/osapi` on the host, which only
-root can write, run its `install --dry-run`, and remove it. Thus the plan comes
-from the new build, which has the new migrations.
+migration that failed before it.
+
+The two `client cluster migration` commands read the API. They need no cluster
+file and no SSH. The Migrations tab of the rollout page of the UI shows the same
+data ([The rollout page](ui.md#the-rollout-page)):
+
+- `GET /api/cluster/migration` gives each migration of the build of the
+  controller, with its state on each host. The state comes from the ledger that
+  the agent of the host sends with its registration. The list has each host of
+  the Cluster spec that stays, in its order, then each other agent of the
+  registry. A host with no agent has `agent: false` and no state. An agent that
+  sends no row has a `note`: the host ran no migration, or the agent cannot read
+  the ledger. The read sends no job.
+- `GET /api/cluster/migration/{name}` sends `install get` to the agent of each
+  host where the migration did not run. It gives what the migration changes
+  there, in `changes`. It needs `install:read`, the permission of `install get`.
+  The read of each host has the span `cluster.migration.plan`, with
+  `osapi.install.migration`. A read writes no audit entry.
+
+The plan of `install get` comes from the build of the agent. Before an upgrade,
+that build does not have a new migration, and the `note` of the host says so.
+The preview of a build that the fleet does not run yet stays with
+`osapi cluster apply --dry-run`. It checks the build of each host, as the apply
+does. Then, over SSH, it writes this build to `/run/osapi-plan/osapi` on the
+host, a path that only root can write. It runs its `install --dry-run`, and
+removes it. A read job cannot do this: a read runs as root only through a read
+step, and a read step writes nothing.
 
 Each migration has the span `install.migrate`, with `osapi.install.migration`,
 `osapi.install.migration_number` and `osapi.install.migration_changes`. Its
