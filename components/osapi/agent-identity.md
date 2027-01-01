@@ -249,28 +249,33 @@ succeed. Thus when hosts that start from one image join with one name at the
 same time, one of them gets the name. This is also true when the joins go to
 different controllers. The others get `job.HostnameHeldError`.
 
-A rename frees the record of the old hostname. A removal frees the records of
-the two names. Each free is a delete, at the revision that it read, of a record
-of the same machine. Thus a free does not delete the name of a different
-machine. The free comes before the write of the admitted record. Thus a removal
-that fails keeps the admitted record, and it can run again. Until the write, the
-check of the admitted records keeps the name for the machine.
+A join, an admit or a rename with a new hostname frees the record of the old
+hostname. A removal frees the records of the two names. Each free is a delete,
+at the revision that it read, of a record of the same machine. Thus a free does
+not delete the name of a different machine. The free comes before the write or
+the delete of the admitted record. Thus a removal that fails keeps the admitted
+record, and it can run again. Until the write or the delete, the check of the
+admitted records keeps the name for the machine.
 
 A join, an admit, a rename and a rotation write the admitted record at the
 revision that they read (`changeAgentKey`). When the record changed in between,
 they read it and check the request again, up to five times. Thus a rename does
 not write back a record that a rotation changed or a removal deleted.
 
-A machine that a controller admitted before the records of names has no record
-of its name. The check of the admitted records (`refuseHeldName`) finds the name
-of that machine too. Thus a fleet needs no migration. The first rename of the
-machine makes its record.
+An admitted record can have a name with no record of the name. An example is the
+old hostname after a rename that failed at its write. The check of the admitted
+records (`refuseHeldName`) finds that name too. The next join or admit of the
+machine makes the records of its two names. A rename makes the record of the new
+hostname.
 
-A change that fails after its create frees the record. A controller that stops
-between the create and the write of the admitted record does not free it. The
-record then gives the name to a machine that does not have the name in its
-admitted record. That machine gets the name at its next join. Until then, a
-different machine that asks for the name gets `job.HostnameHeldError`.
+A change that fails after its create frees the record, also when the request
+ends. Two failures do not free it. One is a controller that stops between the
+create and the write of the admitted record. The other is a free that NATS
+refuses, which the controller logs. The record then gives the name to a machine
+that does not have the name in its admitted record. A removal of that machine
+does not free the record, because a removal frees the names of the admitted
+record. That machine gets the name at its next join. A different machine that
+asks for the name gets `job.HostnameHeldError`.
 
 Each controller keeps its list of agents for 5 seconds (`cacheTTL` in
 `internal/validation/target.go`). Thus for up to 5 seconds after a name moves, a
