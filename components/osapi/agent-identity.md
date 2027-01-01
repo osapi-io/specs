@@ -239,22 +239,38 @@ admitted records, not the registry (`refuseHeldName` in
 `job.HostnameHeldError`, and it names the machine that holds the name. The check
 logs a record that does not decode, and leaves it out.
 
-A join, an admit and a rename write a name in an admitted record. Each of them
-holds one lock of the controller (`recordMu` of the `Watcher`), from the check
-of the name to the write. Thus when hosts that start from one image join with
-one name at the same time, the controller admits one of them.
+Each name of an admitted machine, its hostname and its machine ID, has a record
+in the enrollment bucket. The key is `name.<the name in base64>`, and the value
+is the machine ID (`claimName` in `internal/controller/admission/keystore.go`).
+The key has the name in base64, because a hostname can have a character that a
+KV key cannot have. A join, an admit and a rename make the record with a KV
+create, before they write the admitted record. Only one create of a key can
+succeed. Thus when hosts that start from one image join with one name at the
+same time, one of them gets the name. This is also true when the joins go to
+different controllers. The others get `job.HostnameHeldError`.
 
-A key rotation and a removal do not take the lock. A join, an admit, a rename
-and a rotation write the record at the revision that they read
-(`changeAgentKey`). When the record changed in between, they read it and check
-the request again, up to five times. Thus a rename does not write back a record
-that a rotation changed or a removal deleted.
+A rename frees the record of the old hostname. A removal frees the records of
+the two names. Each free is a delete, at the revision that it read, of a record
+of the same machine. Thus a free does not delete the name of a different
+machine. The free comes before the write of the admitted record. Thus a removal
+that fails keeps the admitted record, and it can run again. Until the write, the
+check of the admitted records keeps the name for the machine.
 
-The lock is of one controller. Thus two controllers can each admit a machine
-with one free name at the same time, and two records then have the name. A
-target of that name goes to the lowest machine ID in the registry. One record
-for each name, made with a KV create, would remove this limit. osapi does not
-have such a record.
+A join, an admit, a rename and a rotation write the admitted record at the
+revision that they read (`changeAgentKey`). When the record changed in between,
+they read it and check the request again, up to five times. Thus a rename does
+not write back a record that a rotation changed or a removal deleted.
+
+A machine that a controller admitted before the records of names has no record
+of its name. The check of the admitted records (`refuseHeldName`) finds the name
+of that machine too. Thus a fleet needs no migration. The first rename of the
+machine makes its record.
+
+A change that fails after its create frees the record. A controller that stops
+between the create and the write of the admitted record does not free it. The
+record then gives the name to a machine that does not have the name in its
+admitted record. That machine gets the name at its next join. Until then, a
+different machine that asks for the name gets `job.HostnameHeldError`.
 
 Each controller keeps its list of agents for 5 seconds (`cacheTTL` in
 `internal/validation/target.go`). Thus for up to 5 seconds after a name moves, a
