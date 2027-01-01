@@ -1008,9 +1008,12 @@ The install over SSH of `apply` sends each migration that the install of a host
 ran. After an install that failed, `apply` reads the ledger of the host. It
 sends the migration that failed and each one that waits. The wait sends the
 `migrations` of each host of the rollout
-([The record of a rollout](reconcilers.md#the-record-of-a-rollout)). A host, a
-rollout or a migration that did not change sends no event. Thus a wait gives the
-state of each host at each read, and only a change prints.
+([The record of a rollout](reconcilers.md#the-record-of-a-rollout)). For a spec
+with no plan, it reads the list of the agents, and sends the `build_migrations`
+of each host
+([The migrations of a release](install.md#the-migrations-of-a-release)). A host,
+a rollout or a migration that did not change sends no event. Thus a wait gives
+the state of each host at each read, and only a change prints.
 
 The view has three forms:
 

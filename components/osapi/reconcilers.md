@@ -614,9 +614,11 @@ reconcile writes the audit entry `install.migrate` of each row that the ledger
 did not have before the update. The entry has the name of the migration as the
 target, and the result of its run. The entry has the actor of the job, the
 Cluster reconciler. After a new process of the agent, the rows are in its
-registration. After an update that failed, the reconcile waits up to one minute
-for the next heartbeat of the agent. Only that heartbeat has the row of a
-migration that failed. An entry that does not write is an error of the update.
+registration. After an update that failed, the reconcile waits for the second
+heartbeat of the agent, up to one minute for each. The first heartbeat can read
+the ledger before the install writes the row of the migration that failed. A
+registry that does not read, or an agent that does not register again, is an
+error of the update. An entry that does not write is an error of the update.
 
 A failed update deletes the flag too. A host that a person drained before the
 upgrade keeps the drain. `Cordon` writes the flag only when the host has none,
@@ -838,12 +840,14 @@ has its state, its error and the time of its end. A host that upgrades has
 
 In the step `quiet`, `jobs` is the count of the jobs that its agent runs, from
 the registry. A host that upgrades, or did, has `migrations`, the migrations of
-its upgrade. Each one is a migration of the build of the controller that the
-first `ledger` rows of the ledger of the host did not run. The whole ledger that
-the agent sends gives its state: `ran`, `failed` with `why`, or `pending` with
-`why`. An example of `why` is `waits for 0005 move-audit-log, which failed`. The
-controller runs the build of the spec after `apply` installs it. A migration
-that only a different build has is not in the list.
+its upgrade. A host whose agent is not in the registry has no `migrations`, as
+it has no hostname. Each one is a migration of the build of the controller that
+the first `ledger` rows of the ledger of the host did not run. The whole ledger
+that the agent sends gives its state: `ran`, `failed` with `why`, or `pending`
+with `why`. An example of `why` is
+`waits for 0005 move-audit-log, which failed`. The controller runs the build of
+the spec after `apply` installs it. A migration that only a different build has
+is not in the list.
 
 #### A reconcile of a host of the plan
 

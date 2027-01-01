@@ -1482,16 +1482,20 @@ of `max_failures`, such as `Failures 1 of 1`. It also has the count of the hosts
 in each state of `state_counts`. A spec with no plan shows
 `The Cluster spec has no rollout.`, the `empty` tag of the API.
 
-The Batches tab has one section for each batch, with its number and its state. A
-section has its gates, each with its kind, its state, who decided and when, and
-the reason of a denial. Then it has a table of its hosts:
+The Batches tab has one section for each batch, with its number, its state, its
+start and its end. A section has its gates, each with its kind, its state, who
+decided and when, and the reason of a denial. Then it has a table of its hosts:
 
-| Column | Value                                                                 |
-| ------ | --------------------------------------------------------------------- |
-| Status | `state` of the host, with the color that `useStatus` gives it         |
-| Host   | a `Host` with the `hostname`, or the address, and a link to its agent |
-| Error  | `error`, why the update failed or why the host is held                |
-| Ended  | the age of `at`, the end of the host                                  |
+| Column     | Value                                                                          |
+| ---------- | ------------------------------------------------------------------------------ |
+| Status     | `state` of the host, with the color that `useStatus` gives it                  |
+| Host       | a `Host` with the `hostname`, or the address, and a link to its agent          |
+| Upgrade    | `from` to `to`, the versions of the upgrade of the host                        |
+| Step       | `step` of a host that upgrades, with the count of `jobs` in the step `quiet`   |
+| Started    | the age of `started`, the start of the upgrade of the host                     |
+| Error      | `error`, why the update failed or why the host is held                         |
+| Ended      | the age of `at`, the end of the host                                           |
+| Migrations | each migration of `migrations`, with its number, its name, its state and `why` |
 
 Raw is the last tab.
 

@@ -825,7 +825,11 @@ build and the result. A migration is pending when the ledger has no row of it
 with the result `ok`. The agent reads the ledger at each registration and sends
 its rows, as it sends its limits. Thus the CLI and the UI read the same rows.
 `osapi client agent get --json` has them in `migrations`. When the agent cannot
-read the ledger, the registration has no rows.
+read the ledger, the registration has no rows. The controller gives each agent
+`build_migrations` from the rows. It has the state of each migration of the
+build of the controller on the host. It has each migration that did not run, and
+each one that this build ran. A migration that an earlier build ran is not in
+it.
 
 Before step 01 of [the chain](#the-chain), the install runs each pending
 migration one time, as root. The migrations of osapi run first. Then the
