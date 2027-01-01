@@ -37,17 +37,20 @@ High availability has two layers, and the admin selects each one apart.
 - At the first apply, `apply` makes one operator and one system account. It puts
   the operator JWT and the system account on each NATS host over SSH. The
   operator's own key stays with the admin.
-- The NATS servers do not change after the first apply. A later apply adds a
-  controller, which it admits to the keyring
+- After the first apply, no apply adds or removes a NATS server. A later apply
+  adds a controller, which it admits to the keyring
   ([ADR 0070](0070-controllers-trust-a-keyring.md)). It also removes a
   controller with `remove: true`: it stops the controller, which then releases
   its leases.
-- Each member has its own operator signing key and its own system user. When a
-  controller joins or leaves, `apply` signs a new operator JWT with the
-  operator's own key. It puts that JWT on each NATS host over SSH.
+- Each member has its own operator signing key, its own system user, and its own
+  NATS user, which its own scoped key signs. When a controller joins or leaves,
+  `apply` signs a new operator JWT with the operator's own key. It puts that JWT
+  and a new `resolver.conf` on each NATS host over SSH.
 - At a removal, a member that stays first signs the two account JWTs again. They
   have no key of the removed member, and they revoke its users. Then `apply`
   puts the new operator JWT on each NATS host.
+- On a NATS cluster that an admin runs, the admin holds the operator. The steps
+  of an admission and a removal there are not yet decided.
 - A host still leaves the cluster only with `remove: true`. A host whose line is
   not in the cluster file keeps what it runs, as in ADR 0025.
 
@@ -56,6 +59,9 @@ and routes, and several controllers need only a second controller host.
 
 ## Rejected alternatives
 
+- A CA of osapi that signs the certificate of each NATS server. The CA key is
+  then one more key with a home, as a root key is in ADR 0070. A rotation of the
+  CA also changes each server.
 - The NATS server of osapi stays one server, and an admin runs a cluster (ADR
   0005). Then osapi does not install high availability of NATS, and each admin
   must build the same cluster.
@@ -72,9 +78,14 @@ and routes, and several controllers need only a second controller host.
 - A fleet with three control hosts continues when one of them stops.
 - The certificate of each NATS server has the client use too, because
   nats-server verifies the two sides of a route.
+- With 3 replicas, a cluster of five also continues after the loss of one NATS
+  server only, as a cluster of three does.
+- A removal cuts each agent whose NATS user a key of the removed member signed.
+  How those agents get a new JWT first is not yet decided.
 - A rollout changes the control hosts one at a time. With a NATS cluster, it
-  waits until `/healthz` of the NATS server that started again passes, with each
-  stream and consumer current.
+  waits until the health of the NATS server that started again passes, with each
+  stream and consumer current. The `nats-heartbeat` reconciler reports that
+  health, because `osapi-nats` serves no monitor port.
 - The lab needs three control VMs, and CI gets a job with three control hosts.
 - Phase 3 of
   [the build order](../components/osapi/high-availability.md#the-build-order)

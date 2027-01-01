@@ -27,21 +27,26 @@ at `cc519d7ac3`:
 A holder fences itself, and each effect has an idempotency key
 ([ADR 0071](0071-an-assigner-gives-the-slices.md) has the leases).
 
-- A renew that finds a CAS conflict, or a different holder, cancels the handlers
-  of the slice at once.
-- When no renew got an answer for 10 seconds, the holder cancels the handlers.
+- A renewal that finds a CAS conflict, or a different holder, cancels the
+  handlers of the slice at once. The lease step reads the lease from the leader
+  of its stream.
+- When no renewal got an answer for 10 seconds, the holder cancels the handlers.
   That is 5 seconds before another controller can take the lease.
-- The lease keeps the revision of the take as a fencing token. A record that one
-  slice writes keeps the token of its writer. A CAS does not replace a record
-  with a higher token.
+- The lease keeps the revision of the write that took it, as a fencing token. A
+  record that one slice writes keeps the token of its writer. A CAS does not
+  replace a record with a higher token.
 - A record that many slices write, such as the rollout record, is a CAS with no
   token.
 - Each effect has an idempotency key, from the reconciler, the key and the
   generation of the desired record.
 - A marker keeps the token of its writer and a done state. A holder with a
   higher or the same token completes a marker that is not done.
+- After the KVCreate of its marker, a holder reads the current generation of the
+  desired record. When its own generation is lower, it does no effect.
 - The ID of a job comes from its idempotency key. When the job record is there,
   the holder sends the notification again with the same `Nats-Msg-Id`.
+- An agent makes a start marker for each job and host with KVCreate, and skips a
+  job whose start marker is there.
 
 The reason is that a lease alone cannot end the work of the old holder at once,
 and a stream publish cannot check a lease.
@@ -56,9 +61,10 @@ and a stream publish cannot check a lease.
 ## Consequences
 
 - An overlap of two holders gives one install job for each host.
-- A holder that stops between an effect and its done state can send a
-  notification two times. The notification has its idempotency key, so the
-  receiver can drop the second one.
+- After the duplicate window, two cases can add a second audit entry. A holder
+  stopped after the effect and before its done state, or a holder paused before
+  the effect. The reader of the audit log drops a second entry with the same ID.
+- A notification has its idempotency key, so its receiver can drop a second one.
 - The reconciler deletes each marker with the record of its generation.
 - A test pauses a holder past the expiry, and shows no second effect.
 - Phase 2 of
@@ -69,4 +75,4 @@ and a stream publish cannot check a lease.
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1068
-- [High availability](../components/osapi/high-availability.md#the-fence-and-the-effects-that-happen-once)
+- [High availability](../components/osapi/high-availability.md#the-fence-and-the-effects-that-happen-one-time)

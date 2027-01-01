@@ -20,7 +20,8 @@ the fleet. On osapi `main` at `cc519d7ac3`:
   each controller makes its own key, so a token from one fails on another.
 - The `nats` vault encrypts with one AES-256-GCM key in the signer of one host.
 - A controller signs the JWTs of NATS users with three scoped signing keys, and
-  osapi's account JWT with one operator signing key.
+  osapi's account JWT with one operator signing key. Each controller connects
+  with the one static `controller.creds`.
 - Each controller already has its own build key, in a list in NATS.
 
 ## Decision
@@ -42,9 +43,9 @@ member adds its entry.
 - The keyring is the set of the trusted build keys.
 - The vault wraps the data key of each secret to the X25519 public key of each
   member, as `age` does for each recipient.
-- osapi's account JWT lists the three scoped signing keys of each member, and
-  the operator JWT lists the operator signing key of each member. The account
-  JWT is one record in NATS, which a member changes with a CAS.
+- osapi's account JWT lists the four scoped signing keys of each member, and the
+  operator JWT lists the operator signing key of each member. The account JWT is
+  one record in NATS, which a member changes with a CAS.
 
 The reason is the signer rule: a key stays on one host, so the loss of a host is
 the loss of its keys only.
@@ -70,8 +71,9 @@ the loss of its keys only.
 - A member that an attacker holds can add a key to the keyring. A controller key
   already has that trust, because it signs each job.
 - An agent that missed a version verifies each version after its own, in order.
-  A member revokes the NATS users of a removed member before the version that
-  removes it. Thus a removed member cannot sign a version that an agent accepts.
+  A member that stays removes the NATS access of a removed member before the
+  version that removes it. Thus a removed member cannot sign a version that an
+  agent accepts.
 - The admission of a member wraps each data key for it. The removal of a member
   encrypts each value again under a new data key, and the admin rotates each
   secret.
