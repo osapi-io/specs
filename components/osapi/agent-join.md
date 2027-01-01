@@ -610,7 +610,7 @@ tells the signature and the version. The config has:
 - the maximum number of jobs
 - the log level
 - the interval of the facts
-- the version of the fleet key
+- the current version of the fleet key, and the next version during a rotation
   ([The fleet key](agent-identity.md#the-fleet-key))
 
 The `agent-config` loop of the agent reads its key every 10 seconds, with

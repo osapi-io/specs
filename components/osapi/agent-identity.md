@@ -128,10 +128,11 @@ agent also ignores a response that the key of its pin did not sign. The pin is
 `ck` of its join string ([The join string](agent-join.md#the-join-string)). An
 agent with no join string takes the pin from `agent.pki.controller_pin`.
 `osapi cluster apply` writes that key in the config of each agent
-([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). Thus an
-enrollment with no join string is pinned too. An agent with no pin logs a
-warning at its start, and health shows the machine as not pinned. It waits for a
-response with a key it can use.
+([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The Cluster
+reconciler writes the current pin again after each rotation of the controller
+key. Thus an enrollment with no join string is pinned too. An agent with no pin
+logs a warning at its start, and health shows the machine as not pinned. It
+waits for a response with a key it can use.
 
 The agent signs its enrollment request, as it signs its join request. The
 controller keeps a request only when the keys in it signed it.
@@ -637,46 +638,6 @@ members of [the keyring](high-availability.md#the-keyring). With one controller,
 it is the key of that controller. The controllers are few, so these sealed keys
 go in the answer. The signature of the agent covers the sealed answer.
 
-### The fleet key
-
-The fleet key is a random 256-bit AES key with a version. The signer of the
-controller makes it, and keeps it with the other keys of the controller
-([ADR 0044](../../adr/0044-key-signer.md)). With several controllers, the signer
-of each member gets each version, sealed to its encryption key.
-
-The controller seals each version to the encryption key of each admitted agent,
-with HPKE. It writes each as the entry `fleet-key.<version>.<M>` in the
-reconcile bucket. It does this at the admission of the agent, and at each
-rotation. The signed config of the agent names the current version
-([The config of the agent](agent-join.md#the-config-of-the-agent)). The agent
-reads its own entry of that version, and opens it with its encryption key. An
-agent that is away reads its entry when it is back.
-
-The fleet key rotates at each removal of an admitted machine
-([A removal in osapi](#a-removal-in-osapi)). The `fleet-key` reconciler does
-these steps:
-
-1. It makes the next version, and seals it to each agent that is still admitted.
-   It deletes each entry of the removed machine.
-2. It waits until each admitted agent that reported within the grace period
-   reports the next version in its signed registration. It waits at most
-   `ControllerPKI.RotationGracePeriod`.
-3. It switches. From the switch, the job client seals each new broadcast with
-   the next version.
-4. It deletes the entries of the old version after the TTL of `job-queue`. Thus
-   an agent can still open a broadcast that the old version sealed.
-
-Until the switch, each new broadcast has the old version. The removed machine
-kept that version, so it can read the broadcasts until the rotation reaches the
-other agents. It can also read each broadcast that the old version sealed and
-that is still in the bucket. Thus a fleet that must not show a broadcast to a
-removed machine also cuts its NATS user
-([What each auth type gives](#what-each-auth-type-gives)).
-
-`osapi client health` shows the current version of the fleet key, the next
-version during a rotation, and each agent that the switch waits for. It shows an
-agent that does not have the current version as a problem.
-
 This benchmark measures the costs. Put it in `internal/secret/seal/` of osapi as
 `cost_test.go`:
 
@@ -754,8 +715,60 @@ values also writes an entry of 1,619 characters for each recipient, and takes
 A broadcast to 10,000 agents is thus about 270 MB, nearly all of it the answers.
 The default bucket of the jobs, `job-queue`, is 512 MiB with a TTL of 1 hour
 (`internal/cli/commands/natsserver/defaults.go`). A large fleet needs a larger
-bucket. A rotation of the fleet key seals one key for each agent: for 10,000
-agents, about 1.1 s and 16 MB in the reconcile bucket.
+bucket.
+
+### The fleet key
+
+The fleet key is a random 256-bit AES key with a version. The signer of the
+controller makes it and keeps it. The signer does each use of it: the seal and
+the open of each broadcast, and the seal of each version to each agent. The
+controller asks the signer for each use, so the code of an extension in the
+controller cannot read the key ([ADR 0044](../../adr/0044-key-signer.md)). With
+several controllers, the signer of each member gets each version, sealed to its
+encryption key.
+
+The signer seals each version to the encryption key of each admitted agent, with
+HPKE. The controller writes each as the entry `fleet-key.<version>.<M>` in the
+reconcile bucket. It does this at the admission of the agent, and at each
+rotation. The signed config of the agent names the current version, and the next
+version during a rotation
+([The config of the agent](agent-join.md#the-config-of-the-agent)). The agent
+reads its own entry of each, and opens it with its encryption key. An agent that
+is away reads its entries when it is back.
+
+An agent that gets a broadcast of a version that it does not have reads its
+entry of that version. With no entry, it gives a job of `_any` back (Nak), and
+answers each other job as not sealed to it.
+
+The fleet key rotates at each removal of an admitted machine
+([A removal in osapi](#a-removal-in-osapi)). The `fleet-key` reconciler does
+these steps:
+
+1. It makes the next version, and seals it to each agent that is still admitted.
+   It deletes each entry of the removed machine.
+2. It waits until each admitted agent that reported within the grace period
+   reports the next version in its signed registration. It waits at most
+   `ControllerPKI.RotationGracePeriod`.
+3. It switches. From the switch, the job client seals each new broadcast with
+   the next version.
+4. It deletes the entries of the old version after the TTL of `job-queue`. Thus
+   an agent can still open a broadcast that the old version sealed.
+
+A removal during a rotation makes a new next version without each removed
+machine, and the switch waits for that version. Thus several removals join in
+one rotation. A rotation seals one key for each agent: for 10,000 agents, about
+1.1 s and 16 MB in the reconcile bucket.
+
+Until the switch, each new broadcast has the old version. The removed machine
+kept that version, so it can read the broadcasts until the rotation reaches the
+other agents. It can also read each broadcast that the old version sealed and
+that is still in the bucket. Thus a fleet that must not show a broadcast to a
+removed machine also cuts its NATS user
+([What each auth type gives](#what-each-auth-type-gives)).
+
+`osapi client health` shows the current version of the fleet key, the next
+version during a rotation, and each agent that the switch waits for. It shows an
+agent that does not have the current version as a problem.
 
 ### The NATS user of each agent
 
@@ -911,6 +924,16 @@ also cuts the NATS user where the type lets it
   of a refusal. It never has a signature, a key or a sealed value.
 - The seal of a job is in the span `job.publish`, and the open of a job is in
   the span of the job.
+- The `fleet-key` reconciler writes the audit entries `fleetkey.rotate`,
+  `fleetkey.switch` and `fleetkey.retire`, with the actor `system`. Each has the
+  version. `fleetkey.rotate` also has the count of agents and the machine ID of
+  the removal. Each step has a span of the same name.
+- The signer writes each use of the fleet key in the span of its request, as it
+  does for the other keys.
+- `agent.pki.controller_pin` is a key of the config that `apply` writes. Thus
+  the audit entry and the span of that write cover it.
+- A value of the fleet key, or of an entry `fleet-key.<version>.<M>`, is never
+  an attribute of a span or a field of an audit entry. A test checks it.
 
 ## Failure is never silent
 
