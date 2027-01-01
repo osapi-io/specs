@@ -160,11 +160,12 @@ of the part, such as a test of its routes. The builder of xbuild runs
 `go mod tidy`, which loads the tests of each linked package. Thus the command
 runs it with `-e`.
 
-The pass of the parts writes the parts that the packages of the module register:
-each behavior, endpoint group and reconciler. The command refuses a module that
-registers no part. A module with only a reconciler has no generated code, and
-the parts of other modules can have none too. Then the command gives the parts
-and the step of `osapi xbuild`, and runs no second pass.
+The pass of the parts writes the parts that the packages of the module register.
+These are the behaviors, the endpoint groups, the reconcilers, the sink types,
+the vault types and the migrations. The command refuses a module that registers
+no part. A module with no behavior and no endpoint group has no generated code.
+Then the command gives the parts and the step of `osapi xbuild`, and runs no
+second pass.
 
 `just extension-generate-check` of osapi runs on the module
 `internal/cli/commands/extensioncmd/testdata/acme`. It generates the module, and
@@ -574,8 +575,11 @@ The built-in sink types, `webhook`, `syslog` and `otlp` in `internal/sinks/`,
 are written on `sink` of the kit. `osapi extension create --kind sink` writes on
 it too. The built-in vault type `nats`, in `internal/secret/vault/natsvault/`,
 is written on `vault` of the kit, and `osapi extension create --kind vault`
-writes on it. The code of osapi finds each part of the kit by its name
-([Registration](#registration)).
+writes on it. The migrations of osapi, in
+`internal/behaviors/install/migrations/`, are written on `migration` of the kit.
+`osapi extension create --kind migration` writes on it too, with the migration
+in the file of its number and its test beside it. The code of osapi finds each
+part of the kit by its name ([Registration](#registration)).
 
 The catalog group reads the internal registry of each group, and the install
 behavior reads the internal registry of each behavior. Each is a part of osapi

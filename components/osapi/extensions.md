@@ -99,21 +99,21 @@ before a build.
 `gohai extension` has them. `generate` is only in osapi, because a gohai
 extension generates nothing. Each command takes `--json`.
 
-| Command                                                                                                       | Does                                                                                              |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|reconciler\|sink\|vault\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
-| `osapi extension list`                                                                                        | Each extension that the binary has: the gohai collectors and the osapi parts, each with its kind  |
-| `osapi extension get --name <name>`                                                                           | One extension: its kind, its module and version, `privileged`, and the fact of a collector        |
-| `osapi extension spec get`                                                                                    | The parts of an extension, its name, the steps, the checks, and what is not built                 |
-| `osapi extension validate`                                                                                    | Checks each extension in the binary with the rules of its kind                                    |
-| `osapi extension generate`                                                                                    | Runs the generators of osapi in the extension module                                              |
-| `osapi client extension list`                                                                                 | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
-| `osapi client extension disable --name <vendor>.<name> --reason <text>`                                       | Puts the extension on the deny list of the fleet ([The kill switch](#the-kill-switch))            |
-| `osapi client extension enable --name <vendor>.<name>`                                                        | Takes the entry of the extension off the deny list                                                |
-| `osapi client extension approval list [--state pending]`                                                      | The approval list ([The approval of an extension](#the-approval-of-an-extension))                 |
-| `osapi client extension approval get --id <id>`                                                               | One entry, with the declared powers of each extension of its module                               |
-| `osapi client extension approval approve --id <id>`                                                           | Approves a pending module: the controller signs a build with it                                   |
-| `osapi client extension approval deny --id <id> --reason <text>`                                              | Denies a pending module: the fleet disables its extensions at the version                         |
+| Command                                                                                                                  | Does                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `osapi extension create --name <vendor>.<name> --kind behavior\|endpoint\|reconciler\|sink\|vault\|migration\|collector` | Writes a module: the definition, its tests, a `tool` directive that pins osapi, and a CI workflow |
+| `osapi extension list`                                                                                                   | Each extension that the binary has: the gohai collectors and the osapi parts, each with its kind  |
+| `osapi extension get --name <name>`                                                                                      | One extension: its kind, its module and version, `privileged`, and the fact of a collector        |
+| `osapi extension spec get`                                                                                               | The parts of an extension, its name, the steps, the checks, and what is not built                 |
+| `osapi extension validate`                                                                                               | Checks each extension in the binary with the rules of its kind                                    |
+| `osapi extension generate`                                                                                               | Runs the generators of osapi in the extension module                                              |
+| `osapi client extension list`                                                                                            | The extensions of the fleet, from the API ([Where an extension shows](#where-an-extension-shows)) |
+| `osapi client extension disable --name <vendor>.<name> --reason <text>`                                                  | Puts the extension on the deny list of the fleet ([The kill switch](#the-kill-switch))            |
+| `osapi client extension enable --name <vendor>.<name>`                                                                   | Takes the entry of the extension off the deny list                                                |
+| `osapi client extension approval list [--state pending]`                                                                 | The approval list ([The approval of an extension](#the-approval-of-an-extension))                 |
+| `osapi client extension approval get --id <id>`                                                                          | One entry, with the declared powers of each extension of its module                               |
+| `osapi client extension approval approve --id <id>`                                                                      | Approves a pending module: the controller signs a build with it                                   |
+| `osapi client extension approval deny --id <id> --reason <text>`                                                         | Denies a pending module: the fleet disables its extensions at the version                         |
 
 `osapi extension` is one group for each kind. `list` gives the gohai collectors
 and the osapi parts in one list, with the item of
