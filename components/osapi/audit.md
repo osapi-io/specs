@@ -212,9 +212,9 @@ span when it is removed. `POST /api/audit/local` has the span of its request.
 `POST /api/audit/local` writes the entry as the run gives it, with its ID. An ID
 that the log has is not written again, so a second send of an entry writes
 nothing. The method is admin-only, `audit:write`, and has no command. It takes
-only the actions `cluster.apply` and `cluster.reset`. The middleware writes the
-entry of the request too, with the subject of the token, such as
-`osapi-cluster-apply`. The two entries have one trace.
+the actions `cluster.apply`, `cluster.reset` and `install.migrate`. The
+middleware writes the entry of the request too, with the subject of the token,
+such as `osapi-cluster-apply`. The two entries have one trace.
 
 `osapi uninstall` writes `osapi.uninstall`, of the actor `local`, before it
 stops a unit. It writes the entry with the config of the controller of the host,
