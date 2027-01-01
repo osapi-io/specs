@@ -259,7 +259,10 @@ envelope. An answer with no body, such as a 204, returns only `error`.
 A type has a field for each property, with a `json` tag. A property that the
 schema does not require has `omitempty`, or `omitzero` for a struct or a time. A
 field is a value, not a pointer. The server decodes a property that is not in
-the request as its zero value, so a pointer cannot send more than a value can. A
+the request as its zero value, so a pointer cannot send more than a value can.
+The exception is a `nullable` scalar of an answer, which is a pointer. For it,
+null and the zero value are two different answers. The `changed` of a job is
+null before the job has a result, and `false` when the job changed nothing. A
 `uuid` is a `string`, and a `date-time` is a `time.Time`.
 
 The method decodes the body of the answer straight into the type. There is no

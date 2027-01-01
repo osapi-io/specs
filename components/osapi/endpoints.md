@@ -187,9 +187,10 @@ var Group = endpoint.Register(endpoint.Define(
 
 - **The output type** is the response. A named struct is a schema in the
   components, with its name. A struct with no name, such as `Message`, is in
-  place. A field is required when its json tag has no `omitempty`. `time.Time`
-  is a `date-time`. A `float64` is a `number` of format `double`, and a
-  `float32` a `number` with no format, as oapi-codegen maps them back.
+  place. A field is required when its json tag has no `omitempty`. A required
+  pointer is also `nullable`, because the server writes null for nil.
+  `time.Time` is a `date-time`. A `float64` is a `number` of format `double`,
+  and a `float32` a `number` with no format, as oapi-codegen maps them back.
 
   A `pattern:"..."` tag gives a string a regular expression, and the route
   answers 400 for a value that does not match. The controller compiles each
