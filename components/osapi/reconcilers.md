@@ -1031,13 +1031,16 @@ The bootstrap over SSH is from osapi-io/osapi#2266, and the binaries for another
 OS or CPU are from osapi-io/osapi#2269. The write of the spec is from
 osapi-io/osapi#2267. The config of the CLI and the `config` of the file are from
 osapi-io/osapi#1955. `osapi cluster apply` puts an agent on each host of its
-cluster file that has none, over SSH. Then it writes the spec to the controller.
-SSH is the path only before a host has an agent. After that, the reconciler
-works through the agent. The model is k0sctl. `apply` is the contract of each
-shape that osapi supports. Thus each option of such a shape becomes a key of the
-file, and the spec records it for each new host
-([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The file does not
-yet take some of these options. Examples are:
+cluster file that has none, over SSH. It also runs the install again over SSH on
+each host that has an agent
+([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). Of these, a host
+of a `rollout` plan ([The plan](#the-plan)) and a host with `remove: true`
+([The hosts that leave](#the-hosts-that-leave)) get no install. Then it writes
+the spec to the controller. The reconciler works through the agent. The model is
+k0sctl. `apply` is the contract of each shape that osapi supports. Thus each
+option of such a shape becomes a key of the file, and the spec records it for
+each new host ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The
+file does not yet take some of these options. Examples are:
 
 - several controllers (osapi-io/osapi#2298)
 - a NATS that osapi does not install
