@@ -28,6 +28,14 @@ for the decisions. The prefixes of pending and admitted are older than the word
 admission. They stay, because a new name would orphan the keys that a running
 controller has. `internal/controller/admission/store.go` reads the four.
 
+An agent sends its request to `<namespace>.enroll.request`. Each controller
+subscribes to that subject in the queue group `osapi-controllers` (`ServeEnroll`
+in `internal/controller/admission/watcher.go`). Thus with more than one
+controller, one controller stores each request, and admits it when automatic
+admission is on. For a new request, that controller also writes the audit entry
+and the event. A new request is the first request of a machine, or a request
+with a new key.
+
 The type of the four states is `types.AdmissionState`, in `pkg/sdk/types`. The
 states cross the API: the `state` filter of the list and the state of each
 record use the type. Thus the spec has one `AdmissionState` schema, and the SDK

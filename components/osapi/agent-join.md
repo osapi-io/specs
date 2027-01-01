@@ -72,6 +72,11 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   goes to the controller's log. The server must have an nkey user, such as the
   callout user, or it offers no nonce
 
+  The controllers subscribe to the callout in the queue group
+  `osapi-controllers`. The server sends each request as an ordinary message
+  (`auth_callout.go` and `events.go` of nats-server v2.15.3). Thus one
+  controller decides each connection and writes its entry
+
 The parts that are not built: the config in KV (osapi-io/osapi#1379), and the
 account's revocation list for an instant cut on osapi's embedded server
 (osapi-io/osapi#1380).
@@ -197,8 +202,8 @@ The agent does these steps one time, at its first start:
 5. The controller replies with the controller's public key, the agent's NATS
    user and the labels of the token. In operator mode, the user is a JWT for the
    user key that the agent sent in the request; its seed never leaves the host.
-   The controllers answer in a queue group, so one controller answers each join
-   and takes one use of the token.
+   The controllers answer in the queue group `osapi-controllers`, so one
+   controller answers each join and takes one use of the token.
 
 6. The agent saves the key as `enrolled-controller.pub`, and the user and the
    server's certificate in `nats-join.json` (mode 0600), in `agent.pki.key_dir`.
