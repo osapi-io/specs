@@ -1506,20 +1506,20 @@ The Migrations tab shows `GET /api/cluster/migration` under
 `ClusterMigrations` (`components/domain/cluster-migrations.tsx`) has a table of
 the hosts:
 
-| Column     | Value                                                                          |
-| ---------- | ------------------------------------------------------------------------------ |
-| Host       | a `Host` with `host`, and a link to its agent when `agent` is true             |
-| Agent      | `agent`, `yes` or `no`                                                         |
-| Migrations | each migration of `migrations`, with its number, its name, its state and `why` |
-| Note       | `note`, why the host has no state, or `none`                                   |
+| Column     | Value                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| Host       | a `Host` with `host`, and a link to its agent when `agent` is true                                     |
+| Agent      | `agent`, `yes` or `no`                                                                                 |
+| Migrations | each migration of `migrations`, with its number, its name, its state, `why` and each line of `changes` |
+| Note       | `note`, why the host has no state, or `none`                                                           |
 
-A failed read shows its error in the tab. For a role with
-`canCall("GetClusterMigration")`, each migration has `plan ›`. It reads
-`GET /api/cluster/migration/{name}` one time, and shows the answer under the
-table, with the same columns, as `osapi client cluster migration get` prints it.
-A second click closes it. The page does not poll the plan, because each read
-sends a job to each host where the migration is pending. A refusal shows its
-error.
+A failed read shows its error in an `ErrorBanner` with Retry, above the last
+answer when the tab has one. For a role with `canCall("GetClusterMigration")`,
+each migration has `plan ›`. It reads `GET /api/cluster/migration/{name}` one
+time, and shows the answer under the table, with the same columns, as
+`osapi client cluster migration get` prints it. A second click closes it. The
+page does not poll the plan, because each read sends a job to each host where
+the migration did not run. A refusal shows its error.
 
 Raw is the last tab.
 

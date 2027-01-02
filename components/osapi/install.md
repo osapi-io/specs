@@ -901,20 +901,24 @@ data ([The rollout page](ui.md#the-rollout-page)):
   controller, with its state on each host. The state comes from the ledger that
   the agent of the host sends with its registration. The list has each host that
   stays in the Cluster spec, in its order, then each other agent of the
-  registry. A host with no agent has `agent: false` and no state. An agent that
-  sends no row has a `note`: the host ran no migration, or the agent cannot read
-  the ledger. The read sends no job.
+  registry, by hostname. A host with no agent has `agent: false` and no state.
+  An agent that sends no row has a `note`: the host ran no migration, or the
+  agent cannot read the ledger. The read sends no job.
 - `GET /api/cluster/migration/{name}` sends `install get` to the agent of each
   host where the migration did not run, by its machine ID. Thus two agents that
   claim one hostname each get their own read. It sends at most 16 reads at a
-  time, and gives what the migration changes on each host, in `changes`.
+  time, and gives what the migration changes on each host, in `changes`. An
+  agent that `valid_target` refuses, such as a pending agent, gets no job, and
+  its `note` says why.
 
-The plan needs `install:read`, the permission of `install get`, and
-`cluster:read`, because it names the hosts of the spec. A token with no
-`cluster:read` gets a 403. The read of each host has the span
-`cluster.migration.plan`, with `osapi.install.migration`. The middleware writes
-the audit entry of each request, `ListClusterMigrations` and
-`GetClusterMigration`
+The plan needs `install:read` and `cluster:read`. `install:read` is the
+permission of `install get`, and the plan names the hosts of the spec. A token
+with no `cluster:read` gets a 403. A token with a scope sees only the agents of
+its scope in the two reads, as in the list of the agents.
+
+The read of each host has the span `cluster.migration.plan`, with
+`osapi.install.migration`. The middleware writes the audit entry of each
+request, `ListClusterMigrations` and `GetClusterMigration`
 ([A read is recorded and not summarised](audit.md#a-read-is-recorded-and-not-summarised)).
 
 The route plans only a migration of the build of the controller. A different
