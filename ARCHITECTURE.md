@@ -1,10 +1,10 @@
 # How the osapi-io repositories fit together
 
 **The product is a control plane for a Linux fleet.** You declare the state of
-your hosts in a cluster file, and osapi keeps them there. One binary runs NATS,
-the controller and the agent. Each change to a host is a typed operation that
-osapi checks, confines and audits. A person, a script or an AI agent uses the
-same API.
+your hosts, and osapi keeps them there. A cluster file names each host, its
+roles, its labels and its config. One binary runs NATS, the controller and the
+agent. Each change to a host is a typed operation that osapi checks, confines
+and audits. A person, a script or an AI agent uses the same API.
 
 You change a host through the API. You do not log in and edit files. The design
 comes from the need to do this on a fleet, not on one machine:
