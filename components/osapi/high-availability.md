@@ -126,8 +126,7 @@ An API token is an EdDSA JWT. The token key of the controller that issues it
 signs it, and its `kid` is the `id` of that member. Each controller verifies a
 token against the keyring, so a token from one controller works on each. Phase 3
 removes the HS256 keys and `controller.api.security.signing_keys`, with no
-period of compatibility
-([ADR 0031](../../adr/0031-no-backward-compatibility.md)).
+period of compatibility ([Make a change](../../AGENTS.md#make-a-change)).
 `osapi controller token generate` asks the signer on its host.
 
 Each controller already has its own build key, in a list in NATS

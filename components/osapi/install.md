@@ -448,7 +448,8 @@ The heartbeat of each component reads it at each write:
 the host, the use of `osapi.slice`, and the pressure of the host.
 `osapi client agent get` prints it, and the page of the agent has it in its
 Limits section. The API computes each value, so the CLI and the UI show the same
-data ([ADR 0030](../../adr/0030-api-computes-values.md)):
+data
+([Output comes from the output type](cli.md#output-comes-from-the-output-type)):
 
 ```json
 "limits": {
@@ -805,8 +806,9 @@ var Migration = migration.Register(migration.Define(
   file for each, named by its number, such as `0005_move_audit_log.go`, with its
   test beside it. `just migration-new <name>` writes the file of the next number
   and its test, and `just migration-scaffold-check` builds and tests such a
-  file. While [ADR 0031](../../adr/0031-no-backward-compatibility.md) holds, the
-  list is empty: no release with `osapi install` has a state that moved.
+  file. While osapi keeps no backward compatibility
+  ([Make a change](../../AGENTS.md#make-a-change)), the list is empty: no
+  release with `osapi install` has a state that moved.
 - The name of a migration of osapi has no dot. The name of a migration of an
   extension is `<vendor>.<name>`. The number gives the order in the Go module of
   the migration. `migration.Retire` keeps the number and the name of a migration

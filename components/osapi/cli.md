@@ -604,9 +604,10 @@ It now prints the entries, and `--json > audit.json` keeps them.
 
 **The CLI and the UI show the same data.** A value that a person reads comes
 from the API. Examples are a word, a count, a merge of records and a verdict.
-The CLI prints it, and the UI shows it. Neither makes it again
-([ADR 0030](../../adr/0030-api-computes-values.md)). A field that the UI shows
-has no `table:"-"` tag when its cell can hold it. `agent get` prints the missing
+The CLI prints it, and the UI shows it. Neither makes it again, and the UI only
+shows the value and arranges it. A change of the UI that needs a derived value
+adds it to the API and the CLI first. A field that the UI shows has no
+`table:"-"` tag when its cell can hold it. `agent get` prints the missing
 programs and the facts, and the table of `job deadletter list` prints the
 operation of each dead letter. Where the UI still derives a value in the
 browser, the page of its subject says so, and the API has the value already.

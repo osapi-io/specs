@@ -107,10 +107,9 @@ interface that can isolate it.
 ### The command line of gohai and osapi
 
 gohai and osapi have one author, and a person or an agent that knows one binary
-knows the other. Thus the two binaries keep these rules
-([ADR 0032](adr/0032-gohai-osapi-consistent.md)). osapi has the rules of the
-command line and of disclosure, and gohai has the rules of an extension. Each
-binary keeps its own color palette.
+knows the other. Thus the two binaries keep these rules. osapi has the rules of
+the command line and of disclosure, and gohai has the rules of an extension.
+Each binary keeps its own color palette.
 
 | Subject        | The rule                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -131,7 +130,8 @@ binary keeps its own color palette.
 | Skills         | `skill list\|get\|install --check`. One managed section in `AGENTS.md`, and `@AGENTS.md` in `CLAUDE.md`. An installable skill that writes an extension: `gohai-extension` and `osapi-extension`. A skill reads the binary, and a test fails when no skill names a command group.                                                                                                                                                     |
 
 gohai keeps these rules (osapi-io/gohai#874), and osapi keeps them
-(osapi-io/osapi#2342).
+(osapi-io/osapi#2342). A change to one of these rules changes the two binaries
+in the same work.
 
 ### The build
 

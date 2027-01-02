@@ -7,15 +7,10 @@
 
 `config` of the cluster file sets the keys of each component that apply at a
 start ([ADR 0019](0019-config-from-cluster-spec.md)). It is one set for the
-whole cluster ([ADR 0022](0022-cluster-spec.md)), and each value is text. On
-osapi `main`, the config has 208 keys:
-
-| Keys | What `config` does with them                                                                        |
-| ---: | --------------------------------------------------------------------------------------------------- |
-|   95 | takes them                                                                                          |
-|   97 | refuses them on purpose, because a new value can cut a host from the cluster                        |
-|   13 | refuses them, because each holds a list or a map                                                    |
-|    3 | cannot take them, because no component has them: `crypto.suite`, `debug` and `behaviors.sysctl.dir` |
+whole cluster ([ADR 0022](0022-cluster-spec.md)), and each value is text. Thus
+`config` refuses each key that holds a list or a map. It also refuses, on
+purpose, each key whose new value can cut a host from the cluster. No component
+of `config` has the keys `crypto.suite`, `debug` and `behaviors.sysctl.dir`.
 
 A host cannot have a value of its own. The route checks each key alone, with the
 `validate` tag of the key. Thus `apply` does not run the checks of
@@ -59,20 +54,6 @@ hosts:
 Hosts with different hardware need different values, and a list is a value as a
 number is. One check for the two kinds of file gives one set of rules.
 
-The other decisions of ADR 0022 stay:
-
-- The spec is in its own bucket, `cluster`. The spec is desired state. The
-  `reconcile` bucket holds the leases and the status of the runtime.
-- A host is known by its machine ID, which `osapi cluster apply` reads over SSH.
-  An address can change, and a host can have more than one.
-- `osapi cluster apply` enables `install` on each host of the file. A host in
-  the file is a host that the cluster manages.
-- The labels of a host are in its line of the spec.
-- A write names the revision that it read, and a different revision is a 409.
-- Each reconcile runs `install update`, with a new pass each hour.
-- `cluster:read` goes to each role that has `reconciler:read`, because the spec
-  has no secret.
-
 ## Rejected alternatives
 
 - One `config` for the whole cluster, as ADR 0022 has it. Two hosts with
@@ -85,22 +66,13 @@ The other decisions of ADR 0022 stay:
 ## Consequences
 
 This ADR supersedes ADR 0022. The set of the whole cluster stays, and the set of
-a host replaces its keys for that host. ADR 0019 stays: the file on the host is
-the one source that a component reads at its start.
-
-A second writer does not replace a change in silence. One rule finds each
-difference on a host, and the audit log has an entry for each host each hour. A
-host that leaves the cluster obeys [ADR 0025](0025-hosts-and-roles-stay.md).
+a host replaces its keys for that host. The other decisions of ADR 0022 stay, in
+[ADR 0078](0078-the-cluster-spec-is-desired-state.md). ADR 0019 stays: the file
+on the host is the one source that a component reads at its start.
 
 The spec keeps typed values, so the route, the install and the SDK take a list
 and a map. The install on the host checks the file again, with the keys that the
-host keeps. The output of `cluster validate` has the shape of
-`osapi config validate` ([ADR 0032](0032-gohai-osapi-consistent.md)), and a
-reference of the skill names it with its `--json`. `cluster validate` reads only
-the file and changes no state, so it writes no audit entry. It makes the root
-span `cluster.validate`, and in `apply` the check is a child span of
-`cluster.apply` with the same name. The span has the count of problems, and no
-value of a key.
+host keeps.
 
 ## Sources
 

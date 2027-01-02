@@ -24,7 +24,7 @@ pkg/sdk/extension/
 The kit is not stable until the initial version of osapi is complete. Each
 release of osapi can break an extension until then. After that, the kit is the
 first part that the rule of backward compatibility covers
-([ADR 0031](../../adr/0031-no-backward-compatibility.md)).
+([Make a change](../../AGENTS.md#make-a-change)).
 
 ## The kit forwards to the internal DSLs
 
@@ -528,15 +528,14 @@ behavior, and `Through` gives the provider that writes through them.
 The three packages move whole
 ([ADR 0034](../../adr/0034-extensions-import-sdk.md)). The directory is
 `behaviors`, as `internal/behaviors/<name>` is each behavior, because behaviors
-and chains are the parts of osapi
-([ADR 0037](../../adr/0037-behaviors-not-blocks.md)). The implementation of each
-behavior stays in the package of its types, because `Steps` names its write step
-and `Through` takes its provider. The built-in behaviors import the same path.
-Each declaration of the three packages names only types of the kit. `NewDebian`
-and `Settle` of managedfile take the `FileState` of the kit, and the checkpoint
-step of netconfig is not exported. Thus `sdk-gen-check` finds no internal type
-in them. The catalog lists each package, and `behavior-cover-check` holds each
-to 100%.
+and chains are the parts of osapi. The words are behavior and chain, not
+"building block". The implementation of each behavior stays in the package of
+its types, because `Steps` names its write step and `Through` takes its
+provider. The built-in behaviors import the same path. Each declaration of the
+three packages names only types of the kit. `NewDebian` and `Settle` of
+managedfile take the `FileState` of the kit, and the checkpoint step of
+netconfig is not exported. Thus `sdk-gen-check` finds no internal type in them.
+The catalog lists each package, and `behavior-cover-check` holds each to 100%.
 
 A behavior of osapi that is not in the kit, such as `user` or `service`, stays
 internal. An extension names one with `Lookup`, and cannot call its methods.

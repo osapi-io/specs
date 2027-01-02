@@ -87,7 +87,7 @@ the loss of its keys only.
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the pages of agent identity, the signer, vaults, the builds of the
   fleet and the message bus. HS256 tokens get no period of compatibility
-  ([ADR 0031](0031-no-backward-compatibility.md)).
+  ([Make a change](../AGENTS.md#make-a-change)).
 
 ## Sources
 

@@ -998,9 +998,10 @@ and the states of a host, a gate and a rollout.
 
 ### The rules of the spec
 
+[ADR 0078](../../adr/0078-the-cluster-spec-is-desired-state.md),
 [ADR 0049](../../adr/0049-cluster-file-takes-each-key.md) and
-[ADR 0025](../../adr/0025-hosts-and-roles-stay.md) have the reasons for these
-rules:
+[ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md) have the
+reasons for these rules:
 
 1. **The store of the spec** is a new bucket, `cluster`. The spec is desired
    state, and `reconcile` holds the leases and the status of the runtime.

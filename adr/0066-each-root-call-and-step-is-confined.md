@@ -16,7 +16,8 @@ SELinux domain and AppArmor profile. Its consequences exempt `install` and
 - `securitypolicy.Units` in `internal/securitypolicy/confine.go` makes a unit
   only for a root call that `Confines` accepts. Thus no privileged step gets a
   domain. A privileged step needs root
-  ([ADR 0039](0039-privileged-means-root.md)), and 17 behaviors have one.
+  ([What a user learns without the source](../components/osapi/extensions.md#what-a-user-learns-without-the-source)),
+  and 17 behaviors have one.
 - 14 behaviors declare `RootEquivalent()`: certificate, command,
   container/docker, container/image, directory, group, install, packages,
   service, sshkey, sysctl, updatepackages, user and managedfile. `file` writes
@@ -123,8 +124,8 @@ starts the unit `osapi-uninstall` with `systemd-run` in the trust domain and its
 profile.
 
 The lab shows each behavior in enforcing mode, with SELinux on Fedora and
-openSUSE, and with AppArmor on Ubuntu and Debian. Until this is built, the code
-keeps the exception, and the pages that tell the exception link this ADR.
+openSUSE, and with AppArmor on Ubuntu and Debian. The changes
+osapi-io/osapi#2442 and osapi-io/osapi#2493 built it.
 
 ## Sources
 
@@ -137,7 +138,6 @@ keeps the exception, and the pages that tell the exception link this ADR.
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/linux.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/plan.go
 - [ADR 0008](0008-root-broker.md), [ADR 0013](0013-call-unit-allowlist.md),
-  [ADR 0014](0014-own-security-policy.md),
-  [ADR 0039](0039-privileged-means-root.md), [ADR 0042](0042-confined-calls.md),
+  [ADR 0014](0014-own-security-policy.md), [ADR 0042](0042-confined-calls.md),
   [ADR 0048](0048-defaults-in-flags.md)
 - [The policy of a call and of a step](../components/osapi/security-policy.md#the-policy-of-a-call-and-of-a-step)

@@ -33,43 +33,24 @@ systemd limits the resources of each component of osapi through cgroups.
 
 - The agent, the controller and NATS each have one map key,
   `<component>.resources.systemd`. Each entry of the map is a directive of
-  systemd and its value, such as `MemoryHigh` or `CPUWeight`.
-- The broker reads no config
-  ([The root broker](../components/osapi/root-broker.md)). Thus its map is a key
-  of the agent, `agent.broker.resources.systemd`, and the install of the agent
-  writes it on `osapi-work.slice`. Each call and each step of the broker runs in
-  that slice.
+  systemd and its value, such as `MemoryHigh` or `CPUWeight`. The broker reads
+  no config ([The root broker](../components/osapi/root-broker.md)), so its map
+  is a key of the agent, `agent.broker.resources.systemd`.
 - The map takes only the resource directives of systemd, from an allowlist. It
   refuses each other directive, such as `ExecStart` or `User`, because that
-  directive changes what the unit runs or its sandbox. It checks each value
-  against the type of its directive, such as a size, a weight or a count. It
-  refuses a value with a line break, because a line break adds a line to the
-  unit.
-- The default of the map is the default of its flag
-  ([ADR 0048](0048-defaults-in-flags.md)). The cluster file changes it for each
-  role and for each host ([ADR 0049](0049-cluster-file-takes-each-key.md)).
-- The components run in `osapi.slice`. The transient units of the broker
-  ([ADR 0008](0008-root-broker.md)) run in `osapi-work.slice`. Because of the
-  dash in its name, systemd makes `osapi-work.slice` a child of `osapi.slice`.
-- The defaults are weights for CPU and IO, and caps for memory and tasks.
-  Measurements in the lab give their values. No default caps the IOPS.
-- `max_file_store` of JetStream and the caps of the journal limit the disk
-  space. osapi uses no project quotas.
-- When the map of the agent, the controller or NATS sets `MemoryHigh`, the
-  install sets `GOMEMLIMIT` of the service to a percent of it. Thus the garbage
-  collector of Go frees memory before the kernel slows the process. The percent
-  is the key `<component>.resources.gomemlimit_percent`, and the lab measures
-  the default of its flag. The map cannot set `GOMEMLIMIT`, because
-  `Environment=` is not a resource directive.
-- `max_pending` of NATS becomes a `nats.*` key with a flag.
-- The install runs `systemd-analyze verify` on each unit before it writes the
-  unit. After the restart, it reads each value back with `systemctl show`.
+  directive changes what the unit runs or its sandbox.
+- When the map sets `MemoryHigh`, the install sets `GOMEMLIMIT` of the service
+  to a percent of it. Thus the garbage collector of Go frees memory before the
+  kernel slows the process.
 - osapi shows each directive that has no effect on a host, from the facts of
-  gohai. Examples are a directive of cgroup v2 on cgroup v1, and `IOWeight` on a
-  disk with no BFQ and no `io.cost`.
+  gohai.
 
 Each Linux family of osapi has systemd, and a cgroup limit applies to each
 process of a unit.
+[The resource limits of the units](../components/osapi/install.md#the-resource-limits-of-the-units)
+has the slices, the check of each value and the defaults.
+[The journal](../components/osapi/install.md#the-journal) has the limits of the
+disk.
 
 ## Rejected alternatives
 
@@ -89,14 +70,15 @@ process of a unit.
 
 ## Consequences
 
-The install writes the two slices and the directives of the units of osapi. Each
+The install writes the slices of osapi and the directives of its units. Each
 write is a step of `install`, with the audit entry and the spans of the install.
 A directive that systemd 239 does not have needs a path that 239 takes, or osapi
 shows that it has no effect there. The API computes the list of the directives
-with no effect, so the CLI and the UI show the same list
-([ADR 0030](0030-api-computes-values.md)). The work that builds each limit
-measures its default in the lab, with the PSI and the use of each slice from
-gohai. A host with no systemd, such as a macOS host, gets none of these limits.
+with no effect. Thus the CLI and the UI show the same list
+([Output comes from the output type](../components/osapi/cli.md#output-comes-from-the-output-type)).
+The work that builds each limit measures its default in the lab, with the PSI
+and the use of each slice from gohai. A host with no systemd, such as a macOS
+host, gets none of these limits.
 
 ## Sources
 

@@ -441,8 +441,11 @@ the name of its owner, such as `managedfile/write`, the root-equivalent `write`
 step of `managedfile`. `relaxes` include the settings that a required behavior
 turns off for the steps and the calls that it grants. The root broker runs them
 with these settings. The powers also have the route and the permission of each
-method. The `sends_audit_log` names each sink type of the part. A sink of such a
-type sends each entry of the audit log off the controller
+method. For a migration, they have the units that it stops and the files that it
+reads and writes
+([The migrations of a release](install.md#the-migrations-of-a-release)). The
+`sends_audit_log` names each sink type of the part. A sink of such a type sends
+each entry of the audit log off the controller
 ([The sink DSL](audit.md#the-sink-dsl)). The last, `stores_secrets`, names each
 vault type of the part with the sentence that names its backend. A vault of such
 a type stores and reads the secrets of the fleet in that backend
@@ -474,7 +477,7 @@ approval by the subject in `requested_by` of the entry. The rule
 and the setting. A deny by the requester is not refused, because it signs
 nothing. An entry with no `requested_by` is not refused. The setting is off by
 default, because a fleet with one admin cannot then sign a build with an
-extension ([ADR 0054](../../adr/0054-separate-approver-opt-in.md)).
+extension. A fleet with more than one admin enables it.
 
 An approval covers the module at the version with the hash, and the powers that
 the request declared. It does not cover the code. On a host, the
@@ -569,7 +572,7 @@ The `osapi-operations` skill names `osapi client extension list`, `disable` and
 it does not. The `osapi` skill says that the target of a behavior of an
 extension needs the extension on each host. `osapi extension spec get` is the
 glossary of an extension. It says that `privileged` means the privileges of root
-in gohai and in osapi ([ADR 0039](../../adr/0039-privileged-means-root.md)), and
+in gohai and in osapi, so the word has one meaning in the two binaries. It also
 has the checks of a fleet.
 
 The `osapi-extension` skill has the steps of an extension, from its module to
