@@ -154,8 +154,9 @@ The agent opens it ([A whole job is sealed](#a-whole-job-is-sealed)).
 
 ### An agent that was admitted with an older key
 
-v0.3.0 admitted an agent with `agent.key` and `agent.ekey` or `agent.xkey`. The
-compatibility rule starts at v0.4.0, so it does not cover such an agent
+v0.3.0, or a build before it, admitted an agent with `agent.key` and
+`agent.ekey` or `agent.xkey`. The compatibility rule starts at v0.4.0, so it
+does not cover such an agent
 ([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
 When the upgraded agent starts, it makes `agent.skey` and `agent.kkey`, and
 removes the old files. Its two keys and its fingerprint change. Its
