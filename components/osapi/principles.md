@@ -23,10 +23,9 @@ sandbox, a timer or a credential, it sets a property of the unit. Then systemd
 applies it: the CPU sets and the CPU weights, the memory, the IO, the QoS and
 the sandbox. The code of osapi does not write cgroups or namespaces.
 
-A limit of a workload names no runtime
-([ADR 0062](../../adr/0062-workload-limits-name-no-runtime.md)), and each
-workload runs outside `osapi.slice`
-([ADR 0051](../../adr/0051-workloads-outside-osapi-slice.md)).
+Each workload runs outside `osapi.slice`. The limits of a workload are the
+properties of its Unit
+([ADR 0089](../../adr/0089-a-unit-carries-what-systemd-does.md)).
 
 A container runs only as a systemd unit. The `docker` behavior is the one
 exception today. It runs a container through the Docker CLI, with no unit.
@@ -86,10 +85,11 @@ Each design keeps these rules. Each rule has its page or its ADR.
   controller works with the agents of the last minor release. Stored state moves
   only through a migration
   ([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
-- `osapi cluster apply` is the contract. Each option that osapi supports works
+- The apply of the cluster file is the contract: `osapi cluster apply` today,
+  and `osapi apply -f` in the target. Each option that osapi supports works
   through it. It refuses only a change that no reconciler and no SSH step can
   do, and then it gives the steps for a person
-  ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)).
+  ([ADR 0098](../../adr/0098-one-verb-set-over-one-manifest-format.md)).
 - Each default is the default of a cobra flag, and the flag binds to its key in
   viper. The code has no other default
   ([ADR 0048](../../adr/0048-defaults-in-flags.md)).
