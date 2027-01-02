@@ -153,11 +153,11 @@ do. The IO scheduler and the `major:minor` of each device are facts of
 `block_device`.
 
 The `docker` collector is an exception to this rule. The Docker daemon answers
-it, and Ohai has no plugin for it, but osapi reads containers through gohai
-([ADR 0001](../../adr/0001-containers-through-gohai.md)). The reason is that a
-container on a host is a fact for each caller of gohai, as a package is. It is
-not only state that osapi manages. One collector also gives one shape and one
-fake host for the tests, and the docker and image behaviors of osapi read it.
+it, and Ohai has no plugin for it, but osapi reads containers through gohai. The
+reason is that a container on a host is a fact for each caller of gohai, as a
+package is. It is not only state that osapi manages. One collector also gives
+one shape and one fake host for the tests, and the docker and image behaviors of
+osapi read it.
 
 The collector runs `docker version`, `docker ps -a --no-trunc`, one
 `docker inspect` for all the containers, and `docker images`. It returns the

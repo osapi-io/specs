@@ -9,12 +9,10 @@ Six records describe one machine. They are the registry, the agent state, the
 agent config, the admission record, the name records and the host block of the
 Cluster spec. The labels of a host come from six sources.
 
-[ADR 0015](0015-held-hostname.md) keeps a hostname with its machine while the
-machine is offline. A host that a person installed again gets an error, and a
-person deletes the old admission by hand.
-[ADR 0046](0046-labels-from-join-and-controller.md) takes the labels from the
-join and the controller. [ADR 0047](0047-label-key-ownership.md) gives each
-label key one owner: the cluster file or a person.
+osapi keeps a hostname with its machine while the machine is offline. A host
+that a person installed again gets an error, and a person deletes the old
+admission by hand. The labels come from the join and the controller. Each label
+key has one owner: the cluster file or a person.
 
 ## Decision
 
@@ -35,11 +33,10 @@ hostname is a field of the Host.
 
 - Keep the six records and make them agree. Each change then writes up to six
   records, and a read joins them.
-- The rule of ADR 0015: a held name and a manual delete. A replaced disk or a
-  new install then needs a person, in a design where `apply` does each step.
-- Labels from the join and the controller (ADR 0046), with an owner for each key
-  (ADR 0047). There are two writers and a rule of ownership. One spec with one
-  writer needs neither.
+- A held name and a manual delete. A replaced disk or a new install then needs a
+  person, in a design where `apply` does each step.
+- Labels from the join and the controller, with an owner for each key. There are
+  two writers and a rule of ownership. One spec with one writer needs neither.
 
 ## Consequences
 

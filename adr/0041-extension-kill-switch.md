@@ -23,8 +23,7 @@ entry and a span.
 The switch stops osapi from calling the extension. It is not a defence against a
 malicious extension: the code is still in the binary, and its `init` runs at the
 start. Only a binary without the extension removes it. On 28 December 2026 the
-deny list became the denied side of the list of approvals
-([ADR 0043](0043-extension-approval.md)).
+deny list became the denied side of the list of approvals.
 
 ## Sources
 

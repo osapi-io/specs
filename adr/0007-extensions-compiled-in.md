@@ -28,8 +28,8 @@ extension, and the built-in collectors of gohai stay internal. On 11 December
 
 A host runs a binary that has its extensions in it. Thus a change to an
 extension is a new build, and the fleet must trust that build
-([ADR 0040](0040-fleet-build-signatures.md)). The binary describes each
-extension, so an extension has the commands, the docs and the skills of a
+([ADR 0094](0094-a-root-key-signs-members-and-policy.md)). The binary describes
+each extension, so an extension has the commands, the docs and the skills of a
 built-in part.
 
 ## Sources

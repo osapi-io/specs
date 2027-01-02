@@ -187,7 +187,7 @@ Each controller keeps an index of the jobs in its memory. These read it:
 - the removal of the oldest jobs from a full store
 
 No request lists the keys of `job-queue`. The store has keys for each host of
-each job ([ADR 0053](../../adr/0053-job-index-in-memory.md)).
+each job.
 
 Two watches of `job-queue` fill the index, one of `jobs.>` and one of
 `status.>`. Each watch gives the index each key one time, when the store writes
@@ -303,7 +303,7 @@ kind, `query` and `modify` (`jobConsumers` in `internal/agent/consumer.go`):
 subject such as `jobs.<kind>.label.group.web`. Thus the stream has two consumers
 for each agent and two more, whatever the labels. NATS runs about five
 goroutines for each consumer, so the number of consumers sets what a fleet costs
-NATS ([ADR 0052](../../adr/0052-shared-any-consumer.md)).
+NATS.
 
 Each agent has its own durable consumer, because a job to more than one agent
 must also reach an agent that was away. A core NATS subscription gets only the

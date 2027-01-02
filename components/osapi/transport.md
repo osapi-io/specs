@@ -188,12 +188,12 @@ servers on one VM (osapi-io/osapi-lab#166).
 
 The embedded server is one server, for a small install. osapi does not make it a
 cluster. If it did, osapi would manage the routes, the replicas and the recovery
-of the cluster ([ADR 0005](../../adr/0005-embedded-nats-one-server.md)). When
-the jobs must continue after a server stops, an admin runs a NATS cluster, and
-the controller and the agents connect to it. `osapi cluster apply` cannot reach
-this shape yet, because the cluster file has no key for a NATS that osapi does
-not install. The shape is supported when `apply` reaches it with a key of the
-file ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md),
+of the cluster. When the jobs must continue after a server stops, an admin runs
+a NATS cluster, and the controller and the agents connect to it.
+`osapi cluster apply` cannot reach this shape yet, because the cluster file has
+no key for a NATS that osapi does not install. The shape is supported when
+`apply` reaches it with a key of the file
+([ADR 0098](../../adr/0098-one-verb-set-over-one-manifest-format.md),
 osapi-io/osapi#2298).
 
 | NATS                | A stop of one server                                           | Who runs NATS                                                 |

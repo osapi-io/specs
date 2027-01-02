@@ -212,9 +212,9 @@ host fails. The reset removes the agents before the host of the controller, so
 the controller answers after the reset of an agent fails. An entry that the
 controller does not take stays in the file, and the next run that reaches the
 controller gives it
-([ADR 0080](../../adr/0080-a-cluster-run-keeps-its-own-audit-entry.md)). A run
-has the root span `cluster.apply` or `cluster.reset`, with a `cluster.ssh` span
-for each command. The file has a `file.write` span for each write and a
+([ADR 0097](../../adr/0097-one-audit-writer-records-only-changes.md)). A run has
+the root span `cluster.apply` or `cluster.reset`, with a `cluster.ssh` span for
+each command. The file has a `file.write` span for each write and a
 `file.remove` span when it is removed. `POST /api/audit/local` has the span of
 its request.
 
@@ -254,7 +254,7 @@ check fails a part that declares none:
   kit `pkg/sdk/extension/reconciler` has the two options, so a reconciler of an
   extension declares its entries too. A reconciler can write through its deps,
   and a check of the calls of `Fix` does not see that write
-  ([ADR 0060](../../adr/0060-a-reconciler-declares-its-audit-actions.md)).
+  ([ADR 0085](../../adr/0085-one-kind-definition.md)).
 
 `Fix` writes the action `<behavior>.<method>`, such as `install.update`. It
 refuses an action that `Audits` of its reconciler does not name, as it refuses a
@@ -568,7 +568,7 @@ sink. Each controller pulls from it, and NATS gives the entries to one
 controller at a time. When that controller sends no pull for three times
 `timeout`, NATS gives them to a different controller, which continues from the
 position. Thus an entry goes to a sink once, except after a failure
-([ADR 0079](../../adr/0079-each-audit-sink-is-a-reconciler.md)).
+([ADR 0086](../../adr/0086-one-loop-runner.md)).
 
 At most one batch is on its way (`max_ack_pending` is `batch`). The controller
 acks a batch only after the sink took it, and pulls the next batch only after
@@ -826,7 +826,7 @@ write. It answers 503 before the handler runs:
 `the audit log is not available: the controller makes no change until it stores the entries that wait`.
 Thus the controller makes no new change that has no entry. The handler of the
 first write that failed made its change, so its client gets the answer of the
-handler ([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)).
+handler.
 
 A write that the controller refuses changes nothing, and has no entry. The auth
 of its route did not run, so the request has no subject.

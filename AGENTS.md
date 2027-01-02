@@ -160,7 +160,7 @@ state.
   minor release. The next minor release removes it.
 - A controller works with the agents of the last minor release.
 - Stored state moves only through a migration
-  ([ADR 0068](adr/0068-install-runs-the-migrations-of-a-release.md)).
+  ([ADR 0099](adr/0099-one-release-v0-5-0.md)).
 - A form that no release has, such as a form that only `main` has, is not in the
   rule. Change it or delete it everywhere, in the same change, with no
   deprecated flag and no field for old callers.

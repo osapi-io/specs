@@ -24,8 +24,8 @@ workflow. osapi keeps no signing key.
 ## Consequences
 
 `osapi cluster apply`, `osapi install` and an upgrade check the attestation. A
-build of `osapi xbuild` has no release, so the fleet signs it instead
-([ADR 0040](0040-fleet-build-signatures.md)).
+build of `osapi xbuild` has no release, so the signed policy names its digest
+instead ([ADR 0094](0094-a-root-key-signs-members-and-policy.md)).
 
 ## Sources
 

@@ -5,10 +5,9 @@
 
 ## Context
 
-[ADR 0072](0072-an-assigner-gives-the-slices.md) splits the keys of a keyed
-reconciler into slices. One reconciler, `assigner`, with one lease, gives each
-slice to one controller in a slice map. The assigner is code of its own, and its
-failover is a second failover.
+osapi splits the keys of a keyed reconciler into slices. One reconciler,
+`assigner`, with one lease, gives each slice to one controller in a slice map.
+The assigner is code of its own, and its failover is a second failover.
 
 The controller-manager of Kubernetes takes one lease for the whole process. Its
 other instances wait.
@@ -37,8 +36,8 @@ seconds.
 
 ## Rejected alternatives
 
-- The assigner (ADR 0072). It needs its own code, its own lease and its own
-  failover, and a map that each controller reads.
+- The assigner. It needs its own code, its own lease and its own failover, and a
+  map that each controller reads.
 - One lease for each process. The other controllers then only wait.
 - A NATS TTL on the lease. NATS sets a TTL only when it makes the key, and each
   server expires on its own clock.

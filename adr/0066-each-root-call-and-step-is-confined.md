@@ -5,10 +5,10 @@
 
 ## Context
 
-[ADR 0042](0042-confined-calls.md) gives each call of the root broker its own
-SELinux domain and AppArmor profile. Its consequences exempt `install` and
-`package`, because they are equal to root by design. On osapi `main` at
-`307cab84b2`, the code makes the exception wider:
+The first design of confinement gives each call of the root broker its own
+SELinux domain and AppArmor profile. It exempts `install` and `package`, because
+they are equal to root by design. On osapi `main` at `307cab84b2`, the code
+makes the exception wider:
 
 - `Behavior.Confines` in `internal/behavior/confine.go` gives no domain to a
   call that is `RootEquivalent()` or that has `Writes("*")`. It also gives none
@@ -36,7 +36,7 @@ rg -l 'Privileged\(' -g '!*_test.go' internal/behaviors pkg/sdk/extension/behavi
 ```
 
 No ADR recorded the wider exception. Thus a review that compared the code with
-ADR 0042 found an exception there, and passed the code.
+that design found an exception there, and passed the code.
 
 ## Decision
 
@@ -95,20 +95,20 @@ only its own keys. Thus a review reads one rule for the two steps.
 
 ## Rejected alternatives
 
-- The exception of ADR 0042 and of `Confines()`. It gives no domain to a call
-  that is equal to root, because a domain gives it no new limit. That is not
-  correct. A broad domain still denies the files of the trust of osapi. Each
+- The exception of the first design and of `Confines()`. It gives no domain to a
+  call that is equal to root, because a domain gives it no new limit. That is
+  not correct. A broad domain still denies the files of the trust of osapi. Each
   denial also has the label of the call.
 - A broad domain for the steps of `install` that denies the files of the trust.
   The upgrade of the agent writes these files and the `delete` removes them, so
   the upgrade and the `delete` fail.
 - `install` with no domain, as the one exception. The check that fails a call
   with no domain then needs a list of exceptions. `Confines()` is such a list,
-  and it made the exception of ADR 0042 wider.
+  and it made the exception of the first design wider.
 - The sandbox of the unit as the only limit of a call, as decided on 11 December
   2026 (osapi-io/osapi#2074). [ADR 0013](0013-call-unit-allowlist.md) records
-  the allowlist of that sandbox. ADR 0042 rejected this option, because a domain
-  is a second limit that the kernel enforces under the sandbox.
+  the allowlist of that sandbox. The first design rejected this option, because
+  a domain is a second limit that the kernel enforces under the sandbox.
 
 ## Consequences
 
@@ -138,6 +138,5 @@ osapi-io/osapi#2442 and osapi-io/osapi#2493 built it.
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/linux.go
 - https://github.com/osapi-io/osapi/blob/307cab84b25b5e627faf823c9247c48a83c71f5a/internal/behaviors/install/plan.go
 - [ADR 0008](0008-root-broker.md), [ADR 0013](0013-call-unit-allowlist.md),
-  [ADR 0014](0014-own-security-policy.md), [ADR 0042](0042-confined-calls.md),
-  [ADR 0048](0048-defaults-in-flags.md)
+  [ADR 0014](0014-own-security-policy.md), [ADR 0048](0048-defaults-in-flags.md)
 - [The policy of a call and of a step](../components/osapi/security-policy.md#the-policy-of-a-call-and-of-a-step)

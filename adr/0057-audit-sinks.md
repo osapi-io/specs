@@ -40,11 +40,10 @@ with the struct of the type and with its check.
 ## Consequences
 
 `osapi extension create --kind sink` writes a module, and `osapi extension list`
-and `validate` know the kind.
-[ADR 0079](0079-each-audit-sink-is-a-reconciler.md) has the delivery of each
-sink.
+and `validate` know the kind. [ADR 0086](0086-one-loop-runner.md) has the
+delivery of each sink.
 
 ## Sources
 
 - [Sinks](../components/osapi/audit.md#sinks-push-the-log-out)
-- [ADR 0035](0035-extension-parts.md), the parts of an extension
+- [ADR 0085](0085-one-kind-definition.md), the parts of an extension
