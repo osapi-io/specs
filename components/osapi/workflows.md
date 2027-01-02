@@ -1,159 +1,155 @@
 # Workflows
 
-This is a proposal. Nobody built it yet. A workflow is a named, ordered set of
-behavior calls across hosts. You write it as a file. osapi checks it before it
-runs, and a second run gives the same result. This page records the design, so
-that people can read it and argue with it before anybody writes code. When the
-feature is built, the content moves into a subject page, as the plan of the
-behavior migration moved into [behaviors](behaviors.md).
+This page is the design of workflows and of declared state in the target of
+[osapi-io/osapi#2526](https://github.com/osapi-io/osapi/issues/2526). Nobody
+built it yet. The phase R4 builds declared state, and the phase R6 builds
+workflows and schedules. When a part is built, its text moves to the page of its
+subject, and this page loses it.
 
-## Why
+A workflow is a procedure: an ordered set of steps that runs one time, on a
+schedule or on dispatch. Declared state is not a workflow. An object with a
+selector declares state, and the state reconciler keeps it in place
+([ADR 0087](../../adr/0087-declared-state-has-a-selector.md)). Kubernetes keeps
+the same line: a DaemonSet holds state, and a Job runs a procedure.
 
-A behavior is one typed operation on one host. A second run reports
-`changed: false`. Real work is a sequence of behaviors, for example:
+## Declared state
 
-1. Set a kernel parameter.
-2. Restart the service that reads it, but only on the hosts where it changed.
-
-Now, a person types the commands, or a Go developer writes code against
-[osapi-orchestrator](../osapi-orchestrator/README.md). Only a Go developer can
-write that code.
-
-swamp shows a good shape. You build its behaviors one time, and its workflows
-put them together. A second run takes the same path. Thus the difficult thinking
-occurs when you write the workflow, not each time that it runs. A person who
-does not use swamp must also get this from osapi.
-
-## The idea: a workflow is data, and the binary already knows the vocabulary
-
-The osapi binary has all of the behaviors in it. It has the name, the input
-type, the validation rules, the permission and the docs of each method.
-`osapi dsl behavior get --json` prints them. Thus a workflow does not need to be
-code. It can be a file that names methods:
+Each host-state object and each Unit has a selector. The selector is labels,
+pools or a CEL expression on facts:
 
 ```yaml
-name: web-tuning
-target: role:web
-steps:
-  - id: forwarding
-    run: sysctl.update
-    with: { key: net.ipv4.ip_forward, value: "1" }
-  - id: restart
-    run: service.restart
-    with: { name: nginx }
-    after: [forwarding]
-    when: changed(forwarding)
+kind: File
+metadata:
+  name: motd
+spec:
+  selector: {tier: front}   # the hosts that the object applies to
+  # the fields of the File kind
 ```
 
-The registry is the vocabulary. Thus osapi can check a workflow before it runs,
-as `behavior validate` checks a definition:
+The state reconciler keeps each object in place on each host that its selector
+names. It uses the one rollout, with its batches and its disruption budget
+([ADR 0090](../../adr/0090-one-rollout-with-a-budget.md)). A new host with the
+label gets the object. The status of the object shows the drift.
 
-- Each `run` names a registered behavior method.
-- Each `with` decodes into the input type of that method, and passes its
-  validate tags. The API makes the same check before it queues a job.
-- Each `after` names a step, and the steps make no cycle.
-- Each `when` uses the guard vocabulary below.
-- The token of the caller has the permission of each step. The API checks this.
-  The runner does not assume it.
+- Allocations. An Allocation is one record for each object or Workflow on each
+  Host. It tells why a host is in its state.
+- One claim for each item. Each host kind names its identity key: the path of a
+  file, or the name of a package or of a unit. The state reconciler refuses a
+  second claim on the same key on a host. The two objects get a `Conflict`
+  condition, as Puppet refuses a duplicate declaration.
+- No order between objects. A Unit that names a file or a package waits, with a
+  condition, until they are Ready on that host.
+- A direct write is refused. A write to an item that a declared object manages
+  is refused, unless it is forced. The timeline records a forced write.
 
-## Where it runs
+## A workflow
 
-| Place                    | Decision                                                                                                                                                                                                                         |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The controller           | No, for now. A server-side engine must store workflow state, continue after a restart, and schedule. That makes the scope of the controller approximately two times larger. Examine it again for "keep this applied every hour". |
-| A separate binary        | No. It needs a second copy of the behavior registry, and an agent has a second tool to learn.                                                                                                                                    |
-| osapi's CLI, client side | Yes. `osapi workflow new`, `validate` and `run`. Each step is an ordinary job through the current API. Thus the controller does not change, and permissions, audit and telemetry apply to each step as now.                      |
+A Workflow is a graph of steps. A step is a method of a kind, an operation or a
+nested Workflow.
 
-On the client side, the run continues only while the process that started it
-runs. A workflow that must continue after the operator closes a laptop is the
-controller case above. It is out of scope until there is a reason.
+- A step has typed outputs. A later step reads them through a CEL expression.
+- `dependsOn` names a step and its result: succeeded, failed or completed. Thus
+  the error handling and the cleanup are declared, not coded.
+- `forEach` runs a step for each item of a list.
+- An approval gate suspends a run until a person approves it.
+- An assertion has a severity. It reports drift, and the run continues.
 
-## Running and rerunning
+The outputs of each run are versioned data with a lifetime. CEL reads the
+outputs of the last run, as `data.latest` of swamp does.
 
-The runner puts the steps in order by `after`. It sends each step to its target,
-and records the result of each host: ok with `changed`, skipped, failed or timed
-out.
+```yaml
+kind: Workflow
+metadata:
+  name: web-tuning
+spec:
+  selector: {role: web}
+  steps:
+    - id: forwarding
+      run: sysctl.apply
+      with: {key: net.ipv4.ip_forward, value: "1"}
+    - id: restart
+      run: service.restart
+      with: {name: nginx}
+      dependsOn: {forwarding: succeeded}
+      when: steps.forwarding.outputs.changed   # CEL
+```
 
-- **Guards ask what occurred.** `changed(step)`, `failed(step)` and
-  `succeeded(step)` apply to each host. A step with the guard
-  `changed(forwarding)` runs only on the hosts where `forwarding` changed
-  something.
-- **Predicates ask what a host is.** `os(debian)`, a label or a fact. These come
-  from the vocabulary of the orchestrator, and they stay.
-- **Retry** applies to each step, with a count and a backoff.
+The design step of R6 fixes the names of the fields. The shape above is the
+design: a selector, steps with typed outputs, `dependsOn` and CEL.
 
-The first run reports what changed. A second run of the same file reports
-`changed: false` on each host. Each write is idempotent, and the fake host
-enforces that for each behavior. A `changed: true` on a later run is drift:
-something changed the host after the last run. This property is valuable. It
-comes from the behaviors. Nobody builds it for workflows.
+### The modes
 
-## For agents
+| Mode       | A run starts                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `run`      | one time, when a person applies it                                                                     |
+| `schedule` | at the times of a cron expression in the controller, with a time zone, no overlap and a start deadline |
+| `dispatch` | on demand, with inputs                                                                                 |
 
-Workflows get the same three layers as behaviors:
+The schedule reconciler starts the runs of each scheduled Workflow. A timer on
+one host stays a systemd timer ([ADR 0012](../../adr/0012-systemd-timers.md)). A
+Workflow schedule is for work across the fleet.
 
-- **The CLI explains itself.** `workflow validate` names the step and the field
-  that is incorrect. `behavior get` tells what each step accepts.
-- **A skill**, `build-a-workflow`, has the procedure and the decisions. It tells
-  when the request is a workflow and not a new behavior, when a step needs a
-  guard, and how to select targets.
-- **Evals** in a new session: "write a workflow that tunes the web hosts".
-  `workflow validate` scores the result, and so does a run against fake hosts.
-  The second run must report `changed: false`.
+## Where a run runs
 
-If a workflow needs an operation that no behavior has, build that behavior
-first. The current skill does that.
+The workflow reconciler of the controller runs each run. The state of a run is
+in the store, so a run continues after a restart of a controller, or on a
+different controller. A run does not stop when the person closes the laptop.
 
-## What happens to osapi-orchestrator
+Each step is a call through the job queue module, with its permission, its audit
+entry and its spans, as each other call has. Each step obeys the disruption
+budget. A dangerous step, such as exec or reboot, needs the signature of its
+requester. An AI agent asks a person for it through an Approval
+([ADR 0094](../../adr/0094-a-root-key-signs-members-and-policy.md)).
 
-Its order, guards, retries and results for each host become the logic of the
-runner, and move into osapi. After that, there are two possible directions. The
-decision is still open:
+A step that is a method of a host kind reports `changed`. A second run of the
+same Workflow reports `changed: false` on each host, because each write is
+idempotent. A `changed: true` on a later run is drift.
 
-- **A thin Go wrapper.** It stays for programs that put workflows in Go. Its
-  steps come from the behavior definitions, not from 101 hand-written steps.
-  Thus a new behavior is a step with no code.
-- **Retired.** When the CLI runs workflow files, and if nobody needs the Go API.
+## A workflow is a kind
 
-A new name, for example `osapi-workflows`, waits for that decision. If the
-runner moves into osapi, the repository becomes the wrapper or goes away.
+A workflow is a kind like any other
+([ADR 0088](../../adr/0088-a-workflow-is-a-kind.md)). A person writes it as a
+YAML manifest, or in Go with the `Workflow` type that osapi generates into its
+SDK. Then the person applies it. There is no separate builder and no other name.
 
-## Future directions
+- The Workflow kind gets the typed results, the guards and the retries of
+  osapi-orchestrator. The organization archives osapi-orchestrator in R6.
+- The rollout is one module, which the host and state reconcilers use. A canned
+  Workflow can call it.
+- The canned Workflows are built in. An extension can ship Workflows.
+- The four ways that osapi builds ordered work today become one (REPOS-1).
 
-These are not designed yet. They are recorded so that the design above does not
-block them.
+## What a user sees
 
-**Behaviors that run on one system.** Now each behavior has the placement
-`behavior.Node`: it runs on a managed host, through an agent. A second placement
-can run a behavior on one system, for example the controller. Such a behavior
-calls a remote API, such as the AWS SDK, and returns typed data. A workflow can
-then chain it with node behaviors: get the instances from AWS, then configure
-each one. Thus osapi can run automations that do not start on a host.
+The Workflow kind has the verbs of each kind: `osapi get workflows`,
+`osapi describe workflow <name>`, `osapi apply -f` and `osapi timeline`. The UI
+keeps its own page for Workflows. The skills come from the catalog of the
+binary, so the `osapi` and `osapi-sdk` skills teach the Workflow kind.
 
-**Scheduled workflows.** A workflow file can declare a schedule, for example a
-cron expression, and the system runs it at those times. This needs the
-controller case from "Where it runs": workflow state, a run that continues after
-a restart, and a scheduler. Thus it comes after the client-side runner.
+## Audit and spans
 
-## Open questions
+| Audit entry        | When                                                        |
+| ------------------ | ----------------------------------------------------------- |
+| `workflow.apply`   | a person or an AI agent applies a Workflow, through the API |
+| `workflow.run`     | the workflow reconciler starts a run, and when the run ends |
+| `approval.approve` | a person approves an approval gate or a dangerous step      |
+| `approval.deny`    | a person denies it                                          |
 
-- Can a step give its output to the input of a different step? How much
-  expression language does that need before it becomes a programming language?
-- Does `run` get a plan mode, which reports what will change and does not change
-  it? Each write must then answer "will this change?", and behaviors do not
-  declare that yet.
-- Where does run history go, if anywhere? The results of a run are already jobs.
-  Thus a history can be a query on the job store, not a new store.
-- Do workflow files go in a directory that the CLI finds? Do they have their own
-  docs pages, as behaviors do?
+Each step writes the audit entry of its call. The actor of a scheduled run is
+the schedule reconciler.
 
-## Order of work
+| Span            | Around                                          |
+| --------------- | ----------------------------------------------- |
+| `workflow.run`  | each run, from its start to its result          |
+| `workflow.step` | each step of a run                              |
+| `schedule.tick` | each check of the schedule reconciler for a run |
 
-This work starts after the sysctl cutover, because the steps of a workflow name
-`/api` routes:
+No value of a secret is an attribute of a span or a field of an audit entry. A
+step names a secret, never a value, and the output shows `***`.
 
-1. `osapi workflow validate`: the file format, checked against the registry.
-2. `osapi workflow run`: order, guards, retry and results for each host. This is
-   the logic of the orchestrator, moved in.
-3. The `build-a-workflow` skill and its evals.
-4. The decision about osapi-orchestrator.
+## What this page does not cover
+
+The syntax of the fields, and the identity that a scheduled run uses for its
+calls. The design step of R6 decides them, in osapi-io/osapi#2526.
+
+A registry of Workflows with trust. It is not part of this refactor.

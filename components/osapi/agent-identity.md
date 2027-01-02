@@ -659,9 +659,10 @@ entry of their own.
 The agent seals the data and the error of each answer with a new key. It also
 seals the data of a status event in this way. It seals that key to the
 encryption key of each controller. With several controllers, these are the
-members of [the keyring](high-availability.md#the-keyring). With one controller,
-it is the key of that controller. The controllers are few, so these sealed keys
-go in the answer. The signature of the agent covers the sealed answer.
+members of [the member list](high-availability.md#the-keys). With one
+controller, it is the key of that controller. The controllers are few, so these
+sealed keys go in the answer. The signature of the agent covers the sealed
+answer.
 
 This benchmark measures the costs. Put it in `internal/secret/seal/` of osapi as
 `cost_test.go`:
