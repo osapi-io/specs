@@ -52,9 +52,8 @@ key, and nothing reported it.
 
 A host needs only a join string, and the local file that the install writes:
 what the host must know before it connects to NATS. The rest of the config of a
-component comes from the Cluster spec, in two ways.
-[ADR 0019](../../adr/0019-config-from-cluster-spec.md) has the reason. The
-Cluster reconciler does the work of the first way
+component comes from the Cluster spec, in two ways. The Cluster reconciler does
+the work of the first way
 ([Cluster](reconcilers.md#cluster-the-first-new-reconciler)).
 [A reconcile of a host](reconcilers.md#a-reconcile-of-a-host) tells how. The
 second way is built for the agent.
@@ -72,8 +71,7 @@ second way is built for the agent.
   value has the type of its key: a number, a boolean, a text, a list or a map.
   `config` at the top of the spec is for the whole cluster. A host can have its
   own `config`, and a key of the host replaces the same key of the cluster for
-  that host. Hosts with different hardware need different values
-  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)). `KeysOf` of
+  that host. Hosts with different hardware need different values. `KeysOf` of
   `internal/clusterspec` gives the keys of a host: the keys of the spec, with
   the keys of the host over them. `config.Key.Decode` checks a value against the
   Go type of its key, with no conversion of one type into another. Thus the text
@@ -158,9 +156,8 @@ that no key of the controller signed stays as it is, with a warning. Each config
 that is signed again has the audit entry `agent.config.sign`, and the scan has a
 span of the same name. Neither has a value of the config or a key.
 
-The signature is the check that holds with each `auth.type` of NATS, also `none`
-([ADR 0020](../../adr/0020-controller-key-signs.md)). It is the same check as
-for the record of the NATS certificate
+The signature is the check that holds with each `auth.type` of NATS, also
+`none`. It is the same check as for the record of the NATS certificate
 ([A rotation of the NATS server's certificate](agent-join.md#a-rotation-of-the-nats-servers-certificate)).
 
 A write of a config is a request of the API, with its audit entry. The write is

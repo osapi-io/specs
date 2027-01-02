@@ -475,8 +475,7 @@ and every 10 seconds. Each change of a key file has a span. NATS keeps its audit
 entry through `audit.Pending`, with the actor `system`, the user `nats` and the
 file, and never the key.
 
-The signature of the controller's key is the check
-([ADR 0020](../../adr/0020-controller-key-signs.md)). It holds with each
+The signature of the controller's key is the check. It holds with each
 `auth.type` of NATS, also `none`, and it is the check that each agent already
 does. The nkey of the controller's NATS user was the second option. NATS made
 that credential, but static users and `none` have no nkey. NATS authorization
@@ -634,11 +633,10 @@ admitted key of the agent signed has them. These labels select:
   ([A secret in the definition is sealed](job-system.md#a-secret-in-the-definition-is-sealed))
 - the hosts that the target scope of a token and the targets of a vault cover
 
-The labels decide who opens a secret, so the join and the controller decide them
-([ADR 0046](../../adr/0046-labels-from-join-and-controller.md)). A label that
-only the agent reports, such as a label of `agent.labels` with a key that
-neither sets, is in `reported_labels` of the API. The CLI shows it as
-`Reported labels`, and the UI shows it in chips with a dashed border. The
+The labels decide who opens a secret, so the join and the controller decide
+them. A label that only the agent reports, such as a label of `agent.labels`
+with a key that neither sets, is in `reported_labels` of the API. The CLI shows
+it as `Reported labels`, and the UI shows it in chips with a dashed border. The
 controller does not count it. A config that does not read gives the agent no
 label. Thus a label that the config changed or removed does not come back from
 the join.
@@ -763,7 +761,7 @@ With static users, osapi cannot make a user on the server.
 agent, or `shared`, one agent user. The cluster file sets it as
 `nats.join.agent_users`. The default is `own`. Only a user for each agent lets
 NATS keep each agent to its own keys and cut one agent
-([ADR 0077](../../adr/0077-each-job-is-sealed-to-each-recipient.md)).
+([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)).
 
 - The administrator makes the join user, or the join nkey, and gives it to the
   controller's config as `controller.join.user`. The join string carries it. For

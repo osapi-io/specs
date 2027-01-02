@@ -10,9 +10,8 @@ converge a declared state. The loops have two framework shapes, `reconciler.New`
 and `reconciler.NewSteps`. They have two status shapes. 18 directories hold only
 a `RunStep` definition, and 17 of them have no test.
 
-[ADR 0027](0027-loops-are-reconcilers.md) makes each background loop a
-reconciler, so that there is one way to run, see, log and trace a loop.
-[ADR 0079](0079-each-audit-sink-is-a-reconciler.md) makes each audit sink a
+An earlier decision made each background loop a reconciler, so that there is one
+way to run, see, log and trace a loop. Another made each audit sink a
 reconciler, `audit-sink-<name>`, on a durable consumer of the audit stream.
 
 ## Decision
@@ -28,7 +27,7 @@ writes shared state takes a lease.
 - The step directories become one table of loops for each process.
 - The subscription keepers, the sinks with them, become one `services` loop with
   one key for each subject. A sink keeps its durable consumer with
-  `pinned_client`, as ADR 0079 decided.
+  `pinned_client`.
 - The caches become the fleet read module, which a watch feeds.
 - The four cleanups after a deleted machine become the garbage collector.
 
@@ -40,10 +39,10 @@ way.
 
 ## Rejected alternatives
 
-- Each loop is a reconciler (ADR 0027). The word then names a cache and a
-  controller of state together, and a cache gets the fields of a controller.
-- Keep a reconciler for each sink (ADR 0079). Each sink then adds a loop with
-  its own lease.
+- Each loop is a reconciler. The word then names a cache and a controller of
+  state together, and a cache gets the fields of a controller.
+- Keep a reconciler for each sink. Each sink then adds a loop with its own
+  lease.
 
 ## Consequences
 

@@ -399,8 +399,7 @@ rollout:
   ([A host that leaves the cluster](#a-host-that-leaves-the-cluster)).
 - `config` has the keys of each component that apply at a start, each with the
   type of its key, a list or a map too. The `config` of a host replaces the same
-  keys of the cluster for that host
-  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
+  keys of the cluster for that host.
   [The config from the cluster](configuration.md#the-config-from-the-cluster)
   tells how a file gets them.
 - `rollout` is the plan of a staged rollout: the gates and the machine IDs of
@@ -473,8 +472,7 @@ The route reads the file, and answers 400 with each rule that the spec breaks:
   `osapi agent privileged enable`.
 - Each key of `config` is a key that the config file of its component can have,
   in the cluster and in a host. This includes `crypto.suite`, `debug` and the
-  keys of `behaviors` for the agent
-  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
+  keys of `behaviors` for the agent.
 - The value of a key has the type of the key, and obeys the `validate` tag of
   the key. `osapi config validate` uses the same rules.
 - For each component of each host that stays, the route builds the config. It
@@ -590,9 +588,8 @@ these steps:
 
 1. It cordons the host: it writes the drain flag of the agent with the value
    `upgrade`, with the audit entry `cluster.cordon`. A cordon keeps the
-   consumers of the agent, so the stream keeps two consumers for each agent
-   ([ADR 0052](../../adr/0052-shared-any-consumer.md)). The agent skips each job
-   that an API token made, with the error
+   consumers of the agent, so the stream keeps two consumers for each agent. The
+   agent skips each job that an API token made, with the error
    `the host is cordoned for its upgrade`. It gives back each job of `_any`, so
    that a different agent runs it. It runs each job of the system, which no
    token made, such as the `install update`.
@@ -608,9 +605,9 @@ these steps:
    registry each second, up to one minute, until the new agent is `Ready`.
 
 The install of the new build runs the pending migrations of the host
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). The
-reconcile writes no audit entry of a migration. The job client writes each entry
-from the answer of the install update
+([ADR 0099](../../adr/0099-one-release-v0-5-0.md)). The reconcile writes no
+audit entry of a migration. The job client writes each entry from the answer of
+the install update
 ([The migrations of a release](install.md#the-migrations-of-a-release)).
 
 A failed update deletes the flag too. A host that a person drained before the
@@ -712,8 +709,7 @@ the old `remove: true`, and removes the host again.
 ### The rollout
 
 The `rollout` block of the cluster file changes the hosts in batches, not each
-host at the same time
-([ADR 0058](../../adr/0058-staged-rollout-in-cluster-apply.md)):
+host at the same time ([ADR 0090](../../adr/0090-one-rollout-with-a-budget.md)):
 
 ```yaml
 rollout:
@@ -1003,10 +999,8 @@ and the states of a host, a gate and a rollout.
 
 ### The rules of the spec
 
-[ADR 0078](../../adr/0078-the-cluster-spec-is-desired-state.md),
-[ADR 0049](../../adr/0049-cluster-file-takes-each-key.md) and
-[ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md) have the
-reasons for these rules:
+[ADR 0083](../../adr/0083-each-stored-thing-is-an-object.md) has the reasons for
+rules 2 and 5:
 
 1. **The store of the spec** is a new bucket, `cluster`. The spec is desired
    state, and `reconcile` holds the leases and the status of the runtime.
@@ -1028,8 +1022,7 @@ reasons for these rules:
 8. **`cluster:read` goes to each role that has `reconciler:read`.** The spec has
    no secret.
 9. **A rollout runs in batches** from a plan that `apply` fixes, with a budget
-   of failures and approval gates
-   ([ADR 0058](../../adr/0058-staged-rollout-in-cluster-apply.md)).
+   of failures and approval gates.
 
 ### osapi cluster apply
 
@@ -1047,8 +1040,8 @@ the agent. The model is k0sctl.
 
 `apply` is the contract of each shape that osapi supports. Thus each option of
 such a shape becomes a key of the file, and the spec records it for each new
-host ([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The file
-does not yet take some of these options. Examples are:
+host ([ADR 0098](../../adr/0098-one-verb-set-over-one-manifest-format.md)). The
+file does not yet take some of these options. Examples are:
 
 - several controllers (osapi-io/osapi#2298)
 - a NATS that osapi does not install
@@ -1432,11 +1425,9 @@ is the error. A later read that fails does not end the watch, because the
 controller restarts when its own config changes.
 
 The command is in `cluster`, beside `apply`, and not in `client`, because it
-shows the wait of `apply` again with the same view
-([ADR 0065](../../adr/0065-cluster-also-uses-the-api.md)). It changes nothing,
-so it writes no audit entry: each request has its own entry on the controller.
-Its root span is `cluster.status`, and the SDK carries the trace to each
-request.
+shows the wait of `apply` again with the same view. It changes nothing, so it
+writes no audit entry: each request has its own entry on the controller. Its
+root span is `cluster.status`, and the SDK carries the trace to each request.
 
 #### The hosts that leave
 
@@ -1476,8 +1467,7 @@ The controller keeps a config for each agent and signs it. The labels of an
 agent that count come from that config
 ([The config from the cluster](configuration.md#the-config-from-the-cluster)),
 over the labels of its join token. Each label key of a host has one owner, and
-the stored spec is the record of the owner
-([ADR 0047](../../adr/0047-label-key-ownership.md)):
+the stored spec is the record of the owner:
 
 | Key                                                            | Owner            | Changes it                                  |
 | -------------------------------------------------------------- | ---------------- | ------------------------------------------- |
@@ -1904,8 +1894,7 @@ controllers and NATS servers (osapi-io/osapi#2223).
 ### The loops of each process
 
 Each background loop of osapi is a reconciler, so there is one way to run, see,
-log and trace a loop ([ADR 0027](../../adr/0027-loops-are-reconcilers.md)).
-These loops have the mode `each`:
+log and trace a loop. These loops have the mode `each`:
 
 | Reconciler                | Process      | Runs                                                 | Keeps                                                                        |
 | ------------------------- | ------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------- |

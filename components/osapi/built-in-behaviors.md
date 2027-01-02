@@ -151,11 +151,10 @@ has no list of packages.
 A workload is what a behavior deploys and leaves on the host to run: a service,
 a schedule or a container. It runs outside `osapi.slice`, with its own limits.
 The caps of osapi come from measurements of osapi, and osapi cannot know what a
-workload needs ([ADR 0062](../../adr/0062-workload-limits-name-no-runtime.md)).
-A unit with no `Slice=` runs in `system.slice`, and docker puts a container in a
-cgroup of its own. A call of the broker, such as a command of `command exec`, is
-not a workload. It ends with its job, and runs in `osapi-work.slice` with the
-caps of osapi.
+workload needs. A unit with no `Slice=` runs in `system.slice`, and docker puts
+a container in a cgroup of its own. A call of the broker, such as a command of
+`command exec`, is not a workload. It ends with its job, and runs in
+`osapi-work.slice` with the caps of osapi.
 
 The limits of a schedule and of a container are the field `limits` of the input,
 the struct `types.Limits` of the SDK. It names no runtime, and each provider

@@ -147,8 +147,7 @@ upgrades the agent of the target. Thus the upgrade runs in CI and in `just int`.
 ### The upgrade
 
 An upgrade converges in the same order as a fresh install
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). Two
-scenarios test it.
+([ADR 0099](../../adr/0099-one-release-v0-5-0.md)). Two scenarios test it.
 
 The upgrade of each component installs the newest release of osapi as services,
 with the `osapi install` of that release. Then it puts this build in place of

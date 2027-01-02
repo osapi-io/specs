@@ -6,15 +6,14 @@
 ## Context
 
 Ordered work across hosts is built four ways today. Only the osapi version has a
-rollout, and it has no rollback.
-[ADR 0075](0075-control-hosts-that-stay-update-each-one.md) runs a rollout of
-the Cluster spec in batches. With several controllers, the control hosts that
-stay update each control host through the Cluster reconciler, one at a time. A
-controller asks for a hand-off of its slice before its own update.
+rollout, and it has no rollback. An earlier decision ran a rollout of the
+Cluster spec in batches. In the earlier design of high availability, the control
+hosts that stay update each control host through the Cluster reconciler, one at
+a time. A controller asks for a hand-off of its slice before its own update.
 
-[ADR 0017](0017-roles-through-reconciler.md) makes each later host join as an
-agent. The Cluster reconciler then runs the `install` behavior on that agent,
-also for a control host.
+An earlier decision made each later host join as an agent. The Cluster
+reconciler then runs the `install` behavior on that agent, also for a control
+host.
 
 In the design of osapi-io/osapi#2526, a person with the root key runs
 `osapi apply` for each change of version. The apply signs the digests of the
@@ -34,16 +33,16 @@ and a canned Workflow can call it.
 `osapi apply` updates the control hosts over SSH, one at a time. The next host
 starts when two gates pass: the member is live again, and NATS `Healthz` reports
 each stream as current. The host reconciler rolls only the agent hosts. It runs
-the install through the agent of each agent host, as ADR 0017 decided. SSH is
-for this and for the bootstrap, in parallel with a bound.
+the install through the agent of each agent host. SSH is for this and for the
+bootstrap, in parallel with a bound.
 
 ## Rejected alternatives
 
-- The control hosts that stay update each control host (ADR 0075). It needs a
-  hand-off of leases, and a slice map that an assigner writes. The person runs
-  `apply` for the signature anyway.
-- The install of a control host through its agent (ADR 0017). The controllers
-  that run on a control host then update it.
+- The control hosts that stay update each control host. It needs a hand-off of
+  leases, and a slice map that an assigner writes. The person runs `apply` for
+  the signature anyway.
+- The install of a control host through its agent. The controllers that run on a
+  control host then update it.
 - A rollout for each kind. Each then has its own gates and its own revert.
 
 ## Consequences

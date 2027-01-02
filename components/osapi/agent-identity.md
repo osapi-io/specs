@@ -124,8 +124,7 @@ a public signing key of a suite in the suite table (`pki.CheckPublicKey`). The
 agent also ignores a response that the key of its pin did not sign. The pin is
 `ck` of its join string ([The join string](agent-join.md#the-join-string)). An
 agent with no join string takes the pin from `agent.pki.controller_pin`.
-`osapi cluster apply` writes that key in the config of each agent
-([ADR 0070](../../adr/0070-cluster-apply-is-the-contract.md)). The Cluster
+`osapi cluster apply` writes that key in the config of each agent. The Cluster
 reconciler writes the current pin again after each rotation of the controller
 key. Thus an enrollment with no join string is pinned too. An agent with no pin
 logs a warning at its start, and health shows the machine as not pinned. It
@@ -346,9 +345,8 @@ does not change the hostname that the agent reports.
 A job and its sealed secrets go to a name, and a target can be a hostname or a
 machine ID. Thus a name that is the hostname or the machine ID of an admitted
 machine is not for a different machine. The machine holds its name online and
-offline ([ADR 0015](../../adr/0015-held-hostname.md)). The check reads the
-admitted records, not the registry (`refuseHeldName` in
-`internal/controller/admission/keystore.go`). The error is
+offline. The check reads the admitted records, not the registry
+(`refuseHeldName` in `internal/controller/admission/keystore.go`). The error is
 `job.HostnameHeldError`, and it names the machine that holds the name. The check
 logs a record that does not decode, and leaves it out.
 

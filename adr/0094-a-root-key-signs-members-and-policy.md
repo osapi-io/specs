@@ -6,13 +6,10 @@
 ## Context
 
 Each agent trusts the controller. A hacked controller can send each job to each
-host. [ADR 0020](0020-controller-key-signs.md) makes the key of the controller
-the check of what an agent trusts.
-[ADR 0071](0071-controllers-trust-a-keyring.md) makes the controllers trust a
-keyring of their own keys. [ADR 0040](0040-fleet-build-signatures.md) lets the
-fleet sign its own builds with a build key.
-[ADR 0043](0043-extension-approval.md) makes an admin approve each extension
-before the fleet signs a build. Each of these keys is on a controller.
+host. An earlier decision made the key of the controller the check of what an
+agent trusts. Another made the controllers trust a keyring of their own keys.
+Others let the fleet sign its own builds with a build key, after an admin
+approves each extension. Each of these keys is on a controller.
 
 ## Decision
 
@@ -37,11 +34,10 @@ sign each write of a spec.
 
 ## Rejected alternatives
 
-- The key of the controller as the root of trust (ADR 0020, ADR 0071). A hacked
-  controller then signs what it wants.
-- A build key on the fleet and an approval of each extension (ADR 0040, ADR
-  0043). The digests in the signed policy do the same job, and a hacked
-  controller cannot change them.
+- The key of the controller as the root of trust. A hacked controller then signs
+  what it wants.
+- A build key on the fleet and an approval of each extension. The digests in the
+  signed policy do the same job, and a hacked controller cannot change them.
 
 ## Consequences
 

@@ -171,9 +171,9 @@ one. The owner decides.
 
 - the name of a file is not `NNNN-slug.md`, or two files have one number
 - the title is not `# NNNN.` with the number of the file, then the decision
-- the date or the status is missing, or does not have the shape of the template
+- the date is missing or does not have the shape of the template
+- the status is not `accepted`
 - the sections are not the sections of the template, in its order
-- a superseded ADR names a successor that does not exist
 - a page names `ADR NNNN`, and no ADR has that number
 
 A link to an ADR file that does not exist fails as each other broken link does.

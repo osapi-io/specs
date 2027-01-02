@@ -385,8 +385,7 @@ of the dash in its name, systemd makes `osapi-work.slice` a child of
 
 - Each map is empty by default and caps nothing. The lab measures `memory.peak`
   and `io.stat` of each component, and then sets the defaults of the flags. The
-  cluster file changes a map for the cluster and for a host
-  ([ADR 0049](../../adr/0049-cluster-file-takes-each-key.md)).
+  cluster file changes a map for the cluster and for a host.
 
 - When a map of a component sets `MemoryHigh`, the install sets `GOMEMLIMIT` of
   the service to a percent of it. The percent is
@@ -420,9 +419,7 @@ of the dash in its name, systemd makes `osapi-work.slice` a child of
 
 The install changes only the units of osapi: the units of the components and the
 two slices. A unit that a behavior deployed keeps its own limits, also when its
-name starts with `osapi-`
-([ADR 0062](../../adr/0062-workload-limits-name-no-runtime.md)). A workload
-takes its limits as input of its behavior
+name starts with `osapi-`. A workload takes its limits as input of its behavior
 ([The limits of a workload](built-in-behaviors.md#the-limits-of-a-workload)).
 
 #### What a person sees
@@ -781,10 +778,10 @@ It prints each step that the install would change. It changes nothing.
 
 A release can move a state of a host, such as a file of a component, to a new
 place. A migration of the release does the move
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)). It is
-Go code, as in the migration tools of Go databases, such as goose. The kit is
-the package `pkg/sdk/extension/migration` of the SDK, so osapi and each
-extension write a migration in the same way:
+([ADR 0099](../../adr/0099-one-release-v0-5-0.md)). It is Go code, as in the
+migration tools of Go databases, such as goose. The kit is the package
+`pkg/sdk/extension/migration` of the SDK, so osapi and each extension write a
+migration in the same way:
 
 ```go
 var plan, apply = migration.Move(migration.File{
@@ -1031,7 +1028,7 @@ a release that adds a migration waits for a new approval
 
 osapi-io/osapi#2264 and osapi-io/osapi#2265 built this, for osapi-io/osapi#1954.
 The controller runs the install as a job, on a host that has an agent
-([ADR 0017](../../adr/0017-roles-through-reconciler.md)).
+([ADR 0090](../../adr/0090-one-rollout-with-a-budget.md)).
 
 - `install` is a served behavior, in the area software. It has `PUT`, `GET` and
   `DELETE` at `/api/node/{hostname}/install`, and the commands

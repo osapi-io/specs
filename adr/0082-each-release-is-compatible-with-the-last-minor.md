@@ -35,7 +35,7 @@ A release obeys these rules:
   minor release. The next minor release removes it.
 - A controller works with the agents of the last minor release.
 - Stored state moves only through a migration
-  ([ADR 0068](0068-install-runs-the-migrations-of-a-release.md)).
+  ([ADR 0099](0099-one-release-v0-5-0.md)).
 - A form that no release has, such as a form that only `main` has, is not in the
   rule. A change can change it or delete it everywhere, with no warning.
 - CI checks the rule where it can. In osapi, the facts of the last release in
@@ -73,7 +73,7 @@ not break.
   warning ([ADR 0056](0056-check-refuses-unknown-key.md)).
 - Phase 3 of high availability keeps the HS256 tokens and
   `controller.api.security.signing_keys` working, with a warning, for one minor
-  release ([ADR 0071](0071-controllers-trust-a-keyring.md)).
+  release.
 - In osapi, an operation, a parameter, a schema or a property of the API gets
   the mark `x-osapi-removed-in: v0.6.0`. A command or a flag gets the
   `Deprecated` message of cobra, with the release that removes it, such as

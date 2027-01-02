@@ -11,9 +11,8 @@ released form for one minor release, serves the agents of the last minor, and
 moves stored state only through a migration. Each release of a phase adds a
 window of compatibility.
 
-[ADR 0068](0068-install-runs-the-migrations-of-a-release.md) makes
-`osapi install` run the migrations of a release, as root on the host, before the
-services start.
+An earlier decision made `osapi install` run the migrations of a release, as
+root on the host, before the services start.
 
 ## Decision
 
@@ -37,9 +36,8 @@ kinds (SURFACE-2), and the NATS permissions of the agent role (JOBS-4, JOBS-5),
 change at v0.5.0 with no alias.
 
 There is one migration mechanism: a registered list, with one ledger.
-`osapi install` runs the steps on a host, as ADR 0068 decided. A loop with a
-lease runs the steps on the stores. It converts the v0.4.1 forms when each
-member is on v0.5.0.
+`osapi install` runs the steps on a host. A loop with a lease runs the steps on
+the stores. It converts the v0.4.1 forms when each member is on v0.5.0.
 
 ## Rejected alternatives
 
@@ -47,8 +45,8 @@ member is on v0.5.0.
   release behind and a data conversion.
 - Keep the old forms of the two security gaps for the v0.4 agents. The gaps then
   stay open for one more minor release.
-- Each migration in `osapi install` (ADR 0068). A step on the stores then runs
-  on each host, before each member runs the new release.
+- Each migration in `osapi install`. A step on the stores then runs on each
+  host, before each member runs the new release.
 
 ## Consequences
 

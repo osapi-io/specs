@@ -10,8 +10,8 @@
   limit of Simplified Technical English. Code, headings, tables and HTML are
   not sentences, and the text of a link counts, not its target.
 - Each ADR in adr/ has the shape of adr/template.md: its file name, its title,
-  its date, its status and its sections. A superseded ADR names a successor
-  that exists, and each "ADR NNNN" of a page names an ADR that exists.
+  its date, its status and its sections. The status is "accepted", and each
+  "ADR NNNN" of a page names an ADR that exists.
 
 templates/ holds files for other repositories, so their links are not checked.
 """
@@ -40,7 +40,6 @@ ITEM = re.compile(r"([-*+]|\d+\.)\s+")
 HEADING = re.compile(r"#{1,6}(\s|$)")
 SPLIT = re.compile(r"(?<=[.?!])\s+(?=[A-Z`*\[(])")
 ADR_NAME = re.compile(r"(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
-ADR_STATUS = re.compile(r"superseded by \[(\d{4})\]\(((\d{4})-[a-z0-9-]+\.md)\)")
 ADR_SECTIONS = ["Context", "Decision", "Rejected alternatives", "Consequences", "Sources"]
 ADR_REF = re.compile(r"\bADR (\d{4})\b")
 
@@ -140,11 +139,8 @@ def adrs(problems):
         except ValueError:
             problems.append(f"{rel}: no one '- Date: YYYY-MM-DD' line")
         status = [l[10:] for l in lines if l.startswith("- Status: ")]
-        s = ADR_STATUS.fullmatch(status[0]) if len(status) == 1 else None
-        if len(status) != 1 or (status[0] != "accepted" and not s):
-            problems.append(f"{rel}: the status is not 'accepted' or 'superseded by [NNNN](NNNN-slug.md)'")
-        elif s and (s.group(1) != s.group(3) or not (folder / s.group(2)).exists()):
-            problems.append(f"{rel}: the successor does not exist: {status[0]}")
+        if status != ["accepted"]:
+            problems.append(f"{rel}: the status is not 'accepted'")
         heads = [l[3:] for l in lines if l.startswith("## ")]
         want = [h for h in ADR_SECTIONS if h in heads or h != "Rejected alternatives"]
         if heads != want:

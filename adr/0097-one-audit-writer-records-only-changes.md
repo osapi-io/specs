@@ -11,12 +11,11 @@ larger than a NATS message (TELEMETRY-1). The API, the loops, the job client,
 the admission and the local commands each write audit entries in their own way
 (TELEMETRY-3).
 
-[ADR 0059](0059-a-write-waits-for-its-audit-entry.md) makes a write wait for its
-audit entry. The controller keeps an entry that the store did not take in
-memory, and refuses each write with 503 until the store takes it. A read keeps
-its queue. [ADR 0080](0080-a-cluster-run-keeps-its-own-audit-entry.md) lets a
-run of `osapi cluster` give its entry to the controller, with the user and the
-time that the run gives.
+An earlier decision made a write wait for its audit entry. The controller keeps
+an entry that the store did not take in memory, and refuses each write with 503
+until the store takes it. A read keeps its queue. Another let a run of
+`osapi cluster` give its entry to the controller, with the user and the time
+that the run gives.
 
 ## Decision
 
@@ -34,15 +33,15 @@ osapi. It has a durable spool, so a write does not wait for the store.
 - Each kind of actor has one form.
 
 A local run of `osapi apply` still keeps its own entry, and gives it later when
-the controller does not answer, as ADR 0080 decided.
+the controller does not answer.
 
 ## Rejected alternatives
 
-- A write that waits for the store, with a hold in memory (ADR 0059). A
-  permanent error of the store then stops each write of the API.
+- A write that waits for the store, with a hold in memory. A permanent error of
+  the store then stops each write of the API.
 - Audit the reads. They fill the stream, and the entries of the changes age out.
-- The user and the time that a local run gives (ADR 0080). A caller can then
-  write any user and any time into the audit log.
+- The user and the time that a local run gives. A caller can then write any user
+  and any time into the audit log.
 
 ## Consequences
 

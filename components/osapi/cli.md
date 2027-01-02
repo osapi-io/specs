@@ -51,8 +51,6 @@ not run.
 
 The location of a command tells where it runs and what it touches. Thus a reader
 who knows the rule finds a command without a search.
-[ADR 0065](../../adr/0065-cluster-also-uses-the-api.md) has the reason for these
-rules.
 
 ### The rules
 

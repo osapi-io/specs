@@ -10,9 +10,9 @@ job status values, 7 outcome sets, 8 state sets, 3 condition shapes and 4 event
 shapes. The hostname is in 4 places. Desired state has 7 forms. A fix in one
 shape does not fix the others (osapi-io/osapi#2526, section 3).
 
-[ADR 0078](0078-the-cluster-spec-is-desired-state.md) keeps the Cluster spec as
-desired state in its own bucket, `cluster`. The leases and the runtime status
-are in the `reconcile` bucket. Each other subsystem keeps its own records.
+An earlier decision kept the Cluster spec as desired state in its own bucket,
+`cluster`. It kept the leases and the runtime status in the `reconcile` bucket.
+Each other subsystem keeps its own records.
 
 ## Decision
 
@@ -36,14 +36,14 @@ subsystem adds fields, not a shape.
 
 The 13 stores become 11, each with one purpose. The KV stores are `spec`,
 `status`, `facts`, `control`, `secrets`, `jobs` and `timeline`. The others are
-the file object store and the streams `JOBS`, `AUDIT` and `DLQ`. ADR 0078 keeps
-desired state apart from status, the machine ID as the name of a host, and the
-compare-and-swap on the revision. These parts stay.
+the file object store and the streams `JOBS`, `AUDIT` and `DLQ`. Three parts of
+that design stay. Desired state is apart from status, the machine ID is the name
+of a host, and a write is a compare-and-swap on the revision.
 
 ## Rejected alternatives
 
-- The `cluster` and `reconcile` buckets of ADR 0078, and a bucket for each
-  subsystem. Each subsystem then keeps its own shape of status and event.
+- The `cluster` and `reconcile` buckets, and a bucket for each subsystem. Each
+  subsystem then keeps its own shape of status and event.
 - Field managers, as Kubernetes has them. They let two writers own parts of one
   spec. Their cost is larger than their use, because one writer owns each object
   here.

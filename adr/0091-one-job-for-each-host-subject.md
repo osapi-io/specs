@@ -5,11 +5,10 @@
 
 ## Context
 
-[ADR 0052](0052-shared-any-consumer.md) gives the agents one shared consumer of
-`_any` for each kind. Each agent also has one consumer, with filters for `_all`,
-its host subject and each prefix of its labels.
-[ADR 0053](0053-job-index-in-memory.md) keeps an index of the jobs in the memory
-of each controller, fed by two watches.
+An earlier decision gave the agents one shared consumer of `_any` for each kind.
+Each agent also has one consumer, with filters for `_all`, its host subject and
+each prefix of its labels. Another kept an index of the jobs in the memory of
+each controller, fed by two watches.
 
 A broadcast to many hosts breaks at scale (BUGS-1, BUGS-3). A redelivery of a
 running job starts it again (JOBS-2). The job timeout stops long root calls
@@ -36,15 +35,15 @@ host, on `host.<machine ID>`. For "any host", the controller selects one host.
 
 ## Rejected alternatives
 
-- A shared `_any` consumer and label subjects (ADR 0052). A label change then
-  changes the filters of a consumer. An agent that cannot run a job of `_any`
-  gives it back, and NATS gives it to the next agent.
+- A shared `_any` consumer and label subjects. A label change then changes the
+  filters of a consumer. An agent that cannot run a job of `_any` gives it back,
+  and NATS gives it to the next agent.
 - One message on `_all` for a broadcast. The controller publishes fewer
   messages. But each agent then reads a subject that other hosts share, and its
   scope cannot be only its own subjects.
-- An index of the jobs in the memory of each controller, fed by two watches (ADR
-  0053). It is one of three caches of the fleet. The fleet read module replaces
-  the three with one watch.
+- An index of the jobs in the memory of each controller, fed by two watches. It
+  is one of three caches of the fleet. The fleet read module replaces the three
+  with one watch.
 
 ## Consequences
 

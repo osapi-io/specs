@@ -6,13 +6,11 @@
 ## Context
 
 osapi has 285 CLI commands with 46 verbs, 181 API routes and 261 config keys.
-Desired state has 7 forms. [ADR 0065](0065-cluster-also-uses-the-api.md) puts
-each command that uses the API under `client`, with `<resource> <verb>`.
-[ADR 0019](0019-config-from-cluster-spec.md) takes the config from the Cluster
-spec, with a signed config for each agent.
-[ADR 0049](0049-cluster-file-takes-each-key.md) lets the cluster file take each
-config key. [ADR 0070](0070-cluster-apply-is-the-contract.md) makes
-`osapi cluster apply` the contract of each shape that osapi supports.
+Desired state has 7 forms. Earlier decisions put each command that uses the API
+under `client`, with `<resource> <verb>`. They took the config from the Cluster
+spec, with a signed config for each agent, and let the cluster file take each
+config key. They made `osapi cluster apply` the contract of each shape that
+osapi supports.
 
 ## Decision
 
@@ -31,18 +29,18 @@ osapi run <operation> ...      osapi approve|deny <name> osapi rollout status|un
 osapi snapshot save|restore    osapi install|uninstall|reset        (local admin)
 ```
 
-`osapi apply -f` is the contract of ADR 0070. Each option that osapi supports
-works through it. When the cluster is not up, it installs over SSH, from the SSH
-config of the client. `osapi.yaml` is a bootstrap file of about 30 keys. Each
-default is a flag default bound to viper
+`osapi apply -f` takes the place of `osapi cluster apply` as the contract. Each
+option that osapi supports works through it. When the cluster is not up, it
+installs over SSH, from the SSH config of the client. `osapi.yaml` is a
+bootstrap file of about 30 keys. Each default is a flag default bound to viper
 ([ADR 0048](0048-defaults-in-flags.md)).
 
 ## Rejected alternatives
 
-- The place of a command tells where it runs (ADR 0065). It gives 285 commands,
-  and one resource has different verbs in different groups.
-- Each config key in the cluster file and the Cluster spec (ADR 0019, ADR 0049).
-  It gives a second form of the config of each host.
+- The place of a command tells where it runs. It gives 285 commands, and one
+  resource has different verbs in different groups.
+- Each config key in the cluster file and the Cluster spec. It gives a second
+  form of the config of each host.
 
 ## Consequences
 

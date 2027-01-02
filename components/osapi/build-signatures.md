@@ -5,7 +5,7 @@ the release workflow. The fleet signs it instead. Each controller keeps a build
 key, and signs a build for a person with `build:sign`. Each place that puts a
 binary on a host checks it. It takes a release whose attestation verifies, or a
 build that a key of the fleet signed. `--allow-unsigned` takes a development
-build ([ADR 0040](../../adr/0040-fleet-build-signatures.md)).
+build.
 
 A signature proves that a person with `build:sign` built this binary with these
 extension versions. It also proves that an admin approved each module at its

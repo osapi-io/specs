@@ -5,10 +5,9 @@
 
 ## Context
 
-[ADR 0074](0074-a-holder-fences-itself-and-effects-have-keys.md) makes a lease
-holder fence itself, and gives each effect an idempotency key. The fencing token
-is the revision of the write that took the lease. A record keeps the token of
-its writer.
+In the earlier design of high availability, a lease holder fences itself, and
+each effect has an idempotency key. The fencing token is the revision of the
+write that took the lease. A record keeps the token of its writer.
 
 A fence on the side of the writer does not stop a write that is already on the
 way. After a restore from a snapshot, the stores have jobs that somebody sent
@@ -28,14 +27,14 @@ The agent is the fence.
   voids each restored job, the operations too.
 
 A lease holder still fences itself ([ADR 0095](0095-leases-by-fair-share.md)).
-The start marker of ADR 0074 stays, for an agent that stops during a run. An
-object write stays a compare-and-swap.
+The start marker stays, for an agent that stops during a run. An object write
+stays a compare-and-swap.
 
 ## Rejected alternatives
 
-- A fencing token in each record, and an idempotency key for each effect (ADR
-  0074). Each writer must carry them, and a write that is on the way when the
-  lease moves still lands.
+- A fencing token in each record, and an idempotency key for each effect. Each
+  writer must carry them, and a write that is on the way when the lease moves
+  still lands.
 
 ## Consequences
 
