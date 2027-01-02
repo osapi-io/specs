@@ -39,6 +39,92 @@ pass" is a claim. The command and its output are evidence.
 If a check can be automatic, make it automatic. A rule that only a review
 enforces stays true only until the reviewer is busy.
 
+## Design
+
+A system that grows one feature at a time gets a new shape with each feature.
+Each shape works alone. Together, the shapes make a system that is difficult to
+learn, and a fix in one shape does not fix the others. These rules keep one
+design.
+
+**Build one concept one way everywhere.** If one DSL works one way, each DSL
+works that way. If one path has spans, each path has spans. If one extension
+point registers one way, each extension point registers that way. Examine each
+change against these concerns:
+
+- the definitions and the generators: the DSLs, the catalogs and what they
+  generate
+- the extension points
+- the spans, the metrics and the logs
+- the audit entries
+- the errors and the refusals
+- the status, the conditions and the timeline
+- the config and its defaults
+- the permissions
+- the names and the verbs
+- what a user reads: the API, the CLI, the SDK, the UI, the MCP server, the
+  skills and the docs show the same thing
+- the tests and the lab
+- the alignment of gohai and osapi
+
+A change that adds a second way to do a thing also changes each use of the first
+way to the second way. If it cannot do that, it does not add the second way.
+
+**Find the general mechanism before you add one.** One general mechanism is
+better than several special ones. Before you add a mechanism, find the mechanism
+that does the job now. If none does, find one that can do it after a small
+change. A change deletes what it makes unnecessary, in the same change. In
+osapi, a form that a release has continues to work, with a warning, for one
+minor release first
+([ADR 0082](adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+
+**Examine each change for four things.** Ask these questions of each design and
+of each change:
+
+1. Simplicity: does it need to exist? Is it the simplest design for its job? Can
+   one general mechanism replace several special ones?
+2. Bugs: which real defects does it have? Give each defect the command that
+   shows it.
+3. Design problems: how does it fail? What is its limit on the largest fleet?
+   What can each attacker do through it? What does an upgrade do to it?
+4. Consistency: does it build each concept in the way that the list above gives?
+
+**A design names the use cases that it serves.** The integration tests cover
+each of these use cases.
+[The principles of osapi](components/osapi/principles.md) give the use cases of
+osapi, the size of its fleet and its attackers.
+
+On 1 Jan 2027 a review of the whole of osapi, at `a5ffba98bc`, found many shapes
+for one concept (osapi-io/osapi#2526). Each feature brought its own shape, and
+no change converted the shapes before it. The review found these shapes, with
+others:
+
+- seven DSLs, where the endpoint kit repeats the files of the behavior kit
+- 30 loops in two framework shapes and two status shapes
+- four shapes of an event
+- five paths for an agent to join
+- desired state in seven shapes
+- labels that come from six sources
+
+These commands measure the DSLs, the kits, the loops and the framework shapes
+again, at osapi `1446e7975d`. That commit has two more built-in loops than
+`a5ffba98bc`:
+
+```sh
+cd ~/git/osapi-io/osapi
+r=1446e7975d
+# 7: the DSLs
+git grep -h 'dsl\.Register(' $r -- '*.go' ':!*_test.go' | wc -l
+# 18: the names of the endpoint kit, of its 21, that the behavior kit also has
+comm -12 <(git ls-tree --name-only $r:internal/behavior | sort) \
+  <(git ls-tree --name-only $r:internal/controller/endpoint | sort) | wc -l
+# 31: the built-in loops. Each audit sink adds one more.
+git grep -l 'reconciler\.Register' $r -- 'internal/reconcilers/*.go' \
+  ':!*_test.go' | wc -l
+# 2: the framework shapes, reconciler.New and reconciler.NewSteps
+git grep -h 'newManagerFn *=' $r -- '*.go' ':!*_test.go' |
+  awk '{print $NF}' | sort -u
+```
+
 ## Audit and telemetry are part of the design
 
 A change that adds a path, or that changes state, says in its design which audit
