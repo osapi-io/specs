@@ -1511,15 +1511,17 @@ the hosts:
 | Host       | a `Host` with `host`, and a link to its agent when `agent` is true                                     |
 | Agent      | `agent`, `yes` or `no`                                                                                 |
 | Migrations | each migration of `migrations`, with its number, its name, its state, `why` and each line of `changes` |
-| Note       | `note`, why the host has no state, or `none`                                                           |
+| Note       | `note`, why the host has no state or no plan, or `none`                                                |
 
-A failed read shows its error in an `ErrorBanner` with Retry, above the last
-answer when the tab has one. For a role with `canCall("GetClusterMigration")`,
-each migration has `plan ›`. It reads `GET /api/cluster/migration/{name}` one
-time, and shows the answer under the table, with the same columns, as
-`osapi client cluster migration get` prints it. A second click closes it. The
-page does not poll the plan, because each read sends a job to each host where
-the migration did not run. A refusal shows its error.
+A failed read of the list shows its error in an `ErrorBanner` with Retry, above
+the last answer when the tab has one.
+
+For a role with `canCall("GetClusterMigration")`, each migration has `plan ›`.
+It reads `GET /api/cluster/migration/{name}` one time, and shows the answer
+under the table, with the same columns, as `osapi client cluster migration get`
+prints it. A second click closes it. The page does not poll the plan, because
+each read sends a job to each host where the migration did not run. A failed
+read of the plan shows its error under the table.
 
 Raw is the last tab.
 

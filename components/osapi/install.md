@@ -903,7 +903,7 @@ data ([The rollout page](ui.md#the-rollout-page)):
   stays in the Cluster spec, in its order, then each other agent of the
   registry, by hostname. A host with no agent has `agent: false` and no state.
   An agent that sends no row has a `note`: the host ran no migration, or the
-  agent cannot read the ledger. The read sends no job.
+  agent cannot read the ledger. The read needs `cluster:read`, and sends no job.
 - `GET /api/cluster/migration/{name}` sends `install get` to the agent of each
   host where the migration did not run, by its machine ID. Thus two agents that
   claim one hostname each get their own read. It sends at most 16 reads at a
@@ -911,21 +911,26 @@ data ([The rollout page](ui.md#the-rollout-page)):
   agent that `valid_target` refuses, such as a pending agent, gets no job, and
   its `note` says why.
 
-The plan needs `install:read` and `cluster:read`. `install:read` is the
-permission of `install get`, and the plan names the hosts of the spec. A token
-with no `cluster:read` gets a 403. A token with a scope sees only the agents of
-its scope in the two reads, as in the list of the agents.
+`osapi cluster migration status` and `osapi cluster migration get` are the
+deprecated forms of the two commands, and go in v0.6.0. Each warns, then reads
+the same route and prints the answer in the shape that it had. They ignore
+`--file` and `--allow-unsigned`.
+
+`GET /api/cluster/migration/{name}` needs `install:read`, the permission of
+`install get`. It also needs `cluster:read`, because it names the hosts of the
+spec. A token with no `cluster:read` gets a 403. A token with a scope sees only
+the agents of its scope in the two reads, as in the list of the agents.
 
 The read of each host has the span `cluster.migration.plan`, with
 `osapi.install.migration`. The middleware writes the audit entry of each
 request, `ListClusterMigrations` and `GetClusterMigration`
 ([A read is recorded and not summarised](audit.md#a-read-is-recorded-and-not-summarised)).
 
-The route plans only a migration of the build of the controller. A different
-name is a 404. The plan of `install get` comes from the build of the agent. A
-host whose agent runs a build without the migration has a `note` that says so.
-This occurs in a rollout, after the control plane runs the new build and before
-the upgrade of the host.
+`GET /api/cluster/migration/{name}` gives a plan only for a migration of the
+build of the controller. A different name is a 404. The plan of `install get`
+comes from the build of the agent. A host whose agent runs a build without the
+migration has a `note` that says so. This occurs in a rollout, after the control
+plane runs the new build and before the upgrade of the host.
 
 The preview of a build that the fleet does not run yet stays with
 `osapi cluster apply --dry-run`. It checks the build of each host, as the apply
