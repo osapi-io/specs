@@ -76,7 +76,7 @@ more current than other prose about the component.
 
 Read the ADRs of the area in [adr/](adr/README.md) before you change a design or
 review it. An accepted ADR is settled. Do not ask to undo it. If the evidence
-shows that it is incorrect, propose a new ADR that supersedes it.
+shows that it is incorrect, propose a new ADR that replaces it.
 
 Use the words of [GLOSSARY.md](GLOSSARY.md). It gives one word for each concept,
 and the words that it replaces.
@@ -145,7 +145,7 @@ question.
 **Write an ADR when the owner decides.** A decision of the owner that meets the
 bar of [adr/README.md](adr/README.md) gets an ADR in the same change. The page
 gets the reason in one sentence and a link to the ADR. A decision that changes
-an accepted ADR is a new ADR that supersedes it.
+an accepted ADR is a new ADR, and the same change deletes the old ADR.
 
 **Keep each release compatible.** From v0.4.0, a release of osapi keeps what the
 last minor release gives its users, because a team builds its platform on a

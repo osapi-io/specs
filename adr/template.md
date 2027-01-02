@@ -14,8 +14,9 @@ What was decided, in the present tense. Give the reason in one or two sentences.
 
 ## Rejected alternatives
 
-Each option that was not selected, and the reason. Remove this section when no
-other option was real.
+Each option that was not selected, and the reason. When this ADR replaces an old
+ADR, give the old approach and the reason that it no longer holds, in one or two
+sentences. Remove this section when no other option was real.
 
 ## Consequences
 
