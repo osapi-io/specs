@@ -58,7 +58,7 @@ the answer of its handler, and the controller keeps its entry.
 - A write waits for one write to NATS before its answer.
 - `controller.audit.store_timeout` is a flag of `osapi controller start`, 5s by
   default.
-- [ADR 0079](0079-a-cluster-run-keeps-its-own-audit-entry.md) has the entry of a
+- [ADR 0080](0080-a-cluster-run-keeps-its-own-audit-entry.md) has the entry of a
   change that does not go through the API.
 
 ## Sources

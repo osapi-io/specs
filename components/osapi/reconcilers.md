@@ -998,7 +998,7 @@ and the states of a host, a gate and a rollout.
 
 ### The rules of the spec
 
-[ADR 0077](../../adr/0077-the-cluster-spec-is-desired-state.md),
+[ADR 0078](../../adr/0078-the-cluster-spec-is-desired-state.md),
 [ADR 0049](../../adr/0049-cluster-file-takes-each-key.md) and
 [ADR 0073](../../adr/0073-nats-and-the-controllers-are-two-layers.md) have the
 reasons for these rules:

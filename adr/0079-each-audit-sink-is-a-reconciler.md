@@ -1,4 +1,4 @@
-# 0078. Each audit sink is a reconciler with a durable consumer
+# 0079. Each audit sink is a reconciler with a durable consumer
 
 - Date: 2026-12-29
 - Status: accepted

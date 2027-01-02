@@ -124,6 +124,6 @@ and its span and audit entry.
 - https://github.com/osapi-io/specs/pull/1024
 - [ADR 0008](0008-root-broker.md), [ADR 0044](0044-key-signer.md),
   [ADR 0066](0066-each-root-call-and-step-is-confined.md) and
-  [ADR 0079](0079-a-cluster-run-keeps-its-own-audit-entry.md)
+  [ADR 0080](0080-a-cluster-run-keeps-its-own-audit-entry.md)
 - [Make a change](../AGENTS.md#make-a-change)
 - [The move at an upgrade](../components/osapi/signer.md#the-move-at-an-upgrade)

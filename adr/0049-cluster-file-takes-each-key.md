@@ -67,7 +67,7 @@ number is. One check for the two kinds of file gives one set of rules.
 
 This ADR supersedes ADR 0022. The set of the whole cluster stays, and the set of
 a host replaces its keys for that host. The other decisions of ADR 0022 stay, in
-[ADR 0077](0077-the-cluster-spec-is-desired-state.md). ADR 0019 stays: the file
+[ADR 0078](0078-the-cluster-spec-is-desired-state.md). ADR 0019 stays: the file
 on the host is the one source that a component reads at its start.
 
 The spec keeps typed values, so the route, the install and the SDK take a list

@@ -41,7 +41,7 @@ with the struct of the type and with its check.
 
 `osapi extension create --kind sink` writes a module, and `osapi extension list`
 and `validate` know the kind.
-[ADR 0078](0078-each-audit-sink-is-a-reconciler.md) has the delivery of each
+[ADR 0079](0079-each-audit-sink-is-a-reconciler.md) has the delivery of each
 sink.
 
 ## Sources

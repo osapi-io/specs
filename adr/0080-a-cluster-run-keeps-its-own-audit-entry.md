@@ -1,4 +1,4 @@
-# 0079. A cluster run keeps its own audit entry
+# 0080. A cluster run keeps its own audit entry
 
 - Date: 2026-12-30
 - Status: accepted
