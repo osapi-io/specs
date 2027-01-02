@@ -352,6 +352,9 @@ mode and the token join, in CI and in the lab. These scenarios gate R3:
 - use case 10: rotate each key and certificate, the root key with the recovery
   key
 
+The lab of R3 also confirms that a move in place of one server to three deletes
+the streams.
+
 ## What this page does not cover
 
 The order of the build. osapi-io/osapi#2526 has the phases.

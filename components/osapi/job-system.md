@@ -63,10 +63,9 @@ time and no operation.
 
 ### A secret in the definition is sealed
 
-Built in osapi-io/osapi#1247. The design of the agent identity seals the whole
-job. It puts the sealed keys of each recipient in an entry of its own
-([A whole job is sealed](agent-identity.md#a-whole-job-is-sealed)). The job
-client seals each `secret.Value` of the data before it stores the definition
+Built in osapi-io/osapi#1247. The target seals only the values of secrets, not
+the whole job ([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)). The
+job client seals each `secret.Value` of the data before it stores the definition
 (`request` in `internal/job/client`, `internal/secret/seal`):
 
 1. It makes a new random 256-bit job key. It encrypts each secret value that is

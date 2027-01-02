@@ -42,8 +42,8 @@ for this and for the bootstrap, in parallel with a bound.
 - The control hosts that stay update each control host (ADR 0075). It needs a
   hand-off of leases, and a slice map that an assigner writes. The person runs
   `apply` for the signature anyway.
-- The install of a control host through its agent (ADR 0017). A control host is
-  then updated by the controllers that run on it.
+- The install of a control host through its agent (ADR 0017). The controllers
+  that run on a control host then update it.
 - A rollout for each kind. Each then has its own gates and its own revert.
 
 ## Consequences

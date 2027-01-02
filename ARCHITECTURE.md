@@ -72,7 +72,7 @@ place ([ADR 0100](adr/0100-nats-server-and-nats-client-stay-repositories.md)).
 osapi still imports the upstream server directly in `internal/bus`,
 `internal/bus/server` and `internal/bus/storekey`. It also wraps `nats-server`
 again in `internal/bus/server`. The high availability of osapi-io/osapi#2526
-removes the two.
+removes the direct imports and the second wrapper.
 
 [The message bus](components/osapi/transport.md) has how osapi sets them. A
 person who debugs the transport looks there.
