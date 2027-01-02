@@ -77,9 +77,10 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   (`auth_callout.go` and `events.go` of nats-server v2.15.3). Thus one
   controller decides each connection and writes its entry
 
-The parts that are not built: the config in KV (osapi-io/osapi#1379), and the
-account's revocation list for an instant cut on osapi's embedded server
-(osapi-io/osapi#1380).
+The part that is not built is the identity on each NATS auth type. It is a
+design
+([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)).
+osapi-io/osapi#2298 builds it. This page tells its join, its users and its cut.
 
 ## Why NATS is the transport
 
@@ -104,12 +105,26 @@ has. The two transports send the same signed request and get the same answer.
 
 ## The join string
 
-| Transport | Join string                                                                                                                  |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| NATS      | `tls://<host>:<port>[,<host>:<port>...]?token=<token>&fp=SHA256:<hex>&ca=<ca>&sn=<name>&user=<user>&pass=<password>&ns=<ns>` |
-| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>`                                                                        |
+| Transport | Join string                                                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| NATS      | `tls://<host>:<port>[,<host>:<port>...]?token=<token>&fp=SHA256:<hex>&ck=SHA256:<hex>&ca=<ca>&sn=<name>&user=<user>&pass=<password>&ns=<ns>` |
+| HTTPS     | `osapi://<host>:<port>?token=<token>&fp=SHA256:<hex>&ck=SHA256:<hex>`                                                                        |
 
 - `token` is the join token. It admits the agent.
+- `ck` pins the controller. It is the fingerprint of the controller key, or of
+  the version of the keyring when there are several controllers. The agent takes
+  a join reply or an enrollment response only when a key of the pin signed it.
+  `osapi cluster apply` also writes the pin in the config of each agent, as
+  `agent.pki.controller_pin`, for an enrollment with no join string. Thus on a
+  NATS with no auth, a different publisher cannot give the agent a false
+  controller key. The agent reads its inbox until a reply verifies, or until the
+  request times out, because a different client can answer first. The first
+  record of each rotation names the next key, and the current key signs it. The
+  controller keeps each such record at `pki.controller.rotation.<n>` in the
+  state bucket. It keeps each for `controller.pki.retired_key_lifetime`. The
+  reply carries the records from the pinned key to the current key. The agent
+  takes the current key only at the end of that chain. A join string older than
+  that lifetime fails its pin, and needs a new token.
 - `fp` is the fingerprint of the server's certificate: the NATS server's, or the
   API's. The agent refuses a server whose certificate does not match it. Thus a
   host in the path cannot answer for the server. A `nats://` string, with no
@@ -123,16 +138,20 @@ has. The two transports send the same signed request and get the same answer.
   users ([What each NATS setup needs](#what-each-nats-setup-needs)). The user
   can send the join request and nothing else, so the string gives no access to
   osapi's data.
+- `seed` is the seed of the bootstrap nkey, on a server with nkey users. It can
+  send the join request and nothing else, as `user` can.
 - `ns` is the namespace of osapi's subjects.
 
 The agent connects with one of these, in order:
 
+- the NATS user of its config, when the config has one, such as a shared user
+  that `osapi cluster apply` put on the host
 - `creds`, when the string has them
-- `user`, when the string has no `creds`
+- `user` or `seed`, when the string has no `creds`
 - the token, for a server whose auth callout checks the token or a server with
   no auth
 
-`join token create` never writes `creds` and `user` together.
+`join token create` writes at most one of `creds`, `user` and `seed`.
 
 The NATS string has a host for each server of `controller.join.urls`, with a
 comma between them (osapi-io/osapi#2256). When a CA issued the chain, the string
@@ -187,30 +206,40 @@ The agent does these steps one time, at its first start:
 1. The agent makes its signing key and its encryption key in `agent.pki.key_dir`
    ([Agent identity](agent-identity.md)).
 
-2. The agent connects to NATS with the bootstrap credential. It refuses a server
-   whose certificate does not match `fp`.
+2. The agent connects to NATS with the user of
+   [the join string](#the-join-string). It refuses a server whose certificate
+   does not match `fp`.
 
 3. The agent sends the join request as a NATS request. The request has the
-   token, its hostname, its machine ID and its two public keys, signed with its
-   signing key. The bootstrap credential can send this request and get its
-   reply, and nothing else.
+   token, its hostname, its machine ID, its two public keys and a new NATS user
+   key, signed with its signing key. A bootstrap credential can send this
+   request and get its reply, and nothing else. An agent user can send it too,
+   so the join operates with each user that the agent has.
 
 4. The controller checks the signature, then the token: not expired, uses left,
    not revoked. A valid token **admits the machine at once**, and the admission
    record names the token ([Admission](admission.md)).
 
-5. The controller replies with the controller's public key, the agent's NATS
-   user and the labels of the token. In operator mode, the user is a JWT for the
-   user key that the agent sent in the request; its seed never leaves the host.
-   The controllers answer in the queue group `osapi-controllers`, so one
-   controller answers each join and takes one use of the token.
+5. The controller replies with the controller's public keys, the agent's NATS
+   user and the labels of the token, and signs the reply. The agent takes the
+   reply only when the key of the pin `ck` signed it. In operator mode, the user
+   is a JWT for the user key that the agent sent in the request; its seed never
+   leaves the host. With static users, the user is the shared user, or a user
+   for the machine ([What each NATS setup needs](#what-each-nats-setup-needs)).
+   The reply seals each password and seed to the agent. The controllers answer
+   in the queue group `osapi-controllers`, so one controller answers each join
+   and takes one use of the token. The controller answers in the inbox of the
+   join role or of the agent role, the one of the user that sent the request.
 
 6. The agent saves the key as `enrolled-controller.pub`, and the user and the
    server's certificate in `nats-join.json` (mode 0600), in `agent.pki.key_dir`.
-   It connects again with its own user. Each later start with the same
-   `agent.join` reads `nats-join.json` and does not join again. The file has the
-   SHA-256 of the join string, never the string. With a different `agent.join`,
-   the agent [joins again](#a-move-to-a-different-nats-server). The agent writes
+   It connects again with its own user. With a static user for each agent, the
+   server takes the user only after the administrator adds its entry. Until then
+   the agent tries again with a backoff, and health shows that the machine waits
+   for its NATS user. Each later start with the same `agent.join` reads
+   `nats-join.json` and does not join again. The file has the SHA-256 of the
+   join string, never the string. With a different `agent.join`, the agent
+   [joins again](#a-move-to-a-different-nats-server). The agent writes
    `nats-join.json` last.
 
    If a write fails, the agent puts back each file as it was, so an earlier join
@@ -233,9 +262,11 @@ signature shows that the request holds those keys.
 
 ### One NATS user for each machine
 
-In operator mode, the admission record names the NATS user of the machine, and a
-removal revokes that user. Thus the record and the JWTs of a machine always name
-the same user.
+Where each agent has its own NATS user, the admission record names the NATS user
+of the machine, and a removal revokes that user. Thus the record and the
+credentials of a machine always name the same user. With a static user for each
+agent, the user is the nkey that the agent sent, or `agent-<M>` with a new
+password. The record keeps the public key, or a bcrypt hash of the password.
 
 The agent makes a new NATS user key for each join, also when it asks again after
 a lost reply. The record takes the new key first, and then the controller
@@ -579,6 +610,8 @@ tells the signature and the version. The config has:
 - the maximum number of jobs
 - the log level
 - the interval of the facts
+- the current version of the fleet key, and the next version during a rotation
+  ([The fleet key](agent-identity.md#the-fleet-key))
 
 The `agent-config` loop of the agent reads its key every 10 seconds, with
 `GetAgentConfig` (`internal/agent/config.go`). A change thus applies up to 10
@@ -701,41 +734,88 @@ With no `resolver_file` it makes these at its first start, in `nats-auth` of
 
 A controller or an agent on the same host uses them with no setting.
 
-| NATS server                               | The administrator provisions for osapi                                                                       | Bootstrap credential                | Agent credential                           | One agent cut from the bus                                                                           |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| osapi's embedded server, in operator mode | nothing                                                                                                      | a JWT for each token                | a short-lived JWT for each agent           | at once: the account's revocation list                                                               |
-| another server, in operator mode          | an account for osapi, and two scoped signing keys whose templates are the agent's and the join's permissions | a JWT for each token                | a short-lived JWT for each agent           | at once, with an operator signing key and a system account user for osapi; else when its JWT expires |
-| another server, with auth callout         | an `auth_callout` block that names osapi's issuer key (NATS 2.10 or later), and an nkey callout user         | the callout decides, per connection | the callout decides, per agent             | at its next connection: `agent_ttl`                                                                  |
-| another server, with static users         | two users: a join user that can send only the join request, and an agent user, the same for each agent       | the join user, in the join string   | the agent user, which the controller gives | no: osapi refuses what the agent signs                                                               |
-| no authentication, for development        | nothing                                                                                                      | none                                | none                                       | no                                                                                                   |
+| NATS server                                             | The administrator provisions for osapi                                                                       | Bootstrap credential                | Agent credential                                                 | One agent cut from the bus                                                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| osapi's embedded server, in operator mode               | nothing                                                                                                      | a JWT for each token                | a JWT for each agent, with the tag of its machine                | at once: the account's revocation list                                                                                 |
+| another server, in operator mode                        | an account for osapi, and two scoped signing keys whose templates are the agent's and the join's permissions | a JWT for each token                | a JWT for each agent, with the tag of its machine                | at once, with an operator signing key and a system account user for osapi; else when its JWT expires, with `agent_ttl` |
+| another server, with auth callout                       | an `auth_callout` block that names osapi's issuer key (NATS 2.10 or later), and an nkey callout user         | the callout decides, per connection | the callout decides, per agent, with the subjects of its machine | at its next connection; with `agent_ttl`, at most that time later                                                      |
+| another server, with `user_pass`, a user for each agent | a join user, and the entry of each agent user that `apply` prints                                            | the join user, in the join string   | `agent-<M>`, with a password that the join reply seals           | when the administrator removes the entry                                                                               |
+| another server, with `nkey`, a user for each agent      | a join nkey, and the entry of each agent nkey that `apply` prints                                            | the join nkey, as `seed`            | the nkey that the agent makes at its join                        | when the administrator removes the entry                                                                               |
+| another server, with `user_pass` or `nkey`, shared      | a join user or nkey, and one agent user, the same for each agent                                             | the join user or nkey               | the agent user, which the join reply seals                       | no: osapi refuses what the agent signs                                                                                 |
+| no authentication, for development                      | nothing                                                                                                      | none                                | none                                                             | no                                                                                                                     |
+
+A JWT or a callout decision with an empty `controller.join.agent_ttl` does not
+expire. Thus a cut when the JWT expires, or at the next connection, needs
+`agent_ttl`.
 
 In operator mode, the role is in the user JWT. The controller signs a bootstrap
 JWT that can send only the join request, and after the join an agent JWT with
 the agent's subjects. The change of role is a new connection with the second
 JWT. The server checks only the signature, and applies the permissions that the
 JWT has. A scoped signing key keeps the operator's key with the administrator:
-its template sets the most that osapi can give, and osapi cannot give more.
+its template sets the most that osapi can give, and osapi cannot give more. Each
+agent that connects with `agent.creds` connects as one user, so those agents
+share it.
 
-With static users, osapi cannot make a user. The administrator makes the two
-users, and gives them to the controller's config. The join string carries the
-join user. The join reply carries the agent user.
+With static users, osapi cannot make a user on the server.
+`controller.join.agent_users` selects the agent users: `own`, a user for each
+agent, or `shared`, one agent user. The cluster file sets it as
+`nats.join.agent_users`. The default is `own`. Only a user for each agent lets
+NATS keep each agent to its own keys and cut one agent
+([ADR 0076](../../adr/0076-an-agent-is-known-by-its-key-on-each-auth-type.md)).
+
+- The administrator makes the join user, or the join nkey, and gives it to the
+  controller's config as `controller.join.user`. The join string carries it. For
+  an nkey, `controller.join.user.nkey_file` is the path of its seed file, as
+  `agent.nats.auth.nkey_file` is. The config holds only the path, so the key
+  needs no mask.
+- With `own`, the controller makes the agent user of each machine at its join
+  ([One NATS user for each machine](#one-nats-user-for-each-machine)).
+  `osapi cluster apply` says that the users are `own`. It prints the server
+  entry of each agent user, and each entry to remove. The administrator adds and
+  removes the entries, and reloads the server.
+- With `shared`, the administrator also makes the agent user, and gives it to
+  the controller's config as `controller.join.agent`, with
+  `controller.join.agent.nkey_file` for an nkey. The join reply carries it.
+  `osapi cluster apply` says that the user is `shared`, and health shows the
+  NATS users of the agents as `shared`.
+
+An entry that `apply` prints has the subjects of one machine:
+
+```text
+authorization {
+  users = [
+    { user: "agent-4c1d9e0f...", password: "$2a$11$...",
+      permissions: {
+        publish: { allow: ["$KV.osapi-agent-facts.facts.4c1d9e0f...", ...] },
+        subscribe: { allow: ["_INBOX_agent_agent-4c1d9e0f....>", ...] } } }
+    { nkey: "UDXU4RCSJNZOIQHZNWXHXORDPRTGNJAHAHFRGZNEEJCPQTT2M7NLCNF4",
+      permissions: { ... } }
+  ]
+}
+```
 
 The permissions of each role come from `bus.RolePermissions` in osapi, built
 from the names of the streams and buckets of the config. An agent cannot make or
 change a stream or a bucket, and cannot write the secrets, the enrollment
-records or the object store. A scoped signing key's template and the static
-agent user take the agent's set. The join's bootstrap set is part of
-osapi-io/osapi#1416.
+records or the object store. The agent's set names the keys of one machine
+([The NATS user of each agent](agent-identity.md#the-nats-user-of-each-agent)).
+A scoped signing key's template has it with `{{tag(machine)}}`. Each other user
+of one agent has it with the machine ID. A shared user has the set of each
+machine, with `*` in place of the machine ID. The join's bootstrap set is part
+of osapi-io/osapi#1416.
 
 Each ID of an agent or of a join has an inbox of its own, `_INBOX_<role>_<id>`
 (osapi-io/osapi#2256). A connection subscribes only to the inbox of its ID, not
 to `_INBOX.>`. The ID is the username of the user, the public key of its nkey or
 of its JWT, or the ID of its join token. The controller and setup keep `_INBOX`.
 
-Agents or joins that have the same ID share one inbox. Thus with static users,
-all agents share one inbox, and all joins share one inbox. In each setup, the
-joins of one token share one inbox. Only a JWT that the controller mints for an
-agent, or a callout user, gives each agent an inbox of its own.
+Agents or joins that have the same ID share one inbox. Thus the agents of a
+shared static user share one inbox, and so do the agents of `agent.creds`. The
+joins of one join user share one inbox. In each setup, the joins of one token
+share one inbox. Each agent has an inbox of its own with a JWT that the
+controller mints, a callout user, or a static user of one agent. A reply that
+holds a password or a seed is sealed to the agent.
 
 - The template of a scoped signing key has `_INBOX_<role>_{{subject()}}.>`. The
   server puts in the public key of each user that the key signs.
@@ -746,8 +826,9 @@ agent, or a callout user, gives each agent an inbox of its own.
   the inbox prefix of its user, as `Options.InboxPrefix` of
   [nats-client](../nats-client/README.md#the-inbox). That is the connection of
   the agent, its renewal and its rotation, and the join.
-- The join, the renewal and the rotation answer only in the inbox of the role
-  that sends them, `bus.Inbox(role)`.
+- The renewal and the rotation answer only in the inbox of the agent role. The
+  join answers in the inbox of the join role or of the agent role,
+  `bus.Inbox(role)`.
 - The command `osapi nats permissions get` prints the template, and its help
   tells what `{{subject()}}` is.
 
@@ -773,12 +854,16 @@ restart the controller. On a server that osapi does not run,
 `osapi nats auth operator update` signs them again.
 
 In each setup, the NATS credential is not the identity of the agent. The
-controller verifies each answer and each registration with the key that it
-admitted ([Agent identity](agent-identity.md)). Thus in each setup, the
-controller refuses each answer of a revoked agent, and seals no secret to it.
-Until the bus cuts it, a revoked agent still receives jobs, such as the jobs for
-`_any` and `_all`. With static users, the bus never cuts it. The table's last
-column is only the cut from the bus.
+controller verifies each record of an agent with the key that it admitted, and
+seals each job to the admitted agents only
+([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)). Thus
+in each setup, the controller refuses each record of a revoked agent, and seals
+no new job to it. Until the bus cuts it, a revoked agent still receives jobs,
+such as the jobs for `_any` and `_all`. The controller sends again each job of
+`_any` that it took
+([A removal in osapi](agent-identity.md#a-removal-in-osapi)). With a shared
+static user, the bus never cuts it. The table's last column is only the cut from
+the bus.
 
 A host that has the join string can send the join request. Without a valid token
 and the agent's signature, the controller admits nothing.
@@ -847,9 +932,13 @@ these steps, and the `osapi-operations` skill names that page.
 
 ## Hosts that come and go
 
-A NATS administrator never makes a NATS user for each host. Agents share the
-agent user, or the controller makes a JWT for each one. Thus a fleet that scales
-up and down needs nothing from the administrator at each host.
+In operator mode and with the callout, the controller makes a NATS user for each
+host. Thus a fleet that scales up and down needs nothing from the NATS
+administrator at each host. With static users that are `own`, the administrator
+adds the entry of each new host and removes the entry of each host that goes.
+With a shared static user, the administrator does nothing for each host. NATS
+then does not keep an agent to its own keys
+([What each NATS setup needs](#what-each-nats-setup-needs)).
 
 - **One join token for each group of hosts.** A token with enough uses and an
   expiry that outlives the image. It has the labels of the group, such as
@@ -871,14 +960,15 @@ up and down needs nothing from the administrator at each host.
 An operator revokes an agent with the command of today:
 `osapi client admission revoke --machine-id <id>`, or `reject` or `delete`
 ([Admission](admission.md)). No new command is necessary. The controller refuses
-each answer and each registration that the agent signs, and writes no new config
-for it. The cut from the bus is the last column of
-[What each NATS setup needs](#what-each-nats-setup-needs). With static users, to
-cut the agent from the bus:
+each record that the agent signs, seals no job to it, and writes no new config
+for it ([A removal in osapi](agent-identity.md#a-removal-in-osapi)). The cut
+from the bus is the last column of
+[What each NATS setup needs](#what-each-nats-setup-needs).
 
-1. The administrator changes the agent user.
-2. The controller gives the new one to the other agents in their config.
-3. The administrator removes the old one.
+With static users that are `own`, the next `osapi cluster apply` prints the
+entry of the removed machine as an entry to remove. The bus cuts the agent when
+the administrator removes the entry and reloads the server. A shared static user
+is not cut, because each other agent uses it too.
 
 In operator mode, the controller cuts the NATS user of an admitted machine that
 it removes at once. First it writes the `revoked.` record, which stops each
