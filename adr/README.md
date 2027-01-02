@@ -65,7 +65,8 @@ It adds the date, the rejected alternatives and the sources:
   title in short lowercase words with hyphens.
 - A new ADR gets the next free number: one more than the highest number that
   `adr/` ever had. Nobody uses a number again, also the number of an ADR that
-  moved out of `adr/`. This command gives the highest number:
+  moved out of `adr/` or that a new ADR replaced. Thus the numbers have gaps.
+  This command gives the highest number:
   `git log --name-only --format= -- adr/ | rg -o '^adr/([0-9]{4})' -r '$1' | sort -u | tail -1`.
 - The title is the decision as a statement, not a question.
 - The date is the date of the decision, not the date of the file.
@@ -74,17 +75,26 @@ It adds the date, the rejected alternatives and the sources:
   An ADR does not copy a private note, a name or an email address.
 - An ADR is usually one screen long.
 
-## Status and supersede
+## Change a decision
 
 An ADR is `accepted` when it merges. After that, its decision does not change.
 [Change an accepted ADR](#change-an-accepted-adr) tells what you can change in
 the record.
 
-To change a decision, write a new ADR. Its context names the old ADR, and its
-rejected alternatives give the old decision and the reason that it no longer
-holds. In the same change, set the status of the old ADR to
-`superseded by [NNNN](NNNN-slug.md)`, with the number of the new ADR. Thus the
-history of a decision is in `adr/`, and a page keeps no history.
+To change a decision, write a new ADR. Its rejected alternatives give the old
+approach and the reason that it no longer holds, in one or two sentences. Name
+the approach in words, not by the number of the old ADR. `just test` fails on an
+`ADR NNNN` that has no file.
+
+In the same change, delete the old ADR, and change each link and each citation
+of it, as [the next section](#change-an-accepted-adr) tells. Thus each ADR in
+`adr/` is `accepted`, and `adr/` has only the decisions that apply now. Git
+keeps each old ADR:
+
+```sh
+git log --diff-filter=D --name-only --format='%h %s' -- adr/   # each deleted ADR
+git show <commit>^:adr/NNNN-slug.md                             # its text
+```
 
 ## Change an accepted ADR
 
@@ -100,17 +110,18 @@ decision.
   first decision. The second ADR is `accepted`. It gets the next free number,
   and the date and the sources of the second decision. It also gets the parts of
   each section that are about the second decision. The title of each ADR is its
-  own decision. A superseded ADR that names the first ADR continues to name it.
+  own decision.
 - When an ADR does not meet the bar of
   [When to write an ADR](#when-to-write-an-adr), move it out of `adr/`. Its
   decision or its rule goes to the location where it belongs: the page of its
   subject, a `CONTRIBUTING.md` or `AGENTS.md`. If that location already states
-  it, do not write it again. An ADR that supersedes a different ADR, or that a
-  different ADR supersedes, stays in `adr/`.
+  it, do not write it again.
 
 After a move out of `adr/`, change each link and each `ADR NNNN` citation of the
-ADR. Point it to the location of the decision or the rule. `just test` fails on
-each one in specs that you do not change. After a split, change each link and
+ADR. Point it to the location of the decision or the rule. After a new ADR
+replaces an old ADR, point each link and each citation of the old ADR to the new
+ADR. Remove it where the new ADR adds nothing to the sentence. `just test` fails
+on each one in specs that you do not change. After a split, change each link and
 each citation of the second decision to the second ADR. The first ADR still
 exists, so no check finds such a citation. Read each line that the command below
 gives for the number of the first ADR.
@@ -126,7 +137,8 @@ for r in $(gh repo list osapi-io --no-archived --visibility public --json name -
 done
 ```
 
-The pull request of the change tells what moved, and where it went.
+The pull request of the change tells which ADRs moved or which it deleted, and
+where their links go now.
 
 ## How a page links an ADR
 
@@ -147,8 +159,8 @@ settled. Do not ask the author to undo it, and do not block a change that obeys
 it.
 
 A reviewer who disagrees with an ADR writes a note that does not block the
-merge. The note gives the evidence, and proposes a new ADR that supersedes the
-old one. The owner decides.
+merge. The note gives the evidence, and proposes a new ADR that replaces the old
+one. The owner decides.
 
 ## The check
 

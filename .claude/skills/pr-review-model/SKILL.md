@@ -47,7 +47,7 @@ commit, and its checks are green.
 5. **An accepted ADR is settled.** Read the ADRs of the area in
    [adr/](../../../adr/README.md) of specs first. Never ask to undo an accepted
    ADR. A disagreement is a note that does not block the merge, and that
-   proposes a new ADR to supersede the old one.
+   proposes a new ADR to replace the old one.
 6. **Use the REST API.** The `gh pr` commands use GraphQL, and all the agents
    share one quota. Poll at most every 5 minutes. An API error is an unknown
    state, not a result.
