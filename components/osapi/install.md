@@ -806,9 +806,10 @@ var Migration = migration.Register(migration.Define(
   file for each, named by its number, such as `0005_move_audit_log.go`, with its
   test beside it. `just migration-new <name>` writes the file of the next number
   and its test, and `just migration-scaffold-check` builds and tests such a
-  file. While osapi keeps no backward compatibility
-  ([Make a change](../../AGENTS.md#make-a-change)), the list is empty: no
-  release with `osapi install` has a state that moved.
+  file. A change writes a migration for each state that a release with
+  `osapi install` has, and that the change moves
+  ([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+  The list is empty: no release with `osapi install` has a state that moved.
 - The name of a migration of osapi has no dot. The name of a migration of an
   extension is `<vendor>.<name>`. The number gives the order in the Go module of
   the migration. `migration.Retire` keeps the number and the name of a migration

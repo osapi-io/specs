@@ -139,13 +139,27 @@ bar of [adr/README.md](adr/README.md) gets an ADR in the same change. The page
 gets the reason in one sentence and a link to the ADR. A decision that changes
 an accepted ADR is a new ADR that supersedes it.
 
-**Do not keep backward compatibility.** Nobody but the owner uses osapi, its
-SDK, its CLI or its API. When a change makes something old or inconsistent,
-change it or delete it everywhere, in the same change. Do not add a deprecated
-flag, a field for old callers, or a note about compatibility. This rule applies
-while the initial version is built. When the owner says that the initial version
-is complete, a rule that keeps backward compatibility replaces it, here and in
-each CONTRIBUTING.md.
+**Keep each release compatible.** From v0.4.0, a release of osapi keeps what the
+last minor release gives its users, because a team builds its platform on a
+release
+([ADR 0082](adr/0082-each-release-is-compatible-with-the-last-minor.md)). The
+rule covers the API, the SDK and the CLI commands with their flags and their
+`--json` output. It also covers the config keys, the cluster file, the join
+string, the NATS subjects and KV keys that components share, and the stored
+state.
+
+- A form that a change removes or renames keeps working, with a warning, for one
+  minor release. The next minor release removes it.
+- A controller works with the agents of the last minor release.
+- Stored state moves only through a migration
+  ([ADR 0068](adr/0068-install-runs-the-migrations-of-a-release.md)).
+- A form that no release has, such as a form that only `main` has, is not in the
+  rule. Change it or delete it everywhere, in the same change, with no
+  deprecated flag and no field for old callers.
+
+In osapi, the facts of the last release in `internal/apicontract/testdata` are a
+gate of CI. A test fails when a change removes or changes a route, a field, a
+command or a flag of the release that the release did not mark.
 
 **Read a host through gohai.** osapi reads and detects facts through gohai. When
 gohai does not have a read that osapi needs, or its API does not fit, change
@@ -183,7 +197,8 @@ Do not run checks while you edit. Run them one time, before the commit:
   `just docs-fmt-check` and `just react-fmt-check` for the other files. Run
   `go tool golangci-lint run` on the changed packages. CI found unformatted
   files that an edit script changed on osapi #710, #718, #721 and #887.
-- When you move or delete a route or a command in osapi, record the
+- When you move or delete a route or a command in osapi, keep the form of the
+  last release, with its mark, for one minor release. Record the
   `internal/apicontract` golden file again. Then search `docs/docs/sidebar`,
   `test/integration` and `ui/` for the old path, the old API page and the old
   command words. Run `go test ./cmd/` too.

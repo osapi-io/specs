@@ -154,11 +154,13 @@ The agent opens it ([A whole job is sealed](#a-whole-job-is-sealed)).
 
 ### An agent that was admitted with an older key
 
-osapi has no compatibility for an agent that an older release admitted, with
-`agent.key` and `agent.ekey` or `agent.xkey`. When the upgraded agent starts, it
-makes `agent.skey` and `agent.kkey`, and removes the old files. Its two keys and
-its fingerprint change. Its `enrolled-controller.pub` has the old key of the
-controller. The agent cannot parse that file. Thus it stops with the error
+v0.3.0 admitted an agent with `agent.key` and `agent.ekey` or `agent.xkey`. The
+compatibility rule starts at v0.4.0, so it does not cover such an agent
+([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+When the upgraded agent starts, it makes `agent.skey` and `agent.kkey`, and
+removes the old files. Its two keys and its fingerprint change. Its
+`enrolled-controller.pub` has the old key of the controller. The agent cannot
+parse that file. Thus it stops with the error
 `failed to parse controller public key`. Admit it again:
 
 1. On the host, delete `enrolled-controller.pub` in `agent.pki.key_dir`, and

@@ -92,8 +92,7 @@ jobs stream: two for each agent of a fleet of 10000, with room.
   The agent applies the controller's config of the agent before it starts its
   consumers, so the first filters have those labels too.
 - No code removes the consumers of the old names. They expire after
-  `agent.consumer.inactive_threshold`, 24 hours by default
-  ([Make a change](../AGENTS.md#make-a-change)).
+  `agent.consumer.inactive_threshold`, 24 hours by default.
 - `just scale-test` in osapi measures the consumers, the heap of NATS and the
   latency of each target with simulated agents.
 
