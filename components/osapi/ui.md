@@ -1513,11 +1513,13 @@ the hosts:
 | Migrations | each migration of `migrations`, with its number, its name, its state and `why` |
 | Note       | `note`, why the host has no state, or `none`                                   |
 
-For a role with `canCall("GetClusterMigration")`, a host with an agent and a
-migration that did not run expands. The row shows each such migration, with what
-it changes on the host, from `GET /api/cluster/migration/{name}`, or the `note`
-of the host in the plan. The page reads the plan of each migration one time, and
-a refusal shows its error in the row.
+A failed read shows its error in the tab. For a role with
+`canCall("GetClusterMigration")`, each migration has `plan ›`. It reads
+`GET /api/cluster/migration/{name}` one time, and shows the answer under the
+table, with the same columns, as `osapi client cluster migration get` prints it.
+A second click closes it. The page does not poll the plan, because each read
+sends a job to each host where the migration is pending. A refusal shows its
+error.
 
 Raw is the last tab.
 

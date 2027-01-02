@@ -899,19 +899,30 @@ data ([The rollout page](ui.md#the-rollout-page)):
 
 - `GET /api/cluster/migration` gives each migration of the build of the
   controller, with its state on each host. The state comes from the ledger that
-  the agent of the host sends with its registration. The list has each host of
-  the Cluster spec that stays, in its order, then each other agent of the
+  the agent of the host sends with its registration. The list has each host that
+  stays in the Cluster spec, in its order, then each other agent of the
   registry. A host with no agent has `agent: false` and no state. An agent that
   sends no row has a `note`: the host ran no migration, or the agent cannot read
   the ledger. The read sends no job.
 - `GET /api/cluster/migration/{name}` sends `install get` to the agent of each
-  host where the migration did not run. It gives what the migration changes
-  there, in `changes`. It needs `install:read`, the permission of `install get`.
-  The read of each host has the span `cluster.migration.plan`, with
-  `osapi.install.migration`. A read writes no audit entry.
+  host where the migration did not run, by its machine ID. Thus two agents that
+  claim one hostname each get their own read. It sends at most 16 reads at a
+  time, and gives what the migration changes on each host, in `changes`.
 
-The plan of `install get` comes from the build of the agent. Before an upgrade,
-that build does not have a new migration, and the `note` of the host says so.
+The plan needs `install:read`, the permission of `install get`, and
+`cluster:read`, because it names the hosts of the spec. A token with no
+`cluster:read` gets a 403. The read of each host has the span
+`cluster.migration.plan`, with `osapi.install.migration`. The middleware writes
+the audit entry of each request, `ListClusterMigrations` and
+`GetClusterMigration`
+([A read is recorded and not summarised](audit.md#a-read-is-recorded-and-not-summarised)).
+
+The route plans only a migration of the build of the controller. A different
+name is a 404. The plan of `install get` comes from the build of the agent. A
+host whose agent runs a build without the migration has a `note` that says so.
+This occurs in a rollout, after the control plane runs the new build and before
+the upgrade of the host.
+
 The preview of a build that the fleet does not run yet stays with
 `osapi cluster apply --dry-run`. It checks the build of each host, as the apply
 does. Then, over SSH, it writes this build to `/run/osapi-plan/osapi` on the
