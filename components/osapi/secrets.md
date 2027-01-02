@@ -140,7 +140,8 @@ A sealed key is base64url in `sealed_keys`, and the envelope encodes the payload
 as base64 again. Thus a job with a secret for more than about 450 agents is
 larger than the 1 MiB maximum payload of NATS. The job client refuses it before
 it publishes, with an error that gives the number of agents. The design of the
-agent identity puts each sealed key in its own entry, and removes this limit
+agent identity removes this limit. It puts the sealed keys of each recipient in
+an entry of its own
 ([A whole job is sealed](agent-identity.md#a-whole-job-is-sealed)). The seal
 writes no audit entry, and runs in the `job.publish` span.
 

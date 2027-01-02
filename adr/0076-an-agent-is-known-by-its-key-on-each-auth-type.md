@@ -1,7 +1,7 @@
 # 0076. An agent is known by its key on each NATS auth type
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0077](0077-each-job-is-sealed-to-each-recipient.md)
 
 ## Context
 

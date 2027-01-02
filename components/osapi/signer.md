@@ -132,14 +132,13 @@ The signer runs one request at a time.
 
 ## The keys
 
-| File in `signer.key_dir`                      | Key                           |
-| --------------------------------------------- | ----------------------------- |
-| `controller.skey`, `controller.pub`           | the controller key            |
-| `controller.next.skey`, `controller.next.pub` | the next key of a rotation    |
-| `controller.replaced.pub`                     | the key that a switch moved   |
-| `build.skey`, `build.pub`, `build.next.*`     | the build key                 |
-| `vault-<name>.key`                            | the key of each `nats` vault  |
-| `fleet-<version>.key`                         | each version of the fleet key |
+| File in `signer.key_dir`                      | Key                          |
+| --------------------------------------------- | ---------------------------- |
+| `controller.skey`, `controller.pub`           | the controller key           |
+| `controller.next.skey`, `controller.next.pub` | the next key of a rotation   |
+| `controller.replaced.pub`                     | the key that a switch moved  |
+| `build.skey`, `build.pub`, `build.next.*`     | the build key                |
+| `vault-<name>.key`                            | the key of each `nats` vault |
 
 The install makes `/var/lib/osapi/signer` with the owner `osapi-signer`, the
 group `osapi-admin` and mode 2750. Each key has mode 0640, so the admin reads it
@@ -157,9 +156,6 @@ the controller uses the signer for these:
 - the record of a rotation of the controller key, and of the NATS certificate
 - the signature of a build and the endorsement of the build key
 - the key of each vault at the start, and each value of a vault
-- the seal and the open of each broadcast with the fleet key
-- the seal of each version of the fleet key to each agent
-  ([The fleet key](agent-identity.md#the-fleet-key))
 
 When the signer does not answer, the controller does not start, and a request
 that needs a key fails with `reach the signer on <socket>`.
