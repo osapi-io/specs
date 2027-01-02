@@ -21,10 +21,10 @@ pkg/sdk/extension/
   spec.go         PackageSpec and NameSpec, the catalog of the kit
 ```
 
-The kit is not stable until the initial version of osapi is complete. Each
-release of osapi can break an extension until then. After that, the kit is the
-first part that the rule of backward compatibility covers
-([Make a change](../../AGENTS.md#make-a-change)).
+The kit is part of the SDK. Thus, from v0.4.0, a release keeps each name of the
+kit of the last minor release. A name that a release removes or renames keeps
+working, with a warning, for one minor release
+([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
 
 ## The kit forwards to the internal DSLs
 
@@ -35,9 +35,8 @@ exported. The internal packages stay internal. Thus osapi can change them and
 the kit stays the same.
 
 An alias of an internal type is not in a package that an author calls. The
-author sees the internal name in an alias, and the rule of backward
-compatibility then covers the internal type. The runtime of the generated code
-is the exception
+author sees the internal name in an alias, and the compatibility rule then
+covers the internal type. The runtime of the generated code is the exception
 ([The runtime of the generated code](#the-runtime-of-the-generated-code)). An
 author sees one alias, of a type that has no name. `reconciler.Step` is
 `func(ctx context.Context) error`, in the kit and in `internal/reconciler`. Thus
@@ -97,8 +96,10 @@ the runtime, and rule `internal` does not check it. `extension.Runtime()` lists
 its packages, each with its doc. The doc of each package says that it is for
 generated code only. Rule `runtime` fails on a package under `runtime/` whose
 doc does not say it. The runtime is the only part of the kit with an alias of an
-internal type. It stays a re-export of `internal/` until the kit has a promise
-of compatibility ([ADR 0063](../../adr/0063-the-sdk-boundary-is-rules.md)).
+internal type. It stays a re-export of `internal/`, because the compatibility
+rule does not cover the runtime
+([ADR 0063](../../adr/0063-the-sdk-boundary-is-rules.md),
+[ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
 
 ## The generators of an extension
 

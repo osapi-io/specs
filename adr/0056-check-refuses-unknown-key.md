@@ -40,8 +40,11 @@ upgrade removes a key that the new release dropped.
   stays down, and no reconcile can reach it to write the file again.
 - A warning at each check, as at a start. A check runs before a change, so a key
   that does nothing can stop the change there.
-- A list of the keys that each release removed, which a start accepts. osapi
-  keeps no backward compatibility ([Make a change](../AGENTS.md#make-a-change)).
+- A list of the keys that each release removed, which a start accepts. A key
+  that a release removes or renames stays a key of osapi, with a warning, for
+  one minor release
+  ([ADR 0082](0082-each-release-is-compatible-with-the-last-minor.md)). After
+  that release, osapi does not have the key.
 
 ## Consequences
 

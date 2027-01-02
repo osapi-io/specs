@@ -270,7 +270,10 @@ which a quantum computer does not break.
 
 ### The switch
 
-osapi keeps no compatibility. One release changes each key:
+v0.4.0 changes each key. The compatibility rule starts at v0.4.0, so it does not
+cover the keys of v0.3.0
+([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+An upgrade from v0.3.0 does these steps:
 
 1. Let the job queue empty. A record from before has no suite ID, so a reader
    refuses it, and a sealed value from before does not open.

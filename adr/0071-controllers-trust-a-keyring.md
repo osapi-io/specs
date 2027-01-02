@@ -86,8 +86,10 @@ the loss of its keys only.
 - Phase 3 of
   [the build order](../components/osapi/high-availability.md#the-build-order)
   changes the pages of agent identity, the signer, vaults, the builds of the
-  fleet and the message bus. HS256 tokens get no period of compatibility
-  ([Make a change](../AGENTS.md#make-a-change)).
+  fleet and the message bus. HS256 tokens and
+  `controller.api.security.signing_keys` keep working, with a warning, for one
+  minor release
+  ([ADR 0082](0082-each-release-is-compatible-with-the-last-minor.md)).
 
 ## Sources
 

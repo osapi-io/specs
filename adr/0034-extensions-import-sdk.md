@@ -23,9 +23,10 @@ The behaviors that others require move whole into the kit.
 
 ## Consequences
 
-The kit is the API of an extension, and it is not stable until the initial
-version is complete ([Make a change](../AGENTS.md#make-a-change)). The built-in
-behaviors import the same paths as an extension.
+The kit is the API of an extension. From v0.4.0, a release keeps what the kit of
+the last minor release gives
+([ADR 0082](0082-each-release-is-compatible-with-the-last-minor.md)). The
+built-in behaviors import the same paths as an extension.
 
 ## Sources
 

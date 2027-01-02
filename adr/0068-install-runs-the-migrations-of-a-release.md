@@ -5,9 +5,10 @@
 
 ## Context
 
-osapi keeps no backward compatibility while the initial version is built
-([Make a change](../AGENTS.md#make-a-change)). When the owner says that it is
-complete, a rule that keeps backward compatibility replaces it.
+osapi kept no backward compatibility while the initial version was built.
+[ADR 0082](0082-each-release-is-compatible-with-the-last-minor.md) replaced that
+rule. From v0.4.0, a release keeps what the last minor release gives its users.
+Stored state moves only through a migration.
 
 The first state that moved between builds is the keys of the controller. The
 signer keeps them in `/var/lib/osapi/signer` ([ADR 0044](0044-key-signer.md)).
@@ -73,10 +74,11 @@ that reads the state.
   its approval. It runs in a transient unit, in its own domain
   ([ADR 0066](0066-each-root-call-and-step-is-confined.md)). Only the migrations
   of osapi run in the trust domain.
-- While osapi keeps no backward compatibility, a change writes a migration only
-  for a state that a release with `osapi install` has. A v0.3.0 host, and a host
-  with a state that only a lab build has, get a fresh install. Thus
-  `controller signer adopt` is not a migration.
+- A change writes a migration only for a state that a release with
+  `osapi install` has
+  ([ADR 0082](0082-each-release-is-compatible-with-the-last-minor.md)). A v0.3.0
+  host, and a host with a state that only a lab build has, get a fresh install.
+  Thus `controller signer adopt` is not a migration.
 
 [The migrations of a release](../components/osapi/install.md#the-migrations-of-a-release)
 has the kit, the ledger, the order, the commands, the failure of a migration,

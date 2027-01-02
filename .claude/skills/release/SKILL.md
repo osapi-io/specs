@@ -117,6 +117,23 @@ curl -s "https://proxy.golang.org/github.com/osapi-io/$r/@v/vX.Y.Z.info"
 The `@v/list` endpoint lags by minutes, so a specific `.info` is the real
 answer.
 
+## 6. Record the facts of an osapi release
+
+The gate of compatibility in osapi holds `main` to the facts of the last
+release. After a tag of osapi, write the facts again on a checkout of the tag,
+and open a pull request with the two files:
+
+```bash
+cd ~/git/osapi-io/osapi
+git worktree add --detach ../osapi-facts vX.Y.Z && cd ../osapi-facts
+go test ./internal/apicontract -run TestContractPublicTestSuite/TestRelease -release vX.Y.Z
+go test ./cmd -run TestRootTestSuite/TestCommandsKeepTheRelease -release vX.Y.Z
+```
+
+Copy `internal/apicontract/testdata/release-api.golden` and
+`release-commands.golden` to a branch from `origin/main`, then remove the
+worktree.
+
 ## When a release fails after the tag landed
 
 Do not delete the tag. If the proxy fetched the version, it is in

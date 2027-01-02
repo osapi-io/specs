@@ -217,7 +217,8 @@ This replaces the five naming rules and the seven renames that this page had
 before. Those rules came from the methods that people wrote. Some generated
 names differ: `Health.GetLiveness` is `Health.Liveness` again, and
 `Docker.RemoveImage` is `Image.Delete`. The definition is the one place that
-names an operation, and nobody else uses the SDK, so the change has no shim.
+names an operation. The renames are before v0.4.0, so the change has no shim
+([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
 
 ## Every method has the same shape
 
