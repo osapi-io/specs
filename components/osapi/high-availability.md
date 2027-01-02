@@ -215,6 +215,14 @@ The NATS process answers `controller.key` for each controller key of the
 keyring, in place of one `controller.pub`. The build of phase 3 measures how a
 new account JWT reaches each server, and each server that starts again.
 
+Each NATS process subscribes to `controller.key` with no queue group
+(`serveControllerKey` in `internal/bus/server/loops.go`). It writes the key into
+the files of its own host (`Follower.Take`), and it keeps its own file of the
+used credentials. Thus each server of a cluster must get each request. A queue
+group gives a message to one member only. Then a different server could take a
+second use of a credential for one use, because its file does not have the
+first.
+
 ### The algorithms
 
 The binary is a FIPS build ([ADR 0028](../../adr/0028-one-fips-binary.md)). It
@@ -1019,9 +1027,6 @@ The phases are in this order. Each phase is safe on one controller:
    today:
    - The name of a host is a record `name.<host>` that KVCreate makes. Phase 0
      removes the lock `recordMu` in memory.
-   - `osapi.enroll.request`, the auth callout and `controller.key` answer in
-     queue groups. Today each controller, or each NATS server, answers each
-     message.
    - `refusedSeen` and the eviction of a full job store use KVCreate markers.
      The eviction is a reconciler with one slice.
    - A watch of the registry drops the cache of the agent list, as `keycache`
@@ -1064,12 +1069,11 @@ The phases are in this order. Each phase is safe on one controller:
    lab. The lab changes are a phase of osapi-lab of their own. Then the text of
    this page moves to the pages of its subjects, and a change deletes this page.
 
-These commands show the code that phases 0, 2 and 5 change:
+These commands show the code that phases 0 and 2 change:
 
 ```sh
 cd ~/git/osapi-io/osapi
 rg -n 'recordMu +sync|refusedSeen +sync|evictMu +sync' internal
-rg -n '\.Subscribe\(ctx, (subject|Subject|bus\.ControllerKeySubject)' internal/controller internal/natscallout internal/bus/server
 rg -n 'n != 1' internal/cli/commands/cluster/file.go internal/clusterspec/check.go
 ```
 
