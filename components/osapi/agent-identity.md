@@ -200,15 +200,15 @@ a digit or `_` as `_`. A key names the machine ID, not the hostname, because a
 NATS permission can name the machine ID
 ([The NATS user of each agent](#the-nats-user-of-each-agent)). The consumer
 names of the agent, `drain.<M>`, `agent-config.<M>` and `enroll.response.<M>`
-use `<M>` too. The agent also reports its machine ID in this form. Thus the
-admitted record, the signed machine ID and the part of each key are one string.
+use `<M>` too. The agent reports its machine ID as gohai reads it. A reader
+takes the machine ID from the signed record, and checks that the key names `<M>`
+of that ID.
 
 The agent runs only on Linux. There the machine ID of `/etc/machine-id` is
-lower-case hexadecimal, so only the keys that named the hostname change. An ID
-from the DMI product UUID has `-`, so each key of such a machine changes, and it
-needs a new admission. The agent does not read its old keys again
-([Make a change](../../AGENTS.md#make-a-change)). The agent writes each record
-at its new key at its next heartbeat, interval of facts or job.
+lower-case hexadecimal, so `<M>` is the machine ID, and only the keys that named
+the hostname change. An ID from the DMI product UUID has `-`, so each key of
+such a machine changes. An agent of the previous release keeps its old keys
+([The upgrade from the previous release](#the-upgrade-from-the-previous-release)).
 
 The signature covers the domain prefix `osapi-record-v1`, the bucket, the key,
 the machine ID, a sequence number, the time and the value. The bucket is its
@@ -226,12 +226,15 @@ registration, the facts, the time last seen, a pending change and the state of a
 file. A reader keeps the highest sequence of each such key in memory, and
 ignores a record with a lower or the same sequence. A reader also ignores a
 registration or facts that are older than the TTL of their bucket, with the skew
-of a renewal. Thus a reader that restarts does not take an old copy of them
+of a renewal. It also ignores a record whose time is more than that skew ahead
+of its clock. Thus a reader that restarts does not take an old copy of them
 either. The time last seen has no such limit, because it can be days old. A
 reader that restarts can take an old copy of it. The copy only makes the machine
 look older, and the stale-machine reconciler does not delete a machine that has
-a registration. A key that the agent writes one time, such as a status event,
-has the time in its name, and the signature covers the name.
+a verified registration. When a machine has no time last seen that verifies,
+that reconciler takes the later of its admission and the start of the
+controller. A key that the agent writes one time, such as a status event, has
+the time in its name, and the signature covers the name.
 
 Each reader ignores a record that neither the admitted key of its machine nor a
 controller key signed. The controller reads each of these records. The agent
@@ -240,47 +243,9 @@ that is not admitted shows as not verified, and gets no work. Each controller
 counts each record that it ignores, by machine, kind and reason, in memory.
 `osapi client health` shows an admitted machine with such records as a problem,
 with the kind of the record, the reason and the count. A record of a machine
-that is not admitted counts only in a metric. The admission list already shows a
-pending machine, and a machine ID that nobody admitted must not fill health.
-
-A record from before the signature has no signature. The TTL of 1 hour of
-`job-queue` removes the old status events and answers. The next heartbeat writes
-the registration and the time last seen again. The state bucket has no TTL. Thus
-at each start, the controller deletes each key under `timeline.` and `seen.` of
-the state bucket that has no signature. The timeline of each machine from before
-the upgrade goes, with the events of its admission. The delete does not touch
-the other keys of the state bucket, such as the timeline of each component,
-`component.<component>.<host>.<event>.<time>`. A record with a signature of its
-own form, such as `pki.controller` and `pki.cert.nats`, is not a record with no
-signature.
-
-The state of a file tells which files osapi deployed, so a delete would lose it.
-Thus each agent signs its own file state again one time, at its first start on
-the new build. The agent runs this migration, not the install, because only the
-running agent has NATS and its NATS user
-([ADR 0081](../../adr/0081-the-agent-signs-its-old-file-state-again.md)):
-
-1. It reads each record of the file-state bucket under its machine ID that has
-   no signature.
-2. It reads the file at the path of the record, as the managed-file provider
-   does, and calculates its SHA-256.
-3. When the hash is the `sha256` of the record, it writes the record at
-   `<M>.<hash of the path>` with its signature. A record of a file that osapi
-   undeployed, with `undeployed_at`, matches when the file is not there.
-4. When the file does not match, it signs nothing. It deletes the record. It
-   writes the event `file_state_dropped` to the timeline of the machine, with
-   the path and the reason. The reason is `changed`, `missing`, or `present` for
-   an undeployed file that is there again.
-5. It writes the row `file_state.sign` in the ledger of the agent,
-   `/var/lib/osapi/agent/migrations.json`, which has the form of the ledger of
-   the host. A second start finds the row and does nothing.
-
-The check of the disk makes an old record safe to sign. A record of a file that
-changed gets no trust. The next job that writes the file makes its state again,
-as on a new host. A record with no signature that remains after the migration
-does not verify, and health shows it. At each start, the controller also deletes
-each file-state record with no signature of a machine that is not admitted. No
-agent signs such a record again.
+that is not admitted counts only in a metric. The metric has the kind and the
+reason, and no label of the machine. The admission list already shows a pending
+machine, and a machine ID that nobody admitted must not fill health or a metric.
 
 The controller also writes records under the key of a machine, and signs each
 with a controller key:
@@ -298,6 +263,90 @@ reconcile bucket, which an agent can only read on each type with users. Thus a
 different agent cannot start or end a drain, also on a shared NATS user. On
 `none`, a different client can delete the flag, and a missing flag reads as no
 drain.
+
+### The upgrade from the previous release
+
+A controller of the new build works with the agents of the previous minor
+release, so a fleet upgrades one host at a time. This window is one minor
+release. The release after the next one removes the old paths. A machine that is
+still on the old form then gets no work.
+
+Each admitted machine has a form, `old` or `signed`. A machine is `old` until
+the controller verifies a registration in the new form that its admitted key
+signed. Then the controller writes `form: signed` in the admitted record of the
+machine. Only the controller writes the admitted records, and the form does not
+go back. Thus a replay of an old registration does not move a machine back to
+the old form.
+
+For a machine in the `old` form, the controller does what the previous release
+does:
+
+- Each reader takes its records with no signature, and its registration with the
+  old signature of some fields. The old signature covers the hostname, so a
+  target of a hostname stays trustworthy.
+- Its records keep their old keys. The status events, the answers and the
+  pending changes name its hostname. The drain flag is `drain.<machine ID>` in
+  the state bucket.
+- The job client sends it each job in the form that it reads. The record of the
+  job has the sealed keys of its secret values, and the rest of the job is not
+  sealed. A job with a machine in the `old` form among its recipients has this
+  form for each recipient. Thus each agent can read such a job until the last
+  machine moves.
+- Its NATS user keeps the permissions of the previous release.
+- The controller deletes none of its records.
+- `osapi client health` shows the machine as a problem, with its `agent_version`
+  and the reason `old form`.
+
+For a machine in the `signed` form, each reader needs a signature on each
+record, as this section tells. A record with no signature that the machine wrote
+before its move is not lost. The records in the buckets with no TTL move:
+
+- The timeline. At the move, the controller signs each event under the machine
+  in `timeline.` that has no signature again, with its controller key. Each such
+  event gets the field `unsigned: true`, so a reader shows it as an event from
+  before the signature. It gets no more trust than it had.
+- The state of each file. The agent signs it again, with a check of its disk.
+
+The registration, the facts and the time last seen do not move. The agent writes
+each of them again within a minute, and the registration and the facts have a
+TTL. The status events, the answers and the pending changes in the old form go
+with the TTL of 1 hour of `job-queue`. A job that was in flight at the move
+shows its status from its answer.
+
+The state of a file tells which files osapi deployed, so a delete would lose it.
+Thus each agent of the new build signs its own file state again one time, at its
+first start, before it takes a job. The agent runs this migration, not the
+install, because only the running agent has NATS and its NATS user
+([ADR 0081](../../adr/0081-the-agent-signs-its-old-file-state-again.md)):
+
+1. It reads each record of the file-state bucket with no signature, under its
+   machine ID as the previous release named it and under `<M>`.
+2. It reads each file at the path of a record as root, with the step `sum` of
+   the file behavior, through the broker. The step gives the SHA-256 of the
+   file, or that it is not there.
+3. It compares the file with the record. When the record has a pending change,
+   it compares with `pending.sha256`, or with no file for a removal. Else it
+   compares with `sha256`, or with no file when the record has `undeployed_at`.
+4. When they match, it writes the record at `<M>.<hash of the path>` with its
+   signature, with each field, `pending` too. It deletes the old key when the
+   key changes.
+5. When they do not match, it signs nothing and deletes the record. It writes
+   the event `file_state_dropped` to its timeline, with the path and the reason.
+   The reason is `changed` or `missing`. It is `present` for a file that must
+   not be there, and `unreadable` for a read that the step refuses. It is
+   `invalid` for a record that does not parse.
+6. It writes the row `sign-file-state` in the ledger of the agent,
+   `/var/lib/osapi/agent/migrations.json`. That ledger has the form of the
+   ledger of the host. It writes the event `migrated` to its timeline, with the
+   counts. An error of the broker or of NATS writes a row with the error. A row
+   with no `ok` is pending, so the next start runs the migration again. A start
+   after a row with `ok` does nothing.
+
+The check of the disk makes an old record safe to sign. A record of a file that
+changed gets no trust. The next job that writes the file makes its state again,
+as on a new host. A record with no signature that somebody writes after the
+migration does not verify, and health shows it. The registration has the rows of
+the ledger of the agent, with the rows of the ledger of the host.
 
 ### A job response and a registration
 
@@ -936,12 +985,14 @@ also cuts the NATS user where the type lets it
   A read of many keys, such as a list of the agents, has two counts on its own
   span. They are the records that verified and the records that it ignored. It
   never has a signature, a key or a sealed value.
-- At the start of the controller, the delete of the records with no signature
-  writes the audit entry `record.sweep`. It has the actor `system` and the count
-  of each kind. It has the span `record.sweep`.
-- The migration of the file state writes the audit entry `agent.migrate`. It has
-  the actor `agent`, the name `file_state.sign`, and the counts of the records
-  that it signed and dropped. It has the span `agent.migrate`.
+- The move of a machine to the `signed` form writes the audit entry
+  `agent.signed`. It has the actor `system`, the machine ID and the count of the
+  timeline events that it signed again. It has the span `agent.signed`.
+- The agent has no audit log. Thus the controller writes the audit entry
+  `agent.migrate` from the event `migrated` of the timeline of the machine, as
+  it does for a cut. The entry has the actor `agent`, the name
+  `sign-file-state`, and the counts of the records that the agent signed and
+  dropped. The migration in the agent has the span `agent.migrate`.
 - The seal of a job is in the span `job.publish`, and the open of a job is in
   the span of the job.
 - `agent.pki.controller_pin` is a key of the config that `apply` writes. Thus

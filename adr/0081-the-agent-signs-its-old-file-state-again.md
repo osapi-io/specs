@@ -24,19 +24,19 @@ to NATS with the key of the agent, through the NATS user of the agent.
 
 ## Decision
 
-Each agent signs its own file state again one time, at its first start on the
-new build. It signs a record only when the file on its disk still has the hash
-of the record. It deletes each other record, and writes a timeline event with
-the reason. It keeps the row of the migration in a ledger of its own, in the
-form of the ledger of the host.
+Each agent of the new build signs its own file state again one time, at its
+first start, before it takes a job. It signs a record only when the file on its
+disk still has the hash of the record. It deletes each other record, and writes
+a timeline event with the reason. It keeps the row of the migration in a ledger
+of its own, in the form of the ledger of the host.
 
 The reason: only the running agent has NATS and its NATS user. Only the check of
 its disk makes an old record safe to sign.
 
 ## Rejected alternatives
 
-- A delete of each record with no signature, as for the timeline. It loses the
-  state of each file that a release deployed.
+- A delete of each record with no signature. It loses the state of each file
+  that a release deployed.
 - A migration in `osapi install`. The install must then reach NATS with the NATS
   user of the agent, before the services start.
 - A signature on each old record with no check of the disk. An agent then signs
@@ -51,10 +51,10 @@ its disk makes an old record safe to sign.
 - A migration that needs NATS and the key of the agent runs in the agent. It is
   a second place of migrations, beside the install.
 - The ledger of the agent is `/var/lib/osapi/agent/migrations.json`. The agent
-  can write it, and the ledger of the host is a file of root.
-- The timeline and the time last seen from before the upgrade do not tell what
-  is on a host. The controller deletes them at its start, so the timeline
-  history from before the upgrade goes.
+  can write it, and the ledger of the host is a file of root. The registration
+  has the rows of the two ledgers.
+- The agent has no audit log, so the controller writes the entry of the
+  migration from a signed event of the timeline.
 
 ## Sources
 

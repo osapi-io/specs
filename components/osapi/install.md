@@ -944,9 +944,11 @@ and its profile. A release of the extension is a new version of its module. Thus
 a release that adds a migration waits for a new approval
 ([The approval of an extension](extensions.md#the-approval-of-an-extension)).
 
-One migration runs in the agent, not in the install. At its first start on a new
-build, the agent signs its old file state again, with a check of its disk. Its
-ledger is `/var/lib/osapi/agent/migrations.json`
+One migration runs in the agent, not in the install: `sign-file-state`. At its
+first start on a new build, the agent signs its old file state again, with a
+check of its disk. Its ledger is `/var/lib/osapi/agent/migrations.json`, and the
+registration has its rows with the rows of the ledger of the host. A unit test
+runs it two times, and the second run does nothing
 ([The file state at the upgrade](agent-identity.md#each-record-that-the-agent-writes),
 [ADR 0081](../../adr/0081-the-agent-signs-its-old-file-state-again.md)).
 
