@@ -256,8 +256,9 @@ signature.
 
 The state of a file tells which files osapi deployed, so a delete would lose it.
 Thus each agent signs its own file state again one time, at its first start on
-the new build, as a migration
-([ADR 0068](../../adr/0068-install-runs-the-migrations-of-a-release.md)):
+the new build. The agent runs this migration, not the install, because only the
+running agent has NATS and its NATS user
+([ADR 0081](../../adr/0081-the-agent-signs-its-old-file-state-again.md)):
 
 1. It reads each record of the file-state bucket under its machine ID that has
    no signature.
@@ -274,12 +275,12 @@ the new build, as a migration
    `/var/lib/osapi/agent/migrations.json`, which has the form of the ledger of
    the host. A second start finds the row and does nothing.
 
-The agent decides from its own disk, because only it can read the file. A record
-of a file that changed gets no trust. The next job that writes the file makes
-its state again, as on a new host. A record with no signature that remains after
-the migration does not verify, and health shows it. At each start, the
-controller also deletes each file-state record with no signature of a machine
-that is not admitted. No agent signs such a record again.
+The check of the disk makes an old record safe to sign. A record of a file that
+changed gets no trust. The next job that writes the file makes its state again,
+as on a new host. A record with no signature that remains after the migration
+does not verify, and health shows it. At each start, the controller also deletes
+each file-state record with no signature of a machine that is not admitted. No
+agent signs such a record again.
 
 The controller also writes records under the key of a machine, and signs each
 with a controller key:
