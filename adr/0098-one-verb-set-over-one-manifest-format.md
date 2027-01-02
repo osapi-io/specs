@@ -58,4 +58,6 @@ default is a flag default bound to viper
 ## Sources
 
 - osapi-io/osapi#2526, sections 2a and 12 (The surface).
-- The glossary of the owner: `selector` is the one word for a set of hosts.
+- The words of the owner, in
+  [osapi-io/osapi#2526](https://github.com/osapi-io/osapi/issues/2526#issuecomment-8299503169):
+  `selector` is the one word for a set of hosts.

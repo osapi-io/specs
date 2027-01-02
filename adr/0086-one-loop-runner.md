@@ -56,5 +56,7 @@ way.
 ## Sources
 
 - osapi-io/osapi#2526, section 8 (Controllers, jobs and workflows).
-- The glossary of the owner: controller is the process, a reconciler is a loop
-  that converges a kind, and a loop is each background task.
+- The words of the owner, in
+  [osapi-io/osapi#2526](https://github.com/osapi-io/osapi/issues/2526#issuecomment-8299503169):
+  controller is the process, and a reconciler is a loop that converges a kind. A
+  loop is each background task.

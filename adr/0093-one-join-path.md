@@ -6,9 +6,9 @@
 ## Context
 
 osapi has 5 join paths for an agent. Each path has its own checks, its own tests
-and its own failure modes. A dead host needs a manual delete of its admission
-(USECASES-1). The design of osapi-io/osapi#2526 runs NATS in operator mode only
-([ADR 0092](0092-nats-in-operator-mode-only.md)).
+and its own failure modes. A dead host needs a manual delete of its admission, a
+gap of use case 2. The design of osapi-io/osapi#2526 runs NATS in operator mode
+only ([ADR 0092](0092-nats-in-operator-mode-only.md)).
 
 ## Decision
 

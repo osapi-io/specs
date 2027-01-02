@@ -30,7 +30,8 @@ The Unit kind carries what systemd does for a workload:
 - the reload triggers: restart, reload, a signal or nothing, when a file or a
   secret that the Unit names changes
 
-A container is a portable service or an nspawn machine, as a field of the Unit.
+A workload runs outside `osapi.slice`, as ADR 0062 kept from ADR 0051. A
+container is a portable service or an nspawn machine, as a field of the Unit.
 The `docker` and `image` behaviors go. osapi reads the facts of a host through
 gohai, and it reads no Docker facts.
 
@@ -52,7 +53,9 @@ host with an older systemd refuses that property, with a condition.
 - `AllowedCPUs` needs systemd 244, `LoadCredential` needs 247 and `MemoryMin`
   needs 240. These come from the release notes, not from a host.
 - The limits of the components of osapi stay as
-  [ADR 0050](0050-component-resource-limits.md) decided.
+  [ADR 0050](0050-component-resource-limits.md) decided. The install writes the
+  units of the components before a controller runs, so their limits are keys of
+  the config, not Units.
 
 ## Sources
 

@@ -27,7 +27,8 @@ go into osapi, because osapi is their only consumer.
 ## Decision
 
 `nats-server` and `nats-client` stay repositories. osapi uses the server only
-through `nats-server`, and the client only through `nats-client`.
+through `nats-server`. It connects to NATS only through `nats-client`, as it
+does today.
 
 In the phase of osapi-io/osapi#2526 that builds high availability, osapi removes
 its second wrapper of `nats-server` and its direct imports of the upstream
@@ -46,8 +47,9 @@ first, as a client call goes into `nats-client` first.
 
 ## Consequences
 
-- The rule of [The transport](../ARCHITECTURE.md#the-transport) is true for the
-  server as it is for the client: one place for each end of NATS.
+- Each end of NATS has one place: the server in `nats-server`, and the
+  connections in `nats-client`
+  ([The transport](../ARCHITECTURE.md#the-transport)).
 - A change that needs a new call to the server has a pull request in
   `nats-server`, and a release, before the pull request in osapi.
 - The NATS work of the high availability adds methods to `nats-server`, not to

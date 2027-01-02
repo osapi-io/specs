@@ -30,7 +30,7 @@ host, on `host.<machine ID>`. For "any host", the controller selects one host.
 - The `JOBS` stream has no `MaxMsgs`.
 - The consumer of an agent has 1 replica. The agent keeps the last sequence that
   it acked and a done set of job IDs in its key in `control`. When its consumer
-  is gone for one expiry, the agent makes it again from that sequence.
+  is gone for one expiry, the agent makes it again from that sequence plus 1.
 - A job record is `jobs.<machine ID>.<job>`. The fleet read module, fed by a
   watch, replaces the index of jobs and the other caches.
 
@@ -42,6 +42,9 @@ host, on `host.<machine ID>`. For "any host", the controller selects one host.
 - One message on `_all` for a broadcast. The controller publishes fewer
   messages. But each agent then reads a subject that other hosts share, and its
   scope cannot be only its own subjects.
+- An index of the jobs in the memory of each controller, fed by two watches (ADR
+  0053). It is one of three caches of the fleet. The fleet read module replaces
+  the three with one watch.
 
 ## Consequences
 

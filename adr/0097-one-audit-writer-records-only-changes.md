@@ -33,14 +33,16 @@ osapi. It has a durable spool, so a write does not wait for the store.
 - Work on an agent host has its entries.
 - Each kind of actor has one form.
 
-A run of `osapi cluster` still keeps its own entry, and gives it later when the
-controller does not answer, as ADR 0080 decided.
+A local run of `osapi apply` still keeps its own entry, and gives it later when
+the controller does not answer, as ADR 0080 decided.
 
 ## Rejected alternatives
 
 - A write that waits for the store, with a hold in memory (ADR 0059). A
   permanent error of the store then stops each write of the API.
 - Audit the reads. They fill the stream, and the entries of the changes age out.
+- The user and the time that a local run gives (ADR 0080). A caller can then
+  write any user and any time into the audit log.
 
 ## Consequences
 

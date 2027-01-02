@@ -1,7 +1,7 @@
 # 0017. A later host joins as an agent, and the reconciler installs through it
 
 - Date: 2026-12-08
-- Status: accepted
+- Status: superseded by [0090](0090-one-rollout-with-a-budget.md)
 
 ## Context
 

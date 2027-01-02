@@ -52,4 +52,6 @@ hostname is a field of the Host.
 ## Sources
 
 - osapi-io/osapi#2526, section 7 (The agent and the Host).
-- The glossary of the owner: the Host field is `spec.drained`.
+- The words of the owner, in
+  [osapi-io/osapi#2526](https://github.com/osapi-io/osapi/issues/2526#issuecomment-8299503169):
+  the Host field is `spec.drained`.
