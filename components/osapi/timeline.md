@@ -9,6 +9,11 @@ in the Timeline tab of an agent, a machine, a job, a reconciler, a certificate
 and a key of a vault. The Changes list of the controller and of NATS reads it
 too ([The timeline](ui.md#the-timeline)).
 
+One word, timeline, names this list in the UI, the CLI, the API and the docs.
+Simplified Technical English uses one word for one thing. One entry of the
+timeline is an event. A new endpoint is `/…/timeline`, a new command is
+`… timeline`, and a tab is Timeline.
+
 The timeline has no store of its own. At each request, the controller reads it
 from four records that osapi already keeps, and merges them, newest first. A new
 stream needs a writer at each place that changes state, and each of these

@@ -47,8 +47,8 @@ change.
 
 Each tunable value that is in the code now becomes a key, with a flag and a
 `doc` tag. A key gets its new name with no old name kept
-([ADR 0031](0031-no-backward-compatibility.md)). Each new tunable value of
-osapi, such as a resource limit, starts as a key with a flag.
+([Make a change](../AGENTS.md#make-a-change)). Each new tunable value of osapi,
+such as a resource limit, starts as a key with a flag.
 
 ## Sources
 

@@ -1260,7 +1260,7 @@ page of its job.
 
 The page of a thing has a Timeline tab: what happened to that thing, newest
 first. One word, timeline, names it on each page, and one entry of it is an
-event ([ADR 0029](../../adr/0029-timeline.md)). `Timeline` in
+event ([The timeline](timeline.md)). `Timeline` in
 `components/domain/timeline.tsx` shows it, and `lib/timeline.ts` makes each
 `TimelineItem` from an event of the API. An event has the time in a column of
 its own, what happened, and who or what did it. It also has the result as a

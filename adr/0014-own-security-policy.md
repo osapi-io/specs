@@ -29,8 +29,8 @@ enforce.
 
 A new or changed behavior changes the policy in the same pull request, and
 `behavior-gen-check` fails when they do not agree. The policy covers the agent.
-The calls of the broker get their own domains later
-([ADR 0042](0042-confined-calls.md)).
+Each root call and step of the broker has its own domain too
+([ADR 0066](0066-each-root-call-and-step-is-confined.md)).
 
 ## Sources
 

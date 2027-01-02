@@ -13,10 +13,11 @@ extensions of gohai already has a name, a kind, a module and a version.
 
 One item type names an extension in each place:
 `{name, kind, module, module_version}`, the item of `gohai extension list`. The
-kinds are `collector`, `behavior`, `endpoint` and `reconciler`. The source of an
-extension is its vendor, the `<vendor>.` of its name, and its Go module path. On
-27 December 2026 each item also got the `go.sum` hash of the module and a
-status: verified, private or devel.
+kind is a value of `ExtensionKind` in `pkg/sdk/types` of osapi, such as
+`collector` or `behavior`. The source of an extension is its vendor, the
+`<vendor>.` of its name, and its Go module path. On 27 December 2026 each item
+also got the `go.sum` hash of the module and a status: verified, private or
+devel.
 
 ## Rejected alternatives
 

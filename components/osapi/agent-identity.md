@@ -203,11 +203,11 @@ use `<M>` too.
 On Linux, the machine ID is lower-case hexadecimal, so only the keys that named
 the hostname change. On a host whose machine ID has upper case or `-`, such as
 macOS, each key of the machine changes. The agent does not read its old keys
-again ([ADR 0031](../../adr/0031-no-backward-compatibility.md)), and the
-controller deletes them with the other agent records that have no signature. The
-agent writes each record at its new key at its next heartbeat, interval of facts
-or job. A managed file gets its state at the new key at the next job that writes
-the file, as on a new host.
+again ([Make a change](../../AGENTS.md#make-a-change)). The controller deletes
+them with the other agent records that have no signature. The agent writes each
+record at its new key at its next heartbeat, interval of facts or job. A managed
+file gets its state at the new key at the next job that writes the file, as on a
+new host.
 
 The signature covers the domain prefix `osapi-record-v1`, the bucket, the key,
 the machine ID, a sequence number, the time and the value. Thus a value that

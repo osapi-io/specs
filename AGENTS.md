@@ -143,10 +143,9 @@ an accepted ADR is a new ADR that supersedes it.
 SDK, its CLI or its API. When a change makes something old or inconsistent,
 change it or delete it everywhere, in the same change. Do not add a deprecated
 flag, a field for old callers, or a note about compatibility. This rule applies
-while the initial version is built
-([ADR 0031](adr/0031-no-backward-compatibility.md)). When the owner says that
-the initial version is complete, a rule that keeps backward compatibility
-replaces it, here and in each CONTRIBUTING.md.
+while the initial version is built. When the owner says that the initial version
+is complete, a rule that keeps backward compatibility replaces it, here and in
+each CONTRIBUTING.md.
 
 **Read a host through gohai.** osapi reads and detects facts through gohai. When
 gohai does not have a read that osapi needs, or its API does not fit, change

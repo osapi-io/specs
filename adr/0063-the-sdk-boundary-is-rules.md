@@ -24,7 +24,6 @@ A survey on main 2341b62bea found these:
 ## Decision
 
 The inventory is a set of rules of `osapi sdk validate`, not a list on a page.
-One change adds the rules and fixes what they find, with no issue for each move.
 The rules are in
 [The rules of the SDK](../components/osapi/sdk.md#the-rules-of-the-sdk).
 

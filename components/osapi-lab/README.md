@@ -40,8 +40,8 @@ hub reboots.
 `controller-1` is a VM of Ubuntu with the roles `nats`, `controller` and
 `agent`. Each other VM has only the agent. The hub is only the Mac, so no VM has
 that name. [`osapi cluster apply`](../osapi/reconcilers.md#osapi-cluster-apply)
-installs and updates osapi on each VM, as an operator does
-([ADR 0016](../../adr/0016-lab-installs-with-osapi.md)). The image has no osapi.
+installs and updates osapi on each VM, as an operator does. Thus each run of the
+lab also tests the install of osapi. The image has no osapi.
 [Each component as its own user](#each-component-as-its-own-user) has the users
 and the units. Your machine is not an agent, because the agent of osapi does not
 start on macOS.
@@ -921,8 +921,7 @@ runs it on each VM.
 The hub is a Mac, and `osapi install` installs services only on Linux with
 systemd ([Install osapi on a host](../osapi/install.md#platforms)). Thus NATS
 and the controller have a VM, `controller-1`, where osapi installs them as at a
-customer. [ADR 0024](../../adr/0024-lab-controller-vm.md) has the reason. The
-Mac runs only Tart, the VMs and Jaeger.
+customer. The Mac runs only Tart, the VMs and Jaeger.
 
 The lab follows the pages of osapi. When it needs a rule that they do not have,
 the rule goes into osapi's docs first. The lab has no mode with a root agent:

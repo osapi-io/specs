@@ -69,10 +69,9 @@ skill never loaded. Nothing reported it.
 
 The name of each skill starts with `osapi`, because `gohai skill install` writes
 its skills into the same directory. A skill of osapi with the same name as a
-skill of gohai replaces that skill, and nothing tells the user
-([ADR 0045](../../adr/0045-skill-names.md)). `TestNamesStartWithOsapi` in
-`internal/skills` fails when the name of a skill that `osapi skill install`
-writes does not start with `osapi`.
+skill of gohai replaces that skill, and nothing tells the user.
+`TestNamesStartWithOsapi` in `internal/skills` fails when the name of a skill
+that `osapi skill install` writes does not start with `osapi`.
 
 ### The skill that writes an extension
 

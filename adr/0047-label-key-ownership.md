@@ -34,9 +34,11 @@ cluster file. Each other key belongs to the person who set it with
 
 ## Consequences
 
-The API shows the owner of each label, the file or a person, so the CLI and the
-UI show the same ([ADR 0030](0030-api-computes-values.md)). A change of a label
-writes an audit entry and spans, as each change of a config does.
+The API shows the owner of each label, the file or a person. Thus the CLI and
+the UI show the same
+([Output comes from the output type](../components/osapi/cli.md#output-comes-from-the-output-type)).
+A change of a label writes an audit entry and spans, as each change of a config
+does.
 
 ## Sources
 

@@ -174,6 +174,9 @@ the status `failed`. When `docker version` works and `docker ps` or
 `docker images` fails, the collector keeps the version and the other list, with
 the status `partial`.
 
+The `process` collector does not report the environment of a process, for the
+same reason: the environment often holds tokens and passwords.
+
 ## What each collector is, from the binary
 
 `catalog.Specs()` in the `internal/catalog` package of the CLI describes each

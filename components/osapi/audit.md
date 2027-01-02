@@ -212,10 +212,11 @@ host fails. The reset removes the agents before the host of the controller, so
 the controller answers after the reset of an agent fails. An entry that the
 controller does not take stays in the file, and the next run that reaches the
 controller gives it
-([ADR 0059](../../adr/0059-a-write-waits-for-its-audit-entry.md)). A run has the
-root span `cluster.apply` or `cluster.reset`, with a `cluster.ssh` span for each
-command. The file has a `file.write` span for each write and a `file.remove`
-span when it is removed. `POST /api/audit/local` has the span of its request.
+([ADR 0079](../../adr/0079-a-cluster-run-keeps-its-own-audit-entry.md)). A run
+has the root span `cluster.apply` or `cluster.reset`, with a `cluster.ssh` span
+for each command. The file has a `file.write` span for each write and a
+`file.remove` span when it is removed. `POST /api/audit/local` has the span of
+its request.
 
 `POST /api/audit/local` writes the entry as the run gives it, with its ID. An ID
 that the log has is not written again, so a second send of an entry writes
@@ -567,7 +568,7 @@ sink. Each controller pulls from it, and NATS gives the entries to one
 controller at a time. When that controller sends no pull for three times
 `timeout`, NATS gives them to a different controller, which continues from the
 position. Thus an entry goes to a sink once, except after a failure
-([ADR 0057](../../adr/0057-audit-sinks.md)).
+([ADR 0078](../../adr/0078-each-audit-sink-is-a-reconciler.md)).
 
 At most one batch is on its way (`max_ack_pending` is `batch`). The controller
 acks a batch only after the sink took it, and pulls the next batch only after

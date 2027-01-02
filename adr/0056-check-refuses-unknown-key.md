@@ -12,10 +12,12 @@ A key of a config file that osapi does not have does nothing. A misspelled
 the signer logs a warning for such a key and continues. Before this decision,
 nothing refused such a key in a config from the Cluster spec.
 
-One run of the install of an upgrade copies the new binary first. Then it writes
-each config with the binary that runs the step, which is the release before the
-new one. Thus the first start of the new release reads the keys of the release
-before it. A key that the new release dropped is among them.
+One run of the install of an upgrade copies the new binary first. Then the
+broker of the new build runs the rest of the install, and writes each config
+with the keys of the new release. A host that is not in the Cluster spec keeps
+the file that the release before wrote. So does a host where the rest of the
+install fails, such as at a migration. A key that the new release dropped can be
+in that file.
 
 ## Decision
 
@@ -34,14 +36,12 @@ upgrade removes a key that the new release dropped.
 
 ## Rejected alternatives
 
-- A start that refuses the key. The first start after an upgrade reads the file
-  that the release before wrote. An agent with a key that the new release
-  dropped stays down, and no reconcile can reach it to write the file again.
+- A start that refuses the key. An agent with a key that the new release dropped
+  stays down, and no reconcile can reach it to write the file again.
 - A warning at each check, as at a start. A check runs before a change, so a key
   that does nothing can stop the change there.
 - A list of the keys that each release removed, which a start accepts. osapi
-  keeps no backward compatibility
-  ([ADR 0031](0031-no-backward-compatibility.md)).
+  keeps no backward compatibility ([Make a change](../AGENTS.md#make-a-change)).
 
 ## Consequences
 

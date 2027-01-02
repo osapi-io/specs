@@ -372,9 +372,10 @@ as a misspelled key. The problem has the rule `key` and the name of the key.
 `osapi cluster validate` and the install refuse such a key in a config from the
 Cluster spec too (`config.UnknownData`). A misspelled key does nothing, so a
 check does not let it pass. A start of each component warns of the key, with its
-name and the fix, and continues. The install of an upgrade writes the config
-with the release before the new one. A start that refused the key would stop an
-agent that no reconcile can reach
+name and the fix, and continues. In the install of an upgrade, the broker of the
+new build writes the config. A host that is not in the Cluster spec, or where
+the rest of the install fails, keeps its file. There, a start that refused the
+key would stop an agent that no reconcile can reach
 ([ADR 0056](../../adr/0056-check-refuses-unknown-key.md)). The check reads the
 keys of the file alone, with no default and no environment. A key under a key of
 the type map, such as a label, and an empty section are keys of osapi.
