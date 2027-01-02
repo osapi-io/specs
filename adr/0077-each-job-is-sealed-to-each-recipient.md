@@ -14,7 +14,8 @@ A measurement at osapi `cc519d7ac3`, on an Apple M1 Pro, gives these costs of a
 broadcast to 10,000 agents with one controller:
 
 - The seals of the job key to each agent take about 1.1 s. Their entries are
-  about 16 MB.
+  about 16 MB. A job with secret values has two seals for each agent, about 2.2
+  s and 32 MB.
 - The answers are about 270 MB: the signatures and the seals of about four
   records of each agent. A fleet key does not change them.
 
@@ -30,10 +31,11 @@ is not. The design has six parts:
    sequence number. Each reader ignores a record that the admitted key of that
    machine did not sign, and health shows it as a problem.
 2. The controller seals each whole job to each recipient: to each target agent
-   and to each controller. Each job has a new job key, and each sealed key is
-   its own entry. Each agent seals each answer to the controllers: to the
-   keyring of [ADR 0071](0071-controllers-trust-a-keyring.md), or to the one
-   controller key.
+   and to each controller. Each job has a new job key, and the sealed keys of
+   each recipient are one entry. Each agent seals each answer to the
+   controllers: to the keyring of
+   [ADR 0071](0071-controllers-trust-a-keyring.md), or to the one controller
+   key.
 3. NATS keeps each agent to its own keys, consumers and job subjects where each
    agent has its own NATS user. These are osapi's NATS, `creds`, the callout,
    and a user or an nkey for each agent.
@@ -61,12 +63,13 @@ stops a removed machine at once, for each new job.
 
 ## Rejected alternatives
 
-- A fleet key for each broadcast, as in ADR 0076. It saves about 16 MB and 1.1 s
-  for each broadcast to 10,000 agents, of about 280 MB in all. A removed machine
-  can then still read each broadcast until the rotation reaches the other
-  agents. Each rotation also goes through the signer, which runs one request at
-  a time. The rotation, its versions, its switch and its health are more to
-  build.
+- A fleet key for each broadcast, as in ADR 0076. It saves the seals, about 16
+  MB and 1.1 s for each broadcast to 10,000 agents, of about 280 MB in all. A
+  removed machine can then still read each broadcast until the rotation reaches
+  the other agents. Each admitted agent can also read a job to a label that it
+  does not have. Each rotation also goes through the signer, which runs one
+  request at a time. The rotation, its versions, its switch and its health are
+  more to build.
 - Signing only. Each record then verifies, but each agent can still read each
   job and each answer. On a shared user and on `none`, nothing else keeps the
   content of a job from a different agent.
@@ -84,8 +87,8 @@ stops a removed machine at once, for each new job.
   with the label.
 - Each record has a signature of 3,374 bytes, which it stores as about 4,500
   characters. A broadcast to 10,000 agents stores about 280 MB, so a large fleet
-  needs a larger bucket of the jobs. A sealed key goes in its own entry, not in
-  the job record, so a job has no limit of about 450 agents.
+  needs a larger bucket of the jobs. The sealed keys go in entries, not in the
+  job record, so a job has no limit of about 450 agents.
 - Each key of a machine names its machine ID in lower case, not its hostname.
   Thus a NATS permission can name it. On a host whose machine ID has upper case,
   such as macOS, each key of the machine changes.

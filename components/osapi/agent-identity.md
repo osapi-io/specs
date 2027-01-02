@@ -612,10 +612,10 @@ The job client seals each job to each recipient before it stores the job
    The recipients are the agents that `job.Recipients` gives, and each
    controller. A controller opens a stored job for `job get`, a retry and a new
    send.
-3. It writes each sealed key as its own entry, `keys.<job>.<id>`, in the jobs
-   bucket, before it sends the job. `<id>` is `<M>` of an agent or the ID of a
-   controller. The agent reads only its own entry. A delete of the job, and the
-   purge of a full bucket, also remove `keys.<job>.>`.
+3. It writes the sealed keys of each recipient as one entry, `keys.<job>.<id>`,
+   in the jobs bucket, before it sends the job. `<id>` is `<M>` of an agent or
+   the ID of a controller. The agent reads only its own entry. A delete of the
+   job, and the purge of a full bucket, also remove `keys.<job>.>`.
 
 The ID, the target, the time and the recipients of the job stay readable. NATS
 routes the job by them, and the controller indexes the job by them. The GCM tag
@@ -623,14 +623,17 @@ binds the job key to the signed ciphertext, so a different key does not open the
 job. Thus an entry needs no signature.
 
 The secret values of the data keep a key of their own, and the job client seals
-that key to the agents only. Thus a controller that opens a stored job still
-sees no secret value. The controller cannot seal that key to a different agent,
-and the additional data of each value names the job ID. Thus a retry refuses a
-job with secret values (`job.ErrSealedJob`). A new send of such a job goes only
-to the recipients of its secret key that are still admitted.
+that key to the agents only. The entry `keys.<job>.<M>` of an agent then holds
+its sealed job key and its sealed key of the secret values. Thus a controller
+that opens a stored job still sees no secret value. The controller cannot seal
+that key to a different agent, and the additional data of each value names the
+job ID. Thus a retry refuses a job with secret values (`job.ErrSealedJob`). A
+new send of such a job goes only to the recipients of its secret key that are
+still admitted.
 
 A sealed key in the job record would limit a job to about 450 agents, under the
-1 MiB maximum payload of NATS. Thus each sealed key is its own entry.
+1 MiB maximum payload of NATS. Thus the sealed keys of each recipient are an
+entry of their own.
 
 The agent seals the data and the error of each answer with a new key. It also
 seals the data of a status event in this way. It seals that key to the
@@ -709,13 +712,15 @@ broadcast to 1,000 agents with one controller, the jobs bucket gets:
 
 The answer seal adds 8.6 MB more for each other controller. The envelope encodes
 a sealed key in an answer as base64 again, as about 2,160 characters. The seals
-of the job take about 0.11 s, and the 1,000 writes of the entries take more. The
-controller verifies 4,000 signatures in about 0.6 s.
+of the job take about 0.11 s. The controller verifies 4,000 signatures in about
+0.6 s.
 
 A broadcast to 10,000 agents is thus about 280 MB. The seals of the job are 16
-MB of it, and about 1.1 s. About 270 MB of it is the answers: the signatures and
-the seals of the status events and of the answers. The signatures and the seals
-stay in the hybrid suite ([The suite](crypto.md#the-suite)).
+MB of it, and take about 1.1 s. A job with secret values has two seals for each
+agent, so its seals are about 32 MB and take about 2.2 s. About 270 MB of it is
+the answers: the signatures and the seals of the status events and of the
+answers. The signatures and the seals use the hybrid suite
+([The suite](crypto.md#the-suite)).
 
 The default bucket of the jobs, `job-queue`, is 512 MiB with a TTL of 1 hour
 (`internal/cli/commands/natsserver/defaults.go`). The build of this design,
