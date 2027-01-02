@@ -90,8 +90,8 @@ stops a removed machine at once, for each new job.
   needs a larger bucket of the jobs. The sealed keys go in entries, not in the
   job record, so a job has no limit of about 450 agents.
 - Each key of a machine names its machine ID in lower case, not its hostname.
-  Thus a NATS permission can name it. On a host whose machine ID has upper case,
-  such as macOS, each key of the machine changes.
+  Thus a NATS permission can name it. On a host whose machine ID has `-`, from
+  the DMI product UUID, each key of the machine changes.
 - A job of `_any` can run two times when an operator removes a machine during
   the job.
 - With a user for each agent on a server that osapi does not own, the NATS
