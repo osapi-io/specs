@@ -6,10 +6,11 @@
 ## Context
 
 osapi has 285 CLI commands with 46 verbs, 181 API routes and 261 config keys.
-Desired state has 7 forms. Each command that uses the API is under `client`,
-with `<resource> <verb>`. The config comes from the Cluster spec, with a signed
-config for each agent. The cluster file takes each config key.
-`osapi cluster apply` is the contract of each shape that osapi supports.
+Desired state has 7 forms. Earlier decisions put each command that uses the API
+under `client`, with `<resource> <verb>`. They took the config from the Cluster
+spec, with a signed config for each agent, and let the cluster file take each
+config key. They made `osapi cluster apply` the contract of each shape that
+osapi supports.
 
 ## Decision
 

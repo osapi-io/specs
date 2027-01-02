@@ -10,9 +10,9 @@ converge a declared state. The loops have two framework shapes, `reconciler.New`
 and `reconciler.NewSteps`. They have two status shapes. 18 directories hold only
 a `RunStep` definition, and 17 of them have no test.
 
-Each background loop is a reconciler, so that there is one way to run, see, log
-and trace a loop. Each audit sink is a reconciler, `audit-sink-<name>`, on a
-durable consumer of the audit stream.
+An earlier decision made each background loop a reconciler, so that there is one
+way to run, see, log and trace a loop. Another made each audit sink a
+reconciler, `audit-sink-<name>`, on a durable consumer of the audit stream.
 
 ## Decision
 

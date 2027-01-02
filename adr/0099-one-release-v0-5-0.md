@@ -11,8 +11,8 @@ released form for one minor release, serves the agents of the last minor, and
 moves stored state only through a migration. Each release of a phase adds a
 window of compatibility.
 
-`osapi install` runs the migrations of a release, as root on the host, before
-the services start.
+An earlier decision made `osapi install` run the migrations of a release, as
+root on the host, before the services start.
 
 ## Decision
 

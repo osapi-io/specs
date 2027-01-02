@@ -9,10 +9,11 @@ Six records describe one machine. They are the registry, the agent state, the
 agent config, the admission record, the name records and the host block of the
 Cluster spec. The labels of a host come from six sources.
 
-osapi keeps a hostname with its machine while the machine is offline. A host
-that a person installed again gets an error, and a person deletes the old
-admission by hand. The labels come from the join and the controller. Each label
-key has one owner: the cluster file or a person.
+An earlier decision kept a hostname with its machine while the machine is
+offline. A host that a person installed again gets an error, and a person
+deletes the old admission by hand. Other earlier decisions took the labels from
+the join and the controller, and gave each label key one owner: the cluster file
+or a person.
 
 ## Decision
 

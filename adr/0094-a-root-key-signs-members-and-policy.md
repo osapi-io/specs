@@ -6,10 +6,10 @@
 ## Context
 
 Each agent trusts the controller. A hacked controller can send each job to each
-host. The key of the controller is the check of what an agent trusts. The
-controllers trust a keyring of their own keys. The fleet signs its own builds
-with a build key. An admin approves each extension before the fleet signs a
-build. Each of these keys is on a controller.
+host. An earlier decision made the key of the controller the check of what an
+agent trusts. Another made the controllers trust a keyring of their own keys.
+Others let the fleet sign its own builds with a build key, after an admin
+approves each extension. Each of these keys is on a controller.
 
 ## Decision
 

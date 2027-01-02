@@ -5,10 +5,10 @@
 
 ## Context
 
-The agents share one consumer of `_any` for each kind. Each agent also has one
-consumer, with filters for `_all`, its host subject and each prefix of its
-labels. Each controller keeps an index of the jobs in its memory, fed by two
-watches.
+An earlier decision gave the agents one shared consumer of `_any` for each kind.
+Each agent also has one consumer, with filters for `_all`, its host subject and
+each prefix of its labels. Another kept an index of the jobs in the memory of
+each controller, fed by two watches.
 
 A broadcast to many hosts breaks at scale (BUGS-1, BUGS-3). A redelivery of a
 running job starts it again (JOBS-2). The job timeout stops long root calls

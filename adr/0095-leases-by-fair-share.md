@@ -5,9 +5,10 @@
 
 ## Context
 
-osapi splits the keys of a keyed reconciler into slices. One reconciler,
-`assigner`, with one lease, gives each slice to one controller in a slice map.
-The assigner is code of its own, and its failover is a second failover.
+The earlier design of high availability splits the keys of a keyed reconciler
+into slices. One reconciler, `assigner`, with one lease, gives each slice to one
+controller in a slice map. The assigner is code of its own, and its failover is
+a second failover.
 
 The controller-manager of Kubernetes takes one lease for the whole process. Its
 other instances wait.

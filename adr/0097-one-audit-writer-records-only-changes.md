@@ -11,10 +11,11 @@ larger than a NATS message (TELEMETRY-1). The API, the loops, the job client,
 the admission and the local commands each write audit entries in their own way
 (TELEMETRY-3).
 
-A write waits for its audit entry. The controller keeps an entry that the store
-did not take in memory, and refuses each write with 503 until the store takes
-it. A read keeps its queue. A run of `osapi cluster` gives its entry to the
-controller, with the user and the time that the run gives.
+An earlier decision made a write wait for its audit entry. The controller keeps
+an entry that the store did not take in memory, and refuses each write with 503
+until the store takes it. A read keeps its queue. Another let a run of
+`osapi cluster` give its entry to the controller, with the user and the time
+that the run gives.
 
 ## Decision
 

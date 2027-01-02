@@ -5,9 +5,9 @@
 
 ## Context
 
-A lease holder fences itself, and each effect has an idempotency key. The
-fencing token is the revision of the write that took the lease. A record keeps
-the token of its writer.
+In the earlier design of high availability, a lease holder fences itself, and
+each effect has an idempotency key. The fencing token is the revision of the
+write that took the lease. A record keeps the token of its writer.
 
 A fence on the side of the writer does not stop a write that is already on the
 way. After a restore from a snapshot, the stores have jobs that somebody sent

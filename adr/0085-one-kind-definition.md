@@ -11,10 +11,11 @@ behavior kit duplicate each other file for file.
 kit in the behavior kit, at osapi `1446e7975d`. 37 behaviors exist, and 1 can
 plan. A reconciler, a sink, a vault type and a migration are each a DSL.
 
-An extension can add a reconciler, as it adds a behavior, an endpoint group or a
-gohai collector. A group of CLI commands is not a part, because the behaviors
-and the endpoint groups give their commands. A reconciler declares its audit
-actions, and `osapi dsl reconciler validate` checks them.
+An earlier decision let an extension add a reconciler, as it adds a behavior, an
+endpoint group or a gohai collector. A group of CLI commands is not a part,
+because the behaviors and the endpoint groups give their commands. Another made
+a reconciler declare its audit actions, and `osapi dsl reconciler validate`
+checks them.
 
 ## Decision
 
@@ -39,9 +40,9 @@ no action and no reason.
 
 ## Rejected alternatives
 
-- Keep a DSL for each part, with the reconciler DSL that an extension adds and
-  that checks the audit actions. Each DSL has its own generator, its own
-  validate and its own tests. A change to one does not change the others.
+- Keep a DSL for each part, such as the reconciler DSL that checks the audit
+  actions of a reconciler. Each DSL has its own generator, its own validate and
+  its own tests. A change to one does not change the others.
 - Keep the behavior kit and the endpoint kit apart. The two kits repeat each
   other file for file.
 

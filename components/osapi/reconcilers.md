@@ -1000,7 +1000,7 @@ and the states of a host, a gate and a rollout.
 ### The rules of the spec
 
 [ADR 0083](../../adr/0083-each-stored-thing-is-an-object.md) has the reasons for
-rules 1, 2 and 5:
+rules 2 and 5:
 
 1. **The store of the spec** is a new bucket, `cluster`. The spec is desired
    state, and `reconcile` holds the leases and the status of the runtime.
@@ -1022,8 +1022,7 @@ rules 1, 2 and 5:
 8. **`cluster:read` goes to each role that has `reconciler:read`.** The spec has
    no secret.
 9. **A rollout runs in batches** from a plan that `apply` fixes, with a budget
-   of failures and approval gates
-   ([ADR 0090](../../adr/0090-one-rollout-with-a-budget.md)).
+   of failures and approval gates.
 
 ### osapi cluster apply
 

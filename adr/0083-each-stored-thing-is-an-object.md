@@ -10,9 +10,9 @@ job status values, 7 outcome sets, 8 state sets, 3 condition shapes and 4 event
 shapes. The hostname is in 4 places. Desired state has 7 forms. A fix in one
 shape does not fix the others (osapi-io/osapi#2526, section 3).
 
-osapi keeps the Cluster spec as desired state in its own bucket, `cluster`. The
-leases and the runtime status are in the `reconcile` bucket. Each other
-subsystem keeps its own records.
+An earlier decision kept the Cluster spec as desired state in its own bucket,
+`cluster`. It kept the leases and the runtime status in the `reconcile` bucket.
+Each other subsystem keeps its own records.
 
 ## Decision
 
@@ -37,8 +37,8 @@ subsystem adds fields, not a shape.
 The 13 stores become 11, each with one purpose. The KV stores are `spec`,
 `status`, `facts`, `control`, `secrets`, `jobs` and `timeline`. The others are
 the file object store and the streams `JOBS`, `AUDIT` and `DLQ`. Three parts of
-the `cluster` bucket stay. Desired state is apart from status, the machine ID is
-the name of a host, and a write is a compare-and-swap on the revision.
+that design stay. Desired state is apart from status, the machine ID is the name
+of a host, and a write is a compare-and-swap on the revision.
 
 ## Rejected alternatives
 

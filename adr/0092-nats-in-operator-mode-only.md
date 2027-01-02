@@ -8,11 +8,11 @@
 osapi supports 7 NATS setups and 5 join paths. The NATS permissions of the agent
 role are wider than one host (JOBS-4, JOBS-5).
 
-NATS and the controllers are two layers that the admin selects apart. It
-supports a NATS that osapi does not own with `user_pass` or `nkey`, and no apply
-adds or removes a NATS server. The key of a machine is its identity on each auth
-type. The agent signs each record, and the controller seals each job to each
-recipient.
+The earlier design of high availability made NATS and the controllers two layers
+that the admin selects apart. It supports a NATS that osapi does not own with
+`user_pass` or `nkey`, and no apply adds or removes a NATS server. Another
+decision made the key of a machine its identity on each auth type. The agent
+signs each record, and the controller seals each job to each recipient.
 
 ## Decision
 

@@ -10,10 +10,10 @@ service gets its limits as raw unit text today, and it has no secret and no
 health. The `docker` behavior runs a container through the Docker CLI, with no
 unit.
 
-osapi reads the containers of a host through the `docker` collector of gohai. It
-keeps the limits of a workload in one struct that names no runtime, and maps it
-to systemd and to `docker create`. [ADR 0018](0018-systemd-239.md) keeps systemd
-239, for RHEL 8.
+An earlier decision read the containers of a host through the `docker` collector
+of gohai. Another kept the limits of a workload in one struct that names no
+runtime, and mapped it to systemd and to `docker create`.
+[ADR 0018](0018-systemd-239.md) keeps systemd 239, for RHEL 8.
 
 ## Decision
 
