@@ -6,10 +6,11 @@ roles, its labels and its config. One binary runs NATS, the controller and the
 agent. A person, a script or an AI agent uses the same API.
 
 Each change that a request makes to a host is a typed operation that osapi
-checks, confines and audits. A local command that installs or maintains osapi
-itself, such as `osapi install` or `osapi cluster apply`, is the exception. It
-runs as root, outside the root broker, on the host or over SSH. You change a
-host through the API. You do not log in and edit files. The design comes from
+checks, confines and audits. A local command that installs, maintains or removes
+osapi itself, such as `osapi install` or `osapi cluster apply`, is
+[the exception](components/osapi/install.md#in-the-process-with-no-broker). Its
+work runs as root, outside the root broker, on the host or over SSH. You change
+a host through the API. You do not log in and edit files. The design comes from
 the need to do this on a fleet, not on one machine:
 
 - osapi queues the work, so that the API does not wait for twenty machines.
