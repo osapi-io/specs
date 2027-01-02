@@ -49,6 +49,8 @@ the same sections as `templates/CONTRIBUTING.md`.
 | No em dash, and no "MUST", in a page or a comment. | specs CONSTITUTION.md, The documents |
 | The title is 50 characters or fewer, and the body wraps at 72. | Commit messages (specs: Branches and commits) |
 | A component change has its specs pull request, linked with `Specs:`. | specs AGENTS.md, Open a pull request |
+| The change builds each concept in the way that the rest of the system builds it, for each concern of the list. A change that adds a second way also changes each use of the first way. | specs CONSTITUTION.md, Design |
+| The change deletes what it makes unnecessary, in the same change. | specs CONSTITUTION.md, Design |
 
 ## 4. Post the result
 

@@ -65,6 +65,11 @@ settings of the lab, such as its firewall or its sudo rules.
 
 ## Read the documents before you change them
 
+For work on osapi, read
+[the principles of osapi](components/osapi/principles.md) first.
+[Design](CONSTITUTION.md#design) in the constitution has the rules that each
+design obeys, in each repository.
+
 Read the page of the component under `components/`, and the subjects that it
 links. That page is the current description of how the component operates. It is
 more current than other prose about the component.
