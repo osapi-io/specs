@@ -603,11 +603,17 @@ controller whose signer has the key files rotates the key.
 
 ## The identity on each NATS auth type
 
-osapi connects to NATS with one of five auth types. They are `none`,
-`user_pass`, `nkey`, `creds` and the auth callout. osapi's own NATS uses
-operator mode, as `creds` does. The design of this section holds on each type
-([ADR 0077](../../adr/0077-each-job-is-sealed-to-each-recipient.md)).
-osapi-io/osapi#2298 builds it.
+The target of osapi-io/osapi#2526 does not build the design of this section.
+NATS runs in operator mode only, and each agent has a scope of its own keys by
+machine ID ([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)). The
+signature on each record and the seal of each whole job are not built. Only the
+values of secrets are sealed. The phase R2 writes the identity of the target
+here, with the code.
+
+The rest of this section is the old design of
+[ADR 0077](../../adr/0077-each-job-is-sealed-to-each-recipient.md), which ADR
+0092 supersedes. Today osapi connects to NATS with one of five auth types. They
+are `none`, `user_pass`, `nkey`, `creds` and the auth callout.
 
 - The agent signs each record that it writes
   ([Each record that the agent writes](#each-record-that-the-agent-writes)).

@@ -69,9 +69,10 @@ the two wrappers, and set by osapi. Neither wrapper states what osapi sets.
 
 The two wrappers stay repositories, because each keeps one end of NATS in one
 place ([ADR 0100](adr/0100-nats-server-and-nats-client-stay-repositories.md)).
-osapi still imports the upstream server directly in `internal/bus`, and wraps
-`nats-server` again in `internal/bus/server`. The high availability of
-osapi-io/osapi#2526 removes the two.
+osapi still imports the upstream server directly in `internal/bus`,
+`internal/bus/server` and `internal/bus/storekey`. It also wraps `nats-server`
+again in `internal/bus/server`. The high availability of osapi-io/osapi#2526
+removes the two.
 
 [The message bus](components/osapi/transport.md) has how osapi sets them. A
 person who debugs the transport looks there.

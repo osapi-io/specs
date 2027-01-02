@@ -77,10 +77,13 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   (`auth_callout.go` and `events.go` of nats-server v2.15.3). Thus one
   controller decides each connection and writes its entry
 
-The part that is not built is the identity on each NATS auth type. It is a
-design
-([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)).
-osapi-io/osapi#2298 builds it. This page tells its join, its users and its cut.
+The part that is not built is the identity on each NATS auth type
+([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)). The
+target of osapi-io/osapi#2526 does not build it. NATS runs in operator mode only
+([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)), and an agent joins
+only with a bootstrap token over NATS
+([ADR 0093](../../adr/0093-one-join-path.md)). The phase R2 changes this page
+with the code.
 
 ## Why NATS is the transport
 

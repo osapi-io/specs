@@ -75,8 +75,8 @@ the admin. `apply` refuses a NATS that is not in operator mode.
 2. It installs the cluster of three servers, with empty data.
 3. It restores the snapshot into the cluster.
 
-A move in place deletes the streams. That comes from a read of the code, and the
-lab must confirm it. Writes stop during the move, and the hosts keep running.
+A move in place would delete the streams. Writes stop during the move, and the
+hosts keep running.
 
 ### Replace a dead NATS server
 
@@ -279,7 +279,8 @@ admin, as `tls.api` of the cluster file. Each controller serves MCP.
 ## What the UI and the CLI show
 
 The API gives each value, and the UI and the CLI only show it. The values come
-through the generic object surface of R1, so they do not ship in an old shape.
+through the generic API of the objects of R1, so they do not ship in an old
+shape.
 
 - the members and their health
 - the leases and their holders
@@ -295,8 +296,9 @@ Each new command and endpoint is in the `osapi` skill, with its `--json` use.
 ## Audit and spans
 
 Each take of a lease, give-back, fence and expiry writes an audit entry and
-makes a span. A renewal does not. Each change of a member, each snapshot and
-each restore also writes an entry and makes a span.
+makes a span. A renewal writes no audit entry, and its span is `lease.step`.
+Each change of a member, each snapshot and each restore also writes an entry and
+makes a span.
 
 | Audit entry           | When                                                                                |
 | --------------------- | ----------------------------------------------------------------------------------- |
@@ -312,17 +314,21 @@ each restore also writes an entry and makes a span.
 | `nats.account.update` | `apply` signs the account JWT of osapi again                                        |
 | `natsauth.copy`       | the install on a NATS host writes an operator JWT, `resolver.conf` or a system user |
 
-| Span                  | Around                                                    |
-| --------------------- | --------------------------------------------------------- |
-| `lease.step`          | each renewal of a lease, and each write that takes one    |
-| `lease.fence`         | each fence of a holder                                    |
-| `members.verify`      | each check of a member list by an agent or a controller   |
-| `job.start_marker`    | each KVCreate of the start marker of a job on an agent    |
-| `snapshot.save`       | each save of a snapshot                                   |
-| `snapshot.restore`    | each restore of a snapshot                                |
-| `secret.rewrap`       | each wrap or new encryption of a value                    |
-| `nats.account.sign`   | each new signature of an account JWT                      |
-| `nats.operator.write` | each write over SSH of an operator JWT or `resolver.conf` |
+| Span                  | Around                                                        |
+| --------------------- | ------------------------------------------------------------- |
+| `lease.step`          | each renewal of a lease, and each write that takes one        |
+| `lease.fence`         | each fence of a holder                                        |
+| `lease.give_back`     | each give-back of a lease                                     |
+| `lease.expire`        | each expiry of a lease that a member sees                     |
+| `member.add`          | each signature of a member list with a new member, in `apply` |
+| `member.remove`       | each signature of a member list without a member, in `apply`  |
+| `members.verify`      | each check of a member list by an agent or a controller       |
+| `job.start_marker`    | each KVCreate of the start marker of a job on an agent        |
+| `snapshot.save`       | each save of a snapshot                                       |
+| `snapshot.restore`    | each restore of a snapshot                                    |
+| `secret.rewrap`       | each wrap or new encryption of a value                        |
+| `nats.account.sign`   | each new signature of an account JWT                          |
+| `nats.operator.write` | each write over SSH of an operator JWT or `resolver.conf`     |
 
 No key, data key or token is an attribute of a span or a field of an audit
 entry, and a test checks it.
