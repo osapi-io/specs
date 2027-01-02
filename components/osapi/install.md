@@ -806,9 +806,8 @@ var Migration = migration.Register(migration.Define(
   file for each, named by its number, such as `0005_move_audit_log.go`, with its
   test beside it. `just migration-new <name>` writes the file of the next number
   and its test, and `just migration-scaffold-check` builds and tests such a
-  file. While osapi keeps no backward compatibility
-  ([Make a change](../../AGENTS.md#make-a-change)), the list is empty: no
-  release with `osapi install` has a state that moved.
+  file. The list is empty. The one state of v0.4.x that moves, the file state,
+  moves in the agent, not in the install.
 - The name of a migration of osapi has no dot. The name of a migration of an
   extension is `<vendor>.<name>`. The number gives the order in the Go module of
   the migration. `migration.Retire` keeps the number and the name of a migration
@@ -828,6 +827,15 @@ the mode 0644. Each row has the name, the number, the module, the time, the
 build and the result. A migration is pending when the ledger has no row of it
 with the result `ok`. The agent reads the ledger at each registration and sends
 its rows, as it sends its limits. Thus the CLI and the UI read the same rows.
+One migration runs in the agent, not in the install: `sign-file-state`, the
+number 1 of the module of osapi in the ledger of the agent. `build_migrations`
+does not have it, because no install runs it. At its first start on a new build,
+the agent signs its old file state again, with a check of its disk. It keeps its
+row in `/var/lib/osapi/agent/migrations.json`, and the registration has those
+rows with the rows of the host. A unit test runs it two times, and the second
+run does nothing
+([The upgrade from the previous release](agent-identity.md#the-upgrade-from-the-previous-release),
+[ADR 0081](../../adr/0081-the-agent-signs-its-old-file-state-again.md)).
 `osapi client agent get --json` has them in `migrations`. When the agent cannot
 read the ledger, the registration has no rows. The controller gives each agent
 `build_migrations` from the rows. It has the state of each migration of the
@@ -943,14 +951,6 @@ the files that it reads and writes. It also names its capabilities, its domain
 and its profile. A release of the extension is a new version of its module. Thus
 a release that adds a migration waits for a new approval
 ([The approval of an extension](extensions.md#the-approval-of-an-extension)).
-
-One migration runs in the agent, not in the install: `sign-file-state`. At its
-first start on a new build, the agent signs its old file state again, with a
-check of its disk. Its ledger is `/var/lib/osapi/agent/migrations.json`, and the
-registration has its rows with the rows of the ledger of the host. A unit test
-runs it two times, and the second run does nothing
-([The file state at the upgrade](agent-identity.md#each-record-that-the-agent-writes),
-[ADR 0081](../../adr/0081-the-agent-signs-its-old-file-state-again.md)).
 
 ## Through the controller
 

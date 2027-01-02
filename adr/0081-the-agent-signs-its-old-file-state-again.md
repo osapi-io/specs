@@ -25,13 +25,15 @@ to NATS with the key of the agent, through the NATS user of the agent.
 ## Decision
 
 Each agent of the new build signs its own file state again one time, at its
-first start, before it takes a job. It signs a record only when the file on its
-disk still has the hash of the record. It deletes each other record, and writes
-a timeline event with the reason. It keeps the row of the migration in a ledger
-of its own, in the form of the ledger of the host.
+first start. It does this before it starts its consumers and its loops. It signs
+a record only when the file on its disk still has the hash of the record. It
+deletes each other record, and writes a timeline event with the reason. It keeps
+the row of the migration in a ledger of its own, in the form of the ledger of
+the host.
 
-The reason: only the running agent has NATS and its NATS user. Only the check of
-its disk makes an old record safe to sign.
+The reason: only the running agent has NATS and its NATS user. The check of its
+disk proves that the file is still what the record tells, so the agent signs no
+false state. The check does not tell who wrote the record.
 
 ## Rejected alternatives
 
@@ -40,8 +42,8 @@ its disk makes an old record safe to sign.
 - A migration in `osapi install`. The install must then reach NATS with the NATS
   user of the agent, before the services start.
 - A signature on each old record with no check of the disk. An agent then signs
-  a record that a different client wrote before the upgrade, and osapi manages a
-  file that it did not deploy.
+  a record whose file changed, and osapi trusts a state that is not true on the
+  host.
 
 ## Consequences
 
@@ -59,4 +61,4 @@ its disk makes an old record safe to sign.
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2509
-- [Agent identity](../components/osapi/agent-identity.md#each-record-that-the-agent-writes)
+- [Agent identity](../components/osapi/agent-identity.md#the-upgrade-from-the-previous-release)

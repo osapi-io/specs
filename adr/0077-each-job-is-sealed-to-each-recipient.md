@@ -91,7 +91,7 @@ stops a removed machine at once, for each new job.
   job record, so a job has no limit of about 450 agents.
 - Each key of a machine names its machine ID in lower case, not its hostname.
   Thus a NATS permission can name it. On a host whose machine ID has `-`, from
-  the DMI product UUID, each key of the machine changes.
+  the DMI product UUID, the keys `seen.`, `drain.` and the file state change.
 - A job of `_any` can run two times when an operator removes a machine during
   the job.
 - With a user for each agent on a server that osapi does not own, the NATS
