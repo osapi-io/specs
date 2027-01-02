@@ -223,6 +223,15 @@ var Group = command.Register(command.Define(
 
 - **`.Handle(fn)`** sets the function, `func(ctx, Deps, In) (Out, error)`.
 
+- **`.Deprecated(msg)`** marks a command of a release that the next minor
+  release removes
+  ([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+  The generator writes `msg` as the `Deprecated` field of the cobra command.
+  Cobra prints it as the warning of each run, and hides the command in the help.
+  The facts of the release read the release that `msg` names, such as
+  `removed in v0.6.0; use osapi client cluster migration list`. Only a local
+  method has the term: the endpoint and the behavior DSLs do not have it yet.
+
 - **`.Audits(actions...)`** names the actions that a method writes to the
   [audit trail](audit.md) with `audit.RecordLocal`, such as `token.generate`.
   **`.NoAudit(reason)`** tells why a method that changes something writes no

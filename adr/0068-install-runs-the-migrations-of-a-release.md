@@ -98,7 +98,8 @@ and its span and audit entry.
   the upgrade scenario cannot test it.
 - A command `osapi migration` at the root. A migration is a step of the install,
   and the cluster runs the install. Thus the views of a migration go with
-  `osapi dsl migration`, `osapi install` and `osapi client cluster`.
+  `osapi dsl migration`, `osapi install`, `osapi cluster` and
+  `osapi client cluster`.
 - The kit of the migrations in `internal/`. An extension keeps a state of its
   own, and an extension cannot import a package of `internal/`.
 - A down step for each migration, as goose has. Each down step is a second path,

@@ -886,7 +886,7 @@ only to a release with the same migrations.
 | The state of each migration on this host, and what a pending one does | `osapi install --dry-run`                                  |
 | What each migration did                                               | `osapi install`                                            |
 | The state of each migration on each host                              | `osapi client cluster migration list`                      |
-| What one migration changes on each host where it is pending           | `osapi client cluster migration get --name move-audit-log` |
+| What one migration changes on each host where it did not run          | `osapi client cluster migration get --name move-audit-log` |
 | What the upgrade of the cluster changes                               | `osapi cluster apply --dry-run`                            |
 
 Each command has `--json`. A migration has the state `ran`, `pending` or
@@ -903,13 +903,14 @@ data ([The rollout page](ui.md#the-rollout-page)):
   stays in the Cluster spec, in its order, then each other agent of the
   registry, by hostname. A host with no agent has `agent: false` and no state.
   An agent that sends no row has a `note`: the host ran no migration, or the
-  agent cannot read the ledger. The read needs `cluster:read`, and sends no job.
+  agent cannot read the ledger. The read needs `cluster:read`. An agent that the
+  spec does not name needs `agent:read` too, as the list of the agents does. The
+  read sends no job.
 - `GET /api/cluster/migration/{name}` sends `install get` to the agent of each
   host where the migration did not run, by its machine ID. Thus two agents that
-  claim one hostname each get their own read. It sends at most 16 reads at a
-  time, and gives what the migration changes on each host, in `changes`. An
-  agent that `valid_target` refuses, such as a pending agent, gets no job, and
-  its `note` says why.
+  claim one hostname each get their own read. It gives what the migration
+  changes on each host, in `changes`. An agent that `valid_target` refuses, such
+  as a pending agent, gets no job. Its `note` says why.
 
 `GET /api/cluster/migration/{name}` needs `install:read`, the permission of
 `install get`. It also needs `cluster:read`, because it names the hosts of the
@@ -934,36 +935,47 @@ host, a path that only root can write. It runs its `install --dry-run`, and
 removes it. A read job cannot do this: a read runs as root only through a read
 step, and a read step writes nothing.
 
-The two reads against the four attackers of
-[The fleet and the attackers](principles.md#the-fleet-and-the-attackers):
+This is what each attacker of
+[The fleet and the attackers](principles.md#the-fleet-and-the-attackers) can do
+to the two reads, and what stops it:
 
-- A hacked agent can send wrong ledger rows. The rows are not in the signed part
-  of a registration, as the load is not. Thus the list can show a wrong state. A
-  plan is the answer of a job, and the controller checks each answer with the
-  stored key of its machine. Thus a hacked agent gives a wrong plan only for its
-  own host.
-- A network attacker meets the TLS of the API. The controller checks the answer
-  of each job, so the attacker cannot change a plan. A read gives no secret: the
-  plan gives only its migrations.
+- A hacked agent can change ledger rows. The rows are not in the signed part of
+  a registration, as the load is not. Thus the list can show a wrong state, and
+  the list is a report. A plan is the answer of a job, and the controller checks
+  each answer with the stored key of its machine. Thus a hacked agent cannot
+  change the answer of a different host.
+- A network attacker meets the TLS of the API. Only the TLS of NATS keeps the
+  rows, which go over NATS in the registration with no signature
+  ([The bus can use TLS](transport.md#the-bus-can-use-tls)). The controller
+  checks the answer of each job, so the attacker cannot change a plan. A read
+  gives no secret: the plan gives only its migrations.
 - A bad job or a bad behavior gets no write: `install get` runs as root only
   through read steps.
 - A hacked controller gets nothing new: it can send `install get` to each agent
   already.
 
-One request of a plan reads each host where the migration did not run, 16 at a
-time. Each read waits at most `job_timeout`, 30 seconds by default. Thus on
-10,000 such hosts, a request can take many minutes. A token with a scope reads
-fewer hosts.
+One request of a plan reads each host where the migration did not run, at most
+16 at a time, for at most 5 minutes. The limit is the longest call of the API,
+so the CLI gets the answer before `controller.client.timeout`, 10 minutes by
+default. A host that the request did not read in time has a `note`.
+
+Each read waits at most `job_timeout`, 30 seconds by default. Thus one request
+reads at least 160 hosts, and 4,800 hosts at 1 second a read. A token with a
+scope reads fewer hosts.
 
 v0.4.1 has `osapi cluster migration status` and `osapi cluster migration get`.
 Thus they keep working, with a warning, for one minor release, and v0.6.0
 removes them
 ([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
-Each one reads the same route as its new command. It prints the answer in the
-shape that it had, with `host` and `note` after its fields. `status` also lists
-each agent that the spec does not name, with its hostname as the address. `get`
-lists only the hosts where the migration did not run. Each ignores `--file`.
-`get` also ignores `--allow-unsigned`.
+
+Each deprecated form reads the same route as its new command. It prints the
+answer in the shape of v0.4.1, with `host` and `note` after its fields. Each
+ignores `--file`.
+
+`status` also lists each agent that the spec does not name, with its hostname as
+the address. In `status`, a host of the spec with no agent has the note
+`no agent of the host is in the registry`. `get` lists only the hosts where the
+migration did not run, and ignores `--allow-unsigned` too.
 
 Each migration has the span `install.migrate`, with `osapi.install.migration`,
 `osapi.install.migration_number` and `osapi.install.migration_changes`. Its
