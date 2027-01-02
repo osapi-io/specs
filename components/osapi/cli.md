@@ -137,6 +137,7 @@ rules.
 | `skill`      | Show the agent skills in this binary, and install them into a repository               |
 | `sdk`        | List, describe and check the Go SDK in this binary: its types and its services         |
 | `cluster`    | Install osapi on the hosts of a cluster file over SSH, show their state, and remove it |
+| `snapshot`   | Save the stores of osapi in NATS to a file, and restore them                           |
 | `dsl`        | Describe, check and document the definitions of osapi, for authors                     |
 | `extension`  | Generate the code of an extension module of osapi, for authors                         |
 | `client`     | Call the API of the controller                                                         |
@@ -160,6 +161,7 @@ osapi
   skill       list | get | install
   sdk         list | get | spec get | validate
   cluster     apply | validate | status | reset
+  snapshot    save | restore
   dsl         behavior … | chain … | endpoint … | command … | docs generate
   extension   generate
   client
@@ -267,6 +269,7 @@ An action that is not one of those keeps the verb that tells what it does:
 - `reveal` for the value of a secret, which `get` does not give
 - `apply` and `reset` for the hosts of a cluster file: `apply` installs osapi on
   each host, and `reset` removes it
+- `save` and `restore` for a snapshot of the stores of osapi in NATS
 
 A paired action keeps its pair. An action of a behavior has the permission
 `<name>:execute`. Thus a change that must keep the `write` permission is
