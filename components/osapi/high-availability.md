@@ -215,6 +215,14 @@ The NATS process answers `controller.key` for each controller key of the
 keyring, in place of one `controller.pub`. The build of phase 3 measures how a
 new account JWT reaches each server, and each server that starts again.
 
+Each NATS process subscribes to `controller.key` with no queue group
+(`serveControllerKey` in `internal/bus/server/loops.go`). It writes the key into
+the files of its own host (`Follower.Take`), and it keeps its own file of the
+used credentials. Thus each server of a cluster must get each request. A queue
+group gives a message to one member only. Then a different server could take a
+second use of a credential for one use, because its file does not have the
+first.
+
 ### The algorithms
 
 The binary is a FIPS build ([ADR 0028](../../adr/0028-one-fips-binary.md)). It
@@ -270,9 +278,11 @@ only the slices that the map gives it
 ([ADR 0072](../../adr/0072-an-assigner-gives-the-slices.md)).
 
 A reconciler with one slice has one lease. These are `nats-cert`,
-`secret-rewrap`, the eviction of a full job store, and `conditions`.
-`conditions` watches each key of the registry, but it also reads each key in one
-sweep each 10 minutes. Thus it keeps one slice.
+`secret-rewrap`, `job-evict` and `conditions`. `job-evict` removes the oldest
+finished jobs of a full job store
+([a full job store](job-system.md#a-full-job-store)). `conditions` watches each
+key of the registry, but it also reads each key in one sweep each 10 minutes.
+Thus it keeps one slice.
 
 `assigner` has the lease `lease.assigner.0`, outside the map. Each controller
 tries to take it, as for a reconciler in mode `leader` today.
@@ -1017,18 +1027,6 @@ The phases are in this order. Each phase is safe on one controller:
 
 0. The fixes that two controllers need. Each is a bug with two controllers
    today:
-   - The name of a host is a record `name.<host>` that KVCreate makes. Phase 0
-     removes the lock `recordMu` in memory.
-   - `osapi.enroll.request`, the auth callout and `controller.key` answer in
-     queue groups. Today each controller, or each NATS server, answers each
-     message.
-   - `refusedSeen` and the eviction of a full job store use KVCreate markers.
-     The eviction is a reconciler with one slice.
-   - A watch of the registry drops the cache of the agent list, as `keycache`
-     does. Today the cache keeps an entry for 5 seconds.
-   - The write of the config of an agent is a CAS at the revision of its
-     version. Today a late write of a lower version can replace a higher one,
-     also with one controller.
    - `Fix` and the other effects get their
      [idempotency keys and markers](#the-idempotency-keys).
 1. Agent identity for each NATS auth type. With each type, osapi knows which
@@ -1064,12 +1062,10 @@ The phases are in this order. Each phase is safe on one controller:
    lab. The lab changes are a phase of osapi-lab of their own. Then the text of
    this page moves to the pages of its subjects, and a change deletes this page.
 
-These commands show the code that phases 0, 2 and 5 change:
+This command shows the code that phases 2 and 5 change:
 
 ```sh
 cd ~/git/osapi-io/osapi
-rg -n 'recordMu +sync|refusedSeen +sync|evictMu +sync' internal
-rg -n '\.Subscribe\(ctx, (subject|Subject|bus\.ControllerKeySubject)' internal/controller internal/natscallout internal/bus/server
 rg -n 'n != 1' internal/cli/commands/cluster/file.go internal/clusterspec/check.go
 ```
 

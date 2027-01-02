@@ -403,10 +403,28 @@ audit entry, `agent.name.free`, in an `admission.name_cleanup` span
 ([Changes with no request](audit.md#changes-with-no-request)).
 
 Each controller keeps its list of agents for 5 seconds (`cacheTTL` in
-`internal/validation/target.go`). Thus for up to 5 seconds after a name moves, a
-job to that name can go to the machine that had the name before. The secrets of
-the job are then sealed to that machine. A target of the machine ID does not
-have this limit.
+`internal/validation/target.go`). The `agent-cache` reconciler of each
+controller watches the registrations, `agents.>` in the registry. It reads the
+registration of the key that changed. It drops the list when the registration
+has a hostname that the list does not have for its machine. It also drops the
+list when the list has a machine whose registration went. A read of the registry
+that started before the drop fills no list. Thus after a name moves, a job to
+the name can go to the machine that had the name until the reconciler reads the
+registration. That time is the delivery of the watch and the queue of the
+reconciler. Its secrets are sealed to that machine in that time too. When a
+person pauses `agent-cache`, the limit is the 5 seconds of the cache again. A
+registration that only reports again, with the same hostname, drops nothing.
+
+A drop writes the audit entry `agent.list.forget`, of the actor `reconciler`.
+Its user is `reconciler:agent-cache`, and its target is the machine ID. It is in
+a span `agent_cache.forget`, under the span of the reconcile, with
+`osapi.agent_cache.dropped`. A list that no request read, or that a drop or the
+TTL ended, has nothing to drop, and the reconcile writes no entry.
+
+The new machine of a name verifies when the `hostname` reconciler moves its
+admitted record. The list shows that at its next read, at most 5 seconds later.
+Until then, a job to the name finds no agent. A target of the machine ID does
+not have this limit.
 
 | Event                          | Where the check is               | When a different machine holds the name              |
 | ------------------------------ | -------------------------------- | ---------------------------------------------------- |

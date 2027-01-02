@@ -683,7 +683,20 @@ Only the wait follows a rename with `followRename`. With `no_wait`, the
 `job get` drops a result that does not verify against the admitted key. It calls
 `c.refused` for that result, as the wait does, one time for each host that has
 no `refused` event. Thus the job reads `refused`, not `completed` with no
-result, and the first refusal of the machine writes `agent.refuse`.
+result.
+
+The first refused result of a machine also writes the event `refused` on the
+timeline of the agent, and the audit entry `agent.refuse`. A later refusal of
+the machine shows only in the status of its job. The controller that refuses a
+result makes the marker `refused.<machine ID>.<fingerprint>` in the reconcile
+bucket with a KV create. The fingerprint is of the key that the controller
+admitted for the machine. Only one create of a key succeeds. Thus one controller
+writes the event and the entry, also when each controller refuses a result of
+the machine (`refused` in `internal/job/client/signing.go`). A new admission or
+a rotation gives the machine a new key, and thus a new marker. A create that
+fails for a different reason writes no event and no entry. An event or an entry
+that cannot be written deletes the marker. In each case the next refusal tries
+again. Otherwise the marker stays in the bucket.
 
 Each command of a behavior has `--no-wait`. With it, the command prints the job
 ID. The SDK sends `no_wait` as it sends each optional parameter of a query.
@@ -944,7 +957,19 @@ old jobs.
 When a write of a job's record gets `maximum bytes exceeded`, the job client
 (`putJob` in `internal/job/client/store.go`) does these steps:
 
-1. It writes again, under a lock. A different write can have made room first.
+1. It makes the marker `job-store-full` in the reconcile bucket with a KV
+   create. A marker that is there is a removal that a different write asked for,
+   also on a different controller.
+2. It waits until the marker goes, for at most the timeout of the job client.
+3. It writes again. A write that is still full fails with `job.ErrStoreFull`,
+   also when a different write took the room.
+
+The `job-evict` reconciler watches the marker. It runs only in the controller
+that holds its lease, with one worker. Thus one controller removes jobs one time
+for each marker, also when a write on each controller finds the store full. It
+does these steps:
+
+1. It reads the marker. When the marker is not there, it does nothing.
 2. It removes the oldest finished jobs: a third of the jobs in the bucket, and
    at least one. A third takes a full bucket below the 80% at which health
    status warns. A finished job is completed, failed, partly failed or skipped
@@ -953,26 +978,35 @@ When a write of a job's record gets `maximum bytes exceeded`, the job client
    status counts only the hosts that wrote an event. Thus a host of a broadcast
    that did not acknowledge it yet can still read it. The index of the jobs
    gives the jobs, oldest first, and the time of the newest event of each.
-   Before it reads the index, the client reads the newest record and the newest
-   status event of `KV_<bucket>`. These are the last messages of
-   `$KV.<bucket>.jobs.>` and of `$KV.<bucket>.status.>`. The client waits until
-   the index has the two, for at most the timeout of the job client. A watch
-   gives an entry some time after the store writes it. Thus without the wait,
-   the index can have no finished job when the bucket has one, and the write
-   fails.
-3. It writes again.
+   Before it reads the index, the controller reads the newest record and the
+   newest status event of `KV_<bucket>`. These are the last messages of
+   `$KV.<bucket>.jobs.>` and of `$KV.<bucket>.status.>`. It waits until the
+   index has the two, for at most the timeout of the job client. A watch gives
+   an entry some time after the store writes it. Thus without the wait, the
+   index can have no finished job when the bucket has one.
+3. It deletes the marker. Each write that waits for it then writes again.
 
-To remove a job, the client purges its record, its status events and its
+A removal writes the audit entry `job.evict`, of the actor `reconciler`. Its
+user is `reconciler:job-evict`, its target is the bucket, and its summary has
+the count of the removed jobs. Its code is 200, or 500 when a purge failed after
+the removal of some jobs. It is in a span `job.evict`, under the span of the
+reconcile, with `osapi.job.removed`. A run that removes no job writes no entry.
+A removal that fails keeps the marker, and the reconciler runs it again after a
+backoff.
+
+To remove a job, the controller purges its record, its status events and its
 responses from the bucket's stream, `KV_<bucket>`. A purge writes nothing. A
-delete writes a marker, which a full bucket refuses. Thus the controller's NATS
+delete writes a message, which a full bucket refuses. Thus the controller's NATS
 role may purge that stream. A purge also sends no event to a watch. Thus the
 controller that removes the jobs takes them out of its own index. A different
 controller counts them until the TTL of their records. Its list shows such a job
 with the error of a record that cannot be read.
 
 When no finished job is in the bucket, the write fails with `job.ErrStoreFull`.
-The API answers 503, with the reason `job_store_full`. The cause is in the log
-of the controller.
+It also fails when the marker stays for the timeout of the job client. Examples
+are a fleet where no controller holds the lease, and a person who paused
+`job-evict`. The API answers 503, with the reason `job_store_full`. The cause is
+in the log of the controller.
 
 `osapi client health status` shows the `max_bytes` of each bucket. Its
 `job_store` check is an error at 80% of the limit, and the status is then
