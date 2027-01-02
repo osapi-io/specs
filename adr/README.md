@@ -102,6 +102,9 @@ You can make only these changes to an accepted ADR. None of them changes a
 decision.
 
 - Correct a fact or a link.
+- Add an old approach to the rejected alternatives of the ADR that replaced it,
+  with its reason. Do this when a change deletes the old ADR, and the new ADR
+  does not name the approach.
 - Move the design detail of the ADR to the page of its subject. Merge it with
   the text that is there. The ADR keeps its decision, the context of that
   decision, its rejected alternatives, its consequences and its sources.
