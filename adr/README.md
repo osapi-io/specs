@@ -63,7 +63,10 @@ It adds the date, the rejected alternatives and the sources:
 
 - The file is `adr/NNNN-slug.md`. The number has four digits. The slug is the
   title in short lowercase words with hyphens.
-- A new ADR gets the next free number. Nobody uses a number again.
+- A new ADR gets the next free number: one more than the highest number that
+  `adr/` ever had. Nobody uses a number again, also the number of an ADR that
+  moved out of `adr/`. This command gives the highest number:
+  `git log --name-only --format= -- adr/ | rg -o '^adr/([0-9]{4})' -r '$1' | sort -u | tail -1`.
 - The title is the decision as a statement, not a question.
 - The date is the date of the decision, not the date of the file.
 - Rejected alternatives is optional. Remove it when no other option was real.
@@ -73,14 +76,57 @@ It adds the date, the rejected alternatives and the sources:
 
 ## Status and supersede
 
-An ADR is `accepted` when it merges. After that it does not change, except to
-correct a fact or a link.
+An ADR is `accepted` when it merges. After that, its decision does not change.
+[Change an accepted ADR](#change-an-accepted-adr) tells what you can change in
+the record.
 
 To change a decision, write a new ADR. Its context names the old ADR, and its
 rejected alternatives give the old decision and the reason that it no longer
 holds. In the same change, set the status of the old ADR to
 `superseded by [NNNN](NNNN-slug.md)`, with the number of the new ADR. Thus the
 history of a decision is in `adr/`, and a page keeps no history.
+
+## Change an accepted ADR
+
+You can make only these changes to an accepted ADR. None of them changes a
+decision.
+
+- Correct a fact or a link.
+- Move the design detail of the ADR to the page of its subject. Merge it with
+  the text that is there. The ADR keeps its decision, the context of that
+  decision, its rejected alternatives, its consequences and its sources.
+- Split an ADR that has two decisions into two ADRs. The first ADR keeps its
+  number, the first decision, and the parts of each section that are about the
+  first decision. The second ADR is `accepted`. It gets the next free number,
+  and the date and the sources of the second decision. It also gets the parts of
+  each section that are about the second decision. The title of each ADR is its
+  own decision. A superseded ADR that names the first ADR continues to name it.
+- When an ADR does not meet the bar of
+  [When to write an ADR](#when-to-write-an-adr), move it out of `adr/`. Its
+  decision or its rule goes to the location where it belongs: the page of its
+  subject, a `CONTRIBUTING.md` or `AGENTS.md`. If that location already states
+  it, do not write it again. An ADR that supersedes a different ADR, or that a
+  different ADR supersedes, stays in `adr/`.
+
+After a move out of `adr/`, change each link and each `ADR NNNN` citation of the
+ADR. Point it to the location of the decision or the rule. `just test` fails on
+each one in specs that you do not change. After a split, change each link and
+each citation of the second decision to the second ADR. The first ADR still
+exists, so no check finds such a citation. Read each line that the command below
+gives for the number of the first ADR.
+
+Do this in specs and in each other repository. This command finds a link and a
+citation in each repository:
+
+```sh
+cd ~/git/osapi-io
+for r in $(gh repo list osapi-io --no-archived --visibility public --json name -q '.[].name'); do
+  git -C "$r" fetch -q origin main &&
+    git -C "$r" grep -nE 'ADR NNNN([^0-9]|$)|adr/NNNN-' origin/main -- . | sed "s|^origin/main|$r|"
+done
+```
+
+The pull request of the change tells what moved, and where it went.
 
 ## How a page links an ADR
 
