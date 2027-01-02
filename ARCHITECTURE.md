@@ -1,16 +1,18 @@
 # How the osapi-io repositories fit together
 
-**The product makes a Linux host operate like an appliance.** You install one
-binary and give it a config file. You then get a REST API and a CLI that read
-and change the system configuration: hostname, DNS, disk, memory, load,
-packages, services and users.
+**The product is a control plane for a Linux fleet.** You declare the state of
+your hosts in a cluster file, and osapi keeps them there. One binary runs NATS,
+the controller and the agent. Each change to a host is a typed operation that
+osapi checks, confines and audits. A person, a script or an AI agent uses the
+same API.
 
-You configure an appliance through an interface. You do not log in and edit
-files. The design comes from the need to do this on a fleet, not on one machine:
+You change a host through the API. You do not log in and edit files. The design
+comes from the need to do this on a fleet, not on one machine:
 
 - osapi queues the work, so that the API does not wait for twenty machines.
 - The results come back for each host.
 - An agent must prove its identity before a job can target it.
+- Reconcilers compare the desired state with each host, and fix each difference.
 
 There is one product. An operator runs osapi. Each other repository supports
 osapi or controls it.
