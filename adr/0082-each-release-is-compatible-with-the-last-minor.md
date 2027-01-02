@@ -87,3 +87,5 @@ not break.
 - The answer of the owner to the window, 1 January 2027: one minor release, and
   agents one minor release behind.
 - [Make a change](../AGENTS.md#make-a-change)
+- https://github.com/osapi-io/osapi/pull/2525, the gate in
+  `internal/apicontract`
