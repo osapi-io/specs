@@ -83,10 +83,10 @@ runs the plans of a person, which keep no desired state.
 ## Consequences
 
 The resync of each hour still runs `install update` on each `done` host
-([ADR 0077](0077-the-cluster-spec-is-desired-state.md)). It does not run on a
-host that waits for its batch, or that is failed or held. A new host gets the
-build from the install over SSH before its batch, because the reconciler needs
-its agent. The labels of a host are not staged: they are in the config that the
+([ADR 0049](0049-cluster-file-takes-each-key.md)). It does not run on a host
+that waits for its batch, or that is failed or held. A new host gets the build
+from the install over SSH before its batch, because the reconciler needs its
+agent. The labels of a host are not staged: they are in the config that the
 controller signs, not on the host.
 
 ## Sources

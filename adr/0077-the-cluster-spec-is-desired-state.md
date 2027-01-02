@@ -31,7 +31,8 @@ The other decisions of ADR 0022 stay:
 
 A second writer does not replace a change in silence. One rule finds each
 difference on a host, and the audit log has an entry for each host each hour. A
-host that leaves the cluster obeys [ADR 0025](0025-hosts-and-roles-stay.md).
+host that leaves the cluster obeys
+[ADR 0073](0073-nats-and-the-controllers-are-two-layers.md).
 
 ## Sources
 

@@ -47,8 +47,9 @@ systemd limits the resources of each component of osapi through cgroups.
 
 Each Linux family of osapi has systemd, and a cgroup limit applies to each
 process of a unit.
-[The units of NATS and the controller](../components/osapi/install.md#the-units-of-nats-and-the-controller)
-has the slices, the check of each value, the defaults and the limits of the
+[The resource limits of the units](../components/osapi/install.md#the-resource-limits-of-the-units)
+has the slices, the check of each value and the defaults.
+[The journal](../components/osapi/install.md#the-journal) has the limits of the
 disk.
 
 ## Rejected alternatives
@@ -72,8 +73,12 @@ disk.
 The install writes the slices of osapi and the directives of its units. Each
 write is a step of `install`, with the audit entry and the spans of the install.
 A directive that systemd 239 does not have needs a path that 239 takes, or osapi
-shows that it has no effect there. A host with no systemd, such as a macOS host,
-gets none of these limits.
+shows that it has no effect there. The API computes the list of the directives
+with no effect. Thus the CLI and the UI show the same list
+([Output comes from the output type](../components/osapi/cli.md#output-comes-from-the-output-type)).
+The work that builds each limit measures its default in the lab, with the PSI
+and the use of each slice from gohai. A host with no systemd, such as a macOS
+host, gets none of these limits.
 
 ## Sources
 

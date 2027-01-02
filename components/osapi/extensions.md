@@ -477,7 +477,7 @@ approval by the subject in `requested_by` of the entry. The rule
 and the setting. A deny by the requester is not refused, because it signs
 nothing. An entry with no `requested_by` is not refused. The setting is off by
 default, because a fleet with one admin cannot then sign a build with an
-extension. A fleet with more than one admin turns it on.
+extension. A fleet with more than one admin enables it.
 
 An approval covers the module at the version with the hash, and the powers that
 the request declared. It does not cover the code. On a host, the

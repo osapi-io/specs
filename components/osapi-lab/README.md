@@ -41,7 +41,9 @@ hub reboots.
 `agent`. Each other VM has only the agent. The hub is only the Mac, so no VM has
 that name. [`osapi cluster apply`](../osapi/reconcilers.md#osapi-cluster-apply)
 installs and updates osapi on each VM, as an operator does. Thus each run of the
-lab also tests the install of osapi. The image has no osapi.
+lab also tests the install of osapi. The VMs and the images stay outside osapi,
+because osapi manages hosts, not the hypervisor. Ansible stays for the images,
+the VMs, the lock and the MCP server. The image has no osapi.
 [Each component as its own user](#each-component-as-its-own-user) has the users
 and the units. Your machine is not an agent, because the agent of osapi does not
 start on macOS.
