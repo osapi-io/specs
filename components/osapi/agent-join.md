@@ -610,8 +610,6 @@ tells the signature and the version. The config has:
 - the maximum number of jobs
 - the log level
 - the interval of the facts
-- the current version of the fleet key, and the next version during a rotation
-  ([The fleet key](agent-identity.md#the-fleet-key))
 
 The `agent-config` loop of the agent reads its key every 10 seconds, with
 `GetAgentConfig` (`internal/agent/config.go`). A change thus applies up to 10
@@ -762,7 +760,7 @@ With static users, osapi cannot make a user on the server.
 agent, or `shared`, one agent user. The cluster file sets it as
 `nats.join.agent_users`. The default is `own`. Only a user for each agent lets
 NATS keep each agent to its own keys and cut one agent
-([ADR 0076](../../adr/0076-an-agent-is-known-by-its-key-on-each-auth-type.md)).
+([ADR 0077](../../adr/0077-each-job-is-sealed-to-each-recipient.md)).
 
 - The administrator makes the join user, or the join nkey, and gives it to the
   controller's config as `controller.join.user`. The join string carries it. For
