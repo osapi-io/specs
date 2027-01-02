@@ -32,8 +32,9 @@ The two layers of ADR 0073 stay, and the admin selects each one apart. The NATS
 layer changes: `apply` moves one server to three through a snapshot, and
 replaces a dead server.
 
-The signature on each record and the seal of each whole job are not built. Only
-the values of secrets are sealed.
+The signatures of today stay: the agent signs its registration, its job
+responses and its join request. The target adds no signature on each other
+record, and no seal of each whole job. Only the values of secrets are sealed.
 
 ## Rejected alternatives
 

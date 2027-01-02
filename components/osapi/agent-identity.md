@@ -175,7 +175,9 @@ the records answer a question of their own: a job response and a registration.
 
 ### Each record that the agent writes
 
-The agent signs these records with its admitted key:
+The agent writes these records. Today it signs three of them with its admitted
+key: the registration, each job response and the join request. The job client
+verifies each response. The target adds no signature on the other records.
 
 | Record                                 | Key                                                         | Bucket     |
 | -------------------------------------- | ----------------------------------------------------------- | ---------- |
@@ -606,9 +608,10 @@ In the target of osapi-io/osapi#2526, NATS runs in operator mode only
 ([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)). Each agent has a
 scope of its own subjects and keys, by machine ID. The JWTs of an agent are
 short, and the agent renews them. Thus a removal is a renewal that stops. The
-signature on each record and the seal of each whole job are not built. Only the
-values of secrets are sealed. An agent joins only with a bootstrap token over
-NATS ([ADR 0093](../../adr/0093-one-join-path.md)).
+signatures of today stay: the registration, the job responses and the join
+request. The target adds no signature on the other records, and no seal of the
+whole job. Only the values of secrets are sealed. An agent joins only with a
+bootstrap token over NATS ([ADR 0093](../../adr/0093-one-join-path.md)).
 
 ## Failure is never silent
 
