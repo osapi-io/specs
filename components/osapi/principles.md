@@ -8,7 +8,7 @@ the constitution has the rules that apply to each repository.
 ## What osapi is
 
 osapi is a system controller for a Linux fleet. It is not a container
-orchestrator. Its control plane holds three things: the declared state of each
+orchestrator. Its control plane holds three things: the desired state of each
 host, the workloads of the hosts and the one-time operations on them.
 
 osapi takes a mechanism from Kubernetes, Nomad or swamp when the mechanism fits
@@ -32,7 +32,7 @@ exception today. It runs a container through the Docker CLI, with no unit.
 
 ## The fleet and the attackers
 
-A design works on a fleet of up to about 10,000 hosts.
+A design works on a fleet of up to 10,000 hosts.
 
 osapi manages only Linux hosts. The agent refuses to start on a host that is not
 Linux ([osapi](README.md)). A design adds no provider for a different operating
@@ -65,7 +65,7 @@ tests cover them ([Integration tests](integration-tests.md)).
     with a health check.
 05. Apply a change in batches, with a canary first, and roll it back.
 06. Run an operation on a set of hosts, and see the result of each host.
-07. Schedule work that occurs again at an interval.
+07. Schedule work that occurs again, at a calendar time or at an interval.
 08. Upgrade osapi on the fleet with no outage.
 09. Continue after the loss of a controller or of a NATS server. Restore the
     fleet after a total loss.
@@ -81,7 +81,7 @@ tests cover them ([Integration tests](integration-tests.md)).
 Each design keeps these rules. Each rule has its page or its ADR.
 
 - Each release is compatible with the last minor release. A form that a change
-  removes or renames keeps working, with a warning, for one minor release. A
+  removes or renames continues to work, with a warning, for one minor release. A
   controller works with the agents of the last minor release. Stored state moves
   only through a migration
   ([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
