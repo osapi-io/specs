@@ -28,19 +28,19 @@ without a controller. A deployment uses this to separate the bus from the API.
 | Name             | Kind         | Holds                                            |
 | ---------------- | ------------ | ------------------------------------------------ |
 | `JOBS`           | stream       | the job notifications an agent consumes          |
-| `job-queue`      | KV bucket    | job definitions and their status events          |
-| `job-responses`  | KV bucket    | the signed result an agent writes back           |
+| `job-queue`      | KV bucket    | definitions, status events, results and markers  |
 | `agent-registry` | KV bucket    | registrations, the only thing targeting resolves |
 | `agent-facts`    | KV bucket    | what an agent gathers on its own schedule        |
 | `agent-state`    | KV bucket    | drain flags and timeline events                  |
 | `file-objects`   | object store | file bodies too large for a KV value             |
 | `AUDIT`          | stream       | the audit entries                                |
 
-The life of a job uses two buckets, not one. This is deliberate. The controller
-writes a definition and an agent reads it. The agent writes a response and the
-controller reads it. With two buckets, neither side writes where the other side
-writes. Their TTL is not separate. [The job system](job-system.md) explains
-this.
+The life of a job uses one bucket, `job-queue`. [The job system](job-system.md)
+gives the keys of a job and their TTL.
+[Each record that the agent writes](agent-identity.md#each-record-that-the-agent-writes)
+gives the markers of the agent.
+[Audit and spans](pending-changes.md#audit-and-spans) gives the marker
+`audited.` of the controller.
 
 ## Two osapi deployments can share one server
 

@@ -1,12 +1,24 @@
 # The parts that each DSL shares
 
-osapi has five DSLs: the behavior DSL (`internal/behavior`), the endpoint DSL
-(`internal/controller/endpoint`), the command DSL (`internal/cli/command`), the
-reconciler DSL (`internal/reconciler`) and the sink DSL (`internal/audit/sink`).
-The chain rules are a sixth set of terms in `internal/behavior`. Each DSL
-defines a different thing, but each has the same parts. This page names the
-parts, so that a new DSL gets each one and an old DSL keeps each one. The guide
-for an author is the `build-a-dsl` dev skill in the binary
+osapi has eight DSLs. Seven of them register in `internal/dsl`:
+
+| DSL        | Package                        |
+| ---------- | ------------------------------ |
+| behavior   | `internal/behavior`            |
+| chain      | `internal/behavior`            |
+| endpoint   | `internal/controller/endpoint` |
+| command    | `internal/cli/command`         |
+| reconciler | `internal/reconciler`          |
+| sink       | `internal/audit/sink`          |
+| vault      | `internal/secret/vault`        |
+
+The migration DSL (`pkg/sdk/extension/migration`) does not register in
+`internal/dsl`. Its commands are a CLI group, `osapi dsl migration`, in
+`internal/cli/commands/migrationdsl`.
+
+Each registered DSL defines a different thing, but each has the same parts. This
+page names the parts, so that a new DSL gets each one and an old DSL keeps each
+one. The guide for an author is the `build-a-dsl` dev skill in the binary
 (`internal/skills/resources/dev-skills/build-a-dsl/`), with the procedure in
 `SKILL.md` and each part in `references/parts.md`.
 `osapi skill get --name build-a-dsl` prints it. The binary is its only source:
@@ -15,26 +27,26 @@ the docs page `development/dsl/new-dsl.md` points to the skill, and
 
 ## The parts
 
-| Part         | Where it is                                            | What it holds                                                    |
-| ------------ | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| Spec         | `guide.Spec` in `internal/guide`                       | a term for each exported part of the DSL: what it does, when     |
-| Not built    | `guide.NotYet` in `internal/guide`                     | the last section of each spec: what is not built, and to stop    |
-| Checks       | `guide.Checks` in `internal/guide`                     | each rule of validate, what it requires, and its fix             |
-| Registry     | `dsl.Register` in `internal/dsl`                       | each DSL with its command, skill, page, permissions, operations  |
-| Commands     | `dsl.Commands()`                                       | the commands that each DSL has, listed below                     |
-| Typed values | named types and constants in the DSL package           | each value from a fixed set, with a validate rule                |
-| Tag keys     | `command.KnownTags`, `command.TagKeys`                 | the struct tag keys that the three DSLs read                     |
-| Secrets      | `secret.Value` in `internal/secret`                    | the type of an input that holds a secret, with the rule `secret` |
-| Permissions  | `Permissions` of each registered DSL                   | the permission of each method that the API serves                |
-| Generation   | `filegen.Writer` in `internal/cli/command/gen/filegen` | the files of a run, written only when the whole run succeeds     |
-| Checks of CI | `go-generate-check`, `*-scaffold-check`                | generated files that match, and a scaffold that passes its test  |
-| Docs page    | `dslPages` in `cmd/commands.go`                        | the page under `development/dsl/` that the spec writes           |
-| Skill        | `internal/skills/resources/dev-skills/`                | judgment only; it sends an agent to `spec get` and `validate`    |
+| Part         | Where it is                                            | What it holds                                                              |
+| ------------ | ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Spec         | `guide.Spec` in `internal/guide`                       | a term for each exported part of the DSL: what it does, when               |
+| Not built    | `guide.NotYet` in `internal/guide`                     | the last section of each spec: what is not built, and to stop              |
+| Checks       | `guide.Checks` in `internal/guide`                     | each rule of validate, what it requires, and its fix                       |
+| Registry     | `dsl.Register` in `internal/dsl`                       | each registered DSL with its command, skill, page, permissions, operations |
+| Commands     | `dsl.Commands()`                                       | the commands that each DSL has, listed below                               |
+| Typed values | named types and constants in the DSL package           | each value from a fixed set, with a validate rule                          |
+| Tag keys     | `command.KnownTags`, `command.TagKeys`                 | the struct tag keys that the three DSLs read                               |
+| Secrets      | `secret.Value` in `internal/secret`                    | the type of an input that holds a secret, with the rule `secret`           |
+| Permissions  | `Permissions` of each registered DSL                   | the permission of each method that the API serves                          |
+| Generation   | `filegen.Writer` in `internal/cli/command/gen/filegen` | the files of a run, written only when the whole run succeeds               |
+| Checks of CI | `go-generate-check`, `*-scaffold-check`                | generated files that match, and a scaffold that passes its test            |
+| Docs page    | `dslPages` in `cmd/commands.go`                        | the page under `development/dsl/` that the spec writes                     |
+| Skill        | `internal/skills/resources/dev-skills/`                | judgment only; it sends an agent to `spec get` and `validate`              |
 
 ## The shared commands
 
-Each DSL registers once in `internal/dsl`, from a `dsl.go` in its package. The
-registry holds:
+Each of the seven registers once in `internal/dsl`, from a `dsl.go` in its
+package. The registry holds:
 
 - the name of the DSL
 - the command of its group
@@ -43,10 +55,11 @@ registry holds:
 - for a DSL whose definitions serve the API, its permissions and its operations
 
 `Without` names a shared command that does not apply, with the reason.
-`TestEveryDSLHasTheSharedParts` in `internal/cli/commands/all` fails when a DSL
-does not have a shared command, its skill or its page. It also fails when a
-`Without` entry has no reason. Thus a command that one DSL gets, each DSL gets,
-or the change says why not.
+`TestEveryDSLHasTheSharedParts` in `internal/cli/commands/all` fails when a
+registered DSL does not have a shared command, its skill or its page. It also
+fails when a `Without` entry has no reason. Thus a command that one registered
+DSL gets, each registered DSL gets, or the change says why not. The test does
+not read the migration DSL.
 
 | Command       | behavior | chain                        | endpoint | command             | reconciler             | sink                                     | vault                                     |
 | ------------- | -------- | ---------------------------- | -------- | ------------------- | ---------------------- | ---------------------------------------- | ----------------------------------------- |

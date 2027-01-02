@@ -14,7 +14,7 @@ All of the difficult parts of the system come from that split:
 ```
 REST API → job client → NATS → agent → provider
                 ↓                  ↓
-            job-queue         job-responses
+                └──── job-queue ───┘
 ```
 
 ## A job is stored before it is announced
@@ -115,11 +115,9 @@ osapi records the status as **events that it only adds**. It does not change a
 field. Thus the history of a job stays after the job. Later, a reader can see
 that something was queued, started and failed, in that order.
 
-`internal/config/nats.go` declares a **separate bucket** for results,
-`job-responses`. The agent does not write to it: `WriteJobResponse` puts each
-result in `job-queue` under `responses.{job-id}.{host}.{time}`. Thus
-`job-responses` stays empty, and its TTL limits nothing. osapi-io/osapi#1095
-decides whether to remove the bucket or to write the results to it.
+The results go in the same bucket. `WriteJobResponse` in
+`internal/job/client/agent.go` puts each result in `job-queue` under
+`responses.{job-id}.{host}.{time}`.
 
 ## The job list
 
@@ -920,15 +918,14 @@ because only job get reads the responses.
 
 ## Bucket lifetimes
 
-One setting, `nats.kv.ttl`, goes to `job-queue`, to `job-responses` and to the
-`max_age` of the jobs stream. Thus the definition, the status events, the
-response and the message of a job expire together. The jobs stream has no
-`max_age` of its own. A stream that keeps a message longer than its record gives
-a message whose record is gone to an agent that comes back late. `bus.JobKV` and
-`bus.ResponseKV` in `internal/bus/bus.go` read the same field, and `Setup` in
-`internal/bus/setup.go` gives it to the stream. The stream also has
-`nats.stream.max_msgs`, 10000 by default, and discards its oldest message at
-that count.
+One setting, `nats.kv.ttl`, goes to `job-queue` and to the `max_age` of the jobs
+stream. Thus the definition, the status events, the response and the message of
+a job expire together. The jobs stream has no `max_age` of its own. A stream
+that keeps a message longer than its record gives a message whose record is gone
+to an agent that comes back late. `bus.JobKV` in `internal/bus/bus.go` reads the
+field, and `Setup` in `internal/bus/setup.go` gives it to the stream. The stream
+also has `nats.stream.max_msgs`, 10000 by default, and discards its oldest
+message at that count.
 
 `osapi nats setup`, or the server that osapi runs, sets the TTL of the buckets
 from the config of the server. A connection of the agent or the controller does
@@ -943,9 +940,8 @@ got no expiry.
 osapi config get --key nats.kv.ttl   # 1h, source default
 ```
 
-`job-queue` has definitions and status events. `job-responses` has results.
-`agent-facts` has what an agent collects on its own schedule, not as an answer
-to a job.
+`job-queue` has definitions, status events and results. `agent-facts` has what
+an agent collects on its own schedule, not as an answer to a job.
 
 ## A full job store
 
@@ -1041,7 +1037,7 @@ list of the parts.
    an operator wrote by hand. It validates the key itself. It does not trust the
    validation of the request path.
 6. **The result** has the resource, if anything changed, and an error for each
-   resource. The agent writes a status event and the result to `job-responses`.
+   resource. The agent writes a status event and the result to `job-queue`.
    While the work runs, the keepalive extends the ack deadline.
 7. **The controller** collects results for `controller.api.job_timeout` or less,
    30 seconds by default. It returns the job ID and a collection with one row

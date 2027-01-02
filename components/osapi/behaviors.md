@@ -1708,7 +1708,8 @@ fails with not found. A method gives an answer as its output, as
 `managedfile status` gives the state of a path. A call fails only when a read or
 a write fails.
 
-There is no chain DSL.
+The chain DSL declares only what a behavior requires. It has no declarative glue
+between two steps.
 
 The glue between two steps is logic, not a field that goes from one output to
 the next input. For example, dns reads the current resolvers and the netplan ID
