@@ -912,9 +912,10 @@ data ([The rollout page](ui.md#the-rollout-page)):
   its `note` says why.
 
 `osapi cluster migration status` and `osapi cluster migration get` are the
-deprecated forms of the two commands, and go in v0.6.0. Each warns, then reads
-the same route and prints the answer in the shape that it had. They ignore
-`--file` and `--allow-unsigned`.
+deprecated forms of the two commands, and go in v0.6.0
+([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+Each warns, then reads the same route and prints the answer in the shape that it
+had. They ignore `--file` and `--allow-unsigned`.
 
 `GET /api/cluster/migration/{name}` needs `install:read`, the permission of
 `install get`. It also needs `cluster:read`, because it names the hosts of the
