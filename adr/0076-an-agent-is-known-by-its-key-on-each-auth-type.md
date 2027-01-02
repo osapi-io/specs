@@ -101,5 +101,5 @@ gives osapi, so `apply` gives one result on each type.
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
-- [Agent identity](../components/osapi/agent-identity.md#the-identity-on-each-nats-auth-type)
+- [Agent identity](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/agent-identity.md#the-identity-on-each-nats-auth-type)
 - [Agent join](../components/osapi/agent-join.md#what-each-nats-setup-needs)

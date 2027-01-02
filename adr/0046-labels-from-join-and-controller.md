@@ -1,7 +1,7 @@
 # 0046. The join and the controller decide the labels of an agent
 
 - Date: 2026-12-28
-- Status: accepted
+- Status: superseded by [0084](0084-a-host-is-one-object.md)
 
 ## Context
 

@@ -1,7 +1,7 @@
 # 0047. Each label key of a host has one owner
 
 - Date: 2026-12-28
-- Status: accepted
+- Status: superseded by [0084](0084-a-host-is-one-object.md)
 
 ## Context
 

@@ -1,7 +1,7 @@
 # 0019. The config of a component comes from the Cluster spec
 
 - Date: 2026-12-11
-- Status: accepted
+- Status: superseded by [0098](0098-one-verb-set-over-one-manifest-format.md)
 
 ## Context
 

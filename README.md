@@ -51,7 +51,11 @@ components/     one page per repository, plus a page per subject
 adr/            one record per decision: why, and what it rejected
 ARCHITECTURE.md how they fit together, and what breaks what
 CONSTITUTION.md the rules every repository follows
+GLOSSARY.md     one word for each concept, and the words it replaces
 ```
+
+Use the words of [GLOSSARY.md](GLOSSARY.md) in the code, the pages and the
+reviews.
 
 Read [osapi](components/osapi/README.md) first. Its subject pages are below it.
 Four of the other five repositories give data to it or use it.

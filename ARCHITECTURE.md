@@ -67,6 +67,13 @@ osapi is the only thing that uses the two.
 The reconnection policy and the logging of the embedded server are decided in
 the two wrappers, and set by osapi. Neither wrapper states what osapi sets.
 
+The two wrappers stay repositories, because each keeps one end of NATS in one
+place ([ADR 0100](adr/0100-nats-server-and-nats-client-stay-repositories.md)).
+osapi still imports the upstream server directly in `internal/bus`,
+`internal/bus/server` and `internal/bus/storekey`. It also wraps `nats-server`
+again in `internal/bus/server`. The high availability of osapi-io/osapi#2526
+removes the direct imports and the second wrapper.
+
 [The message bus](components/osapi/transport.md) has how osapi sets them. A
 person who debugs the transport looks there.
 
@@ -109,6 +116,11 @@ The connection goes further than the layer for it. The `internal/engine` of the
 orchestrator imports the SDK of osapi directly. Thus `internal` there controls
 visibility, but it does not make the engine independent. The engine declares no
 interface that can isolate it.
+
+In the last phase of osapi-io/osapi#2526, a workflow becomes a kind of osapi,
+and the organization archives osapi-orchestrator. Then the Workflow kind is the
+one way to write ordered work, and this coordination rule goes with the
+orchestrator ([ADR 0088](adr/0088-a-workflow-is-a-kind.md)).
 
 ### The command line of gohai and osapi
 

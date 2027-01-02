@@ -139,11 +139,10 @@ names the ID. `seal.One` also seals the NATS password of a join to the agent
 A sealed key is base64url in `sealed_keys`, and the envelope encodes the payload
 as base64 again. Thus a job with a secret for more than about 450 agents is
 larger than the 1 MiB maximum payload of NATS. The job client refuses it before
-it publishes, with an error that gives the number of agents. The design of the
-agent identity removes this limit. It puts the sealed keys of each recipient in
-an entry of its own
-([A whole job is sealed](agent-identity.md#a-whole-job-is-sealed)). The seal
-writes no audit entry, and runs in the `job.publish` span.
+it publishes, with an error that gives the number of agents. In the target, the
+controller sends one job to each host, so each job has one target agent
+([ADR 0091](../../adr/0091-one-job-for-each-host-subject.md)). The seal writes
+no audit entry, and runs in the `job.publish` span.
 
 ## Secrets in a chain
 

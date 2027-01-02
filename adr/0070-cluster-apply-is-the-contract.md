@@ -1,7 +1,7 @@
 # 0070. osapi cluster apply is the contract of each shape that osapi supports
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0098](0098-one-verb-set-over-one-manifest-format.md)
 
 ## Context
 

@@ -77,10 +77,13 @@ This page is the design of osapi-io/osapi#1313. The parts that are built:
   (`auth_callout.go` and `events.go` of nats-server v2.15.3). Thus one
   controller decides each connection and writes its entry
 
-The part that is not built is the identity on each NATS auth type. It is a
-design
-([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)).
-osapi-io/osapi#2298 builds it. This page tells its join, its users and its cut.
+The part that is not built is the identity on each NATS auth type
+([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)). The
+target of osapi-io/osapi#2526 does not build it. NATS runs in operator mode only
+([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)), and an agent joins
+only with a bootstrap token over NATS
+([ADR 0093](../../adr/0093-one-join-path.md)). The phase R2 changes this page
+with the code.
 
 ## Why NATS is the transport
 
@@ -797,7 +800,7 @@ The permissions of each role come from `bus.RolePermissions` in osapi, built
 from the names of the streams and buckets of the config. An agent cannot make or
 change a stream or a bucket, and cannot write the secrets, the enrollment
 records or the object store. The agent's set names the keys of one machine
-([The NATS user of each agent](agent-identity.md#the-nats-user-of-each-agent)).
+([The identity on each NATS auth type](agent-identity.md#the-identity-on-each-nats-auth-type)).
 A scoped signing key's template has it with `{{tag(machine)}}`. Each other user
 of one agent has it with the machine ID. A shared user has the set of each
 machine, with `*` in place of the machine ID. The join's bootstrap set is part
@@ -851,17 +854,11 @@ controller and restarts it ([The chain](install.md#the-chain)). With no install,
 restart the controller. On a server that osapi does not run,
 `osapi nats auth operator update` signs them again.
 
-In each setup, the NATS credential is not the identity of the agent. The
-controller verifies each record of an agent with the key that it admitted, and
-seals each job to the admitted agents only
-([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)). Thus
-in each setup, the controller refuses each record of a revoked agent, and seals
-no new job to it. Until the bus cuts it, a revoked agent still receives jobs,
-such as the jobs for `_any` and `_all`. The controller sends again each job of
-`_any` that it took
-([A removal in osapi](agent-identity.md#a-removal-in-osapi)). With a shared
-static user, the bus never cuts it. The table's last column is only the cut from
-the bus.
+In each setup, the NATS credential is not the identity of the agent
+([Agent identity](agent-identity.md#the-identity-on-each-nats-auth-type)). Until
+the bus cuts it, a revoked agent still receives jobs, such as the jobs for
+`_any` and `_all`. With a shared static user, the bus never cuts it. The table's
+last column is only the cut from the bus.
 
 A host that has the join string can send the join request. Without a valid token
 and the agent's signature, the controller admits nothing.
@@ -957,11 +954,10 @@ then does not keep an agent to its own keys
 
 An operator revokes an agent with the command of today:
 `osapi client admission revoke --machine-id <id>`, or `reject` or `delete`
-([Admission](admission.md)). No new command is necessary. The controller refuses
-each record that the agent signs, seals no job to it, and writes no new config
-for it ([A removal in osapi](agent-identity.md#a-removal-in-osapi)). The cut
-from the bus is the last column of
-[What each NATS setup needs](#what-each-nats-setup-needs).
+([Admission](admission.md)). No new command is necessary. The controller writes
+no new config for it. In the target, a removal is a renewal that stops
+([ADR 0092](../../adr/0092-nats-in-operator-mode-only.md)). The cut from the bus
+is the last column of [What each NATS setup needs](#what-each-nats-setup-needs).
 
 With static users that are `own`, the next `osapi cluster apply` prints the
 entry of the removed machine as an entry to remove. The bus cuts the agent when

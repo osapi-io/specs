@@ -1,7 +1,7 @@
 # 0040. The fleet signs its own builds
 
 - Date: 2026-12-27
-- Status: accepted
+- Status: superseded by [0094](0094-a-root-key-signs-members-and-policy.md)
 
 ## Context
 

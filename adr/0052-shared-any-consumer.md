@@ -1,7 +1,7 @@
 # 0052. The agents share one consumer of \_any, and each agent has one consumer
 
 - Date: 2026-12-29
-- Status: accepted
+- Status: superseded by [0091](0091-one-job-for-each-host-subject.md)
 
 ## Context
 

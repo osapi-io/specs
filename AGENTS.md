@@ -78,6 +78,9 @@ Read the ADRs of the area in [adr/](adr/README.md) before you change a design or
 review it. An accepted ADR is settled. Do not ask to undo it. If the evidence
 shows that it is incorrect, propose a new ADR that supersedes it.
 
+Use the words of [GLOSSARY.md](GLOSSARY.md). It gives one word for each concept,
+and the words that it replaces.
+
 Read [ARCHITECTURE.md](ARCHITECTURE.md) when the work has an effect on how the
 repositories fit together. The page of a component describes only its own
 operation. Thus it does not have an agreement between components. If the page

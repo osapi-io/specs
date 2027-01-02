@@ -1,7 +1,7 @@
 # 0049. The cluster file takes each config key, for the cluster and for a host
 
 - Date: 2026-12-29
-- Status: accepted
+- Status: superseded by [0098](0098-one-verb-set-over-one-manifest-format.md)
 
 ## Context
 

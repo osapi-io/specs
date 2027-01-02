@@ -1,7 +1,7 @@
 # 0059. A write waits for its audit entry
 
 - Date: 2026-12-30
-- Status: accepted
+- Status: superseded by [0097](0097-one-audit-writer-records-only-changes.md)
 
 ## Context
 

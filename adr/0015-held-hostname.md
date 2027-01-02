@@ -1,7 +1,7 @@
 # 0015. A name stays with its machine while the machine is offline
 
 - Date: 2026-12-06
-- Status: accepted
+- Status: superseded by [0084](0084-a-host-is-one-object.md)
 
 ## Context
 

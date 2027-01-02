@@ -1,7 +1,7 @@
 # 0077. Each job is sealed to each recipient, and an agent is known by its key
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0092](0092-nats-in-operator-mode-only.md)
 
 ## Context
 
@@ -20,7 +20,7 @@ broadcast to 10,000 agents with one controller:
   records of each agent. A fleet key does not change them.
 
 The benchmark and its command are on the page
-([A whole job is sealed](../components/osapi/agent-identity.md#a-whole-job-is-sealed)).
+([A whole job is sealed](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/agent-identity.md#a-whole-job-is-sealed)).
 
 ## Decision
 
@@ -104,5 +104,5 @@ stops a removed machine at once, for each new job.
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1075
-- [Agent identity](../components/osapi/agent-identity.md#the-identity-on-each-nats-auth-type)
+- [Agent identity](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/agent-identity.md#the-identity-on-each-nats-auth-type)
 - [Agent join](../components/osapi/agent-join.md#what-each-nats-setup-needs)

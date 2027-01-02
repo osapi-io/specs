@@ -1,7 +1,7 @@
 # 0075. A rollout runs in batches, and with high availability the control hosts that stay update each one
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0090](0090-one-rollout-with-a-budget.md)
 
 ## Context
 
@@ -50,11 +50,11 @@ single control host cannot update itself.
 
 - This ADR supersedes ADR 0058, and restates its decision.
 - Phase 5 of
-  [the build order](../components/osapi/high-availability.md#the-build-order)
+  [the build order](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-build-order)
   builds the update of the control hosts through the reconciler.
 
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1068
-- [High availability](../components/osapi/high-availability.md#the-rollout-of-the-control-hosts)
+- [High availability](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-rollout-of-the-control-hosts)

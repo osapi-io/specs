@@ -1,7 +1,7 @@
 # 0068. The install runs the migrations of a release
 
 - Date: 2026-12-30
-- Status: accepted
+- Status: superseded by [0099](0099-one-release-v0-5-0.md)
 
 ## Context
 
