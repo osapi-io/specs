@@ -842,6 +842,11 @@ with `why`. An example of `why` is
 the spec after `apply` installs it. A migration that only a different build has
 is not in the list.
 
+Also when no rollout runs, `osapi client cluster migration list` gives the state
+of each migration of the build of the controller on each host. `get` gives what
+one migration changes on each host where it did not run
+([The migrations of a release](install.md#the-migrations-of-a-release)).
+
 #### A reconcile of a host of the plan
 
 A reconcile of a host of the plan does these steps:

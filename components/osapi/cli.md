@@ -166,6 +166,7 @@ osapi
     admission   list | get | admit | reject | revoke | delete
     agent       list | get | drain | undrain | facts list
     audit       list | get | export
+    cluster     get | update | delete | rollout get|approve|deny|resume | migration list|get
     event       list
     file        list | get | upload | update | delete | stale list
     health      liveness | ready | status [--component] | timeline list
