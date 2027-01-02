@@ -911,12 +911,6 @@ data ([The rollout page](ui.md#the-rollout-page)):
   agent that `valid_target` refuses, such as a pending agent, gets no job, and
   its `note` says why.
 
-`osapi cluster migration status` and `osapi cluster migration get` are the
-deprecated forms of the two commands, and go in v0.6.0
-([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
-Each warns, then reads the same route and prints the answer in the shape that it
-had. They ignore `--file` and `--allow-unsigned`.
-
 `GET /api/cluster/migration/{name}` needs `install:read`, the permission of
 `install get`. It also needs `cluster:read`, because it names the hosts of the
 spec. A token with no `cluster:read` gets a 403. A token with a scope sees only
@@ -939,6 +933,37 @@ does. Then, over SSH, it writes this build to `/run/osapi-plan/osapi` on the
 host, a path that only root can write. It runs its `install --dry-run`, and
 removes it. A read job cannot do this: a read runs as root only through a read
 step, and a read step writes nothing.
+
+The two reads against the four attackers of
+[The fleet and the attackers](principles.md#the-fleet-and-the-attackers):
+
+- A hacked agent can send wrong ledger rows. The rows are not in the signed part
+  of a registration, as the load is not. Thus the list can show a wrong state. A
+  plan is the answer of a job, and the controller checks each answer with the
+  stored key of its machine. Thus a hacked agent gives a wrong plan only for its
+  own host.
+- A network attacker meets the TLS of the API. The controller checks the answer
+  of each job, so the attacker cannot change a plan. A read gives no secret: the
+  plan gives only its migrations.
+- A bad job or a bad behavior gets no write: `install get` runs as root only
+  through read steps.
+- A hacked controller gets nothing new: it can send `install get` to each agent
+  already.
+
+One request of a plan reads each host where the migration did not run, 16 at a
+time. Each read waits at most `job_timeout`, 30 seconds by default. Thus on
+10,000 such hosts, a request can take many minutes. A token with a scope reads
+fewer hosts.
+
+v0.4.1 has `osapi cluster migration status` and `osapi cluster migration get`.
+Thus they keep working, with a warning, for one minor release, and v0.6.0
+removes them
+([ADR 0082](../../adr/0082-each-release-is-compatible-with-the-last-minor.md)).
+Each one reads the same route as its new command. It prints the answer in the
+shape that it had, with `host` and `note` after its fields. `status` also lists
+each agent that the spec does not name, with its hostname as the address. `get`
+lists only the hosts where the migration did not run. Each ignores `--file`.
+`get` also ignores `--allow-unsigned`.
 
 Each migration has the span `install.migrate`, with `osapi.install.migration`,
 `osapi.install.migration_number` and `osapi.install.migration_changes`. Its
