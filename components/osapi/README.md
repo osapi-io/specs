@@ -1,8 +1,11 @@
 # osapi
 
-osapi manages Linux hosts over a message bus. Thus you can configure a host
-through an interface. You do not log in and edit files. Almost each constraint
-below comes from the need to do this on a fleet, not on one machine.
+osapi is a control plane for a Linux fleet. A cluster file names each host, its
+roles, its labels and its config, and [reconcilers](reconcilers.md) keep each
+host at that state. Each change that a request makes to a host is a typed
+operation over a message bus. `osapi cluster apply` installs and updates osapi
+over SSH. You do not log in and edit files. Almost each constraint below comes
+from the need to do this on a fleet, not on one machine.
 
 osapi ships two parts together: a **controller** with a REST API, and an
 **agent** on each managed host. `cmd/` has the two entry points, and `main.go`

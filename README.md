@@ -29,11 +29,12 @@ the design and the docs become different.
 
 ## 🚀 Usage
 
-[osapi-io] makes a Linux host operate like an appliance. One binary and a config
-file give you a REST API, a CLI, a Go SDK and an embedded dashboard. They manage
+[osapi-io] makes osapi, a control plane for a Linux fleet. You declare the state
+of your hosts, and osapi keeps them there. A cluster file names each host, its
+roles, its labels and its config. One binary gives you a REST API, a CLI, a Go
+SDK and an embedded dashboard. The typed operations of osapi read and change
 hostname, DNS, disk, memory, load, packages, services, users, sysctl, schedules,
-certificates, containers, files and command execution. They do this on a fleet,
-not on one machine.
+certificates, containers, files and command execution.
 
 All of the design follows from one fact: **osapi queues work for a host. It does
 not call the host.** The controller writes a job and waits. An agent takes the
