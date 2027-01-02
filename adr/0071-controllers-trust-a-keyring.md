@@ -1,7 +1,7 @@
 # 0071. The controllers trust a keyring of their own keys
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0094](0094-a-root-key-signs-members-and-policy.md)
 
 ## Context
 
@@ -84,7 +84,7 @@ the loss of its keys only.
 - An admin's NATS server with the auth callout in config mode names one issuer
   key. Thus that mode serves one controller.
 - Phase 3 of
-  [the build order](../components/osapi/high-availability.md#the-build-order)
+  [the build order](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-build-order)
   changes the pages of agent identity, the signer, vaults, the builds of the
   fleet and the message bus. HS256 tokens and
   `controller.api.security.signing_keys` keep working, with a warning, for one
@@ -95,4 +95,4 @@ the loss of its keys only.
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1068
-- [High availability](../components/osapi/high-availability.md#the-keyring)
+- [High availability](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-keyring)

@@ -1,7 +1,7 @@
 # 0060. A reconciler declares its audit actions
 
 - Date: 2026-12-30
-- Status: accepted
+- Status: superseded by [0085](0085-one-kind-definition.md)
 
 ## Context
 

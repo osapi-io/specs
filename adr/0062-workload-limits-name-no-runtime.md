@@ -1,7 +1,7 @@
 # 0062. The limits of a workload name no runtime
 
 - Date: 2026-12-29
-- Status: accepted
+- Status: superseded by [0089](0089-a-unit-carries-what-systemd-does.md)
 
 ## Context
 

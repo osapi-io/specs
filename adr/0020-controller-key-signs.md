@@ -1,7 +1,7 @@
 # 0020. The key of the controller signs what an agent trusts
 
 - Date: 2026-12-11
-- Status: accepted
+- Status: superseded by [0094](0094-a-root-key-signs-members-and-policy.md)
 
 ## Context
 

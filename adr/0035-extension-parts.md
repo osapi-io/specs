@@ -1,7 +1,7 @@
 # 0035. An extension can add a reconciler, but not a group of commands
 
 - Date: 2026-12-26
-- Status: accepted
+- Status: superseded by [0085](0085-one-kind-definition.md)
 
 ## Context
 

@@ -1,7 +1,7 @@
 # 0072. An assigner gives the slices of each reconciler to the controllers
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0095](0095-leases-by-fair-share.md)
 
 ## Context
 
@@ -78,11 +78,11 @@ Each member uses the same count, and no member gets a slice that it cannot run.
 - The `slice-follow` reconciler, in mode `each`, takes and releases the leases
   ([ADR 0027](0027-loops-are-reconcilers.md)).
 - Phase 4 of
-  [the build order](../components/osapi/high-availability.md#the-build-order)
+  [the build order](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-build-order)
   changes the page of the reconcilers.
 
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1068
-- [High availability](../components/osapi/high-availability.md#the-slices-and-the-assigner)
+- [High availability](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-slices-and-the-assigner)

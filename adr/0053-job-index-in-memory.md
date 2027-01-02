@@ -1,7 +1,7 @@
 # 0053. Each controller reads the jobs from an index in its memory
 
 - Date: 2026-12-29
-- Status: accepted
+- Status: superseded by [0091](0091-one-job-for-each-host-subject.md)
 
 ## Context
 

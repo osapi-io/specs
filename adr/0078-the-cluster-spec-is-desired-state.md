@@ -1,7 +1,7 @@
 # 0078. The Cluster spec is desired state in its own bucket, by machine ID
 
 - Date: 2026-12-12
-- Status: accepted
+- Status: superseded by [0083](0083-each-stored-thing-is-an-object.md)
 
 ## Context
 

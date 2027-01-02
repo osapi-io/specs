@@ -1,7 +1,7 @@
 # 0043. An admin approves each extension before the fleet signs a build
 
 - Date: 2026-12-28
-- Status: accepted
+- Status: superseded by [0094](0094-a-root-key-signs-members-and-policy.md)
 
 ## Context
 

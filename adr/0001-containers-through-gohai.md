@@ -1,7 +1,7 @@
 # 0001. osapi reads containers through gohai
 
 - Date: 2026-11-21
-- Status: accepted
+- Status: superseded by [0089](0089-a-unit-carries-what-systemd-does.md)
 
 ## Context
 

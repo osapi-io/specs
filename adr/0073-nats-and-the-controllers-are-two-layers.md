@@ -1,7 +1,7 @@
 # 0073. NATS and the controllers are two layers of high availability, selected apart
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0092](0092-nats-in-operator-mode-only.md)
 
 ## Context
 
@@ -116,7 +116,7 @@ and routes, and several controllers need only a second controller host.
 - The lab gets a cluster with three control VMs of 4 GB, and CI gets a job with
   three control hosts.
 - Phase 5 of
-  [the build order](../components/osapi/high-availability.md#the-build-order)
+  [the build order](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-build-order)
   changes the pages of the message bus, install and the reconcilers. This ADR
   supersedes ADR 0005 and ADR 0025.
 
@@ -124,4 +124,4 @@ and routes, and several controllers need only a second controller host.
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1068
-- [High availability](../components/osapi/high-availability.md#the-two-layers)
+- [High availability](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-two-layers)

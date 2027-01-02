@@ -1,7 +1,7 @@
 # 0077. Each job is sealed to each recipient, and an agent is known by its key
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0092](0092-nats-in-operator-mode-only.md)
 
 ## Context
 

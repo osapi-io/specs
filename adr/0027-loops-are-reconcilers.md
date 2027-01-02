@@ -1,7 +1,7 @@
 # 0027. Each background loop is a reconciler
 
 - Date: 2026-12-19
-- Status: accepted
+- Status: superseded by [0086](0086-one-loop-runner.md)
 
 ## Context
 

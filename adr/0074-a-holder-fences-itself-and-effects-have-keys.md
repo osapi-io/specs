@@ -1,7 +1,7 @@
 # 0074. A lease holder fences itself, and each effect has an idempotency key
 
 - Date: 2027-01-01
-- Status: accepted
+- Status: superseded by [0096](0096-generation-fence-and-epoch.md)
 
 ## Context
 
@@ -73,11 +73,11 @@ and a stream publish cannot check a lease.
 - The reconciler deletes each marker with the record of its generation.
 - A test pauses a holder past the expiry, and shows no second effect.
 - Phase 4 of
-  [the build order](../components/osapi/high-availability.md#the-build-order)
+  [the build order](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-build-order)
   changes the page of the reconcilers and the job client.
 
 ## Sources
 
 - https://github.com/osapi-io/osapi/issues/2298
 - https://github.com/osapi-io/specs/pull/1068
-- [High availability](../components/osapi/high-availability.md#the-fence-and-the-effects-that-happen-one-time)
+- [High availability](https://github.com/osapi-io/specs/blob/048fe87a/components/osapi/high-availability.md#the-fence-and-the-effects-that-happen-one-time)

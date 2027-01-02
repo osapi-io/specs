@@ -1,7 +1,7 @@
 # 0065. The place of a command tells where it runs, and cluster also uses the API
 
 - Date: 2026-12-30
-- Status: accepted
+- Status: superseded by [0098](0098-one-verb-set-over-one-manifest-format.md)
 
 ## Context
 
